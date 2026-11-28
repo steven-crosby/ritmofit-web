@@ -34,12 +34,13 @@ runs stages 2–6 for one ticket; `CLAUDE.md` says how to run them. Other tools 
 ## Where work runs
 
 - **Web tickets run in cloud sessions,** one per ticket, so each has its own container, browser and
-  ports. The conductor, every wrangler or production step, and all iOS work stay on the Neo
-  (`two-machine-rules.md` › 1). A cloud session never runs `wrangler login`, deploys, or touches
-  remote D1, secrets or production data.
-- **On the Neo instead,** only when a ticket needs something a cloud container lacks (a signed-in
-  browser, real provider playback, the owner's device). Such a ticket is not batch-eligible, and
-  its browser work is serialized with any other on the Neo.
+  ports. The conductor, production steps, and all iOS work stay on the Neo
+  (`two-machine-rules.md` › 1). Cloud sessions can run local Wrangler and local D1 for fixtures such
+  as the e2e Worker. A cloud session never runs `wrangler login`, deploys, or touches remote D1,
+  secrets or production data.
+- **On the Neo instead,** for web work that needs a capability the cloud container lacks (a
+  signed-in browser, real provider playback, the owner's device). Keep those tickets out of the
+  pre-approved merge queue and serialize their browser work on the Neo.
 - **Concurrency:** at most four web builders at once, and never two at once on tickets whose
   expected files overlap (`Dashboard.tsx` is the usual one): the second waits until the first
   merges. Merges stay one at a time.
@@ -121,7 +122,8 @@ worth a PR, and the next polish record starts when it closes.
 ## Planning a batch
 
 The method that ran iOS batches #233 and #241. The conductor follows it before it asks the owner to
-approve a batch issue.
+approve a batch issue. Use the same per-ticket execution assignments when the batch ends at reviewed
+PRs with individual merge approval.
 
 1. **Find candidates, then check each one where its code actually lives.**
    - Start from `pnpm tasks eligible` (iOS: `node scripts/tasks.mjs list` plus the gated-area
@@ -132,8 +134,24 @@ approve a batch issue.
      exception for that area (never agent rules, CI or auth) and the owner names it. (#241 dropped
      RF-1122 after planning: its outbox code is in iOS `Core/Cache`, and one line was an undecided
      product choice.)
-   - An acceptance line that says "decide", or names an owner-only check, is a decision, not batch
-     work. Ask the owner first, or leave the task out.
+   - An acceptance line that says "decide" needs the owner's answer before implementation. Keep
+     tickets with an owner-only acceptance check out of the pre-approved merge queue.
+   - **Designate where each RF ticket runs.** Give each queue entry a **Build** location, a
+     **Verify** location, and the acceptance evidence those stages must produce. Name the specific
+     Codex Cloud environment or the MacBook Neo for each stage. Put the assignment in the
+     review-only plan or pre-approval issue. For split work, name the branch or PR handoff and the
+     remaining local checks, tied to the final commit.
+   - **Qualify the named Codex Cloud environment.** Check access to the intended checkout, the
+     repository's toolchain and dependencies, available browser and local fixtures when needed,
+     and a working Git handoff to the PR. Designate the ticket Cloud for both stages when its
+     required checks and evidence can be produced there. If the Cloud builder can produce the
+     change and the verifier needs a signed-in browser or another capability on the Neo, list the
+     work as split and budget time for the Neo check.
+   - **Reserve Neo time for local requirements.** Assign Xcode, simulator and Mac app verification
+     to the Neo and budget its single native build and CI slot. Put physical-device, real-provider,
+     owner-account and production checks on the owner-check list as applicable. For a review-only
+     plan that can prepare such a ticket, name the remaining check. Apply § 7.3 to the
+     pre-approved merge queue.
 2. **Hold a plan sitting for features.**
    - A feature needs a confirmed plan (`AGENTS.md`); a plan confirmed in the owner's own words
      quoted in the issue meets § 7.3. One read-only planning agent per feature
