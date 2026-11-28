@@ -2,7 +2,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { authClient } from '../lib/auth-client.js';
 import { getAuthCapabilities } from '../lib/api.js';
-import { CreatorLoopProof } from './CreatorLoopProof.js';
 import { PasswordField } from './PasswordField.js';
 
 /**
@@ -180,33 +179,7 @@ export function Login({
       id="main-content"
       className="grid min-h-screen bg-bg-base lg:grid-cols-[minmax(0,1.1fr)_minmax(380px,0.9fr)]"
     >
-      <section className="order-2 flex min-w-0 flex-col justify-between gap-8 border-t border-border-subtle p-5 sm:p-8 lg:order-1 lg:border-t-0 lg:border-r lg:p-12">
-        <div className="flex items-center gap-3">
-          <span className="rf-brand-mark" aria-hidden="true">
-            R
-          </span>
-          <span className="font-display text-lg font-bold text-text-primary">Ritmo Studio</span>
-        </div>
-        <div className="mx-auto w-full max-w-2xl">
-          <p className="rf-eyebrow">Your creative loop is waiting</p>
-          <h2 className="mt-3 max-w-xl font-display text-[clamp(2rem,5vw,4.5rem)] font-bold leading-[0.96] tracking-tight text-text-primary">
-            The room starts here.
-          </h2>
-          <p className="mt-4 max-w-xl font-ui text-sm leading-6 text-text-secondary sm:text-base">
-            Music, class shape, rehearsal, and Live—one private creator workspace.
-          </p>
-          <div className="mt-8">
-            <CreatorLoopProof compact id="auth-product-proof" />
-          </div>
-        </div>
-        <p className="font-ui text-xs text-text-tertiary">
-          {inviteOnly
-            ? 'Private beta · invited instructors only · provider-authorized playback'
-            : 'Provider-authorized playback'}
-        </p>
-      </section>
-
-      <section className="order-1 flex min-w-0 items-center justify-center p-5 sm:p-8 lg:order-2 lg:p-12">
+      <section className="flex min-w-0 items-center justify-center p-5 sm:p-8 lg:p-12">
         <div className="flex w-full max-w-md flex-col gap-6">
           {onBack && (
             <button
@@ -419,6 +392,29 @@ export function Login({
             </a>
           </div>
         </div>
+      </section>
+
+      <section className="flex min-w-0 flex-col justify-between gap-10 border-t border-border-subtle p-5 sm:p-8 lg:border-l lg:border-t-0 lg:p-12">
+        <div className="flex items-center gap-3">
+          <span className="rf-brand-mark" aria-hidden="true">
+            R
+          </span>
+          <span className="font-display text-lg font-bold text-text-primary">Ritmo Studio</span>
+        </div>
+        <div className="w-full max-w-md">
+          <p className="rf-eyebrow">Your creative loop is waiting</p>
+          <h2 className="mt-3 font-display text-2xl font-semibold tracking-tight text-text-primary">
+            The room starts here.
+          </h2>
+          <p className="mt-3 font-ui text-sm leading-6 text-text-secondary">
+            Music, class shape, rehearsal, and Live—one private creator workspace.
+          </p>
+        </div>
+        <p className="font-ui text-xs text-text-tertiary">
+          {inviteOnly
+            ? 'Private beta · invited instructors only · provider-authorized playback'
+            : 'Provider-authorized playback'}
+        </p>
       </section>
     </main>
   );

@@ -35,6 +35,29 @@ afterEach(() => {
 });
 
 describe('Login accessible labels', () => {
+  it('keeps the form heading first and visually stronger than the quiet brand panel (RF-143)', () => {
+    render(<Login />);
+
+    const formHeading = screen.getByRole('heading', { level: 1 });
+    const brandHeading = screen.getByRole('heading', { level: 2, name: 'The room starts here.' });
+
+    expect(
+      formHeading.compareDocumentPosition(brandHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(formHeading.className.split(/\s+/)).toContain('text-3xl');
+    expect(brandHeading.className.split(/\s+/)).toContain('text-2xl');
+    expect(brandHeading.className).not.toContain('text-display-xl');
+  });
+
+  it('omits class-shape product proof from sign-in while retaining the compact brand copy (RF-143)', () => {
+    const { container } = render(<Login />);
+
+    expect(container.querySelector('#auth-product-proof')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Example class' })).toBeNull();
+    expect(screen.getByText('Your creative loop is waiting')).toBeTruthy();
+    expect(screen.getByText('The room starts here.')).toBeTruthy();
+  });
+
   it('honors an explicit sign-up acquisition intent', () => {
     render(<Login initialMode="signup" />);
 
