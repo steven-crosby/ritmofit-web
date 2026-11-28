@@ -3,7 +3,7 @@
   "id": "RF-143",
   "title": "The sign-in brand panel stays within the type scale and quiet, per §3.6 and OD-01",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P2",
   "parent": null,
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "No class-shape artwork or campaign display type on sign-in.",
     "The form H1 is the strongest element on the surface, and screen readers reach it before the panel."
   ],
-  "nextAction": "Nov 28 review-only queue, branch fix/rf-143-quiet-sign-in. Finish the quiet sign-in panel and verify heading order, product-proof removal, phone/desktop layout and the full web gate.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -26,8 +26,20 @@
       "ref": "docs/audits/ux-audit-2026-10-28/README.md",
       "summary": "2026-10-28 owner UX audit of production: Top priority 13 and the Sign-in brand panel rows. Browser evidence; not re-observed at intake.",
       "checkedOn": "2026-10-29"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Login.test.tsx",
+      "summary": "All 24 focused Login tests passed, including form-first heading order, heading size tokens and removal of class-shape artwork.",
+      "checkedOn": "2026-11-28"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/814",
+      "summary": "Implements the owner-approved compact brand panel in the November 28 review-only queue.",
+      "checkedOn": "2026-11-28"
     }
   ],
-  "resolution": null,
+  "resolution": "The sign-in form is first in reading order and keeps the largest heading. The smaller brand panel retains its copy and has no class-shape artwork.",
   "followUps": []
 }
