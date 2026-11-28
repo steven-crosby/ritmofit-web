@@ -3,7 +3,7 @@
   "id": "RF-143",
   "title": "The sign-in brand panel stays within the type scale and quiet, per §3.6 and OD-01",
   "kind": "task",
-  "status": "backlog",
+  "status": "in_progress",
   "priority": "P2",
   "parent": null,
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "No class-shape artwork or campaign display type on sign-in.",
     "The form H1 is the strongest element on the surface, and screen readers reach it before the panel."
   ],
-  "nextAction": "Judgment-heavy: propose two options with screenshots in the PR. Files: apps/web/src/components/Login.tsx. Surface: web.",
+  "nextAction": "Nov 28 review-only queue, branch fix/rf-143-quiet-sign-in. Finish the quiet sign-in panel and verify heading order, product-proof removal, phone/desktop layout and the full web gate.",
   "blocker": null,
   "evidence": [
     {
