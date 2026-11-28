@@ -13,6 +13,14 @@ detail). Current focus and `main` vs production live in the "Now" block of
 
 ## Deploy and session log (newest first)
 
+**2026-11-28 · Web production release.** The owner approved web deploy only. Revision `dc7b996` shipped the form-first sign-in layout [web #814](https://github.com/steven-crosby/ritmofit-web/pull/814) for [RF-143](./tasks/RF-143.json). The source tree also carries release records #813 and batch instructions #815.
+
+- [Release tag `deploy/2026-11-28T2255Z-dc7b996`](https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-11-28T2255Z-dc7b996). At verification Cloudflare reported Worker `561abb7d-f2dc-4915-953d-0778da766f02` at 100%. Rollback is `62848ea5-4b5b-4f6d-9608-3301a797255e` on `164c6c9`.
+- The deploy-alone and live-version guards passed. D1 had no pending migrations. The deployment gates passed, including 2,878 unit and integration tests.
+- Three consecutive production fetches matched `assets/index-CYEXS0xT.js`. Public status and security-header smokes passed. Health reported database access. Signed-in class and Spotify playlist reads returned 200. Unauthenticated class-shares and Spotify search reads returned 401, and the cover handler returned the expected 404 for a nonexistent image.
+- Production Chromium verified the sign-in form precedes the brand panel at 1440 and 390 pixels. The form heading measured 30 pixels and the panel heading 24 pixels. The form was left of the panel on desktop and above it on mobile. The probe did not submit credentials.
+- The five-minute Worker tail observed 12 events with no exceptions or 5xx responses.
+
 **2026-11-28 · Web production release.** The approved release of `164c6c9` shipped the narrow-width Apple sign-in button (#807, RF-235), catalog retry handling (#806, RF-219), and TrackSearch pagination and reauthentication fixes (#809, RF-242).
 
 - Release tag `deploy/2026-11-28T1711Z-164c6c9`. Cloudflare reported Worker `62848ea5-4b5b-4f6d-9608-3301a797255e` at 100%. Rollback is `515bc8fb-24fd-4ff7-b8be-6f7c28aa1e85` on `1eed288`.
