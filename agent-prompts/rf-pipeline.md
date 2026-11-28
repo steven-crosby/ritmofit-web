@@ -135,12 +135,14 @@ PRs with individual merge approval.
      RF-1122 after planning: its outbox code is in iOS `Core/Cache`, and one line was an undecided
      product choice.)
    - An acceptance line that says "decide" needs the owner's answer before implementation. Keep
-     tickets with an owner-only acceptance check out of the pre-approved merge queue.
+     tickets with owner-only acceptance on the owner-check list. In a review-only plan, list any
+     owner-authorized preparation separately from the ticket queue and name the check still open.
    - **Designate where each RF ticket runs.** Give each queue entry a **Build** location, a
      **Verify** location, and the acceptance evidence those stages must produce. Name the specific
      Codex Cloud environment or the MacBook Neo for each stage. Put the assignment in the
-     review-only plan or pre-approval issue. For split work, name the branch or PR handoff and the
-     remaining local checks, tied to the final commit.
+     review-only plan or pre-approval issue. For split work, name the Git branch handoff and the
+     checks the next stage will run on its exact commit. The initial pre-approved verification
+     runs on the pushed branch before the PR opens (§ 7.4). Review-only work can use its draft PR.
    - **Qualify the named Codex Cloud environment.** Check access to the intended checkout, the
      repository's toolchain and dependencies, available browser and local fixtures when needed,
      and a working Git handoff to the PR. Designate the ticket Cloud for both stages when its
@@ -148,9 +150,7 @@ PRs with individual merge approval.
      change and the verifier needs a signed-in browser or another capability on the Neo, list the
      work as split and budget time for the Neo check.
    - **Reserve Neo time for local requirements.** Assign Xcode, simulator and Mac app verification
-     to the Neo and budget its single native build and CI slot. Put physical-device, real-provider,
-     owner-account and production checks on the owner-check list as applicable. For a review-only
-     plan that can prepare such a ticket, name the remaining check. Apply § 7.3 to the
+     to the Neo and budget its single native build and CI slot. Apply § 7.3 to each ticket in a
      pre-approved merge queue.
 2. **Hold a plan sitting for features.**
    - A feature needs a confirmed plan (`AGENTS.md`); a plan confirmed in the owner's own words
