@@ -39,6 +39,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-11-28T1711Z-164c6c9",
       "checkedOn": "2026-11-28",
       "summary": "The script checked the previous production tag, ran its deploy-alone guard, verified the live Worker, and pushed the new annotated tag after propagation, status and header checks. Worker 62848ea5-4b5b-4f6d-9608-3301a797255e; rollback 515bc8fb-24fd-4ff7-b8be-6f7c28aa1e85."
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/813",
+      "checkedOn": "2026-11-28",
+      "summary": "Production release record and RF-245 acceptance evidence."
     }
   ],
   "resolution": "The first subsequent production deploy ran both guards, verified the served build and pushed deploy/2026-11-28T1711Z-164c6c9. HISTORY records the Worker and rollback versions.",
