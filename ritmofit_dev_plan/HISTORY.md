@@ -12,6 +12,16 @@ detail). Current focus and `main` vs production live in the "Now" block of
 ---
 
 ## Deploy and session log (newest first)
+
+**2026-11-28 · Web production release.** The approved release of `164c6c9` shipped the narrow-width Apple sign-in button (#807, RF-235), catalog retry handling (#806, RF-219), and TrackSearch pagination and reauthentication fixes (#809, RF-242).
+
+- Release tag `deploy/2026-11-28T1711Z-164c6c9`. Cloudflare reported Worker `62848ea5-4b5b-4f6d-9608-3301a797255e` at 100%. Rollback is `515bc8fb-24fd-4ff7-b8be-6f7c28aa1e85` on `1eed288`.
+- The deploy-alone and live-version guards passed. Required secret names were present and remote D1 had no pending migrations. All 2,876 tests passed. Two TypeScript checks used Node's tsx loader because the CLI's IPC socket was unavailable. OpenAPI and contract parity passed.
+- Three consecutive production fetches matched `assets/index-CIKCdIL-.js`. The status and security-header checks passed. Health reported database access. Signed-in class and Spotify playlist reads both returned 200.
+- The five-minute Worker log watch captured 19 requests. All completed without exceptions or 5xx responses.
+- Unauthenticated provider search/import and class share/import/cover/tag routes returned 401 with valid-format test IDs.
+- The deployed commit passed the Playwright end-to-end smoke in [CI run 46085766994](https://github.com/steven-crosby/ritmofit-web/actions/runs/46085766994). The separate local narrow-width browser smoke stopped at Chromium launch because macOS denied the browser's Mach port registration.
+
 > **Deploy 2026-11-23: Live names the next song (#789, RF-130), likes past 200 in the class editor (#790, RF-149), the late likes page (#792, RF-241) and RF-157's tests (#793), on main `1eed288`**.
 > One deploy from the Neo with `scripts/deploy.sh` (no SHA: a clean checkout whose HEAD was `origin/main`). The owner
 > said "Then let's do deploy and TestFlight update" in the Neo session, after the agent had listed #789, #790, #792 and
