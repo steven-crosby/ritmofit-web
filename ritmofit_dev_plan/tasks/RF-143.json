@@ -38,6 +38,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/814",
       "summary": "Implements the owner-approved compact brand panel in the November 28 review-only queue.",
       "checkedOn": "2026-11-28"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-11-28T2255Z-dc7b996",
+      "summary": "Production served dc7b996. A read-only Chromium check verified the 30px form heading precedes the 24px brand panel heading at 1440px and 390px. Layout placed the form left of the panel on desktop and above it on mobile.",
+      "checkedOn": "2026-11-28"
     }
   ],
   "resolution": "The sign-in form is first in reading order and keeps the largest heading. The smaller brand panel retains its copy and has no class-shape artwork.",
