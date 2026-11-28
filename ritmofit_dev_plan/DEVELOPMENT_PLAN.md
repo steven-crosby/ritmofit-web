@@ -42,17 +42,9 @@ them now: M0a iOS on TestFlight, M0b macOS, M1 Spotify in native Live, then nati
 work is tracked as iOS RF records). Web work below continues as maintenance and production checks.
 **Current actionable state:** [RF board](./tasks.md), backed by canonical [task records](./tasks/README.md).
 The order of work is [Phases](#phases) below; each phase lists RF records, not a second backlog.
-**Main vs production:** production is main `1eed288` (Worker `515bc8fb-24fd-4ff7-b8be-6f7c28aa1e85`;
-SPA `assets/index-CFKeSijz.js`; rollback `fedc7fbf-1bc2-46cd-a90a-3059505e0a7b`, main `b9e8141`). It was deployed
-from the Neo on 2026-11-23 in one step: [RF-130](./tasks/RF-130.json) (#789: Live names the next song; the owner's
-glance at Cue-by-Cue is its check), [RF-149](./tasks/RF-149.json) (#790: the class editor's likes load past 200),
-[RF-241](./tasks/RF-241.json) (#792: a late My likes page no longer lands in Saved playlists) and
-[RF-157](./tasks/RF-157.json) (#793: tests only), with docs #787, #788, #791 and #794. The authed production smoke
-passed. See [HISTORY](./HISTORY.md). Since then `main` gained only records and deploy tooling (#795, #796):
-`pnpm release:status` reads the tag `deploy/2026-11-24T0237Z-1eed288` on `1eed288` and says "nothing to ship".
-From [RF-244](./tasks/RF-244.json) (#796) each `scripts/deploy.sh` run tags what it shipped, refuses to batch a
-deploy-alone change or to deploy over a live Worker that isn't the tag's without the owner's word in the session,
-and close-session asks the owner once when a deploy is due.
+**Main vs production:** On 2026-11-28, `164c6c9` shipped to [ritmofit.studio](https://ritmofit.studio)
+as Worker `62848ea5-4b5b-4f6d-9608-3301a797255e`. Release tag `deploy/2026-11-28T1711Z-164c6c9`.
+The release includes RF-235, RF-219 and RF-242. See [HISTORY](./HISTORY.md) for the verification and rollback version.
 **In flight:** [RF-183](./tasks/RF-183.json) is Blocked on the owner's checks: sign in again after
 sign-out (the rest of the native check passed on the simulator, #715), and on web two `expiresAt`
 readings from the app's own get-session at least 24 hours apart (first not yet taken). The signed-in
