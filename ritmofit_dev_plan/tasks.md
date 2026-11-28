@@ -12,7 +12,7 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-251 tasks. backlog: 81 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 153 · cancelled: 5.
+252 tasks. backlog: 81 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 154 · cancelled: 5.
 
 ## In progress
 
@@ -291,6 +291,7 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-85](tasks/RF-85.json) Investigate the empty FairPlay probe on the latest deploy | untriaged / investigation | parent RF-29; follow-ups RF-29 | Investigation recorded; root cause and audible playback acceptance remain unresolved under RF-29. | recorded |
 | [RF-86](tasks/RF-86.json) Close the session with a handoff for the local agent | untriaged / documentation | — | Handoff merged in #639 at f35d5d5; RF-29 retains the unresolved iPhone acceptance. | recorded; checked 2026-10-27 |
 | [RF-219](tasks/RF-219.json) Catalog search offers Try again only when a retry can help | untriaged / task | — | Built in batch #805 on branch fix/rf-219-search-retry-only-when-useful. In TrackSearch search mode a 429 PROVIDER_QUOTA_EXCEEDED keeps its API sentence (now in the caution colour) and no longer renders Try again; every other search failure keeps the generic sentence and Try again. The Music tab search in Dashboard.tsx now reads the error: quota and the Spotify allowlist (SPOTIFY_DEVELOPMENT_MODE) show the API sentence, quota in the caution colour with no Try again, the allowlist with Try again (its sentence ends "then retry", the same call RF-74 made for playlists); network, timeout and 5xx failures keep the generic sentence and Try again. The allowlist branch is defensive: GET /providers/:provider/search never emits SPOTIFY_DEVELOPMENT_MODE today (only the playlist and likes routes do), so no instructor reaches it until the search route starts to. Fix round 1 (conductor's review of a1c1d29): a start-class failure now clears the quota treatment a search left behind, so its error shows in the danger colour with Try again. Not done, and not in the acceptance: TrackSearch search mode still shows the generic sentence for the allowlist. No API, contract, schema or provider-code change; CI cannot show a real provider 429. | checked 2026-11-13; checked 2026-11-26 |
+| [RF-255](tasks/RF-255.json) Batch plans assign each RF ticket a build and verification environment | untriaged / documentation | — | The shared batch plan identifies the build and verifier environments per RF ticket, with Codex Cloud capability checks, Neo capacity, and explicit handoffs for split work. | checked 2026-11-28 |
 
 ## Cancelled
 
