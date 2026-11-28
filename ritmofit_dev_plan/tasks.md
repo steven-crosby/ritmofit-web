@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-251 tasks. backlog: 81 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 153 · cancelled: 5.
+252 tasks. backlog: 81 · ready: 0 · in_progress: 1 · blocked: 2 · review: 10 · done: 153 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-255](tasks/RF-255.json) Batch plans assign each RF ticket a build and verification environment | untriaged / documentation | — | Update the shared Planning a batch section in agent-prompts/rf-pipeline.md and verify it against the existing RF pipeline and batch eligibility rules. | none |
 
 ## Blocked / waiting
 
