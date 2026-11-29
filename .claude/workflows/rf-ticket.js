@@ -191,9 +191,12 @@ const PUBLISH = {
     ownerChecks: { type: 'array', items: text('Task, what to do, where, and what result counts') },
     changedSinceReview: {
       type: 'array',
-      items: text('A path from git diff --name-only <reviewed head SHA>..HEAD'),
-      description: 'Every file changed between the reviewed head and the published head',
+      items: text('One line returned verbatim by git diff --name-status <reviewed head SHA>..HEAD'),
+      description: 'Every name-status line between the reviewed head and the published head',
     },
+    ticketRecordDiff: text(
+      'Verbatim output of git diff --no-ext-diff --unified=100000 <reviewed head SHA>..HEAD -- ritmofit_dev_plan/tasks/<RF>.json',
+    ),
     summary: text('One line'),
   },
   required: [
@@ -204,6 +207,7 @@ const PUBLISH = {
     'dispositions',
     'ownerChecks',
     'changedSinceReview',
+    'ticketRecordDiff',
     'summary',
   ],
 };
@@ -226,6 +230,57 @@ const sameSha = (a, b) =>
   fullSha(b) &&
   (a.toLowerCase().startsWith(b.toLowerCase()) || b.toLowerCase().startsWith(a.toLowerCase()));
 const short = (sha) => (typeof sha === 'string' ? sha.slice(0, 12) : String(sha));
+
+function evidenceOnlyTicketDiff(diff) {
+  if (typeof diff !== 'string' || !diff.trim()) return false;
+  const before = [];
+  const after = [];
+  for (const line of diff.split('\n')) {
+    if (/^(---|\+\+\+|@@|diff |index )/.test(line) || line === '\\ No newline at end of file')
+      continue;
+    if (line.startsWith('-')) before.push(line.slice(1));
+    else if (line.startsWith('+')) after.push(line.slice(1));
+    else if (line.startsWith(' ')) {
+      before.push(line.slice(1));
+      after.push(line.slice(1));
+    }
+  }
+  try {
+    const oldRecord = JSON.parse(before.join('\n'));
+    const newRecord = JSON.parse(after.join('\n'));
+    const withoutEvidence = ({ evidence: _evidence, ...record }) => record;
+    return JSON.stringify(withoutEvidence(oldRecord)) === JSON.stringify(withoutEvidence(newRecord));
+  } catch {
+    return false;
+  }
+}
+
+function unreviewedPublishChanges(nameStatusLines, ticketRecordDiff) {
+  if (!Array.isArray(nameStatusLines)) return ['<invalid git diff --name-status output>'];
+  const unreviewed = [];
+  let ticketChanged = false;
+  for (const line of nameStatusLines) {
+    if (typeof line !== 'string') {
+      unreviewed.push('<invalid git diff --name-status line>');
+      continue;
+    }
+    const fields = line.split('\t');
+    const status = fields[0];
+    const paths = fields.slice(1);
+    if (status === 'M' && paths.length === 1 && paths[0] === 'ritmofit_dev_plan/tasks.md') continue;
+    if (status === 'A' && paths.length === 1 && /^ritmofit_dev_plan\/tasks\/RF-[1-9]\d*\.json$/.test(paths[0]))
+      continue;
+    if (status === 'M' && paths.length === 1 && paths[0] === `ritmofit_dev_plan/tasks/${rf}.json`) {
+      ticketChanged = true;
+      continue;
+    }
+    unreviewed.push(line || '<empty git diff --name-status line>');
+  }
+  if (ticketChanged && !evidenceOnlyTicketDiff(ticketRecordDiff)) {
+    unreviewed.push(`ritmofit_dev_plan/tasks/${rf}.json (not evidence-only)`);
+  }
+  return unreviewed;
+}
 
 // A stage that reports a different head (or none) did not check this one: re-run it once.
 async function onHead(stage, head, run) {
@@ -507,7 +562,8 @@ const published = await agent(
       ? `Commit and push those records first. Then open the PR (not a draft): the batch issue #${batchIssue} was the claim. Then cite it as ${rf}'s pr evidence in one push that changes only the evidence and the board (ritmofit_dev_plan/two-machine-rules.md › 7.4 step 3). `
       : `The draft PR and its pr evidence already exist from stage 2: edit its body, then mark it ready for review. Push nothing beyond the finding records above; if the pr evidence is missing, add it in that same records-only commit and say so. `) +
     'Run the owner-gate check on the final diff and add needs-owner if it lists gated paths. ' +
-    `Report changedSinceReview from git diff --name-only ${build.headSha}..HEAD. ` +
+    `Report changedSinceReview verbatim from git diff --name-status ${build.headSha}..HEAD, and ` +
+    `ticketRecordDiff verbatim from git diff --no-ext-diff --unified=100000 ${build.headSha}..HEAD -- ritmofit_dev_plan/tasks/${rf}.json. ` +
     `Do not ask for the merge: the conductor does that at stage 7. ${NEVER}\n\nResults:\n${JSON.stringify(results, null, 2)}`,
   { label: `publish ${rf}`, phase: 'Publish', agentType: 'rf-builder', schema: PUBLISH },
 );
@@ -523,19 +579,19 @@ if (!published) {
   };
 }
 // A push after the review keeps it only if it touches records and the board (AGENTS.md).
-const RECORDS_ONLY = /^ritmofit_dev_plan\/(tasks\/RF-[1-9]\d*\.json|tasks\.md)$/;
-const unreviewed = (published.changedSinceReview || []).filter((file) => !RECORDS_ONLY.test(file));
+const changedSinceReview = published.changedSinceReview || [];
+const unreviewed = unreviewedPublishChanges(changedSinceReview, published.ticketRecordDiff);
 if (!sameSha(published.headSha, build.headSha)) {
   log(
     `${rf}: the head moved from ${short(build.headSha)} to ${short(published.headSha)} at publish` +
-      ` (${(published.changedSinceReview || []).length} file(s) changed since the review)`,
+      ` (${changedSinceReview.length} file(s) changed since the review)`,
   );
 }
 if (
   unreviewed.length ||
-  (!sameSha(published.headSha, build.headSha) && !published.changedSinceReview.length)
+  (!sameSha(published.headSha, build.headSha) && !changedSinceReview.length)
 ) {
-  log(`${rf}: files outside the records changed after the review; the PR needs a new review`);
+  log(`${rf}: unapproved changes landed after the review; the PR needs a new review`);
   return {
     status: 'needs-review',
     rf,
@@ -544,7 +600,7 @@ if (
     reviewedHeadSha: build.headSha,
     unreviewedFiles: unreviewed,
     reason:
-      'Files other than RF records and the board changed after the review (or the change list was empty although the head moved); run verify and review again on the new head before any merge ask.',
+      'The publish changes were not limited to new finding records, the ticket evidence, and the rendered board (or the change list was empty although the head moved); run verify and review again on the new head before any merge ask.',
   };
 }
 log(`${rf}: published ${published.prUrl}${published.needsOwner ? ' (needs-owner)' : ''}`);

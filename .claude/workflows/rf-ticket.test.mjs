@@ -1,0 +1,128 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+
+const workflow = (await readFile(new URL('./rf-ticket.js', import.meta.url), 'utf8')).replace(
+  'export const meta =',
+  'const meta =',
+);
+const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+const run = new AsyncFunction('args', 'agent', 'parallel', 'phase', 'log', workflow);
+
+const reviewed = '1111111111111111111111111111111111111111';
+const published = '2222222222222222222222222222222222222222';
+const record = {
+  schemaVersion: 1,
+  id: 'RF-252',
+  title: 'Publish review check',
+  kind: 'task',
+  status: 'done',
+  priority: 'P2',
+  parent: null,
+  dependsOn: [],
+  acceptance: ['The check is strict.'],
+  nextAction: null,
+  blocker: null,
+  evidence: [],
+  resolution: 'Implemented.',
+  followUps: [],
+};
+
+function recordDiff(before, after) {
+  const lines = (value, prefix) =>
+    JSON.stringify(value, null, 2)
+      .split('\n')
+      .map((line) => prefix + line);
+  return [
+    'diff --git a/ritmofit_dev_plan/tasks/RF-252.json b/ritmofit_dev_plan/tasks/RF-252.json',
+    '--- a/ritmofit_dev_plan/tasks/RF-252.json',
+    '+++ b/ritmofit_dev_plan/tasks/RF-252.json',
+    '@@ -1,17 +1,17 @@',
+    ...lines(before, '-'),
+    ...lines(after, '+'),
+  ].join('\n');
+}
+
+async function dryRun(changedSinceReview, ticketRecordDiff = '') {
+  const agent = async (_prompt, options) => {
+    if (options.agentType === 'rf-builder' && options.phase === 'Build') {
+      return {
+        status: 'built',
+        branch: 'fix/rf-252-publish-review',
+        headSha: reviewed,
+        prUrl: 'https://github.com/steven-crosby/ritmofit-web/pull/817',
+        summary: 'built',
+        blockedReason: '',
+      };
+    }
+    if (options.agentType === 'rf-verifier') {
+      return {
+        headSha: reviewed,
+        verdict: 'pass',
+        summary: 'pass',
+        gate: [],
+        acceptance: [],
+        findings: [],
+        treeClean: true,
+        screenshotsDir: '',
+      };
+    }
+    if (options.agentType === 'rf-reviewer') {
+      return { headSha: reviewed, summary: 'pass', findings: [] };
+    }
+    if (options.agentType === 'rf-acceptance-auditor') {
+      return { headSha: reviewed, summary: 'pass', acceptance: [], findings: [] };
+    }
+    if (options.phase === 'Publish') {
+      return {
+        prUrl: 'https://github.com/steven-crosby/ritmofit-web/pull/817',
+        headSha: published,
+        ready: false,
+        needsOwner: true,
+        dispositions: [],
+        ownerChecks: [],
+        changedSinceReview,
+        ticketRecordDiff,
+        summary: 'published',
+      };
+    }
+    throw new Error(`Unexpected mocked agent call: ${options.label}`);
+  };
+  return run(
+    { rf: 'RF-252' },
+    agent,
+    (jobs) => Promise.all(jobs.map((job) => job())),
+    () => {},
+    () => {},
+  );
+}
+
+test('mocked publish workflow allows a newly added finding record', async () => {
+  const result = await dryRun([
+    'A\tritmofit_dev_plan/tasks/RF-999.json',
+    'M\tritmofit_dev_plan/tasks.md',
+  ]);
+  assert.equal(result.status, 'published');
+});
+
+test('mocked publish workflow allows an evidence-only ticket update', async () => {
+  const after = { ...record, evidence: [{ kind: 'pr', ref: 'https://example.com/pr/1' }] };
+  const result = await dryRun(
+    ['M\tritmofit_dev_plan/tasks/RF-252.json', 'M\tritmofit_dev_plan/tasks.md'],
+    recordDiff(record, after),
+  );
+  assert.equal(result.status, 'published');
+});
+
+test('mocked publish workflow rejects a ticket status update', async () => {
+  const result = await dryRun(
+    ['M\tritmofit_dev_plan/tasks/RF-252.json'],
+    recordDiff(record, { ...record, status: 'review', nextAction: 'Review it.', resolution: null }),
+  );
+  assert.equal(result.status, 'needs-review');
+});
+
+test("mocked publish workflow rejects an edit to another ticket's record", async () => {
+  const result = await dryRun(['M\tritmofit_dev_plan/tasks/RF-251.json']);
+  assert.equal(result.status, 'needs-review');
+});

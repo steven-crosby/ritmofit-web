@@ -3,7 +3,7 @@
   "id": "RF-252",
   "title": "rf-ticket's publish check tells added finding records apart from edits to existing records",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P2",
   "parent": null,
   "dependsOn": [
@@ -13,7 +13,7 @@
     "After publish, .claude/workflows/rf-ticket.js returns needs-review unless every change since the reviewed head is a newly added RF record, the ticket's own record changing only its evidence, or the re-rendered board, as AGENTS.md › Delegation And Merge Policy allows; an edit to any other existing record, or to the ticket's own status or acceptance, counts as unreviewed.",
     "The check reads the change list from git output the publish agent returns verbatim (git diff --name-status and the ticket record's diff), and a dry run with mocked agents covers an added record, an evidence-only edit, a status edit and another record's edit."
   ],
-  "nextAction": "Owner approved Cloud development through a reviewed draft PR on November 28. Continue on fix/rf-252-publish-review. Distinguish newly added findings and evidence-only updates from unreviewed record changes. Verify the four ticket cases with a mocked workflow run.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -21,8 +21,20 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/799",
       "summary": "Second fresh-context review of #799 at 2079b47 found the path-only RECORDS_ONLY check (P2, not significant).",
       "checkedOn": "2026-11-24"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/817",
+      "summary": "Draft PR for RF-252 implementation and review.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": ".claude/workflows/rf-ticket.test.mjs",
+      "summary": "Mocked workflow dry runs cover a newly added record, an evidence-only ticket update, a ticket status edit, and an edit to another existing record.",
+      "checkedOn": "2026-11-29"
     }
   ],
-  "resolution": null,
+  "resolution": "The publish agent now returns verbatim git name-status output and the ticket record's full-context diff. The workflow keeps review only for added RF records, an evidence-only edit to RF-252, and the rendered board; malformed output and all other record edits fail closed into needs-review. Four mocked workflow runs cover the ticket cases.",
   "followUps": []
 }
