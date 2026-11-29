@@ -39,6 +39,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/commit/1ae8058132958358f113bea5d070ad372739534a",
       "summary": "Independent Cloud verification on 1ae8058 captured 44 screenshots across 22 mocked states at 390 px and 1440 px. The three playlist surfaces shared caution styling and glyphs, exposed one alert per state, and passed scoped axe and overflow checks. Generic and allowlist failures retained Try again, the dialog offered Manage connections for reauth, and missing connections did not get an expiry heading. The verifier also passed 2,605 unit and 281 local Worker/D1 integration tests. Startup JavaScript was 179.12 kB gzip against a 180 kB budget.",
       "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-11-29T2147Z-a848b85",
+      "summary": "The shared playlist warning shipped in a848b858. The authenticated Spotify playlist list returned 200 after the deploy.",
+      "checkedOn": "2026-11-29"
     }
   ],
   "resolution": "TrackSearch and Dashboard use the shared playlist error classifiers in music-library.ts and the same PlaylistCautionAlert for forbidden, quota and reauth states. Retryable errors retain Try again, and the Music playlist dialog offers Manage connections for reauth. The RF-74 tests use the real ApiError class. Optional reconnect-state persistence was outside the approved scope.",
