@@ -42,10 +42,9 @@ them now: M0a iOS on TestFlight, M0b macOS, M1 Spotify in native Live, then nati
 work is tracked as iOS RF records). Web work below continues as maintenance and production checks.
 **Current actionable state:** [RF board](./tasks.md), backed by canonical [task records](./tasks/README.md).
 The order of work is [Phases](#phases) below; each phase lists RF records, not a second backlog.
-**Main vs production** — On 2026-11-28, `dc7b996` shipped to [ritmofit.studio](https://ritmofit.studio)
-as Worker `561abb7d-f2dc-4915-953d-0778da766f02`. Release tag `deploy/2026-11-28T2255Z-dc7b996`.
-The release includes the form-first sign-in layout ([RF-143](./tasks/RF-143.json)). The release check
-reported nothing to ship. See [HISTORY](./HISTORY.md) for the verification and rollback version.
+**Main vs production** — On November 28, 2026, `e5a2410` shipped the [free-mode track duration fix](./tasks/RF-113.json) to [ritmofit.studio](https://ritmofit.studio).
+Worker `3426407e-3d71-45f8-a521-9a9bd750c580` served 100% at verification. The release check reported nothing to ship.
+The [deploy history](./HISTORY.md) records the tag, checks and rollback version.
 **In flight:** [RF-183](./tasks/RF-183.json) is Blocked on the owner's checks: sign in again after
 sign-out (the rest of the native check passed on the simulator, #715), and on web two `expiresAt`
 readings from the app's own get-session at least 24 hours apart (first not yet taken). The signed-in

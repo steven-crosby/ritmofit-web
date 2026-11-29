@@ -13,6 +13,13 @@ detail). Current focus and `main` vs production live in the "Now" block of
 
 ## Deploy and session log (newest first)
 
+**2026-11-28 · Web production release.** Steven approved “Deploy web and upload both TestFlight builds.” Revision `e5a2410` shipped the free-mode track duration guard from [#818](https://github.com/steven-crosby/ritmofit-web/pull/818). [RF-113](./tasks/RF-113.json) records the overlap regression tests. The revision also contains release documentation (#816) and agent workflow tooling (#817).
+
+- Cloudflare reported Worker `3426407e-3d71-45f8-a521-9a9bd750c580` at 100%. The [deploy tag](https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-11-29T0539Z-e5a2410) records the deploy at 05:39:50 UTC on November 29. The previous Worker was `561abb7d-f2dc-4915-953d-0778da766f02`.
+- The release gates passed 2,601 unit tests and 281 Worker/D1 integration tests. Remote D1 had no pending migrations. Three consecutive cache-busted requests served the built entry `assets/index-CYEXS0xT.js`.
+- Public route and security-header checks passed. Health reported database access. The signed-in class list and Spotify playlist list both returned 200. Anonymous class-share, playlist import, Spotify search, track import, class-cover and tag requests returned 401. A request for a missing cover image returned 404.
+- The five-minute Worker log watch recorded 18 requests. All completed without exceptions or 5xx responses.
+
 **2026-11-28 · Web production release.** The owner approved web deploy only. Revision `dc7b996` shipped the form-first sign-in layout [web #814](https://github.com/steven-crosby/ritmofit-web/pull/814) for [RF-143](./tasks/RF-143.json). The source tree also carries release records #813 and batch instructions #815.
 
 - [Release tag `deploy/2026-11-28T2255Z-dc7b996`](https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-11-28T2255Z-dc7b996). At verification Cloudflare reported Worker `561abb7d-f2dc-4915-953d-0778da766f02` at 100%. Rollback is `62848ea5-4b5b-4f6d-9608-3301a797255e` on `164c6c9`.
