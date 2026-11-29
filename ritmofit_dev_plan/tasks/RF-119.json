@@ -3,7 +3,7 @@
   "id": "RF-119",
   "title": "Track inspector re-seeds untouched clip start and downbeat when the stored value changes",
   "kind": "task",
-  "status": "in_progress",
+  "status": "review",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -11,7 +11,7 @@
     "When the stored clipStartMs or beatAnchorMs of the selected track changes underneath the open track inspector (e.g. a clip-window or downbeat edit made outside the inspector), an untouched Clip start / Downbeat field shows the new value.",
     "A later unrelated inspector Save (e.g. notes) does not re-send the stale clipStartMs or beatAnchorMs, mirroring RF-90's startOffsetMs fix; a deliberately edited value is still sent."
   ],
-  "nextAction": "Two-tab source trace found a reachable same-track refresh. Reuse the RF-90 value-based reseed and omit behavior for Clip start and Downbeat, test the reachability path, then run hosted CI and independent reviews.",
+  "nextAction": "Verify the RF-119 draft product head in hosted CI and independent review before asking for merge approval.",
   "blocker": null,
   "evidence": [
     {
@@ -19,6 +19,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/650",
       "summary": "Logged from RF-90: the inspector seeds clipStart and downbeat once per track id, the same stale-seed shape that caused B-1 for startOffsetMs. Not reproduced; RF-90 fixed only startOffsetMs, the field a timeline drag moves.",
       "checkedOn": "2026-10-28"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/827",
+      "summary": "Source trace proved a two-tab same-track refresh through the Builder intensity PATCH and track-list reload. Draft adds focused reseed and omission behavior and regression coverage.",
+      "checkedOn": "2026-11-29"
     }
   ],
   "resolution": null,

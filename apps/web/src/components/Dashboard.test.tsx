@@ -3379,17 +3379,9 @@ describe('Dashboard track focus management', () => {
       });
       fireEvent.click(inspector.getByRole('button', { name: 'Save' }));
       await inspector.findByText('Saved.');
-      if (key === 'startOffsetMs') {
-        // RF-90: Start at is sent only when its value differs from the stored
-        // start, and 0:00 over a stored 0 does not. A 0:00 that differs is
-        // covered by "resets edited inspector anchors".
-        expect(vi.mocked(api.updateClassTrack).mock.calls[0]?.[1]).not.toHaveProperty(key);
-        return;
-      }
-      expect(api.updateClassTrack).toHaveBeenCalledWith(
-        'ct-1',
-        expect.objectContaining({ [key]: 0 }),
-      );
+      // Value-based dirty tracking: 0:00 over a stored zero is unchanged. A
+      // zero that differs is covered by "resets edited inspector anchors".
+      expect(vi.mocked(api.updateClassTrack).mock.calls[0]?.[1]).not.toHaveProperty(key);
     },
   );
 
@@ -3408,17 +3400,12 @@ describe('Dashboard track focus management', () => {
       await inspector.findByText('Saved.');
       expect(api.updateClassTrack).toHaveBeenCalledWith(
         'ct-1',
-        expect.objectContaining({
-          clipStartMs: ms,
-          beatAnchorMs: ms,
-          notes: 'Only the notes changed.',
-        }),
+        expect.objectContaining({ notes: 'Only the notes changed.' }),
       );
-      // RF-90 / B-1: an untouched free-placement start is not re-sent, so a
-      // concurrent timeline drag cannot be reverted by a notes save.
-      expect(vi.mocked(api.updateClassTrack).mock.calls[0]?.[1]).not.toHaveProperty(
-        'startOffsetMs',
-      );
+      const body = vi.mocked(api.updateClassTrack).mock.calls[0]?.[1];
+      expect(body).not.toHaveProperty('clipStartMs');
+      expect(body).not.toHaveProperty('beatAnchorMs');
+      expect(body).not.toHaveProperty('startOffsetMs');
     },
   );
 
@@ -3464,8 +3451,9 @@ describe('Dashboard track focus management', () => {
     await waitFor(() => expect(api.updateClassTrack).toHaveBeenCalledTimes(1));
     expect(api.updateClassTrack).toHaveBeenCalledWith(
       'ct-1',
-      expect.objectContaining({ clipStartMs: 1250, clipEndMs: 1500 }),
+      expect.objectContaining({ clipEndMs: 1500 }),
     );
+    expect(vi.mocked(api.updateClassTrack).mock.calls[0]?.[1]).not.toHaveProperty('clipStartMs');
     await inspector.findByText('Saved.');
   });
 
@@ -3527,14 +3515,12 @@ describe('Dashboard track focus management', () => {
     await inspector.findByText('Saved.');
     expect(api.updateClassTrack).toHaveBeenCalledWith(
       'ct-1',
-      expect.objectContaining({
-        clipStartMs: 0,
-        clipEndMs: null,
-        beatAnchorMs: 0,
-      }),
+      expect.objectContaining({ clipEndMs: null }),
     );
-    // RF-90 / B-1: a blank, untouched Start at is not re-sent on a notes save.
-    expect(vi.mocked(api.updateClassTrack).mock.calls[0]?.[1]).not.toHaveProperty('startOffsetMs');
+    const body = vi.mocked(api.updateClassTrack).mock.calls[0]?.[1];
+    expect(body).not.toHaveProperty('clipStartMs');
+    expect(body).not.toHaveProperty('beatAnchorMs');
+    expect(body).not.toHaveProperty('startOffsetMs');
   });
 
   it.each(['Track length', 'Clip end (minutes:seconds)'])(

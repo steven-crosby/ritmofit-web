@@ -5969,6 +5969,11 @@ function startAtFieldValue(startOffsetMs: number | null): string {
   return startOffsetMs ? formatDurationInput(startOffsetMs) : '';
 }
 
+/** Timing-anchor field text: blank is the intentional zero value. */
+function anchorFieldValue(anchorMs: number | null): string {
+  return anchorMs ? formatDurationInput(anchorMs) : '';
+}
+
 /** Preserve stored precision on unrelated saves; typed anchors use the m:ss contract. */
 function parseInspectorAnchor(value: string, storedMs: number | null): number | null {
   const displayed = storedMs ? formatDurationInput(storedMs) : '';
@@ -6043,16 +6048,12 @@ function TrackInspector({
   const [duration, setDuration] = useState(formatDurationInput(baseDurationMs));
   // Trim window (m:ss, track-relative). Empty start = from the beginning (0);
   // empty end = to the track's end (null).
-  const [clipStart, setClipStart] = useState(
-    track.clipStartMs ? formatDurationInput(track.clipStartMs) : '',
-  );
+  const [clipStart, setClipStart] = useState(() => anchorFieldValue(track.clipStartMs));
   const [clipEnd, setClipEnd] = useState(
     track.clipEndMs != null ? formatDurationInput(track.clipEndMs) : '',
   );
   // Downbeat offset (m:ss, track-relative) for the beat grid. Blank = 0:00.
-  const [downbeat, setDownbeat] = useState(
-    track.beatAnchorMs ? formatDurationInput(track.beatAnchorMs) : '',
-  );
+  const [downbeat, setDownbeat] = useState(() => anchorFieldValue(track.beatAnchorMs));
   // Free-placement start on the class timeline (m:ss). Blank = 0:00.
   const [startAt, setStartAt] = useState(() => startAtFieldValue(track.startOffsetMs));
   // The stored start (ms) the inspector last saw. A timeline drag changes
@@ -6063,6 +6064,12 @@ function TrackInspector({
   const [startAtStoredMs, setStartAtStoredMs] = useState(track.startOffsetMs ?? 0);
   const startAtRef = useRef(startAt);
   startAtRef.current = startAt;
+  const [clipStartStoredMs, setClipStartStoredMs] = useState(track.clipStartMs ?? 0);
+  const [downbeatStoredMs, setDownbeatStoredMs] = useState(track.beatAnchorMs ?? 0);
+  const clipStartRef = useRef(clipStart);
+  const downbeatRef = useRef(downbeat);
+  clipStartRef.current = clipStart;
+  downbeatRef.current = downbeat;
   const [notes, setNotes] = useState(track.notes ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -6131,6 +6138,42 @@ function TrackInspector({
       }
     }
   }
+  // Clip start and Downbeat follow the same value-based reseed rule as Start at:
+  // refresh an untouched value, but never overwrite an intentional local edit.
+  let reseededSavedDraft: Record<string, string> | null = null;
+  const reseedAnchor = (
+    storedMs: number,
+    previousStoredMs: number,
+    value: string,
+    key: 'clipStart' | 'downbeat',
+    setStoredMs: (value: number) => void,
+    setValue: (value: string) => void,
+  ) => {
+    if (storedMs === previousStoredMs) return;
+    setStoredMs(storedMs);
+    if (parseInspectorAnchor(value, previousStoredMs) !== previousStoredMs) return;
+    const reseeded = anchorFieldValue(storedMs);
+    setValue(reseeded);
+    const saved = reseededSavedDraft ?? (JSON.parse(savedDraft) as Record<string, string>);
+    if (saved[key] === value) reseededSavedDraft = { ...saved, [key]: reseeded };
+  };
+  reseedAnchor(
+    track.clipStartMs ?? 0,
+    clipStartStoredMs,
+    clipStart,
+    'clipStart',
+    setClipStartStoredMs,
+    setClipStart,
+  );
+  reseedAnchor(
+    track.beatAnchorMs ?? 0,
+    downbeatStoredMs,
+    downbeat,
+    'downbeat',
+    setDownbeatStoredMs,
+    setDownbeat,
+  );
+  if (reseededSavedDraft) setSavedDraft(JSON.stringify(reseededSavedDraft));
   const [justSaved, setJustSaved] = useState(false);
   const saveButtonRef = useRef<HTMLButtonElement>(null);
   const saveStatusRef = useRef<HTMLParagraphElement>(null);
@@ -6234,8 +6277,8 @@ function TrackInspector({
     const roundedBaseDurationMs =
       baseDurationMs == null ? null : parseDurationInput(formatDurationInput(baseDurationMs));
     // Clip start: blank = 0 (from the beginning). Clip end: blank = null (to the end).
-    const clipStartMs = parseInspectorAnchor(clipStart, track.clipStartMs);
-    if (clipStartMs == null) {
+    const parsedClipStartMs = parseInspectorAnchor(clipStart, clipStartStoredMs);
+    if (parsedClipStartMs == null) {
       rejectField(
         'clipStart',
         'Enter the clip start as minutes:seconds, for example 0:30 (or leave it blank).',
@@ -6257,19 +6300,21 @@ function TrackInspector({
       );
       return;
     }
-    if (clipEndMs != null && clipEndMs <= clipStartMs) {
+    if (clipEndMs != null && clipEndMs <= parsedClipStartMs) {
       rejectField('clipEnd', 'Clip end must be after clip start.');
       return;
     }
     // Downbeat: blank = 0 (grid starts at the track start).
-    const beatAnchorMs = parseInspectorAnchor(downbeat, track.beatAnchorMs);
-    if (beatAnchorMs == null) {
+    const parsedBeatAnchorMs = parseInspectorAnchor(downbeat, downbeatStoredMs);
+    if (parsedBeatAnchorMs == null) {
       rejectField(
         'downbeat',
         'Enter the downbeat as minutes:seconds, for example 0:02 (or leave it blank).',
       );
       return;
     }
+    const clipStartMs = parsedClipStartMs !== clipStartStoredMs ? parsedClipStartMs : undefined;
+    const beatAnchorMs = parsedBeatAnchorMs !== downbeatStoredMs ? parsedBeatAnchorMs : undefined;
     // Free-placement start: sent only in free mode (the server rejects it
     // otherwise) and only when the field's value differs from the stored start,
     // so a notes save cannot revert a timeline drag (RF-90, Codex B-1).
@@ -6301,22 +6346,32 @@ function TrackInspector({
         displayRpm: trimmedRpm === '' ? null : Number(trimmedRpm),
         holdCount: trimmedHolds === '' ? null : Number(trimmedHolds),
         ...(parsedDuration !== roundedBaseDurationMs ? { durationMsOverride: parsedDuration } : {}),
-        clipStartMs,
+        ...(clipStartMs !== undefined ? { clipStartMs } : {}),
         clipEndMs,
-        beatAnchorMs,
+        ...(beatAnchorMs !== undefined ? { beatAnchorMs } : {}),
         ...(startOffsetMs !== undefined ? { startOffsetMs } : {}),
         notes: notes.trim() === '' ? null : notes.trim(),
       });
       // A sent start now shows what the server stored, which may be clamped
       // (even back to the unchanged value). Text typed while the save was in
       // flight is a newer edit and is kept.
+      const saved = JSON.parse(draft) as Record<string, string>;
+      if (clipStartMs !== undefined && clipStartRef.current === clipStart) {
+        const storedText = anchorFieldValue(updated?.clipStartMs ?? clipStartMs);
+        setClipStart(storedText);
+        saved.clipStart = storedText;
+      }
+      if (beatAnchorMs !== undefined && downbeatRef.current === downbeat) {
+        const storedText = anchorFieldValue(updated?.beatAnchorMs ?? beatAnchorMs);
+        setDownbeat(storedText);
+        saved.downbeat = storedText;
+      }
       if (startOffsetMs !== undefined && startAtRef.current === submittedStartAt) {
         const storedText = startAtFieldValue(updated?.startOffsetMs ?? startOffsetMs);
         setStartAt(storedText);
-        setSavedDraft(JSON.stringify({ ...(JSON.parse(draft) as object), startAt: storedText }));
-      } else {
-        setSavedDraft(draft);
+        saved.startAt = storedText;
       }
+      setSavedDraft(JSON.stringify(saved));
       setJustSaved(true);
       onSaved();
     } catch (e) {
