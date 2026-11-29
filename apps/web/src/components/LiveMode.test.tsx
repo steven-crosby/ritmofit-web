@@ -1278,6 +1278,46 @@ describe('LiveMode waiting panel grace', () => {
     }
   });
 
+  it('reserves a pinned recovery panel above focused and revealed Full List rows (RF-222)', async () => {
+    const stalled = { current: false };
+    let transport: NonNullable<AdapterEvents['onTransportState']> = () => {};
+    await startTeaching((events) => {
+      transport = (state) => events.onTransportState?.(state);
+      return playingTransportAdapter(stalled);
+    });
+    fireEvent.click(screen.getByRole('tab', { name: 'Full List' }));
+
+    const shell = document.querySelector<HTMLElement>('.overflow-y-auto')!;
+    const header = shell.querySelector<HTMLElement>('.sticky.top-0')!;
+    const dock = screen.getByRole('region', { name: 'Live transport' });
+    Object.defineProperty(header, 'offsetHeight', { configurable: true, value: 52 });
+    Object.defineProperty(dock, 'offsetHeight', { configurable: true, value: 96 });
+
+    stalled.current = true;
+    act(() => transport('buffering'));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_100);
+    });
+    const recovery = screen.getByRole('status', { name: 'Playback recovery' });
+    Object.defineProperty(recovery, 'offsetHeight', { configurable: true, value: 148 });
+
+    // ResizeObserver is absent in jsdom, so remount the measured layout effect by
+    // changing views after the panel has a representative browser height.
+    fireEvent.click(screen.getByRole('tab', { name: 'Cue-by-Cue' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Full List' }));
+
+    expect(shell.style.getPropertyValue('--live-top-height')).toBe('52px');
+    expect(shell.style.getPropertyValue('--live-recovery-height')).toBe('148px');
+    expect(shell.style.getPropertyValue('--live-bottom-height')).toBe('96px');
+    expect(shell.className).toContain(
+      'scroll-pt-[calc(var(--live-top-height,0px)+var(--live-recovery-height,0px))]',
+    );
+
+    const row = screen.getByRole('button', { name: /Jump to track 2,/ });
+    row.focus();
+    expect(document.activeElement).toBe(row);
+  });
+
   it('keeps a sub-2s buffering gap off the recovery panel and leaves focus put', async () => {
     const stalled = { current: false };
     let transport: NonNullable<AdapterEvents['onTransportState']> = () => {};

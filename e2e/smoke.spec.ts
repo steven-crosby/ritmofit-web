@@ -223,8 +223,18 @@ test('signed-in core loop: build a class, run it live, End Class', async ({ page
   await expect(page.getByRole('heading', { name: CLASS_TITLE })).toBeVisible();
 
   await page.getByRole('button', { name: /Run live/ }).click();
-  await page.getByRole('button', { name: 'Run without music' }).click();
-  await expect(page.getByText('Press play to start', { exact: true })).toBeVisible();
+  // The local fixture connects mock SoundCloud but deliberately cannot complete
+  // official widget playback. Capture that per-provider wait in Full List so CI
+  // covers the pinned recovery layout, not only prompter-only Live.
+  await page.getByRole('button', { name: 'Start class' }).click();
+  await page.getByRole('tab', { name: 'Full List' }).click();
+  await page.clock.fastForward(2_100);
+  await expect(page.getByRole('heading', { name: 'Waiting for music' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Jump to track 1,/ })).toBeVisible();
+  await checkPage(page, 'Live Full List waiting for music');
+  await page.getByRole('button', { name: 'Continue without music' }).click();
+  await page.getByRole('tab', { name: 'Cue-by-Cue' }).click();
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await checkPage(page, 'Live at rest');
 
   await page.getByRole('button', { name: 'Play', exact: true }).click();

@@ -1049,7 +1049,9 @@ export function LiveMode({
   // failure still shows (RF-188).
   const recoveryQuiet = scrubbing && !hasPlaybackFailure;
   // Account for actual chrome height, including wrapped status and section text.
-  // Scroll-to/focus and the recovery scrollport then share the same visible bounds.
+  // In Full List the pinned recovery panel is chrome too: including its measured
+  // height in scroll-padding keeps browser focus scrolling and scrollIntoView
+  // from placing a row behind it.
   useLayoutEffect(() => {
     const shell = liveShellRef.current;
     const header = liveHeaderRef.current;
@@ -1058,16 +1060,25 @@ export function LiveMode({
     const measure = () => {
       shell.style.setProperty('--live-top-height', `${header.offsetHeight}px`);
       shell.style.setProperty('--live-bottom-height', `${transport.offsetHeight}px`);
+      shell.style.setProperty(
+        '--live-recovery-height',
+        view === 'list' && showRecoveryPanel ? `${recoveryRef.current?.offsetHeight ?? 0}px` : '0px',
+      );
     };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
     observer.observe(header);
     observer.observe(transport);
+    if (recoveryRef.current) observer.observe(recoveryRef.current);
     return () => observer.disconnect();
-  }, [phase]);
+  }, [phase, showRecoveryPanel, view]);
 
-  /** Scroll the recovery panel (or the teaching card) into view and focus it. */
+  /**
+   * Reveal recovery or teaching. Cue-by-Cue scrolls the revealed surface to the
+   * top; Full List preserves its position and pins recovery while the shell's
+   * measured scroll padding keeps focused or programmatically revealed rows below it.
+   */
   const reveal = (needsRecovery: boolean, viewChanged: boolean) => {
     // The shell is the one scrollport, so scrolling the panel or the teaching
     // region to its start also takes a scrolled Full List back to row 1. In
@@ -1241,7 +1252,7 @@ export function LiveMode({
     // forcing instructors through every Full List row to pause or change tracks.
     <div
       ref={liveShellRef}
-      className="fixed inset-0 z-50 overflow-y-auto bg-bg-live scroll-pt-[var(--live-top-height,0px)] scroll-pb-[var(--live-bottom-height,0px)]"
+      className="fixed inset-0 z-50 overflow-y-auto bg-bg-live scroll-pt-[calc(var(--live-top-height,0px)+var(--live-recovery-height,0px))] scroll-pb-[var(--live-bottom-height,0px)]"
     >
       <div className="flex min-h-full flex-col">
         {/* The advancing cue, spoken for screen readers — the prompter's core function.
@@ -2266,8 +2277,8 @@ function FullList({
   onSeek: (ms: number) => void;
 }) {
   return (
-    <section className="mx-auto w-full max-w-5xl p-4 sm:p-6">
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+    <section className="mx-auto w-full max-w-5xl p-4 sm:p-6 [@media(max-height:480px)]:p-2">
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3 [@media(max-height:480px)]:sr-only">
         <div>
           <p className="rf-eyebrow text-text-tertiary">Run of show</p>
           <h2 className="mt-1 font-display text-2xl font-semibold text-text-primary">

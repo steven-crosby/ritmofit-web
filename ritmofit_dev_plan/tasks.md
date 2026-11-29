@@ -18,7 +18,7 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| [RF-222](tasks/RF-222.json) Live Full List with the pinned music banner: a focused row is never hidden under it, and short phones keep a row in view | untriaged / task | — | Reproduce pinned playback banner overlap and verify focus and short viewport recovery in the Cloud builder session. Branch fix/rf-222-live-full-list-focus. | checked 2026-11-13 |
+| [RF-222](tasks/RF-222.json) Live Full List with the pinned music banner: a focused row is never hidden under it, and short phones keep a row in view | untriaged / task | — | Independently exercise pinned Full List focus and 390 × 480 geometry in Cloud. Review exact implementation head and rerun the hosted gate. | checked 2026-11-13; checked 2026-11-29 |
 
 ## Blocked / waiting
 
