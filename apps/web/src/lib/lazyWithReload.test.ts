@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadChunkWithReload } from './lazyWithReload.js';
+import { lazyWithReloadAndPreload, loadChunkWithReload } from './lazyWithReload.js';
 
 /** Minimal in-memory stand-in for the sessionStorage methods we use. */
 function fakeStorage(initial: Record<string, string> = {}) {
@@ -57,5 +57,30 @@ describe('loadChunkWithReload', () => {
 
     await expect(loadChunkWithReload(() => Promise.reject(err), storage, reload)).rejects.toBe(err);
     expect(reload).not.toHaveBeenCalled();
+  });
+});
+
+describe('lazyWithReloadAndPreload', () => {
+  it('warms a chunk once without re-running a successful factory', async () => {
+    const factory = vi.fn(async () => ({ default: () => null }));
+    const chunk = lazyWithReloadAndPreload(factory);
+
+    await chunk.preload();
+    await chunk.preload();
+
+    expect(factory).toHaveBeenCalledTimes(1);
+  });
+
+  it('swallows a failed background preload and leaves a fresh attempt available', async () => {
+    const factory = vi
+      .fn<() => Promise<{ default: () => null }>>()
+      .mockRejectedValueOnce(new Error('stale background chunk'))
+      .mockResolvedValueOnce({ default: () => null });
+    const chunk = lazyWithReloadAndPreload(factory);
+
+    await expect(chunk.preload()).resolves.toBeUndefined();
+    await expect(chunk.preload()).resolves.toBeUndefined();
+
+    expect(factory).toHaveBeenCalledTimes(2);
   });
 });

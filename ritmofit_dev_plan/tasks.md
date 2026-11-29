@@ -18,7 +18,7 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| [RF-209](tasks/RF-209.json) Live queue follow-ups from the #746 final review: Retry note, chunk error boundary, fallback, preload | P3 / task | — | Owner approved review-only implementation on 2026-11-29. Cloud builder owns Live queue read state and LiveWorkspace loading recovery on fix/rf-209-live-queue-recovery. Run focused tests, the hosted gate and independent review before asking for merge approval. | checked 2026-11-07 |
+| [RF-209](tasks/RF-209.json) Live queue follow-ups from the #746 final review: Retry note, chunk error boundary, fallback, preload | P3 / task | — | Owner approved review-only implementation on 2026-11-29. Cloud builder owns Live queue read state and LiveWorkspace loading recovery on fix/rf-209-live-queue-recovery. Run focused tests, the hosted gate and independent review before asking for merge approval. | checked 2026-11-07; checked 2026-11-29 |
 
 ## Blocked / waiting
 

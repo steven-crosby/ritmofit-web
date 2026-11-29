@@ -71,6 +71,8 @@ export function LiveWorkspace({
   // dependency (which would re-run the effect as each card resolves).
   const payloadsRef = useRef(payloads);
   payloadsRef.current = payloads;
+  const candidateIdsRef = useRef(new Set(candidates.map((cls) => cls.id)));
+  candidateIdsRef.current = new Set(candidates.map((cls) => cls.id));
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -83,16 +85,24 @@ export function LiveWorkspace({
   // may land, and only while the class is still in the queue. A Retry racing a candidate
   // change, or a class removed and added back, never leaves a stale or orphan result.
   const readTokens = useRef<Record<string, number>>({});
+  const nextReadToken = useRef(0);
   // The ranking holds until the instructor acts (RF-201, owner default 2026-11-06): a
   // retried card ranks by the result it had before its Retry, so it keeps its place and
   // the copper does not move. A candidate change or a new ordering ranks from the latest.
   const [heldRank, setHeldRank] = useState<Record<string, LivePayloadState>>({});
   const [retryNote, setRetryNote] = useState('');
   const read = useCallback((classId: string, retry?: string) => {
-    const token = (readTokens.current[classId] ?? 0) + 1;
+    // Tokens are lifetime identities, not per-class counters. Pruning and later
+    // re-adding an id can therefore never make an old read current again.
+    const token = ++nextReadToken.current;
     readTokens.current[classId] = token;
     return readLivePayload(classId).then((state) => {
-      if (!mountedRef.current || readTokens.current[classId] !== token) return;
+      if (
+        !mountedRef.current ||
+        !candidateIdsRef.current.has(classId) ||
+        readTokens.current[classId] !== token
+      )
+        return;
       setPayloads((prev) => (classId in prev ? { ...prev, [classId]: state } : prev));
       if (retry !== undefined)
         setRetryNote(
@@ -118,6 +128,10 @@ export function LiveWorkspace({
   // are preserved across re-runs so a list refresh doesn't re-flash loaded cards.
   const candidateKey = candidates.map((cls) => cls.id).join(',');
   useEffect(() => {
+    const candidateIds = new Set(candidates.map((cls) => cls.id));
+    for (const classId of Object.keys(readTokens.current)) {
+      if (!candidateIds.has(classId)) delete readTokens.current[classId];
+    }
     setPayloads((prev) => {
       const next: Record<string, LivePayloadState> = {};
       for (const cls of candidates) {
@@ -127,6 +141,9 @@ export function LiveWorkspace({
       return next;
     });
     setHeldRank({});
+    // A candidate change supersedes any card Retry. Do not leave its in-flight
+    // announcement behind while the replacement queue is being checked.
+    setRetryNote('');
     for (const cls of candidates)
       if (payloadsRef.current[cls.id]?.status !== 'ready') void read(cls.id);
     // Keyed on candidateKey — the candidate id set — so the fetch re-runs only when

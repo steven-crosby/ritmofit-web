@@ -6352,6 +6352,7 @@ describe('Live queue readiness Retry races (RF-201)', () => {
     // A candidate change while the Retry is in flight reads Beta again.
     view.rerender(queue([alpha, beta, gamma]));
     await waitFor(() => expect(reads).toHaveLength(2));
+    expect(screen.queryByText('Checking readiness for Beta ride…')).toBeNull();
 
     // The newer read fails; the older Retry then lands ready. The older one is dropped.
     await act(async () => {
@@ -6373,18 +6374,30 @@ describe('Live queue readiness Retry races (RF-201)', () => {
     const view = render(queue([alpha, beta]));
     fireEvent.click(await screen.findByRole('button', { name: 'Retry readiness — Beta ride' }));
     view.rerender(queue([alpha]));
-    await act(async () => {
-      reads[0]!.resolve(payload());
-      await reads[0]!.promise;
-    });
 
-    // Added back, Beta is read again instead of showing the removed Retry's result.
+    // Added back while the removed lifetime's Retry is still pending, Beta is
+    // read again instead of waiting for that orphan read.
     view.rerender(queue([alpha, beta]));
     await waitFor(() => expect(reads).toHaveLength(2));
     const betaCard = screen
       .getAllByRole('article')
       .find((card) => card.textContent?.includes('Beta ride'))!;
     expect(betaCard.getAttribute('aria-busy')).toBe('true');
+    expect(screen.queryByRole('button', { name: 'Preflight Beta ride' })).toBeNull();
+
+    // Fail the re-added class's first lifetime read, then Retry it. Its Retry
+    // must not reuse the removed lifetime's identity.
+    await act(async () => {
+      reads[1]!.reject(new Error('still failing'));
+      await reads[1]!.promise.catch(() => {});
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry readiness — Beta ride' }));
+    await waitFor(() => expect(reads).toHaveLength(3));
+    await act(async () => {
+      reads[0]!.resolve(payload());
+      await reads[0]!.promise;
+    });
+    expect(screen.getByRole('button', { name: 'Checking readiness — Beta ride' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Preflight Beta ride' })).toBeNull();
   });
 });

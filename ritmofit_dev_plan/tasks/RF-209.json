@@ -22,6 +22,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/746",
       "summary": "Final review of 4c7b5eb: no significant findings; these five logged as non-blocking in a PR comment before the merge.",
       "checkedOn": "2026-11-07"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/826",
+      "summary": "Cloud product candidate submitted for hosted CI and independent review in the 2026-11-29 review-only run.",
+      "checkedOn": "2026-11-29"
     }
   ],
   "resolution": null,
