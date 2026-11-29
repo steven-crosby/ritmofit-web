@@ -183,6 +183,7 @@ import { LibraryOrganizeControls, TagFilter } from './LibraryOrganize.js';
 import { LoadingSkeleton, RecoveryState, RETRY_BUTTON_CLASS, StatusLabel } from './SharedState.js';
 import { ProviderCapabilityLedger } from './ProviderCapabilityLedger.js';
 import { ClassCoverArt, TrackArt } from './TrackArt.js';
+import { LiveWorkspaceLayout } from './LiveWorkspaceLayout.js';
 
 // Code-split the heavy, interaction-gated surfaces into their own chunks so the
 // initial builder paint doesn't ship Live mode, the choreography editor, or the
@@ -1547,24 +1548,30 @@ export function Dashboard({
 
 function LiveWorkspaceFrame({ children }: { children: ReactNode }) {
   return (
-    <section className="min-w-0">
-      <div className="min-w-0">
-        <h2 className="font-display text-2xl font-semibold tracking-[-0.02em] text-text-primary">
-          Teach a class
-        </h2>
-        <p className="mt-1 font-ui text-sm text-text-secondary">
-          Press Preflight on the one you want.
-        </p>
-      </div>
-      <div className="mt-4">{children}</div>
-    </section>
+    <LiveWorkspaceLayout
+      controls={
+        <div
+          aria-hidden="true"
+          className="h-11 w-full shrink-0 rounded-control bg-bg-sunken motion-safe:animate-pulse sm:w-52 sm:rounded-pill"
+        />
+      }
+    >
+      {children}
+    </LiveWorkspaceLayout>
   );
 }
 
 function LiveWorkspaceLoading() {
   return (
     <LiveWorkspaceFrame>
-      <LoadingSkeleton label="Loading Live" rows={3} />
+      <LoadingSkeleton label="Loading Live" rows={1} />
+      {[1, 2, 3].map((row) => (
+        <span
+          key={row}
+          aria-hidden="true"
+          className="block h-16 rounded-card border border-border-subtle bg-bg-raised motion-safe:animate-pulse"
+        />
+      ))}
     </LiveWorkspaceFrame>
   );
 }
@@ -1594,6 +1601,7 @@ class LiveChunkBoundary extends Component<{ children: ReactNode }, { failed: boo
           primaryAction={
             <button
               type="button"
+              autoFocus
               className={RETRY_BUTTON_CLASS}
               onClick={() => window.location.reload()}
             >

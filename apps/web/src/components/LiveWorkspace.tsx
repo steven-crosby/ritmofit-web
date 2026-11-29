@@ -23,6 +23,7 @@ import type { ListStatus } from '../lib/library-state.js';
 import { ClassPulse } from './ClassPulse.js';
 import { ClassReadinessSummary } from './ClassReadinessSummary.js';
 import { LoadingSkeleton, RecoveryState, RETRY_BUTTON_CLASS } from './SharedState.js';
+import { LiveWorkspaceLayout } from './LiveWorkspaceLayout.js';
 
 /**
  * Per-class run-payload fetch state for the Live queue. A class is only ever
@@ -183,18 +184,10 @@ export function LiveWorkspace({
             `${summary.runnable} of ${candidates.length} ${candidates.length === 1 ? 'class' : 'classes'} can run live: every track has a length.`;
 
   return (
-    <section className="min-w-0">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <h2 className="font-display text-2xl font-semibold tracking-[-0.02em] text-text-primary">
-            Teach a class
-          </h2>
-          <p className="mt-1 font-ui text-sm text-text-secondary">
-            Press Preflight on the one you want.
-          </p>
-        </div>
-        {/* Same two orderings, same session setting, same words as Classes — the
-            queue must not invent a second ranking vocabulary. */}
+    <LiveWorkspaceLayout
+      controls={
+        // Same two orderings, same session setting, same words as Classes — the
+        // queue must not invent a second ranking vocabulary.
         <div role="group" aria-label="Order the queue by" className="flex shrink-0 flex-wrap gap-2">
           {CLASS_ORDERING_OPTIONS.map((option) => {
             const active = option.value === ordering;
@@ -219,54 +212,54 @@ export function LiveWorkspace({
             );
           })}
         </div>
-      </div>
-      <p className="sr-only" aria-live="polite" aria-atomic="true">
-        {liveStatus}
-      </p>
-      {/* A card's Retry: its start and its outcome (RF-201), not only aria-busy. */}
-      <p className="sr-only" role="status">
-        {retryNote}
-      </p>
-
-      {/* Short rows, two columns from lg. The shape is a sparkline on the row,
-          so a phone shows several classes instead of one tall card. */}
-      <div className="mt-4 grid gap-2 lg:grid-cols-2">
-        {status === 'loading' ? (
-          <LoadingSkeleton label="Loading classes" rows={3} className="lg:col-span-2" />
-        ) : status === 'error' ? (
-          <RecoveryState
-            kind="unavailable"
-            compact
-            role="alert"
-            title="Your classes didn't load."
-            event="Ritmo could not read the class list. This is not an empty account."
-            safety="No class was removed."
-            className="lg:col-span-2"
-            primaryAction={
-              <button type="button" className={RETRY_BUTTON_CLASS} onClick={onRetry}>
-                Retry
-              </button>
-            }
-          />
-        ) : candidates.length === 0 ? (
-          <p className="font-ui text-sm text-text-tertiary">
-            No classes with tracks yet. Add tracks in Classes, then come back here.
+      }
+      announcements={
+        <>
+          <p className="sr-only" aria-live="polite" aria-atomic="true">
+            {liveStatus}
           </p>
-        ) : (
-          ordered.map((cls, index) => (
-            <LiveQueueCard
-              key={cls.id}
-              cls={cls}
-              state={payloads[cls.id]}
-              primary={allResolved && index === 0}
-              onRun={() => onRunClass(cls.id)}
-              onEdit={() => void onOpenClass(cls)}
-              onRetry={() => retryOne(cls)}
-            />
-          ))
-        )}
-      </div>
-    </section>
+          {/* A card's Retry: its start and its outcome (RF-201), not only aria-busy. */}
+          <p className="sr-only" role="status">
+            {retryNote}
+          </p>
+        </>
+      }
+    >
+      {status === 'loading' ? (
+        <LoadingSkeleton label="Loading classes" rows={3} className="lg:col-span-2" />
+      ) : status === 'error' ? (
+        <RecoveryState
+          kind="unavailable"
+          compact
+          role="alert"
+          title="Your classes didn't load."
+          event="Ritmo could not read the class list. This is not an empty account."
+          safety="No class was removed."
+          className="lg:col-span-2"
+          primaryAction={
+            <button type="button" className={RETRY_BUTTON_CLASS} onClick={onRetry}>
+              Retry
+            </button>
+          }
+        />
+      ) : candidates.length === 0 ? (
+        <p className="font-ui text-sm text-text-tertiary">
+          No classes with tracks yet. Add tracks in Classes, then come back here.
+        </p>
+      ) : (
+        ordered.map((cls, index) => (
+          <LiveQueueCard
+            key={cls.id}
+            cls={cls}
+            state={payloads[cls.id]}
+            primary={allResolved && index === 0}
+            onRun={() => onRunClass(cls.id)}
+            onEdit={() => void onOpenClass(cls)}
+            onRetry={() => retryOne(cls)}
+          />
+        ))
+      )}
+    </LiveWorkspaceLayout>
   );
 }
 
