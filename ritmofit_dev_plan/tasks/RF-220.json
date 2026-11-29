@@ -3,7 +3,7 @@
   "id": "RF-220",
   "title": "Playlist error states share one classifier and one caution alert",
   "kind": "task",
-  "status": "backlog",
+  "status": "in_progress",
   "priority": "untriaged",
   "parent": null,
   "dependsOn": [],
@@ -13,7 +13,7 @@
     "Dashboard RF-74 tests build ApiError failures without reparenting the mocked ApiError prototype.",
     "Optional, owner call: Manage connections from the playlist dialog keeps the chosen template and playlist after reconnecting."
   ],
-  "nextAction": "Non-blocking findings from the #764 final review (2026-11-13), cleanup only. Propose the shared helper and component, then implement with the existing RF-74 tests as the regression net.",
+  "nextAction": "Codex Cloud on fix/rf-220-playlist-errors: share the playlist error classifiers and caution presentation, then run the RF-74 regressions and capture the affected views.",
   "blocker": null,
   "evidence": [
     {
