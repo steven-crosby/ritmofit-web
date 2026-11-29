@@ -13,7 +13,7 @@
     "The e2e smoke shows the Waiting for music banner in Full List, so CI screenshots cover the pinned layout.",
     "The reveal doc comment in LiveMode.tsx describes what Full List does."
   ],
-  "nextAction": "Parked after two fix rounds. Before another implementation round, confirm scope for the Full List label-in-name finding. Repair or separately dispose of the accessible name mismatch without masking the axe rule, then rerun desktop and phone smoke and prove actual focus and whole-row geometry at 390 × 480. Keep the draft open.",
+  "nextAction": "Parked after the one additional owner-approved fix round. Waiting-state axe passes in hosted Chromium. Resolve the 390 × 480 stopped-state geometry: after Shift+Tab from the transport, the focused track 2 row ends at 459 px against a 380 px limit. Test a middle row under pinned recovery with both keyboard focus and explicit scrolling; the two-track fixture does not prove that case. Keep the axe rule enabled and the draft open.",
   "blocker": null,
   "evidence": [
     {
@@ -38,6 +38,12 @@
       "kind": "test",
       "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46301615728",
       "summary": "Hosted verification on a59f984a stopped on both desktop and phone at the Waiting for music Full List axe scan. Label-in-name mismatch on Jump to track 1, Instinct. Hard-failure row geometry was not reached.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46320876225",
+      "summary": "On be717110faa235ef297bcad5771a9e3fa920562e, desktop passed and both viewports passed the Waiting for music axe check. The 390 × 480 Playback stopped keyboard case focused the second track, then failed whole-row geometry (459 px vs max 380 px). The later programmatic scroll and stopped-state axe checks were not reached.",
       "checkedOn": "2026-11-29"
     }
   ],
