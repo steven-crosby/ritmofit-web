@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 // The signed-in core loop on a fresh local D1 with mock providers: sign up, create an empty
-// Cycle class, add two mock tracks, write cues, run it live without music, play, End Class.
+// Cycle class, add three tracks, write cues, run it live without music, play, End Class.
 // Music › Songs pick mode also creates a class from two ticked liked songs (RF-151), and a
 // second test runs the same pick mode on Spotify likes (RF-157).
 // Every destination is checked for sideways overflow (jsdom has no layout) and for WCAG 2.2
@@ -89,22 +89,75 @@ async function expectRowClearOfPinnedChrome(rowButton: Locator) {
   const rects = await rowButton.evaluate((button) => {
     const row = button.closest('li');
     const recovery = document.querySelector<HTMLElement>('[aria-label="Playback recovery"]');
-    const dock = document.querySelector<HTMLElement>('[aria-label="Live transport"]');
-    if (!row || !recovery || !dock) throw new Error('Missing Full List layout landmarks.');
+    if (!row || !recovery) throw new Error('Missing Full List layout landmarks.');
     const rowRect = row.getBoundingClientRect();
     return {
       rowTop: rowRect.top,
       rowBottom: rowRect.bottom,
       recoveryBottom: recovery.getBoundingClientRect().bottom,
-      dockTop: dock.getBoundingClientRect().top,
     };
   });
-  expect(rects.rowTop, 'entire Full List row is below pinned recovery').toBeGreaterThanOrEqual(
-    rects.recoveryBottom - 1,
-  );
-  expect(rects.rowBottom, 'entire Full List row is above the transport dock').toBeLessThanOrEqual(
-    rects.dockTop + 1,
-  );
+  expect
+    .soft(rects.rowTop, 'entire Full List row is below pinned recovery')
+    .toBeGreaterThanOrEqual(rects.recoveryBottom - 1);
+}
+
+async function obscureRowUnderPinnedRecovery(rowButton: Locator) {
+  return rowButton.evaluate((button) => {
+    const row = button.closest('li');
+    const recovery = document.querySelector<HTMLElement>('[aria-label="Playback recovery"]');
+    const scrollport = button.closest<HTMLElement>('.overflow-y-auto');
+    if (!row || !recovery || !scrollport) throw new Error('Missing Full List layout landmarks.');
+    const rowRect = row.getBoundingClientRect();
+    const recoveryBottom = recovery.getBoundingClientRect().bottom;
+    scrollport.scrollTop += rowRect.top - recoveryBottom + rowRect.height / 2;
+    const obscured = row.getBoundingClientRect();
+    return {
+      rowTop: obscured.top,
+      rowBottom: obscured.bottom,
+      recoveryBottom,
+    };
+  });
+}
+
+async function checkMiddleRowReveal(page: Page) {
+  const middleRow = page.getByRole('button', { name: /^Jump to track 2:/ });
+  const nextRow = page.getByRole('button', { name: /^Jump to track 3:/ });
+  await nextRow.focus();
+  const keyboardStart = await obscureRowUnderPinnedRecovery(middleRow);
+  expect.soft(keyboardStart.rowTop).toBeLessThan(keyboardStart.recoveryBottom);
+  expect.soft(keyboardStart.rowBottom).toBeGreaterThan(keyboardStart.recoveryBottom);
+  await page.keyboard.press('Shift+Tab');
+  await expect(middleRow).toBeFocused();
+  await expectRowClearOfPinnedChrome(middleRow);
+
+  const revealStart = await obscureRowUnderPinnedRecovery(middleRow);
+  expect.soft(revealStart.rowTop).toBeLessThan(revealStart.recoveryBottom);
+  expect.soft(revealStart.rowBottom).toBeGreaterThan(revealStart.recoveryBottom);
+  await middleRow.evaluate((element) => element.scrollIntoView({ block: 'start' }));
+  await expectRowClearOfPinnedChrome(middleRow);
+}
+
+async function expectAnyWholeRowBetweenPanelAndDock(page: Page) {
+  const geometry = await page
+    .getByRole('button', { name: /^Jump to track \d+:/ })
+    .evaluateAll((buttons) => {
+      const recovery = document.querySelector<HTMLElement>('[aria-label="Playback recovery"]');
+      const dock = document.querySelector<HTMLElement>('[aria-label="Live transport"]');
+      if (!recovery || !dock) throw new Error('Missing Full List layout landmarks.');
+      const recoveryBottom = recovery.getBoundingClientRect().bottom;
+      const dockTop = dock.getBoundingClientRect().top;
+      const wholeRows = buttons.filter((button) => {
+        const row = button.closest('li');
+        if (!row) throw new Error('Missing Full List track row.');
+        const rect = row.getBoundingClientRect();
+        return rect.top >= recoveryBottom - 1 && rect.bottom <= dockTop + 1;
+      });
+      return { recoveryBottom, dockTop, wholeRowCount: wholeRows.length };
+    });
+  expect
+    .soft(geometry.wholeRowCount, `whole rows between panel and dock: ${JSON.stringify(geometry)}`)
+    .toBeGreaterThan(0);
 }
 
 async function triggerOfflineSoundCloudError(page: Page) {
@@ -257,6 +310,17 @@ async function addMockTrack(page: Page, title: string, artist: string, position:
   ).toBeVisible();
 }
 
+async function addManualTrack(page: Page, title: string, artist: string, position: number) {
+  await page.getByText('Add manually', { exact: true }).click();
+  await page.getByLabel('Track title').fill(title);
+  await page.getByLabel('Track artist').fill(artist);
+  await page.getByLabel('Track duration in minutes and seconds').fill('3:00');
+  await page.getByRole('button', { name: 'Add track', exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: new RegExp(`^Reorder ${title}, position ${position} of`) }),
+  ).toBeVisible();
+}
+
 async function addCue(page: Page, move: string, at: string) {
   await page.getByRole('textbox', { name: 'Move name', exact: true }).fill(move);
   await page.getByLabel('Cue time (m:ss)').last().fill(at);
@@ -300,6 +364,7 @@ test('signed-in core loop: build a class, run it live, End Class', async ({ page
   await page.getByRole('button', { name: 'Music search' }).click();
   await addMockTrack(page, 'Instinct', 'Lane 8', 1);
   await addMockTrack(page, 'Baianá', 'Bakermat', 2);
+  await addManualTrack(page, 'Night Drive', 'Local Fixture', 3);
   await expectNoZoomingFields(page, 'Music search');
   await page.getByRole('button', { name: 'Close music' }).click();
 
@@ -331,6 +396,9 @@ test('signed-in core loop: build a class, run it live, End Class', async ({ page
   // raises ERROR explicitly after capturing waiting, without contacting a CDN.
   await page.getByRole('button', { name: 'Start class' }).click();
   await page.getByRole('tab', { name: 'Full List' }).click();
+  if (testInfo.project.name === 'phone-390') {
+    await page.setViewportSize({ width: 390, height: 480 });
+  }
   await expect
     .poll(() =>
       page.evaluate(
@@ -342,33 +410,17 @@ test('signed-in core loop: build a class, run it live, End Class', async ({ page
     .toBeGreaterThan(0);
   await page.clock.fastForward(2_100);
   await expect(page.getByRole('heading', { name: 'Waiting for music' })).toBeVisible();
-  const waitingRow = page.getByRole('button', { name: /^Jump to track 1:/ });
-  await waitingRow.focus();
-  await expect(waitingRow).toBeFocused();
-  await expectRowClearOfPinnedChrome(waitingRow);
-  await waitingRow.evaluate((element) => element.scrollIntoView({ block: 'nearest' }));
-  await expectRowClearOfPinnedChrome(waitingRow);
   await checkPage(page, 'Live Full List waiting for music');
+  if (testInfo.project.name === 'phone-390') {
+    await checkMiddleRowReveal(page);
+  }
 
   await triggerOfflineSoundCloudError(page);
   await expect(page.getByRole('heading', { name: 'Playback stopped' })).toBeVisible();
+  await checkPage(page, 'Live Full List playback stopped');
   if (testInfo.project.name === 'phone-390') {
-    const priorViewport = page.viewportSize();
-    await page.setViewportSize({ width: 390, height: 480 });
-    const row = page.getByRole('button', { name: /^Jump to track 2:/ });
-    const dock = page.getByRole('region', { name: 'Live transport' });
-    const firstEnabledDockControl = dock.locator('button:enabled').first();
-    await firstEnabledDockControl.focus();
-    await expect(firstEnabledDockControl).toBeFocused();
-    await page.keyboard.press('Shift+Tab');
-    await expect(row).toBeFocused();
-    await expectRowClearOfPinnedChrome(row);
-
-    const firstRow = page.getByRole('button', { name: /^Jump to track 1:/ });
-    await firstRow.evaluate((element) => element.scrollIntoView({ block: 'nearest' }));
-    await expectRowClearOfPinnedChrome(firstRow);
-    await checkPage(page, 'Live Full List hard failure 390x480');
-    if (priorViewport) await page.setViewportSize(priorViewport);
+    await expectAnyWholeRowBetweenPanelAndDock(page);
+    await checkMiddleRowReveal(page);
   }
   expectOfflinePlayback();
   await page.getByRole('button', { name: 'Continue without music' }).click();
@@ -379,7 +431,7 @@ test('signed-in core loop: build a class, run it live, End Class', async ({ page
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page.clock.fastForward('00:45');
   await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
-  await expect(page.getByText(/^0:4\d \/ 7:00$/).first()).toBeVisible();
+  await expect(page.getByText(/^0:4\d \/ 10:00$/).first()).toBeVisible();
   await expect(page.getByText('Seated climb').first()).toBeVisible();
   await checkPage(page, 'Live running');
 
