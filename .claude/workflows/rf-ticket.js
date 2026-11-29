@@ -198,7 +198,7 @@ const PUBLISH = {
       'Verbatim output of git diff --no-ext-diff --unified=100000 <reviewed head SHA>..HEAD -- ritmofit_dev_plan/tasks/<RF>.json',
     ),
     approvalCheck: text(
-      'The single JSON line printed by scripts/rf-ticket-publish-check.mjs for the reviewed and published heads',
+      'The single JSON line printed by scripts/rf-ticket-publish-check.mjs for the reviewed and published heads, including its validated dispositions',
     ),
     summary: text('One line'),
   },
@@ -235,7 +235,14 @@ const sameSha = (a, b) =>
   (a.toLowerCase().startsWith(b.toLowerCase()) || b.toLowerCase().startsWith(a.toLowerCase()));
 const short = (sha) => (typeof sha === 'string' ? sha.slice(0, 12) : String(sha));
 
-function validApprovalCheck(output, reviewedHead, publishedHead, nameStatus, ticketRecordDiff) {
+function validApprovalCheck(
+  output,
+  reviewedHead,
+  publishedHead,
+  dispositions,
+  nameStatus,
+  ticketRecordDiff,
+) {
   if (typeof output !== 'string' || !output.trim() || output.trim().includes('\n')) return false;
   try {
     const report = JSON.parse(output);
@@ -245,6 +252,8 @@ function validApprovalCheck(output, reviewedHead, publishedHead, nameStatus, tic
       !/^[0-9a-f]{40}$/i.test(report.base) ||
       !/^[0-9a-f]{40}$/i.test(report.head) ||
       !Array.isArray(report.additions) ||
+      !Array.isArray(report.dispositions) ||
+      !Array.isArray(dispositions) ||
       typeof report.nameStatus !== 'string' ||
       typeof report.ticketRecordDiff !== 'string' ||
       typeof nameStatus !== 'string' ||
@@ -252,6 +261,12 @@ function validApprovalCheck(output, reviewedHead, publishedHead, nameStatus, tic
     ) {
       return false;
     }
+    const canonicalDispositions = (items) =>
+      items.map((item) => ({
+        finding: item?.finding,
+        handling: item?.handling,
+        detail: item?.detail,
+      }));
     return (
       report &&
       report.approved === true &&
@@ -259,6 +274,8 @@ function validApprovalCheck(output, reviewedHead, publishedHead, nameStatus, tic
       sameSha(report.base, reviewedHead) &&
       sameSha(report.head, publishedHead) &&
       report.additions.every((id) => typeof id === 'string' && RF_ID.test(id)) &&
+      JSON.stringify(canonicalDispositions(report.dispositions)) ===
+        JSON.stringify(canonicalDispositions(dispositions)) &&
       Number.isInteger(report.filesChanged) &&
       report.nameStatus === nameStatus &&
       report.ticketRecordDiff === ticketRecordDiff
@@ -555,13 +572,15 @@ const published = await agent(
 );
 if (!published) {
   return {
-    status: 'failed',
+    status: 'needs-review',
     rf,
     branch: build.branch,
     prUrl: build.prUrl,
     reviewedHeadSha: build.headSha,
+    headSha: build.headSha,
+    unreviewedFiles: ['<publish helper returned no response>'],
     reason:
-      'Publish returned no result; check the PR body and draft state before re-running publish.',
+      'Publish returned no result, so success cannot be established; check the PR body and draft state before re-running publish.',
   };
 }
 // A push after the review keeps it only if it touches records and the board (AGENTS.md).
@@ -570,6 +589,7 @@ const approvalValid = validApprovalCheck(
   published.approvalCheck,
   build.headSha,
   published.headSha,
+  published.dispositions,
   changedSinceReview,
   published.ticketRecordDiff,
 );

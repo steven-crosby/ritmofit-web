@@ -88,6 +88,14 @@ test('real git check accepts the unchanged head and an evidence-only ticket edit
     ]).status,
     0,
   );
+  const receipt = JSON.parse(
+    check(cwd, base, [
+      { detail: 'Fixed in round two.', handling: 'fixed here', finding: 'Already fixed' },
+    ]).stdout,
+  );
+  assert.deepEqual(receipt.dispositions, [
+    { finding: 'Already fixed', handling: 'fixed here', detail: 'Fixed in round two.' },
+  ]);
   await changeRecord(cwd, 'RF-252', (record) => ({
     ...record,
     evidence: [

@@ -56,7 +56,7 @@ async function loadPublishedTasks(cwd, head) {
   }
 }
 
-function filedTaskIds(dispositions) {
+function validateDispositions(dispositions) {
   if (!Array.isArray(dispositions)) throw new Error('dispositions must be an array');
   const handlingValues = new Set([
     'fixed here',
@@ -65,6 +65,7 @@ function filedTaskIds(dispositions) {
     'dropped',
   ]);
   const ids = [];
+  const validated = [];
   for (const disposition of dispositions) {
     if (
       !disposition ||
@@ -77,6 +78,11 @@ function filedTaskIds(dispositions) {
     ) {
       throw new Error('invalid finding disposition');
     }
+    validated.push({
+      finding: disposition.finding,
+      handling: disposition.handling,
+      detail: disposition.detail,
+    });
     if (disposition.handling !== 'P1/P2 task filed in this PR') continue;
     const matches =
       typeof disposition.detail === 'string' ? disposition.detail.match(/RF-[1-9]\d*/g) : null;
@@ -88,7 +94,7 @@ function filedTaskIds(dispositions) {
   if (new Set(ids).size !== ids.length) {
     throw new Error('finding dispositions cite a task more than once');
   }
-  return ids.sort();
+  return { filedTaskIds: ids.sort(), dispositions: validated };
 }
 
 export async function validatePublish({ cwd, base, head, rf, dispositions }) {
@@ -191,7 +197,8 @@ export async function validatePublish({ cwd, base, head, rf, dispositions }) {
       throw new Error(`${id}: added finding must be a Backlog P1/P2 task`);
     }
   }
-  const expected = filedTaskIds(dispositions);
+  const validated = validateDispositions(dispositions);
+  const expected = validated.filedTaskIds;
   if (JSON.stringify(additions.sort()) !== JSON.stringify(expected)) {
     throw new Error(
       `added finding tasks (${additions.join(', ')}) do not match dispositions (${expected.join(', ')})`,
@@ -213,6 +220,7 @@ export async function validatePublish({ cwd, base, head, rf, dispositions }) {
     base: resolvedBase,
     head: resolvedHead,
     additions,
+    dispositions: validated.dispositions,
     filesChanged: changes.length,
     nameStatus,
     ticketRecordDiff,

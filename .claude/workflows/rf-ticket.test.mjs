@@ -43,7 +43,13 @@ function recordDiff(before, after) {
   ].join('\n');
 }
 
-async function dryRun(changedSinceReview, ticketRecordDiff = '', approvalCheck, stageHeads = {}) {
+async function dryRun(
+  changedSinceReview,
+  ticketRecordDiff = '',
+  approvalCheck,
+  stageHeads = {},
+  publishedDispositions,
+) {
   const reviewedStage = stageHeads.reviewed ?? reviewed;
   const publishedStage = stageHeads.published ?? published;
   const additions = (Array.isArray(changedSinceReview) ? changedSinceReview : [])
@@ -52,6 +58,13 @@ async function dryRun(changedSinceReview, ticketRecordDiff = '', approvalCheck, 
   const nameStatus = Array.isArray(changedSinceReview)
     ? changedSinceReview.map((line) => `${line}\n`).join('')
     : changedSinceReview;
+  const dispositions =
+    publishedDispositions ??
+    additions.map((id) => ({
+      finding: `Finding for ${id}`,
+      handling: 'P1/P2 task filed in this PR',
+      detail: `Filed ${id}.`,
+    }));
   const agent = async (_prompt, options) => {
     if (options.agentType === 'rf-builder' && options.phase === 'Build') {
       return {
@@ -82,16 +95,13 @@ async function dryRun(changedSinceReview, ticketRecordDiff = '', approvalCheck, 
       return { headSha: reviewedStage, summary: 'pass', acceptance: [], findings: [] };
     }
     if (options.phase === 'Publish') {
+      if (stageHeads.publishNoResponse) return null;
       return {
         prUrl: 'https://github.com/steven-crosby/ritmofit-web/pull/817',
         headSha: publishedStage,
         ready: false,
         needsOwner: true,
-        dispositions: additions.map((id) => ({
-          finding: `Finding for ${id}`,
-          handling: 'P1/P2 task filed in this PR',
-          detail: `Filed ${id}.`,
-        })),
+        dispositions,
         ownerChecks: [],
         changedSinceReview: nameStatus,
         ticketRecordDiff,
@@ -103,6 +113,7 @@ async function dryRun(changedSinceReview, ticketRecordDiff = '', approvalCheck, 
             base: reviewed,
             head: published,
             additions,
+            dispositions,
             filesChanged: Array.isArray(changedSinceReview) ? changedSinceReview.length : 0,
             nameStatus,
             ticketRecordDiff,
@@ -199,6 +210,13 @@ test('mocked publish workflow binds both verbatim Git strings to the checker rep
     base: reviewed,
     head: published,
     additions: ['RF-999'],
+    dispositions: [
+      {
+        detail: 'Filed RF-999.',
+        handling: 'P1/P2 task filed in this PR',
+        finding: 'Finding for RF-999',
+      },
+    ],
     filesChanged: 2,
     nameStatus: expectedNameStatus,
     ticketRecordDiff: patch,
@@ -226,4 +244,51 @@ test('mocked publish workflow binds both verbatim Git strings to the checker rep
     'needs-review',
   );
   assert.equal((await dryRun(lines, '', JSON.stringify(report))).status, 'needs-review');
+});
+
+test('mocked publish workflow binds every disposition semantically to the checker receipt', async () => {
+  const lines = ['A\tritmofit_dev_plan/tasks/RF-999.json', 'M\tritmofit_dev_plan/tasks.md'];
+  const dispositions = [
+    {
+      finding: 'Finding for RF-999',
+      handling: 'P1/P2 task filed in this PR',
+      detail: 'Filed RF-999.',
+    },
+    { finding: 'Small note', handling: 'dropped', detail: 'Not reproducible.' },
+  ];
+  const report = JSON.stringify({
+    approved: true,
+    rf: 'RF-252',
+    base: reviewed,
+    head: published,
+    additions: ['RF-999'],
+    dispositions: dispositions.map(({ finding, handling, detail }) => ({
+      detail,
+      finding,
+      handling,
+    })),
+    filesChanged: 2,
+    nameStatus: lines.map((line) => `${line}\n`).join(''),
+    ticketRecordDiff: '',
+  });
+  assert.equal((await dryRun(lines, '', report, {}, dispositions)).status, 'published');
+
+  const mismatches = [
+    dispositions.map((item, index) =>
+      index ? item : { ...item, detail: 'Filed RF-998.' },
+    ),
+    dispositions.map((item, index) => (index ? item : { ...item, handling: 'dropped' })),
+    [],
+    dispositions.slice(0, 1),
+    [...dispositions, dispositions[1]],
+  ];
+  for (const mismatch of mismatches) {
+    assert.equal((await dryRun(lines, '', report, {}, mismatch)).status, 'needs-review');
+  }
+});
+
+test('mocked publish workflow returns needs-review when publish gives no response', async () => {
+  const result = await dryRun([], '', undefined, { publishNoResponse: true });
+  assert.equal(result.status, 'needs-review');
+  assert.match(result.reason, /success cannot be established/);
 });

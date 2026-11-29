@@ -31,10 +31,10 @@
     {
       "kind": "test",
       "ref": ".claude/workflows/rf-ticket.test.mjs",
-      "summary": "All 16 focused tests pass with real Git CLI fixtures and mocked workflow coverage: exact Git-object report binding rejects malformed/truncated ticket patches and duplicate, substituted or reordered name-status output; valid evidence-only and newly filed records pass; symlinked valid/invalid CLI invocation executes; module import is side-effect free.",
+      "summary": "All 18 focused tests pass with genuine Git fixtures and mocked workflow coverage: the deterministic receipt semantically binds canonical typed dispositions (including changed task ID, falsely dropped, empty, duplicate, missing and extra cases) as well as the verbatim diffs; valid evidence-only and newly filed records pass; symlinked CLI invocation and the deterministic no-response needs-review result are covered.",
       "checkedOn": "2026-11-29"
     }
   ],
-  "resolution": "Fixed draft PR #817: the CLI direct-invocation guard compares canonical realpaths, and the sandbox-compatible workflow now requires its verbatim name-status output and ticket patch to exactly equal the deterministic Git-object checker report. Superseded heuristic parsing and the parked handoff were removed.",
+  "resolution": "Fixed draft PR #817: the symlink-safe CLI emits canonical validated dispositions in its deterministic Git-object receipt, and the workflow semantically requires every published disposition plus both verbatim Git strings to match that receipt. A missing publish response now deterministically returns needs-review. Superseded heuristic parsing and the parked handoff were removed.",
   "followUps": []
 }
