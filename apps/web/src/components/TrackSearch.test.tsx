@@ -816,10 +816,10 @@ describe('TrackSearch saved-playlists drill-in', () => {
     expect(screen.queryByRole('button', { name: /try again/i })).toBeNull();
   });
 
-  it.each([
+  it.each<[string, number, string]>([
     ['PROVIDER_QUOTA_EXCEEDED', 429, QUOTA_MESSAGE],
     ['PROVIDER_FORBIDDEN', 403, 'Spotify denied access to these playlists.'],
-  ] as const)('shows %s as caution on the playlist index', async (code, status, message) => {
+  ])('shows %s as caution on the playlist index', async (code, status, message) => {
     vi.mocked(api.listPlaylists).mockRejectedValueOnce(new api.ApiError(message, code, status));
     render(<TrackSearch classId="c1" onAdded={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Spotify' }));
