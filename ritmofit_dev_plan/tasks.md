@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-252 tasks. backlog: 81 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 154 · cancelled: 5.
+252 tasks. backlog: 80 · ready: 0 · in_progress: 1 · blocked: 2 · review: 10 · done: 154 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-252](tasks/RF-252.json) rf-ticket's publish check tells added finding records apart from edits to existing records | P2 / task | needs RF-250 | Owner approved Cloud development through a reviewed draft PR on November 28. Continue on fix/rf-252-publish-review. Distinguish newly added findings and evidence-only updates from unreviewed record changes. Verify the four ticket cases with a mocked workflow run. | checked 2026-11-24 |
 
 ## Blocked / waiting
 
@@ -74,7 +74,6 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-205](tasks/RF-205.json) Music Songs: Spotify ▶ preview plays real audio on desktop | P2 / verification | needs RF-92 | After RF-92's Spotify expiry and playback triage, the owner runs the desktop ▶ check against production and records the result here. Created at the owner's request (split from RF-172); Backlog until the owner sets Ready. Follow-up of RF-172, with no parent, so it does not hold RF-138 open behind RF-92. | checked 2026-11-05; checked 2026-11-06 |
 | [RF-232](tasks/RF-232.json) Web Live gets the Mac's keys: Space, ←, → and Esc | P2 / task | needs RF-233 | Agent-created (Neo, 2026-11-20) from the owner's 2026-11-19 decision on the RF-1201 Mac design audit (iOS RF-1213; the Mac side is iOS RF-1212). Backlog until the owner sets Ready. LiveMode.tsx is owner-gated (playback), so the PR gets needs-owner. Two points to settle when it is set Ready: whether Space plays or pauses while a button has focus, or keeps the button's own Space (the view toggle uses Space and Enter today); and whether Esc exits a running class at once, as the web's Exit control does today with no confirmation, or asks first. An open dialog already keeps Esc to itself (Dialog.tsx stops its propagation). | checked 2026-11-20; checked 2026-11-22 |
 | [RF-238](tasks/RF-238.json) On production, Continue with Apple on the sign-in page opens Apple's sign-in | P2 / verification | — | Agent-created (Neo, 2026-11-23) after the b9e8141 deploy. Backlog until the owner sets Ready. The owner's check: CI and the local look used placeholder Apple settings, so nothing has clicked the new button against real Apple. The click handler is unchanged from the button it replaced (#783). | checked 2026-11-23 |
-| [RF-252](tasks/RF-252.json) rf-ticket's publish check tells added finding records apart from edits to existing records | P2 / task | needs RF-250 | Agent-created from #799's second fresh-context review (P2, 2026-11-24): the publish check accepts any path under ritmofit_dev_plan/tasks/, so an edit to an existing record would pass it. The conductor's stage 7 check still catches it. Backlog until the owner sets Ready. | checked 2026-11-24 |
 | [RF-101](tasks/RF-101.json) Owner-gate route authz call sites and CI-config files | P3 / task | needs RF-98 | Owner decides whether to gate route and CI-config files, given every merge already needs per-PR permission. | checked 2026-10-27; recorded |
 | [RF-102](tasks/RF-102.json) Owner approval binds only to a commit the owner actually saw | P3 / task | needs RF-98 | Owner decides whether to harden further (for example, bind to the reviewed SHA named in the approval) given per-PR merge permission is the backstop. | checked 2026-10-27 |
 | [RF-103](tasks/RF-103.json) Task claims stay visible from claim to merge | P3 / task | needs RF-98 | Design a claim signal that survives the draft-to-ready transition (for example, any open PR whose head changes the task record) and update start-session and delegate-task. | checked 2026-10-27 |
