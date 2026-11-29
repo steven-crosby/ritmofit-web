@@ -38,6 +38,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46302912646",
       "summary": "Full hosted pipeline passed on c7db12ad, including both cached module evaluation regression cases.",
       "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-11-29T2147Z-a848b85",
+      "summary": "Songs preview preload recovery shipped in a848b858. The production SPA served the new entry on three consecutive cache-busted fetches.",
+      "checkedOn": "2026-11-29"
     }
   ],
   "resolution": "MusicWorkspace starts one bounded preload per Songs visit. Leaving Songs cancels delayed attempts, and re-entry starts a fresh budget. Retryable fetch failures can issue more requests. For a module evaluation rejected in the current document, background retries cannot re-evaluate it and never reload the page. An explicit preview tap uses the existing one-shot reload guard to fetch a fresh module. A subsequent tap on restored Songs mounts the player. This keeps recovery tied to the instructor action. The co-located helper tests cover retry budget and cancellation.",
