@@ -7,7 +7,7 @@
  * Unknown / not-owned tracks return 404 so a user can't probe another's library.
  */
 import { Hono } from 'hono';
-import { and, eq, gte, isNull, notExists } from 'drizzle-orm';
+import { and, eq, gte, isNull, notExists, sql } from 'drizzle-orm';
 import {
   createTrackSchema,
   updateTrackSchema,
@@ -132,6 +132,40 @@ trackRoutes.patch('/tracks/:id', async (c) => {
           gte(classTrackMoves.anchorMs, body.durationMs),
         ),
       );
+    // A library duration is inherited by every placement without an override.
+    // Reject the write if any such placement in a free timeline would overlap a
+    // sibling after applying both placements' clip windows. Keeping this as a
+    // correlated NOT EXISTS on the UPDATE makes the invariant atomic with the
+    // duration write, just like the choreography bounds below.
+    const overlappingFreePlacement = sql`
+      select 1
+      from class_tracks candidate
+      inner join classes timeline_class on timeline_class.id = candidate.class_id
+      inner join class_tracks sibling
+        on sibling.class_id = candidate.class_id and sibling.id <> candidate.id
+      inner join tracks sibling_track on sibling_track.id = sibling.track_id
+      where candidate.track_id = ${id}
+        and candidate.duration_ms_override is null
+        and timeline_class.timeline_mode = 'free'
+        and coalesce(candidate.start_offset_ms, 0) <
+          coalesce(sibling.start_offset_ms, 0) + max(
+            0,
+            case
+              when sibling.clip_end_ms is not null then
+                min(coalesce(sibling.duration_ms_override, sibling_track.duration_ms, sibling.clip_end_ms), sibling.clip_end_ms)
+              else coalesce(sibling.duration_ms_override, sibling_track.duration_ms, 0)
+            end - sibling.clip_start_ms
+          )
+        and coalesce(sibling.start_offset_ms, 0) <
+          coalesce(candidate.start_offset_ms, 0) + max(
+            0,
+            case
+              when candidate.clip_end_ms is not null then min(${body.durationMs}, candidate.clip_end_ms)
+              else ${body.durationMs}
+            end - candidate.clip_start_ms
+          )
+      limit 1
+    `;
 
     // Keep the guard and write in one SQLite statement. A separate preflight read
     // would leave a race where choreography could be inserted before the update.
@@ -144,6 +178,7 @@ trackRoutes.patch('/tracks/:id', async (c) => {
           notExists(collapsedPlacement),
           notExists(unreachableCue),
           notExists(unreachableMove),
+          notExists(overlappingFreePlacement),
         ),
       )
       .returning({ id: tracks.id });
@@ -151,7 +186,7 @@ trackRoutes.patch('/tracks/:id', async (c) => {
       throw new HttpError(
         422,
         'VALIDATION_ERROR',
-        'Track duration must stay after every clip start, cue, or move in each inherited clipped class placement.',
+        'Track duration must stay after every clip start, cue, or move and must not overlap another track in each inherited clipped class placement.',
       );
     }
   } else {

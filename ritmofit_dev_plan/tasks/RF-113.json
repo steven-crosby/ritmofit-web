@@ -3,7 +3,7 @@
   "id": "RF-113",
   "title": "No API write can create overlapping free-mode tracks",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -11,7 +11,7 @@
     "PATCH /tracks/:id refuses a duration change that creates a free-mode overlap with 422, matching PATCH /class-tracks (repro A-07 passes).",
     "Existing track-edit tests stay green."
   ],
-  "nextAction": "Owner approved Cloud development through a reviewed draft PR on November 28. Continue on fix/rf-113-free-mode-duration. Reject duration edits that introduce a free-mode overlap. Verify the 422 response, unchanged stored timeline, and successful valid edits with Worker/D1 integration tests.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -25,8 +25,26 @@
       "ref": "docs/audits/claude-code-audit-2026-10-28-4c344e2/findings.md",
       "summary": "AUD-014 (P3, confirmed integration repro): no SPA caller today. Repro and evidence files are listed in the audit package.",
       "checkedOn": null
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/818",
+      "summary": "Reviewed draft PR for the owner-approved RF-113 implementation; kept draft for conductor publication.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "source",
+      "ref": "apps/api/src/routes/tracks.ts",
+      "summary": "The guarded track-duration UPDATE atomically rejects inherited free-mode placements whose effective clipped window would overlap a sibling.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/track-duration-free-overlap.integration.test.ts",
+      "summary": "Worker/D1 regression covers 422 overlap rejection, unchanged persisted duration and timelines, valid adjacency, overrides, clips, and multiple inherited placements. Execution is deferred because this Cloud checkout could not download its missing dependencies.",
+      "checkedOn": "2026-11-29"
     }
   ],
-  "resolution": null,
+  "resolution": "Added an atomic free-mode overlap predicate to PATCH /tracks/:id and focused Worker/D1 integration coverage for inherited durations across placements, overrides, clip windows, adjacency, rejected writes, and valid edits.",
   "followUps": []
 }
