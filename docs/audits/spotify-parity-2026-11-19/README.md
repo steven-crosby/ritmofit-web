@@ -19,7 +19,8 @@ reposts ([6], [7]).
   [1][3][6].
 - **A "Platform APIs" layer hides the differences.** It is written in TypeScript, and React hooks
   tell the UI which functions each platform has. Desktop-only native features plug in through it:
-  downloads, offline mode, local files, the C++ playback stack and native login [1].
+  downloads, offline mode, local files, the C++ playback stack and the native desktop login that
+  Spotify documented on 2021-04-07 [1].
 - **What it cost:**
   - separating the web player from Spotify's web servers;
   - reconciling OAuth with native login;
@@ -88,7 +89,7 @@ reposts ([6], [7]).
 | Miniplayer | Yes (PiP) | Yes (Premium) | No | Monetisation [25][26] |
 | Notifications, tray | No | Yes | Push | OS integration [27] (community source) |
 | Fitness hub (Peloton, 2026-04-27) | Not named | Yes | Yes | No reason given [40] |
-| Sign-in | OAuth | Native, browser handoff | Native | Platform [1][41] |
+| Sign-in | OAuth | Native login documented 2021-04-07; browser handoff reported for Windows on 2023-05-07 | Native | Platform [1][41] |
 
 These are identical on web and desktop:
 - layout (Library sidebar, Home, Search, the right-hand Now Playing view);
@@ -124,8 +125,10 @@ These are identical on web and desktop:
 
 ## Sources
 
+This is the documented subset used by the claims above, retained from the research notes; source
+numbers are therefore intentionally nonconsecutive.
+
 1. https://engineering.atspotify.com/2021/4/building-the-future-of-our-desktop-apps (2021-04-07)
-2. https://engineering.atspotify.com/2019/3/building-spotifys-new-web-player (2019-03-25)
 3. https://engineering.atspotify.com/2020/05/spotify-modernizes-client-side-architecture-to-accelerate-service-on-all-devices
 4. https://engineering.atspotify.com/2025/4/how-we-release-the-spotify-app-part-1 (2025-04-17)
 5. https://jobs.lever.co/spotify/813b4b62-429c-42e9-a8f7-59e9412fb287 (undated)

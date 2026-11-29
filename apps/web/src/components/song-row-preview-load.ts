@@ -10,3 +10,51 @@ export const loadSongRowPreview = () =>
 /** A failed preload is tried again after this wait, up to `SONG_ROW_PRELOAD_TRIES` in all. */
 export const SONG_ROW_PRELOAD_RETRY_MS = 2000;
 export const SONG_ROW_PRELOAD_TRIES = 3;
+
+type SongRowPreviewModule = Awaited<ReturnType<typeof loadSongRowPreview>>;
+type SongRowPreviewLoader = () => Promise<SongRowPreviewModule>;
+
+const wait = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const timeout = globalThis.setTimeout(done, ms);
+    function done() {
+      signal?.removeEventListener('abort', cancel);
+      resolve();
+    }
+    function cancel() {
+      globalThis.clearTimeout(timeout);
+      done();
+    }
+    signal?.addEventListener('abort', cancel, { once: true });
+    if (signal?.aborted) cancel();
+  });
+
+/**
+ * Preload the row player with a bounded budget. A new call gets a new budget;
+ * aborting a visit prevents its delayed attempts from running after navigation.
+ *
+ * A failed module evaluation can keep the emitted chunk URL rejected for the
+ * current document. Retries still cover retryable fetch failures. An intentional
+ * preview tap can recover through lazyWithReload's existing one-shot reload
+ * guard; background preloading does not reload the page.
+ */
+export async function preloadSongRowPreview(
+  signal?: AbortSignal,
+  loaders: readonly SongRowPreviewLoader[] = Array.from(
+    { length: SONG_ROW_PRELOAD_TRIES },
+    () => loadSongRowPreview,
+  ),
+  retryMs = SONG_ROW_PRELOAD_RETRY_MS,
+): Promise<SongRowPreviewModule> {
+  let lastError: unknown;
+  for (const [index, loader] of loaders.slice(0, SONG_ROW_PRELOAD_TRIES).entries()) {
+    if (index > 0) await wait(retryMs, signal);
+    if (signal?.aborted) throw lastError;
+    try {
+      return await loader();
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError;
+}

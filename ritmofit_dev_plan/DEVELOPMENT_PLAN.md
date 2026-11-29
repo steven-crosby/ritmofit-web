@@ -42,8 +42,8 @@ them now: M0a iOS on TestFlight, M0b macOS, M1 Spotify in native Live, then nati
 work is tracked as iOS RF records). Web work below continues as maintenance and production checks.
 **Current actionable state:** [RF board](./tasks.md), backed by canonical [task records](./tasks/README.md).
 The order of work is [Phases](#phases) below; each phase lists RF records, not a second backlog.
-**Main vs production** — On November 28, 2026, `e5a2410` shipped the [free-mode track duration fix](./tasks/RF-113.json) to [ritmofit.studio](https://ritmofit.studio).
-Worker `3426407e-3d71-45f8-a521-9a9bd750c580` served 100% at verification. The release check reported nothing to ship.
+**Main vs production** — On November 29, 2026, `a848b858` shipped the [playlist warning](./tasks/RF-220.json) and [Songs preview retry](./tasks/RF-210.json) to [ritmofit.studio](https://ritmofit.studio).
+Worker `28b2bfb0-ba70-4edc-acf6-d8280731888b` served 100% at verification.
 The [deploy history](./HISTORY.md) records the tag, checks and rollback version.
 **In flight:** [RF-183](./tasks/RF-183.json) is Blocked on the owner's checks: sign in again after
 sign-out (the rest of the native check passed on the simulator, #715), and on web two `expiresAt`
@@ -60,7 +60,8 @@ allows 5 allowlisted users (D26), so other instructors cannot use Spotify in Rit
 the web is the priority goal, at Spotify's bar. The Mac matches the web the way Spotify's desktop app
 matches its web player, and the iPhone keeps native grammar
 ([decision](./decisions.md#d28--native-parity-with-the-web-at-spotifys-bar-the-mac-matches-the-web-resolved-2026-11-19)).
-The iOS parity matrix measures it. The web priorities below are unchanged by it.
+The iOS parity matrix measures it. D26's TestFlight order and the web priorities below are unchanged
+by it.
 **Machines (owner, 2026-11-19):** the Air is retired. The Neo does all dev work in both repos and holds
 the owner's own `wrangler login` ([record](https://github.com/steven-crosby/ritmofit-ios/issues/113#issuecomment-7032728249),
 [RF-229](./tasks/RF-229.json)), which ends the 2026-11-12 split by repo. The

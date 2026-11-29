@@ -13,6 +13,13 @@ detail). Current focus and `main` vs production live in the "Now" block of
 
 ## Deploy and session log (newest first)
 
+**2026-11-29 · Web production release.** Steven approved “Go ahead with the web deploy and both TestFlight uploads if the release checks are green.” Revision `a848b858` shipped shared playlist warning handling ([#821](https://github.com/steven-crosby/ritmofit-web/pull/821), [RF-220](./tasks/RF-220.json)) and Songs preview preload recovery ([#822](https://github.com/steven-crosby/ritmofit-web/pull/822), [RF-210](./tasks/RF-210.json)). It also carried documentation from #819, #820 and #824.
+
+- Cloudflare reported Worker `28b2bfb0-ba70-4edc-acf6-d8280731888b` at 100%. The [deploy tag](https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-11-29T2147Z-a848b85) records the deploy at 21:47:15 UTC. The previous Worker was `3426407e-3d71-45f8-a521-9a9bd750c580`.
+- The [release commit passed CI](https://github.com/steven-crosby/ritmofit-web/actions/runs/46312926096). Deploy gates passed 2,609 unit tests and 281 Worker/D1 integration tests. Remote D1 had no pending migrations.
+- Three consecutive cache-busted requests served `assets/index-vrqzj2bx.js`. Public status and security-header checks passed. Health reported database access. The signed-in class list and Spotify playlist list both returned 200.
+- The five-minute Worker log watch recorded six HTTP 200 responses and zero exceptions or 5xx responses.
+
 **2026-11-28 · Web production release.** Steven approved “Deploy web and upload both TestFlight builds.” Revision `e5a2410` shipped the free-mode track duration guard from [#818](https://github.com/steven-crosby/ritmofit-web/pull/818). [RF-113](./tasks/RF-113.json) records the overlap regression tests. The revision also contains release documentation (#816) and agent workflow tooling (#817).
 
 - Cloudflare reported Worker `3426407e-3d71-45f8-a521-9a9bd750c580` at 100%. The [deploy tag](https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-11-29T0539Z-e5a2410) records the deploy at 05:39:50 UTC on November 29. The previous Worker was `561abb7d-f2dc-4915-953d-0778da766f02`.
