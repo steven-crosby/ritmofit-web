@@ -33,11 +33,10 @@ const wait = (ms: number, signal?: AbortSignal) =>
  * Preload the row player with a bounded budget. A new call gets a new budget;
  * aborting a visit prevents its delayed attempts from running after navigation.
  *
- * Vite emits one chunk URL for this module even when source imports have query
- * suffixes, and Chromium caches a failed module fetch by that emitted URL. Thus
- * retries cover transient failures only when Chromium did not cache the failure.
- * A tap still goes through lazyWithReload, whose guarded reload is the recovery
- * path for a cached rejected URL; background preload must never reload the page.
+ * A failed module evaluation can keep the emitted chunk URL rejected for the
+ * current document. Retries still cover retryable fetch failures. An intentional
+ * preview tap can recover through lazyWithReload's existing one-shot reload
+ * guard; background preloading does not reload the page.
  */
 export async function preloadSongRowPreview(
   signal?: AbortSignal,
