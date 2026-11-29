@@ -57,3 +57,36 @@ export function lazyWithReload<T extends ComponentType<any>>(
 ): LazyExoticComponent<T> {
   return lazy(() => loadChunkWithReload(factory));
 }
+
+/**
+ * A reload-safe lazy component whose chunk can also be warmed speculatively.
+ * Preloading deliberately bypasses `loadChunkWithReload`: a background failure
+ * must not reload a page the viewer is still using. It is swallowed and clears
+ * the cached promise, so an actual render gets a fresh attempt and the normal
+ * one-shot stale-chunk recovery.
+ */
+// Mirrors React.lazy's component inference; see lazyWithReload above.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function lazyWithReloadAndPreload<T extends ComponentType<any>>(
+  factory: () => Promise<{ default: T }>,
+): { Component: LazyExoticComponent<T>; preload: () => Promise<void> } {
+  let pending: Promise<{ default: T }> | null = null;
+  const load = () => {
+    if (!pending) {
+      pending = factory().catch((error: unknown) => {
+        pending = null;
+        throw error;
+      });
+    }
+    return pending;
+  };
+
+  return {
+    Component: lazy(() => loadChunkWithReload(load)),
+    preload: () =>
+      load().then(
+        () => undefined,
+        () => undefined,
+      ),
+  };
+}
