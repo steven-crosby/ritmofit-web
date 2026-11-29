@@ -2315,8 +2315,8 @@ function FullList({
                 <button
                   className="grid min-h-11 min-w-0 grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-3 rounded-control text-left rf-focus-ring"
                   onClick={() => onSeek(start)}
-                  aria-label={`Jump to track ${i + 1}, ${t.track.title}`}
                 >
+                  <span className="sr-only">Jump to track {i + 1}: </span>
                   <span className="font-data text-xs text-text-tertiary">{fmt(start)}</span>
                   <span className="flex h-9 w-9 items-center justify-center rounded-control bg-bg-base font-data text-sm text-text-secondary">
                     {i + 1}
@@ -2491,15 +2491,20 @@ function Transport({
           ref={primaryButtonRef}
           className="min-h-11 rounded-control rf-btn-primary px-3 py-2 font-ui font-semibold text-text-on-accent sm:rounded-pill sm:px-6 [@media(max-height:480px)]:px-2 [@media(max-height:800px)_and_(max-width:639px)]:px-2"
           onClick={(e) => onToggle(() => describeActivation(e))}
-          aria-label={playing && musicBlocked ? 'Pause preparation' : undefined}
         >
-          {playing
-            ? musicBlocked
-              ? 'Pause start'
-              : 'Pause'
-            : playback?.kind === 'error'
-              ? 'Retry music'
-              : 'Play'}
+          {playing ? (
+            musicBlocked ? (
+              <>
+                Pause start<span className="sr-only">, pause preparation</span>
+              </>
+            ) : (
+              'Pause'
+            )
+          ) : playback?.kind === 'error' ? (
+            'Retry music'
+          ) : (
+            'Play'
+          )}
         </button>
         <button
           className="min-h-11 rounded-control border border-interactive px-2 py-2 font-ui text-sm font-semibold text-interactive rf-focus-ring disabled:pointer-events-none disabled:opacity-40 sm:rounded-pill sm:px-4"

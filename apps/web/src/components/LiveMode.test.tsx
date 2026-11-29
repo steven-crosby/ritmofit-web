@@ -678,7 +678,7 @@ describe('LiveMode focus management', () => {
     expect(screen.getByRole('status', { name: 'Playback recovery' })).toBe(recovery);
   });
 
-  it.each(['Full List', 'Pause preparation'])(
+  it.each(['Full List', 'Pause start, pause preparation'])(
     'retains focus on %s when asynchronous preparation becomes ready',
     async (controlName: string) => {
       const pending = deferred<{ provider: 'soundcloud'; classTrackId: string }>();
@@ -762,7 +762,7 @@ describe('LiveMode playback failure', () => {
         await vi.advanceTimersByTimeAsync(3000);
       });
       expect(screen.getByText('0:00 / 3:00')).toBeTruthy();
-      expect(screen.getByRole('button', { name: 'Pause preparation' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Pause start, pause preparation' })).toBeTruthy();
       fireEvent.click(screen.getByRole('tab', { name: 'Full List' }));
       expect(screen.getByRole('heading', { name: 'Waiting for music' })).toBeTruthy();
       fireEvent.click(screen.getByRole('button', { name: 'Continue without music' }));
@@ -786,7 +786,7 @@ describe('LiveMode playback failure', () => {
     render(<LiveMode payload={payload} onExit={() => {}} />);
     await screen.findByRole('list', { name: 'Track playback check' });
     fireEvent.click(screen.getByRole('button', { name: 'Start class' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Pause preparation' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pause start, pause preparation' }));
     await act(async () => {
       pending.resolve({ provider: 'soundcloud', classTrackId: activeTrack.classTrackId });
     });
@@ -1314,7 +1314,7 @@ describe('LiveMode waiting panel grace', () => {
       'scroll-pt-[calc(var(--live-top-height,0px)+var(--live-recovery-height,0px))]',
     );
 
-    const row = screen.getByRole('button', { name: 'Jump to track 1, Active Track' });
+    const row = screen.getByRole('button', { name: /^Jump to track 1:/ });
     row.focus();
     expect(document.activeElement).toBe(row);
   });
@@ -2273,7 +2273,7 @@ describe('LiveMode track notes', () => {
     expect(within(marks).getByText('Stand and climb')).toBeTruthy();
     expect(
       screen
-        .getByRole('button', { name: 'Jump to track 1, Active Track' })
+        .getByRole('button', { name: /^Jump to track 1:/ })
         .closest('li')
         ?.getAttribute('aria-current'),
     ).toBe('step');

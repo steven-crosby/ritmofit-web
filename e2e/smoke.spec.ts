@@ -342,7 +342,12 @@ test('signed-in core loop: build a class, run it live, End Class', async ({ page
     .toBeGreaterThan(0);
   await page.clock.fastForward(2_100);
   await expect(page.getByRole('heading', { name: 'Waiting for music' })).toBeVisible();
-  await expect(page.getByRole('button', { name: /Jump to track 1,/ })).toBeVisible();
+  const waitingRow = page.getByRole('button', { name: /^Jump to track 1:/ });
+  await waitingRow.focus();
+  await expect(waitingRow).toBeFocused();
+  await expectRowClearOfPinnedChrome(waitingRow);
+  await waitingRow.evaluate((element) => element.scrollIntoView({ block: 'nearest' }));
+  await expectRowClearOfPinnedChrome(waitingRow);
   await checkPage(page, 'Live Full List waiting for music');
 
   await triggerOfflineSoundCloudError(page);
@@ -350,7 +355,7 @@ test('signed-in core loop: build a class, run it live, End Class', async ({ page
   if (testInfo.project.name === 'phone-390') {
     const priorViewport = page.viewportSize();
     await page.setViewportSize({ width: 390, height: 480 });
-    const row = page.getByRole('button', { name: /Jump to track 2,/ });
+    const row = page.getByRole('button', { name: /^Jump to track 2:/ });
     const dock = page.getByRole('region', { name: 'Live transport' });
     const firstEnabledDockControl = dock.locator('button:enabled').first();
     await firstEnabledDockControl.focus();
@@ -359,7 +364,7 @@ test('signed-in core loop: build a class, run it live, End Class', async ({ page
     await expect(row).toBeFocused();
     await expectRowClearOfPinnedChrome(row);
 
-    const firstRow = page.getByRole('button', { name: /Jump to track 1,/ });
+    const firstRow = page.getByRole('button', { name: /^Jump to track 1:/ });
     await firstRow.evaluate((element) => element.scrollIntoView({ block: 'nearest' }));
     await expectRowClearOfPinnedChrome(firstRow);
     await checkPage(page, 'Live Full List hard failure 390x480');
