@@ -3,17 +3,17 @@
   "id": "RF-252",
   "title": "rf-ticket's publish check tells added finding records apart from edits to existing records",
   "kind": "task",
-  "status": "done",
+  "status": "review",
   "priority": "P2",
   "parent": null,
   "dependsOn": [
     "RF-250"
   ],
   "acceptance": [
-    "After publish, .claude/workflows/rf-ticket.js returns needs-review unless a deterministic check of the reviewed and published Git objects proves every change is a newly added Backlog finding record named by this publish's dispositions, the ticket's own record changing only its evidence, or the exactly generated board; edits to other records, hand-edited boards, mode/type changes, malformed command data, and all other shapes fail closed.",
-    "The public checker works for any RF ID, reads real Git raw diffs and file contents, requires regular non-executable expected files, validates all published task records, and is covered through its CLI plus the mocked workflow for valid additions, evidence-only edits, status edits, other-record edits, invalid added status, board drift, executable additions, mode-only changes, and missing command output."
+    "After publish, .claude/workflows/rf-ticket.js returns needs-review unless every change since the reviewed head is a newly added RF record, the ticket's own record changing only its evidence, or the re-rendered board, as AGENTS.md › Delegation And Merge Policy allows; an edit to any other existing record, or to the ticket's own status or acceptance, counts as unreviewed.",
+    "The check reads the change list from git output the publish agent returns verbatim (git diff --name-status and the ticket record's diff), and a dry run with mocked agents covers an added record, an evidence-only edit, a status edit and another record's edit."
   ],
-  "nextAction": null,
+  "nextAction": "Parked after two Cloud fix rounds on draft #817. The owner decides whether to authorize another round. If authorized, fix the direct CLI invocation through a symlink and bind the publisher’s verbatim change list and ticket diff to the deterministic Git check, then rerun the focused regressions, full gate, and independent reviews.",
   "blocker": null,
   "evidence": [
     {
@@ -33,8 +33,14 @@
       "ref": ".claude/workflows/rf-ticket.test.mjs",
       "summary": "Mocked workflow covers legal additions and evidence edits plus missing change arrays, stray ticket diffs, and full checker object IDs with abbreviated stage IDs; real Git CLI fixtures also cover malformed dispositions through the public checker and canonical loader.",
       "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "document",
+      "ref": "ritmofit_dev_plan/handoffs/2026-11-28-rf-252-publish-check.md",
+      "summary": "On ecd9588, all 14 focused tests passed. Independent review found the CLI can exit 0 without checking when invoked through a symlink, and mocked acceptance found malformed or duplicated Git output can retain review. Draft remains parked.",
+      "checkedOn": "2026-11-29"
     }
   ],
-  "resolution": "Publish approval now runs the canonical task loader against a temporary worktree of the published commit, so filename/record IDs and evidence paths or URLs are validated from Git rather than the dirty checkout. It validates deterministic raw status/mode/type data, evidence-only edits, full checker commit IDs, complete typed disposition objects, and permits only new Backlog P1/P2 task records matched to finding dispositions plus the exact generated board. Missing change arrays and stray ticket diffs fail closed; real Git CLI and mocked workflow runs cover accepted and rejected outcomes.",
+  "resolution": null,
   "followUps": []
 }
