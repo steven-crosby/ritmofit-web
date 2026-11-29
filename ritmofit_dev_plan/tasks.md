@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-252 tasks. backlog: 77 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 158 · cancelled: 5.
+252 tasks. backlog: 76 · ready: 0 · in_progress: 1 · blocked: 2 · review: 10 · done: 158 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-228](tasks/RF-228.json) Tidy the D28 records after the #773 review | P3 / documentation | — | Complete the remaining D28 and parity-audit documentation in Cloud on docs/rf-228-parity-records. The RF-233/iOS RF-1226 link refresh already landed. Independently verify retained sources and scope. | checked 2026-11-19; checked 2026-11-22 |
 
 ## Blocked / waiting
 
@@ -115,7 +115,6 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-213](tasks/RF-213.json) Docs that still say web-first agree with D26 | P3 / task | — | Logged from the /code-review high of #750 (Neo, 2026-11-07): non-blocking findings. Agent-created: Backlog until the owner sets Ready. | checked 2026-11-07 |
 | [RF-221](tasks/RF-221.json) Token refresh classification: follow-ups from the RF-218 final review | P3 / task | — | Non-blocking findings from the #767 final review (2026-11-13). The SoundCloud items come from the RF-218 agent's report to the conducting session, which is not on the PR: there is no prod-like SoundCloud route harness today, and SoundCloud's real token endpoint was not probed. Provider code and OpenAPI are owner-gated. Agent-created: Backlog until the owner sets Ready. | checked 2026-11-13 |
 | [RF-223](tasks/RF-223.json) Live preflight groups: follow-ups from the RF-136 final review and build | P3 / task | — | Non-blocking findings from the #768 final review and the RF-136 agent's suggested follow-ups (2026-11-13). The two owner decisions come first; the rest is cleanup. Playback and LiveMode paths are owner-gated. Agent-created: Backlog until the owner sets Ready. | checked 2026-11-13 |
-| [RF-228](tasks/RF-228.json) Tidy the D28 records after the #773 review | P3 / documentation | — | Backlog until the owner sets Ready. Acceptance item 1's web half landed with RF-233 (#782, 2026-11-22): 08's D28 link and its web-ios-parity.md link (the relative link the item calls "the design system README at line 56"; it was 08's only other link out of the design-system folder) are absolute GitHub URLs. The iOS copy is refreshed by the iOS PR that follows #782. Items 2 and 3 remain. Earlier routing, from the #773 final review (Neo, 2026-11-19): the shortcut question and the Mac column went to iOS RF-1201. | checked 2026-11-19; checked 2026-11-22 |
 | [RF-230](tasks/RF-230.json) Follow-ups from the #776 reviews: records and rules that still name the Air or disagree, and iOS CI vs a running dev:api | P3 / task | — | Backlog until the owner sets it Ready. | checked 2026-11-20 |
 | [RF-234](tasks/RF-234.json) The iOS token emitter fails on a missing token, and its RFColorLight comment matches RFGlass | P3 / task | — | Agent-created (Neo, 2026-11-22) from notes 1 and 2 of #779's final review, routed here when RF-233 started. Backlog until the owner sets Ready. Notes 3 and 4 (the README's emitter list and glass wording, and 08's glass row) landed with RF-233. | recorded |
 | [RF-237](tasks/RF-237.json) The web's remaining buttons follow 05's radius rule: 10 px on phones, a pill from 640 px | P3 / task | — | Agent-created (Neo, 2026-11-23) from RF-236 (#786). Backlog until the owner sets Ready. Unstarted. Find the primaries with `git grep -n rf-btn-primary -- 'apps/web/src/**/*.tsx' ':!*.test.tsx'` and keep the lines with `rounded-pill` but not `sm:rounded-pill`; SourceList's radius is on the line above its `rf-btn-primary`. Explore, Share and Teams are deferred surfaces (AGENTS.md › Product Boundaries), so leave them unchanged unless the owner reopens them. Whether the signed-out marketing page's calls to action stay pills on phones is the owner's call. Before reconciling design guidance, recheck the Mac call sites against iOS RF-1207 and #227, which landed after the review. Keep the documented radius target and any deliberate platform exceptions explicit. | checked 2026-11-23 |
