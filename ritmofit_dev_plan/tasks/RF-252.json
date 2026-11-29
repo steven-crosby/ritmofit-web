@@ -31,10 +31,10 @@
     {
       "kind": "test",
       "ref": ".claude/workflows/rf-ticket.test.mjs",
-      "summary": "All 20 focused tests pass with genuine Git fixtures and mocked workflow coverage: a filed record must use an outstanding non-significant reviewed finding title exactly, invented and unrelated filings fail even against an authentic receipt, duplicate filing and publisher retitling fail, and valid reviewed findings still pass. Prior deterministic receipt, evidence-only, symlinked CLI and no-response coverage remains green.",
+      "summary": "All 21 focused workflow and checker tests pass with genuine Git fixtures and mocked stage coverage. Filed dispositions are checked against actual non-significant findings from every review round, invented filings and excess reuse fail, distinct same-title findings remain independently eligible, and a same-title blocking finding does not erase a genuine eligible finding. Prior deterministic disposition/diff receipt, evidence-only, symlinked CLI and checker helper coverage remains green; a missing publish response returns an unknown head while retaining the reviewed head and explicit conductor restart instructions.",
       "checkedOn": "2026-11-29"
     }
   ],
-  "resolution": "Fixed draft PR #817: stage 6 now gives the publisher only reviewed non-significant finding titles eligible under fix-or-drop, excludes preceding-round blocking findings, and requires exact title reuse without duplicate filing. The symlink-safe Git-object checker validates that eligibility and the new record title while preserving the prior receipt, diff, evidence-only and unknown-head safeguards.",
+  "resolution": "Fixed draft PR #817: stage 6 compares receipt-bound filed dispositions directly with the actual non-significant findings collected across review rounds, without adding a checker CLI argument or excluding distinct same-title findings. The c12f7db checker API/tests, disposition and verbatim diff receipt binding, symlink support and evidence-only safeguards remain intact. A missing publish response now leaves headSha unknown, retains reviewedHeadSha and tells the conductor to read the PR head before restarting review.",
   "followUps": []
 }

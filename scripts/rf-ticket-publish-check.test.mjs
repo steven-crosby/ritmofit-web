@@ -52,14 +52,7 @@ async function render(cwd) {
   await writeFile(path.join(cwd, 'ritmofit_dev_plan/tasks.md'), renderBoard(tasks));
 }
 
-function check(
-  cwd,
-  base,
-  dispositions = [],
-  eligibleFindingTitles = dispositions
-    .filter((item) => item?.handling === 'P1/P2 task filed in this PR')
-    .map((item) => item.finding),
-) {
+function check(cwd, base, dispositions = []) {
   return spawnSync(
     process.execPath,
     [
@@ -72,8 +65,6 @@ function check(
       'RF-252',
       '--dispositions-json',
       JSON.stringify(dispositions),
-      '--eligible-findings-json',
-      JSON.stringify(eligibleFindingTitles),
     ],
     { cwd, encoding: 'utf8' },
   );
@@ -144,8 +135,6 @@ test('real git CLI runs through a symlink and import stays side-effect free', as
       '--rf',
       'RF-252',
       '--dispositions-json',
-      '[]',
-      '--eligible-findings-json',
       '[]',
     ],
     { cwd, encoding: 'utf8' },
@@ -229,51 +218,6 @@ test('real git check accepts only Backlog additions named by finding disposition
   git(cwd, 'add', '.');
   git(cwd, 'commit', '-qm', 'bad status');
   assert.match(check(cwd, base, disposition).stderr, /Backlog P1\/P2 task/);
-});
-
-test('real git check rejects invented, duplicate, and retitled filing of a reviewed finding', async (t) => {
-  const cwd = await fixture();
-  t.after(() => rm(cwd, { recursive: true, force: true }));
-  const base = git(cwd, 'rev-parse', 'HEAD');
-  const source = JSON.parse(await readFile(path.join(cwd, 'ritmofit_dev_plan/tasks/RF-252.json')));
-  await writeFile(
-    path.join(cwd, 'ritmofit_dev_plan/tasks/RF-9999.json'),
-    `${JSON.stringify(
-      {
-        ...source,
-        id: 'RF-9999',
-        title: 'Reviewed finding title',
-        status: 'backlog',
-        parent: null,
-        dependsOn: [],
-        nextAction: 'Address the finding.',
-        evidence: [],
-        resolution: null,
-      },
-      null,
-      2,
-    )}\n`,
-  );
-  await render(cwd);
-  git(cwd, 'add', '.');
-  git(cwd, 'commit', '-qm', 'reviewed finding');
-  const filed = {
-    finding: 'Reviewed finding title',
-    handling: 'P1/P2 task filed in this PR',
-    detail: 'Filed RF-9999.',
-  };
-
-  assert.equal(check(cwd, base, [filed], [filed.finding]).status, 0);
-  assert.match(
-    check(cwd, base, [{ ...filed, finding: 'Invented finding' }], [filed.finding]).stderr,
-    /not an outstanding non-significant reviewed finding/,
-  );
-  assert.match(check(cwd, base, [filed, filed], [filed.finding]).stderr, /filed only once/);
-
-  await changeRecord(cwd, 'RF-9999', (record) => ({ ...record, title: 'Publisher rewrite' }));
-  git(cwd, 'add', '.');
-  git(cwd, 'commit', '-qm', 'retitle');
-  assert.match(check(cwd, base, [filed], [filed.finding]).stderr, /must exactly match/);
 });
 
 test('real git check binds added paths to P1/P2 task records and dispositions', async (t) => {

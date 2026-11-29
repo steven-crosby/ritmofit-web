@@ -76,7 +76,8 @@ async function dryRun(
         significant: false,
         reason: 'Eligible under fix-or-drop.',
       }));
-  const eligibleFindingTitles = [...new Set(reviewedFindings.map((finding) => finding.title))];
+  let activeHead = reviewedStage;
+  let reviewRound = 0;
   const agent = async (_prompt, options) => {
     if (options.agentType === 'rf-builder' && options.phase === 'Build') {
       return {
@@ -88,9 +89,20 @@ async function dryRun(
         blockedReason: '',
       };
     }
+    if (options.agentType === 'rf-builder' && options.phase === 'Fix') {
+      activeHead = stageHeads.fixed ?? reviewedStage;
+      return {
+        status: 'built',
+        branch: 'fix/rf-252-publish-review',
+        headSha: activeHead,
+        prUrl: 'https://github.com/steven-crosby/ritmofit-web/pull/817',
+        summary: 'fixed',
+        blockedReason: '',
+      };
+    }
     if (options.agentType === 'rf-verifier') {
       return {
-        headSha: reviewedStage,
+        headSha: activeHead,
         verdict: 'pass',
         summary: 'pass',
         gate: [],
@@ -101,10 +113,12 @@ async function dryRun(
       };
     }
     if (options.agentType === 'rf-reviewer') {
-      return { headSha: reviewedStage, summary: 'pass', findings: reviewedFindings };
+      const findings = stageHeads.reviewRounds?.[reviewRound] ?? reviewedFindings;
+      reviewRound += 1;
+      return { headSha: activeHead, summary: 'pass', findings };
     }
     if (options.agentType === 'rf-acceptance-auditor') {
-      return { headSha: reviewedStage, summary: 'pass', acceptance: [], findings: [] };
+      return { headSha: activeHead, summary: 'pass', acceptance: [], findings: [] };
     }
     if (options.phase === 'Publish') {
       if (stageHeads.publishNoResponse) return null;
@@ -122,11 +136,10 @@ async function dryRun(
           JSON.stringify({
             approved: true,
             rf: 'RF-252',
-            base: reviewed,
+            base: stageHeads.fixed ? activeHead : reviewed,
             head: published,
             additions,
             dispositions,
-            eligibleFindingTitles,
             filesChanged: Array.isArray(changedSinceReview) ? changedSinceReview.length : 0,
             nameStatus,
             ticketRecordDiff,
@@ -230,7 +243,6 @@ test('mocked publish workflow binds both verbatim Git strings to the checker rep
         finding: 'Finding for RF-999',
       },
     ],
-    eligibleFindingTitles: ['Finding for RF-999'],
     filesChanged: 2,
     nameStatus: expectedNameStatus,
     ticketRecordDiff: patch,
@@ -281,7 +293,6 @@ test('mocked publish workflow binds every disposition semantically to the checke
       finding,
       handling,
     })),
-    eligibleFindingTitles: ['Finding for RF-999'],
     filesChanged: 2,
     nameStatus: lines.map((line) => `${line}\n`).join(''),
     ticketRecordDiff: '',
@@ -323,7 +334,6 @@ test('mocked publish rejects an invented filing despite an authentic approval fo
     head: published,
     additions: ['RF-999'],
     dispositions: [approvedDisposition],
-    eligibleFindingTitles: [reviewedFinding.title],
     filesChanged: 2,
     nameStatus: lines.map((line) => `${line}\n`).join(''),
     ticketRecordDiff: '',
@@ -343,8 +353,80 @@ test('mocked publish rejects an invented filing despite an authentic approval fo
   assert.equal(result.status, 'needs-review');
 });
 
+test('mocked publish keeps a genuine earlier finding eligible after a same-title blocking fix', async () => {
+  const earlierFinding = {
+    title: 'Preserve the error context',
+    location: 'scripts/example.mjs:20',
+    detail: 'The first review found a follow-up worth filing.',
+    significant: false,
+    reason: 'It is a separate P2 follow-up.',
+  };
+  const blockingFinding = {
+    title: earlierFinding.title,
+    location: 'scripts/example.mjs:10',
+    detail: 'The first review found a blocking defect.',
+    significant: true,
+    reason: 'The receipt can be bypassed.',
+  };
+  const disposition = {
+    finding: earlierFinding.title,
+    handling: 'P1/P2 task filed in this PR',
+    detail: 'Filed RF-999.',
+  };
+  const lines = ['A\tritmofit_dev_plan/tasks/RF-999.json', 'M\tritmofit_dev_plan/tasks.md'];
+
+  const result = await dryRun(lines, '', undefined, {
+    fixed: '3333333333333333333333333333333333333333',
+    reviewRounds: [[blockingFinding, earlierFinding], []],
+  }, [disposition]);
+  assert.equal(result.status, 'published');
+});
+
+test('mocked publish preserves distinct eligible findings that share a title', async () => {
+  const sharedTitle = 'Preserve the error context';
+  const findings = [
+    {
+      title: sharedTitle,
+      location: 'scripts/first.mjs:10',
+      detail: 'The first call site loses its context.',
+      significant: false,
+      reason: 'It warrants its own P2 follow-up.',
+    },
+    {
+      title: sharedTitle,
+      location: 'scripts/second.mjs:20',
+      detail: 'The second call site loses different context.',
+      significant: false,
+      reason: 'It warrants a separate P2 follow-up.',
+    },
+  ];
+  const dispositions = ['RF-999', 'RF-998'].map((id) => ({
+    finding: sharedTitle,
+    handling: 'P1/P2 task filed in this PR',
+    detail: `Filed ${id}.`,
+  }));
+  const lines = [
+    'A\tritmofit_dev_plan/tasks/RF-999.json',
+    'A\tritmofit_dev_plan/tasks/RF-998.json',
+    'M\tritmofit_dev_plan/tasks.md',
+  ];
+
+  assert.equal(
+    (await dryRun(lines, '', undefined, { reviewedFindings: findings }, dispositions)).status,
+    'published',
+  );
+  assert.equal(
+    (await dryRun(lines, '', undefined, { reviewedFindings: findings.slice(0, 1) }, dispositions))
+      .status,
+    'needs-review',
+  );
+});
+
 test('mocked publish workflow returns needs-review when publish gives no response', async () => {
   const result = await dryRun([], '', undefined, { publishNoResponse: true });
   assert.equal(result.status, 'needs-review');
-  assert.match(result.reason, /success cannot be established/);
+  assert.equal(result.headSha, null);
+  assert.equal(result.reviewedHeadSha, reviewed);
+  assert.match(result.reason, /conductor must read the PR head/);
+  assert.match(result.reason, /restart verify and review/);
 });
