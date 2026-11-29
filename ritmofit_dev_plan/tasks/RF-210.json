@@ -3,7 +3,7 @@
   "id": "RF-210",
   "title": "Songs row player preload retry follow-ups from the #745 final review",
   "kind": "task",
-  "status": "backlog",
+  "status": "in_progress",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "Leaving and re-entering Music › Songs after the preload gave up tries it again.",
     "The loader and its retry live in one helper (in src/lib if it is pure), with a co-located test, so MusicWorkspace makes one call."
   ],
-  "nextAction": "Agent-created from the final review of #745 (RF-199) at 0019fe0, all findings non-blocking. Backlog until the owner sets Ready. Files: apps/web/src/components/Dashboard.tsx, apps/web/src/components/song-row-preview-load.ts.",
+  "nextAction": "Investigate browser-cached import failure and reset retry on Songs re-entry in the Cloud builder session. Branch fix/rf-210-songs-preload-recovery.",
   "blocker": null,
   "evidence": [
     {
