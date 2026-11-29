@@ -304,7 +304,14 @@ function filedDispositionsMatchFindings(dispositions, eligibleFindings) {
 function distinctFindings(findings) {
   const seen = new Set();
   return findings.filter((finding) => {
-    const identity = JSON.stringify(finding);
+    const identity = JSON.stringify([
+      finding.from,
+      finding.title,
+      finding.location,
+      finding.detail,
+      finding.significant,
+      finding.reason,
+    ]);
     if (seen.has(identity)) return false;
     seen.add(identity);
     return true;

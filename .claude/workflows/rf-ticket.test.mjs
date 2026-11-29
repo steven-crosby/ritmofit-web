@@ -422,6 +422,49 @@ test('mocked publish preserves distinct eligible findings that share a title', a
   );
 });
 
+test('mocked publish deduplicates reordered copies of a finding across review rounds', async () => {
+  const sharedFinding = {
+    title: 'Preserve the error context',
+    location: 'scripts/example.mjs:20',
+    detail: 'The review found a follow-up worth filing.',
+    significant: false,
+    reason: 'It is a P2 follow-up.',
+  };
+  const reorderedFinding = {
+    reason: sharedFinding.reason,
+    significant: sharedFinding.significant,
+    detail: sharedFinding.detail,
+    location: sharedFinding.location,
+    title: sharedFinding.title,
+  };
+  const blockingFinding = {
+    title: 'Reject an invalid receipt',
+    location: 'scripts/example.mjs:10',
+    detail: 'The first review also found a blocking defect.',
+    significant: true,
+    reason: 'The receipt can be bypassed.',
+  };
+  const lines = [
+    'A\tritmofit_dev_plan/tasks/RF-999.json',
+    'M\tritmofit_dev_plan/tasks.md',
+  ];
+  const filing = {
+    finding: sharedFinding.title,
+    handling: 'P1/P2 task filed in this PR',
+    detail: 'Filed RF-999.',
+  };
+  const stageHeads = {
+    fixed: '3333333333333333333333333333333333333333',
+    reviewRounds: [[blockingFinding, sharedFinding], [reorderedFinding]],
+  };
+
+  assert.equal((await dryRun(lines, '', undefined, stageHeads, [filing])).status, 'published');
+  assert.equal(
+    (await dryRun(lines, '', undefined, stageHeads, [filing, filing])).status,
+    'needs-review',
+  );
+});
+
 test('mocked publish workflow returns needs-review when publish gives no response', async () => {
   const result = await dryRun([], '', undefined, { publishNoResponse: true });
   assert.equal(result.status, 'needs-review');
