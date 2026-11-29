@@ -20,11 +20,11 @@ describe('PATCH /tracks/:id free-mode duration integrity (integration)', () => {
   const request = (path: string, method: string, body: unknown) =>
     authed(owner.cookie)(path, { method, body: JSON.stringify(body) });
 
-  async function createTrack(title: string, durationMs: number): Promise<string> {
+  async function createTrack(title: string, durationMs: number | null): Promise<string> {
     const response = await request('/api/v1/tracks', 'POST', {
       title,
       artist: 'RF-113 fixture',
-      durationMs,
+      ...(durationMs == null ? {} : { durationMs }),
     });
     expect(response.status).toBe(201);
     return ((await response.json()) as { id: string }).id;
@@ -66,6 +66,23 @@ describe('PATCH /tracks/:id free-mode duration integrity (integration)', () => {
     return row?.duration_ms ?? null;
   }
 
+  async function createFreeTimeline(title: string, trackIds: string[]): Promise<Placement[]> {
+    const created = await request('/api/v1/classes', 'POST', { title });
+    expect(created.status).toBe(201);
+    const classId = ((await created.json()) as { id: string }).id;
+    for (const trackId of trackIds) {
+      const added = await request(`/api/v1/classes/${classId}/tracks`, 'POST', { trackId });
+      expect(added.status).toBe(201);
+    }
+    const free = await request(`/api/v1/classes/${classId}`, 'PATCH', {
+      timelineMode: 'free',
+    });
+    expect(free.status).toBe(200);
+    return (await (
+      await authed(owner.cookie)(`/api/v1/classes/${classId}/tracks`)
+    ).json()) as Placement[];
+  }
+
   it('rejects an inherited overlap atomically while allowing adjacency, overrides, and clips', async () => {
     const trackId = await createTrack('Shared inherited duration', 100_000);
     const first = await createFreeClass('RF-113 first placement', trackId, 100_000);
@@ -74,8 +91,8 @@ describe('PATCH /tracks/:id free-mode duration integrity (integration)', () => {
       durationMs: 100_001,
     });
     expect(overlapping.status).toBe(422);
-    expect(((await overlapping.json()) as { error: { message: string } }).error.message).toContain(
-      'overlap',
+    expect(((await overlapping.json()) as { error: { message: string } }).error.message).toBe(
+      'Track duration must stay after every clip start, cue, or move in each inherited clipped class placement.',
     );
     expect(await storedDuration(trackId)).toBe(100_000);
 
@@ -151,5 +168,55 @@ describe('PATCH /tracks/:id free-mode duration integrity (integration)', () => {
         (entry: { classTrackId: string }) => entry.classTrackId === second.inherited.id,
       ).track.durationMs,
     ).toBe(200_000);
+  });
+
+  it('checks explicit null because removing a base cap can expand a bounded clip', async () => {
+    const trackId = await createTrack('Bounded inherited duration', 50_000);
+    const siblingId = await createTrack('Bounded sibling', 40_000);
+    const placements = await createFreeTimeline('RF-113 remove duration', [trackId, siblingId]);
+    const placement = placements[0]!;
+
+    const bounded = await request(`/api/v1/class-tracks/${placement.id}`, 'PATCH', {
+      clipEndMs: 100_000,
+    });
+    expect(bounded.status).toBe(200);
+
+    const removingCap = await request(`/api/v1/tracks/${trackId}`, 'PATCH', {
+      durationMs: null,
+    });
+    expect(removingCap.status).toBe(422);
+    expect(await storedDuration(trackId)).toBe(50_000);
+  });
+
+  it('treats unknown widths as empty but checks every coincident placement after growth', async () => {
+    const unknownId = await createTrack('Unknown duration', null);
+    const positiveSiblingId = await createTrack('Positive sibling', 40_000);
+    const unknownBesidePositive = await createFreeTimeline('RF-113 unknown sibling', [
+      unknownId,
+      positiveSiblingId,
+    ]);
+    expect(unknownBesidePositive.map((placement) => placement.startOffsetMs)).toEqual([0, 0]);
+
+    // An explicit unknown duration remains unrestricted and has zero width for overlap checks.
+    const stillUnknown = await request(`/api/v1/tracks/${unknownId}`, 'PATCH', {
+      durationMs: null,
+    });
+    expect(stillUnknown.status).toBe(200);
+
+    const sharedUnknownId = await createTrack('Repeated unknown duration', null);
+    const coincident = await createFreeTimeline('RF-113 repeated unknown', [
+      sharedUnknownId,
+      sharedUnknownId,
+    ]);
+    expect(coincident).toHaveLength(2);
+    expect(coincident.map((placement) => placement.startOffsetMs)).toEqual([0, 0]);
+
+    // Both placements inherit the edited track. They become positive together, so the
+    // sibling side of the overlap predicate must use the post-edit duration as well.
+    const coincidentGrowth = await request(`/api/v1/tracks/${sharedUnknownId}`, 'PATCH', {
+      durationMs: 1,
+    });
+    expect(coincidentGrowth.status).toBe(422);
+    expect(await storedDuration(sharedUnknownId)).toBeNull();
   });
 });

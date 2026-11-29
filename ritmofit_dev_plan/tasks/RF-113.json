@@ -35,16 +35,16 @@
     {
       "kind": "source",
       "ref": "apps/api/src/routes/tracks.ts",
-      "summary": "The guarded track-duration UPDATE atomically rejects inherited free-mode placements whose effective clipped window would overlap a sibling.",
+      "summary": "The guarded track-duration UPDATE uses a parenthesized SQLite NOT EXISTS predicate, evaluates every inherited placement and affected sibling at its post-edit clipped duration, and preserves zero-width unknown semantics.",
       "checkedOn": "2026-11-29"
     },
     {
       "kind": "test",
       "ref": "apps/api/test/track-duration-free-overlap.integration.test.ts",
-      "summary": "Worker/D1 regression covers 422 overlap rejection, unchanged persisted duration and timelines, valid adjacency, overrides, clips, and multiple inherited placements. Execution is deferred because this Cloud checkout could not download its missing dependencies.",
+      "summary": "Worker/D1 route regression covers 422 rejection with unchanged storage, adjacency, overrides, clips, explicit null cap removal, zero-width unknowns, and coincident inherited placements. Local execution remains deferred because the checkout has no dependencies and only Node 20.20.2 while pnpm 11 requires Node 22.13 or newer; CI must run the integration suite.",
       "checkedOn": "2026-11-29"
     }
   ],
-  "resolution": "Added an atomic free-mode overlap predicate to PATCH /tracks/:id and focused Worker/D1 integration coverage for inherited durations across placements, overrides, clip windows, adjacency, rejected writes, and valid edits.",
+  "resolution": "Repaired the atomic PATCH /tracks/:id guard with parenthesized SQLite SQL and post-edit effective widths for every inherited candidate and sibling, including explicit null cap removal and zero-width unknowns; expanded route-level Worker/D1 coverage while preserving overrides, half-open adjacency, and the existing error contract.",
   "followUps": []
 }
