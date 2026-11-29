@@ -43,7 +43,10 @@ function recordDiff(before, after) {
   ].join('\n');
 }
 
-async function dryRun(changedSinceReview, ticketRecordDiff = '') {
+async function dryRun(changedSinceReview, ticketRecordDiff = '', approvalCheck) {
+  const additions = changedSinceReview
+    .filter((line) => line.startsWith('A\tritmofit_dev_plan/tasks/'))
+    .map((line) => line.slice('A\tritmofit_dev_plan/tasks/'.length, -'.json'.length));
   const agent = async (_prompt, options) => {
     if (options.agentType === 'rf-builder' && options.phase === 'Build') {
       return {
@@ -79,10 +82,24 @@ async function dryRun(changedSinceReview, ticketRecordDiff = '') {
         headSha: published,
         ready: false,
         needsOwner: true,
-        dispositions: [],
+        dispositions: additions.map((id) => ({
+          finding: `Finding for ${id}`,
+          handling: 'P1/P2 task filed in this PR',
+          detail: `Filed ${id}.`,
+        })),
         ownerChecks: [],
         changedSinceReview,
         ticketRecordDiff,
+        approvalCheck:
+          approvalCheck ??
+          JSON.stringify({
+            approved: true,
+            rf: 'RF-252',
+            base: reviewed,
+            head: published,
+            additions,
+            filesChanged: changedSinceReview.length,
+          }),
         summary: 'published',
       };
     }
@@ -124,5 +141,10 @@ test('mocked publish workflow rejects a ticket status update', async () => {
 
 test("mocked publish workflow rejects an edit to another ticket's record", async () => {
   const result = await dryRun(['M\tritmofit_dev_plan/tasks/RF-251.json']);
+  assert.equal(result.status, 'needs-review');
+});
+
+test('mocked publish workflow fails closed without deterministic command data', async () => {
+  const result = await dryRun([], '', '');
   assert.equal(result.status, 'needs-review');
 });

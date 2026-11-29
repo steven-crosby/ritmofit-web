@@ -197,6 +197,9 @@ const PUBLISH = {
     ticketRecordDiff: text(
       'Verbatim output of git diff --no-ext-diff --unified=100000 <reviewed head SHA>..HEAD -- ritmofit_dev_plan/tasks/<RF>.json',
     ),
+    approvalCheck: text(
+      'The single JSON line printed by scripts/rf-ticket-publish-check.mjs for the reviewed and published heads',
+    ),
     summary: text('One line'),
   },
   required: [
@@ -208,6 +211,7 @@ const PUBLISH = {
     'ownerChecks',
     'changedSinceReview',
     'ticketRecordDiff',
+    'approvalCheck',
     'summary',
   ],
 };
@@ -280,6 +284,43 @@ function unreviewedPublishChanges(nameStatusLines, ticketRecordDiff) {
     unreviewed.push(`ritmofit_dev_plan/tasks/${rf}.json (not evidence-only)`);
   }
   return unreviewed;
+}
+
+function validApprovalCheck(output, reviewedHead, publishedHead, nameStatusLines, dispositions) {
+  if (typeof output !== 'string' || !output.trim() || output.trim().includes('\n')) return false;
+  try {
+    const report = JSON.parse(output);
+    const reportedAdditions = [...report.additions].sort();
+    const changedAdditions = nameStatusLines
+      .filter(
+        (line) =>
+          typeof line === 'string' &&
+          /^A\tritmofit_dev_plan\/tasks\/RF-[1-9]\d*\.json$/.test(line),
+      )
+      .map((line) => line.slice('A\tritmofit_dev_plan/tasks/'.length, -'.json'.length))
+      .sort();
+    const dispositionAdditions = dispositions
+      .filter((item) => item && item.handling === 'P1/P2 task filed in this PR')
+      .flatMap((item) =>
+        typeof item.detail === 'string' ? item.detail.match(/RF-[1-9]\d*/g) || [] : [],
+      )
+      .sort();
+    return (
+      report &&
+      report.approved === true &&
+      report.rf === rf &&
+      sameSha(report.base, reviewedHead) &&
+      sameSha(report.head, publishedHead) &&
+      Array.isArray(report.additions) &&
+      report.additions.every((id) => typeof id === 'string' && RF_ID.test(id)) &&
+      Number.isInteger(report.filesChanged) &&
+      report.filesChanged === nameStatusLines.length &&
+      JSON.stringify(reportedAdditions) === JSON.stringify(changedAdditions) &&
+      JSON.stringify(reportedAdditions) === JSON.stringify(dispositionAdditions)
+    );
+  } catch {
+    return false;
+  }
 }
 
 // A stage that reports a different head (or none) did not check this one: re-run it once.
@@ -564,6 +605,8 @@ const published = await agent(
     'Run the owner-gate check on the final diff and add needs-owner if it lists gated paths. ' +
     `Report changedSinceReview verbatim from git diff --name-status ${build.headSha}..HEAD, and ` +
     `ticketRecordDiff verbatim from git diff --no-ext-diff --unified=100000 ${build.headSha}..HEAD -- ritmofit_dev_plan/tasks/${rf}.json. ` +
+    `After all edits, run node scripts/rf-ticket-publish-check.mjs --base ${build.headSha} --head HEAD --rf ${rf} --dispositions-json '<the exact dispositions JSON array>'. ` +
+    'The command independently reads Git objects, rejects mode/type changes and malformed records, matches Backlog finding additions to dispositions, and renders the expected board. Stop if it fails; report its single JSON stdout line as approvalCheck. ' +
     `Do not ask for the merge: the conductor does that at stage 7. ${NEVER}\n\nResults:\n${JSON.stringify(results, null, 2)}`,
   { label: `publish ${rf}`, phase: 'Publish', agentType: 'rf-builder', schema: PUBLISH },
 );
@@ -581,6 +624,17 @@ if (!published) {
 // A push after the review keeps it only if it touches records and the board (AGENTS.md).
 const changedSinceReview = published.changedSinceReview || [];
 const unreviewed = unreviewedPublishChanges(changedSinceReview, published.ticketRecordDiff);
+if (
+  !validApprovalCheck(
+    published.approvalCheck,
+    build.headSha,
+    published.headSha,
+    changedSinceReview,
+    published.dispositions,
+  )
+) {
+  unreviewed.push('<invalid or missing deterministic publish approval check>');
+}
 if (!sameSha(published.headSha, build.headSha)) {
   log(
     `${rf}: the head moved from ${short(build.headSha)} to ${short(published.headSha)} at publish` +
