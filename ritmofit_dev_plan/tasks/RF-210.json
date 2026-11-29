@@ -3,7 +3,7 @@
   "id": "RF-210",
   "title": "Songs row player preload retry follow-ups from the #745 final review",
   "kind": "task",
-  "status": "backlog",
+  "status": "done",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "Leaving and re-entering Music › Songs after the preload gave up tries it again.",
     "The loader and its retry live in one helper (in src/lib if it is pure), with a co-located test, so MusicWorkspace makes one call."
   ],
-  "nextAction": "Agent-created from the final review of #745 (RF-199) at 0019fe0, all findings non-blocking. Backlog until the owner sets Ready. Files: apps/web/src/components/Dashboard.tsx, apps/web/src/components/song-row-preview-load.ts.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -20,8 +20,26 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/745",
       "summary": "Final review of 0019fe0: no significant findings; four non-blocking findings commented on the PR before the merge.",
       "checkedOn": "2026-11-07"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/822",
+      "summary": "Draft claim and Cloud implementation for the four-hour review batch.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/song-preview-recovery.spec.ts",
+      "summary": "Hosted Chromium at desktop 1440 and phone 390 held an injected failed module evaluation across Songs re-entry, then verified one explicit reload, a successful real chunk response and a preview mounted on a fresh tap. Audio was outside the fixture.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46302912646",
+      "summary": "Full hosted pipeline passed on c7db12ad, including both cached module evaluation regression cases.",
+      "checkedOn": "2026-11-29"
     }
   ],
-  "resolution": null,
+  "resolution": "MusicWorkspace starts one bounded preload per Songs visit. Leaving Songs cancels delayed attempts, and re-entry starts a fresh budget. Retryable fetch failures can issue more requests. For a module evaluation rejected in the current document, background retries cannot re-evaluate it and never reload the page. An explicit preview tap uses the existing one-shot reload guard to fetch a fresh module. A subsequent tap on restored Songs mounts the player. This keeps recovery tied to the instructor action. The co-located helper tests cover retry budget and cancellation.",
   "followUps": []
 }

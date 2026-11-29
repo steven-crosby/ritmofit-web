@@ -162,11 +162,7 @@ import { ClassPulse } from './ClassPulse.js';
 import { TimelineStrip } from './TimelineStrip.js';
 import { SegmentBand } from './SegmentBand.js';
 import { lazyWithReload } from '../lib/lazyWithReload.js';
-import {
-  loadSongRowPreview,
-  SONG_ROW_PRELOAD_RETRY_MS,
-  SONG_ROW_PRELOAD_TRIES,
-} from './song-row-preview-load.js';
+import { loadSongRowPreview, preloadSongRowPreview } from './song-row-preview-load.js';
 import { IntensityReadout } from './IntensityReadout.js';
 import { IntensitySegmentedControl } from './IntensitySegmentedControl.js';
 import { ClassReadinessSummary } from './ClassReadinessSummary.js';
@@ -2609,26 +2605,22 @@ function MusicWorkspace({
   const closeSongPreview = () => setSongPreview(null);
   useEffect(() => setSongPreview(null), [selectedProvider, libraryKind]);
   const songsView = libraryKind === 'songs';
-  // A failed preload is tried again (RF-199), so one transient failure does not
-  // leave every later ▶ tap on the lazy player, which plays after the tap.
-  const [preloadTry, setPreloadTry] = useState(0);
+  // The helper owns the retry budget. Re-entering Songs starts a fresh helper
+  // call, while leaving cancels that visit's delayed retries.
   useEffect(() => {
     if (!songsView || SongRowPreview) return;
+    const controller = new AbortController();
     let cancelled = false;
-    let retry: number | undefined;
-    loadSongRowPreview()
+    preloadSongRowPreview(controller.signal)
       .then((m) => {
         if (!cancelled) setSongRowPreview(() => m.default);
       })
-      .catch(() => {
-        if (!cancelled && preloadTry + 1 < SONG_ROW_PRELOAD_TRIES)
-          retry = window.setTimeout(() => setPreloadTry((n) => n + 1), SONG_ROW_PRELOAD_RETRY_MS);
-      });
+      .catch(() => undefined);
     return () => {
       cancelled = true;
-      window.clearTimeout(retry);
+      controller.abort();
     };
-  }, [songsView, SongRowPreview, preloadTry]);
+  }, [songsView, SongRowPreview]);
   const statusMark = musicConnectionMark(connectionsStatus, connectionState);
   const truth = providerCapabilityTruth(selectedProvider, connection, Date.now());
   const connectBusy = !!flow.operation && !flow.operation.error && flow.operation.stage !== 'ready';
