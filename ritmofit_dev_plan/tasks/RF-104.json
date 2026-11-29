@@ -3,7 +3,7 @@
   "id": "RF-104",
   "title": "Parallel delegated agents run the e2e smoke without port collisions",
   "kind": "task",
-  "status": "backlog",
+  "status": "in_progress",
   "priority": "P3",
   "parent": null,
   "dependsOn": [
@@ -12,7 +12,7 @@
   "acceptance": [
     "Concurrent delegated agents can run pnpm e2e without colliding on port 8798 (documented E2E_PORT use or serialization)."
   ],
-  "nextAction": "Document E2E_PORT per worktree in delegate-task.md, or serialize local e2e runs for parallel subagents.",
+  "nextAction": "Cloud builder on docs/rf-104-parallel-e2e: document one E2E_PORT per worktree in the README, then verify overlapping smoke runs with separate local D1 state.",
   "blocker": null,
   "evidence": [
     {

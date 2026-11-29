@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-252 tasks. backlog: 79 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 156 · cancelled: 5.
+252 tasks. backlog: 78 · ready: 0 · in_progress: 1 · blocked: 2 · review: 10 · done: 156 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-104](tasks/RF-104.json) Parallel delegated agents run the e2e smoke without port collisions | P3 / task | needs RF-98 | Cloud builder on docs/rf-104-parallel-e2e: document one E2E_PORT per worktree in the README, then verify overlapping smoke runs with separate local D1 state. | checked 2026-10-27; checked 2026-10-28 |
 
 ## Blocked / waiting
 
@@ -77,7 +77,6 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-101](tasks/RF-101.json) Owner-gate route authz call sites and CI-config files | P3 / task | needs RF-98 | Owner decides whether to gate route and CI-config files, given every merge already needs per-PR permission. | checked 2026-10-27; recorded |
 | [RF-102](tasks/RF-102.json) Owner approval binds only to a commit the owner actually saw | P3 / task | needs RF-98 | Owner decides whether to harden further (for example, bind to the reviewed SHA named in the approval) given per-PR merge permission is the backstop. | checked 2026-10-27 |
 | [RF-103](tasks/RF-103.json) Task claims stay visible from claim to merge | P3 / task | needs RF-98 | Design a claim signal that survives the draft-to-ready transition (for example, any open PR whose head changes the task record) and update start-session and delegate-task. | checked 2026-10-27 |
-| [RF-104](tasks/RF-104.json) Parallel delegated agents run the e2e smoke without port collisions | P3 / task | needs RF-98 | Document E2E_PORT per worktree in delegate-task.md, or serialize local e2e runs for parallel subagents. | checked 2026-10-27; checked 2026-10-28 |
 | [RF-105](tasks/RF-105.json) CI gate steps stay robust and fast under failures and reopen | P3 / task | needs RF-98 | Pick the cheapest fixes first (reopen handling, clear message when gate inputs are missing), then caching. | checked 2026-10-27 |
 | [RF-109](tasks/RF-109.json) Worker logs carry no query parameters, tokens or emails on D1 failure | P3 / task | — | Await owner Ready. Files: apps/api/src/index.ts, lib/auth.ts, provider routes. Owner-gated paths: the PR needs owner-approved. | recorded |
 | [RF-110](tasks/RF-110.json) deploy.sh --self-check fails when its git-guard or worktree assertions break | P3 / task | — | Await owner Ready. Files: scripts/deploy.sh, apps/api/src/lib/deploy-script.test.ts, ritmofit_dev_plan/deployment-runbook.md. Owner-gated paths: the PR needs owner-approved. | recorded |
