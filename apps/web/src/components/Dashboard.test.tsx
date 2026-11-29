@@ -24,7 +24,10 @@ import {
   markOnboardingVideoPending,
 } from '../lib/onboarding-video.js';
 
-vi.mock('../lib/api.js');
+vi.mock('../lib/api.js', async (original) => {
+  const actual = await original<typeof import('../lib/api.js')>();
+  return { ...vi.mockObject(actual), ApiError: actual.ApiError };
+});
 // RF-172: the Songs inline player, replaced so tests can count its mounts (each
 // mount is one play() in the real component).
 const songRowPreview = vi.hoisted(() => ({ mounts: [] as string[] }));
@@ -223,15 +226,6 @@ function manageMusicConnections() {
 
 async function selectMusicService(name: string) {
   fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${name},`) }));
-}
-
-/**
- * A thrown ApiError as the component sees it (RF-74). `vi.mock('../lib/api.js')`
- * auto-mocks the class, so its constructor sets nothing and its instances are not
- * Errors; the tests that use this link the mock's prototype to Error for their run.
- */
-function playlistApiError(message: string, code: string, status: number) {
-  return Object.assign(new api.ApiError(message, code, status), { message, code, status });
 }
 
 async function openSavedPlaylist(service: string, playlistName: string) {
@@ -901,15 +895,6 @@ describe('Dashboard class library states', () => {
   });
 
   describe('playlist dialog recovery (RF-74)', () => {
-    let apiErrorProto: object | null = null;
-    beforeEach(() => {
-      apiErrorProto = Object.getPrototypeOf(api.ApiError.prototype) as object | null;
-      Object.setPrototypeOf(api.ApiError.prototype, Error.prototype);
-    });
-    afterEach(() => {
-      Object.setPrototypeOf(api.ApiError.prototype, apiErrorProto);
-    });
-
     it.each<[string, string, string, number]>([
       [
         'a playlist the account cannot read',
@@ -938,7 +923,7 @@ describe('Dashboard class library states', () => {
         vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection()]);
         vi.mocked(api.listPlaylists).mockResolvedValue([playlist]);
         vi.mocked(api.listPlaylistTracks).mockRejectedValue(
-          playlistApiError(message, code, status),
+          new api.ApiError(message, code, status),
         );
 
         renderDashboard();
@@ -967,7 +952,7 @@ describe('Dashboard class library states', () => {
       vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection()]);
       vi.mocked(api.listPlaylists).mockResolvedValue([playlist]);
       vi.mocked(api.listPlaylistTracks).mockRejectedValue(
-        playlistApiError('Reconnect your Spotify account.', 'REAUTH_REQUIRED', 409),
+        new api.ApiError('Reconnect your Spotify account.', 'REAUTH_REQUIRED', 409),
       );
 
       renderDashboard();

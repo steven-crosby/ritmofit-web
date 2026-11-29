@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-252 tasks. backlog: 78 · ready: 0 · in_progress: 1 · blocked: 2 · review: 10 · done: 156 · cancelled: 5.
+252 tasks. backlog: 78 · ready: 0 · in_progress: 0 · blocked: 2 · review: 11 · done: 156 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| [RF-220](tasks/RF-220.json) Playlist error states share one classifier and one caution alert | untriaged / task | — | Codex Cloud on fix/rf-220-playlist-errors: share the playlist error classifiers and caution presentation, then run the RF-74 regressions and capture the affected views. | checked 2026-11-13 |
+| — | — | — | — | — |
 
 ## Blocked / waiting
 
@@ -41,6 +41,7 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-16](tasks/RF-16.json) Editorial Spotify playlist 404 still shares the outage envelope | untriaged / investigation | — | Reconfirm the 404/error mapping against current code. Spotify reopened by the owner on 2026-10-28; any provider change needs its own approved task. Resume risk: the Spotify developer app rejects the connected account ("The user is not registered for this application"), so Web API calls return 403. | recorded; checked 2026-10-28 |
 | [RF-23](tasks/RF-23.json) Health check touches D1 and an authed smoke uses a gitignored token | untriaged / verification | — | Reconcile the merged implementation with its outstanding review/verification; current public probes returned 403 and do not certify production health. | recorded; checked 2026-10-27 |
 | [RF-32](tasks/RF-32.json) Reconcile Classes redesign B → A → C against shipped work | untriaged / plan | — | Reconcile #598 (B), #601 (A), and #607 (builder navigation) against the plan, especially remaining C stretch acceptance. Request approval only for newly identified implementation scope. | recorded; checked 2026-10-27 |
+| [RF-220](tasks/RF-220.json) Playlist error states share one classifier and one caution alert | untriaged / task | — | Run the independent verifier, correctness review and acceptance audit for PR #821. Capture the builder playlist index and drill-in and the Music playlist dialog with mock error responses at 1440px and 390px. | checked 2026-11-13; checked 2026-11-29 |
 
 ## Ready
 

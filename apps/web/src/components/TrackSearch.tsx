@@ -44,6 +44,8 @@ import { errMessage } from '../lib/errors.js';
 import {
   PROVIDER_QUOTA_CODE,
   appendSongPage,
+  classifyPlaylistDrillInError,
+  classifyProviderLibraryError,
   libraryFailureExplainsItself,
 } from '../lib/music-library.js';
 import {
@@ -62,6 +64,7 @@ import {
 import { ConnectionStateMark, musicConnectionMark } from './ConnectionStateMark.js';
 import { SourceList, sourceCandidateKey } from './SourceList.js';
 import { PlaylistSongPicker } from './PlaylistSongPicker.js';
+import { PlaylistCautionAlert } from './PlaylistCautionAlert.js';
 
 /** A stable key for a candidate (provider + provider track id). */
 const candidateKey = sourceCandidateKey;
@@ -182,31 +185,6 @@ export function browseAnnouncement(input: {
 }
 
 /**
- * Classify a saved-playlist drill-in failure so an *expected limitation* reads
- * differently from a *broken load*. Stable API codes lead when available; message
- * matching preserves the same treatment for plain `Error` values and older clients.
- * These strings are the source of truth in the backend; see
- * `apps/api/src/lib/music/user-playlists.ts`:
- *   - 403 PROVIDER_FORBIDDEN → "<Provider> only lets Ritmo read playlists you own or
- *     collaborate on."                                    → 'forbidden' (retry can't help)
- *   - 429 PROVIDER_QUOTA_EXCEEDED → "Spotify's usage limit for Ritmo is used up. Try
- *     again later."                                       → 'limit' (retry now can't help)
- *   - 403 SPOTIFY_DEVELOPMENT_MODE → "…allowlisted… then retry." → 'generic': a retry
- *     helps once the account is added in the developer dashboard, so it keeps Try again.
- *   - 409 REAUTH_REQUIRED    → "Reconnect your <Provider> account."    ┐
- *   - 409 NOT_CONNECTED      → "Connect your <Provider> account first." ┘ → 'reauth'
- *   - anything else (e.g. 503 "<Provider> is not configured.")         → 'generic'
- *
- * The reauth match is case-insensitive so the capitalized NOT_CONNECTED string
- * ("Connect your …") classifies as reauth rather than falling through to generic.
- */
-export function classifyProviderLibraryError(message: string, code?: string): 'reauth' | 'generic' {
-  if (code === 'REAUTH_REQUIRED' || code === 'NOT_CONNECTED') return 'reauth';
-  if (/^(re)?connect your /i.test(message)) return 'reauth';
-  return 'generic';
-}
-
-/**
  * Why a My likes Load more failed (RF-242), which decides the way out:
  *   - 'reauth': the account needs reconnecting, so the provider's Reconnect shows.
  *   - 'cursor': the API rejected the cursor (422 "Invalid likes cursor."); the same
@@ -221,16 +199,6 @@ export function classifyLoadMoreFailure(e: unknown): LoadMoreFailure {
   if (classifyProviderLibraryError(message, code) === 'reauth') return 'reauth';
   if (e instanceof ApiError && e.status === 422) return 'cursor';
   return 'generic';
-}
-
-export function classifyPlaylistDrillInError(
-  message: string,
-  code?: string,
-): 'forbidden' | 'limit' | 'reauth' | 'generic' {
-  if (code === 'PROVIDER_FORBIDDEN') return 'forbidden';
-  if (code === PROVIDER_QUOTA_CODE) return 'limit';
-  if (/own or collaborate on/i.test(message)) return 'forbidden';
-  return classifyProviderLibraryError(message, code);
 }
 
 /**
@@ -610,17 +578,17 @@ export function TrackSearch({
         setLibraryReauthProvider((current) => (current === provider ? null : current));
       } catch (e) {
         if (!alive) return;
-        const message = (e as Error).message;
+        const message = errMessage(e);
         const code = e instanceof ApiError ? e.code : undefined;
-        const reauth = classifyProviderLibraryError(message, code) === 'reauth';
+        const kind = classifyPlaylistDrillInError(message, code);
         setSavedPlaylists(null);
         setError(
-          reauth || libraryFailureExplainsItself(code)
-            ? errMessage(e)
+          kind !== 'generic' || libraryFailureExplainsItself(code)
+            ? message
             : `Couldn’t load your ${providerLabel(provider)} playlists.`,
         );
         setLibraryErrorCode(code);
-        if (reauth) {
+        if (kind === 'reauth') {
           setLibraryReauthProvider(provider);
         }
       } finally {
@@ -671,11 +639,11 @@ export function TrackSearch({
       setLibraryReauthProvider((current) => (current === provider ? null : current));
     } catch (e) {
       if (!isCurrent()) return;
-      const message = (e as Error).message;
+      const message = errMessage(e);
       const code = e instanceof ApiError ? e.code : undefined;
-      setError(errMessage(e));
+      setError(message);
       setLibraryErrorCode(code);
-      if (classifyProviderLibraryError(message, code) === 'reauth') {
+      if (classifyPlaylistDrillInError(message, code) === 'reauth') {
         setLibraryReauthProvider(provider);
       }
       setResults(null);
@@ -950,19 +918,7 @@ export function TrackSearch({
         </p>
       );
     }
-    return (
-      <div
-        role="alert"
-        className="flex flex-col items-start gap-2 font-ui text-sm text-state-caution"
-      >
-        <span className="flex items-start gap-1.5">
-          <span aria-hidden className="pt-0.5">
-            ⊘
-          </span>
-          <span className="min-w-0">{message}</span>
-        </span>
-      </div>
-    );
+    return <PlaylistCautionAlert kind={kind} message={message} />;
   };
 
   const renderLibraryReauth = (message: string) => (
@@ -974,6 +930,11 @@ export function TrackSearch({
       <span>{message}</span>
     </div>
   );
+
+  const playlistIndexFailure =
+    mode === 'saved_playlists' && savedPlaylists === null && error
+      ? classifyPlaylistDrillInError(error, libraryErrorCode)
+      : null;
 
   return (
     <div className="flex flex-col gap-2 border-t border-interactive/20 pt-4">
@@ -1382,15 +1343,8 @@ export function TrackSearch({
           <p className="font-ui text-xs text-text-tertiary">
             Loading your {providerLabel(provider)} playlists…
           </p>
-        ) : savedPlaylists === null &&
-          error &&
-          classifyProviderLibraryError(error, libraryErrorCode) === 'reauth' ? (
-          renderLibraryReauth(error)
-        ) : savedPlaylists === null && error && libraryErrorCode === PROVIDER_QUOTA_CODE ? (
-          // A spent quota (RF-74): the sentence says to wait; retrying now repeats the 429.
-          <p role="alert" className="font-ui text-sm text-state-caution">
-            {error}
-          </p>
+        ) : error && playlistIndexFailure && playlistIndexFailure !== 'generic' ? (
+          <PlaylistCautionAlert kind={playlistIndexFailure} message={error} />
         ) : savedPlaylists === null ? (
           <p role="alert" className="flex flex-col gap-1 font-ui text-sm text-state-danger">
             <span>{error ?? `Couldn’t load your ${providerLabel(provider)} playlists.`}</span>

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup, act, within } from '@testing-library/react';
 import {
   providerCapabilities,
   providerValues,
@@ -12,8 +12,6 @@ import {
   TrackSearch,
   browseAnnouncement,
   classifyLoadMoreFailure,
-  classifyPlaylistDrillInError,
-  classifyProviderLibraryError,
   providerTrackKeysFromRun,
 } from './TrackSearch.js';
 import * as api from '../lib/api.js';
@@ -818,17 +816,19 @@ describe('TrackSearch saved-playlists drill-in', () => {
     expect(screen.queryByRole('button', { name: /try again/i })).toBeNull();
   });
 
-  it('shows the quota sentence instead of the generic playlist-index failure', async () => {
-    vi.mocked(api.listPlaylists).mockRejectedValueOnce(
-      new api.ApiError(QUOTA_MESSAGE, 'PROVIDER_QUOTA_EXCEEDED', 429),
-    );
+  it.each([
+    ['PROVIDER_QUOTA_EXCEEDED', 429, QUOTA_MESSAGE],
+    ['PROVIDER_FORBIDDEN', 403, 'Spotify denied access to these playlists.'],
+  ] as const)('shows %s as caution on the playlist index', async (code, status, message) => {
+    vi.mocked(api.listPlaylists).mockRejectedValueOnce(new api.ApiError(message, code, status));
     render(<TrackSearch classId="c1" onAdded={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Spotify' }));
     fireEvent.click(screen.getByRole('button', { name: 'Saved playlists' }));
 
-    expect(await screen.findByText(QUOTA_MESSAGE)).toBeTruthy();
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByText(message)).toBeTruthy();
+    expect(alert.className).toContain('text-state-caution');
     expect(screen.queryByText(/Couldn’t load your Spotify playlists/)).toBeNull();
-    // Retrying a spent quota now repeats the 429 (RF-74).
     expect(screen.queryByRole('button', { name: /try again/i })).toBeNull();
   });
 
@@ -944,55 +944,6 @@ describe('TrackSearch saved-playlists drill-in', () => {
     fireEvent.click(screen.getByRole('button', { name: /Import all 2 tracks from Warmup Ride/i }));
 
     expect((await screen.findByRole('alert')).textContent).toMatch(sentence);
-  });
-});
-
-describe('classifyPlaylistDrillInError (unit)', () => {
-  it('classifies the 403 ownership limitation as forbidden', () => {
-    expect(
-      classifyPlaylistDrillInError(
-        'Spotify only lets Ritmo read playlists you own or collaborate on.',
-      ),
-    ).toBe('forbidden');
-  });
-
-  it('classifies quota as a limit, and the allowlist as retryable once fixed (RF-74)', () => {
-    expect(classifyPlaylistDrillInError('Usage limit.', 'PROVIDER_QUOTA_EXCEEDED')).toBe('limit');
-    expect(classifyPlaylistDrillInError('Not on the list.', 'SPOTIFY_DEVELOPMENT_MODE')).toBe(
-      'generic',
-    );
-  });
-
-  it('prefers stable API codes over message wording', () => {
-    expect(
-      classifyPlaylistDrillInError('Provider denied this request.', 'PROVIDER_FORBIDDEN'),
-    ).toBe('forbidden');
-    expect(classifyPlaylistDrillInError('Authorization changed.', 'REAUTH_REQUIRED')).toBe(
-      'reauth',
-    );
-    expect(classifyPlaylistDrillInError('No account.', 'NOT_CONNECTED')).toBe('reauth');
-  });
-
-  it('classifies REAUTH_REQUIRED and the capitalized NOT_CONNECTED string as reauth', () => {
-    expect(classifyPlaylistDrillInError('Reconnect your Spotify account.')).toBe('reauth');
-    // NOT_CONNECTED starts with a capital C — the case-insensitive match must still
-    // land it on reauth rather than falling through to generic.
-    expect(classifyPlaylistDrillInError('Connect your Spotify account first.')).toBe('reauth');
-  });
-
-  it('falls back to generic for any other message', () => {
-    expect(classifyPlaylistDrillInError('Spotify is not configured.')).toBe('generic');
-    expect(classifyPlaylistDrillInError('Request failed (500)')).toBe('generic');
-  });
-});
-
-describe('classifyProviderLibraryError (unit)', () => {
-  it('uses stable authorization codes and keeps generic failures retryable', () => {
-    expect(classifyProviderLibraryError('Provider denied this request.', 'REAUTH_REQUIRED')).toBe(
-      'reauth',
-    );
-    expect(classifyProviderLibraryError('No account.', 'NOT_CONNECTED')).toBe('reauth');
-    expect(classifyProviderLibraryError('SoundCloud is unavailable.')).toBe('generic');
   });
 });
 
@@ -1432,20 +1383,9 @@ function emptyReauthError(): api.ApiError {
   return new api.ApiError('', 'REAUTH_REQUIRED', 409);
 }
 
-/** The span beside the Session expired label. The label alone is still a blank. */
-function messageBesideSessionExpired(alert: HTMLElement): string {
-  const beside = [...alert.children].find(
-    (node): node is HTMLElement =>
-      node instanceof HTMLElement && !node.hasAttribute('data-connection-state'),
-  );
-  return beside?.textContent?.trim() ?? '';
-}
-
 function expectSessionExpiredWithSentence(alert: HTMLElement) {
-  const text = (alert.textContent ?? '').replace(/\s+/g, ' ').trim();
-  expect(text).toMatch(/Session expired/);
-  expect(text).not.toBe('Session expired');
-  expect(messageBesideSessionExpired(alert)).toBe(BLANK_FALLBACK);
+  expect(within(alert).getByText('Session expired')).toBeTruthy();
+  expect(within(alert).getByText(BLANK_FALLBACK)).toBeTruthy();
 }
 
 describe('TrackSearch blank Add-music failures', () => {
