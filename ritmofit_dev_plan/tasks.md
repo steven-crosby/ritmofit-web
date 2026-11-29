@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-252 tasks. backlog: 75 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 160 · cancelled: 5.
+252 tasks. backlog: 74 · ready: 0 · in_progress: 1 · blocked: 2 · review: 10 · done: 160 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-209](tasks/RF-209.json) Live queue follow-ups from the #746 final review: Retry note, chunk error boundary, fallback, preload | P3 / task | — | Owner approved review-only implementation on 2026-11-29. Cloud builder owns Live queue read state and LiveWorkspace loading recovery on fix/rf-209-live-queue-recovery. Run focused tests, the hosted gate and independent review before asking for merge approval. | checked 2026-11-07 |
 
 ## Blocked / waiting
 
@@ -110,7 +110,6 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-204](tasks/RF-204.json) Live playback follow-ups from the #720 final reviews | P3 / task | — | Items 6-8 were settled by #738 (RF-188, deployed in 75f09a1). Items 1-5 remain; pick them up after the owner's iPhone Safari run on production, and the first item needs that device run (?playback-timing=1, a timeline re-cue within the same song). Agent-created: Backlog until the owner sets Ready. | checked 2026-11-05; checked 2026-11-06 |
 | [RF-206](tasks/RF-206.json) Live timeline follow-ups from the RF-188 review | P3 / task | parent RF-188 | Agent-created from the RF-188 reviews of #738: Backlog until the owner sets Ready. Item 2 was done in #738 round 3. Items 1, 3, 4 and 6-9 are web code or records; items 5, 10 and 13 wait on the owner real-iPhone feel pass on production (RF-188 deployed in 75f09a1, 2026-11-06). Items 14-20 come from the final review of d6cd310. | checked 2026-11-05; checked 2026-11-06 |
 | [RF-207](tasks/RF-207.json) RF-195 final-review follow-ups: Back reshow clears page errors, one run-payload read on a failed /live restore, one Apple error read | P3 / task | — | Agent-created from the final review of #728 (RF-195) at fe07411, non-blocking findings 3-5. Backlog until the owner sets Ready. Files: apps/web/src/components/Dashboard.tsx, apps/web/src/App.tsx. | checked 2026-11-06 |
-| [RF-209](tasks/RF-209.json) Live queue follow-ups from the #746 final review: Retry note, chunk error boundary, fallback, preload | P3 / task | — | Agent-created from the final review of #746 (RF-201, RF-208) at 4c7b5eb, all five findings non-blocking. Backlog until the owner sets Ready. Files: apps/web/src/components/LiveWorkspace.tsx, apps/web/src/components/Dashboard.tsx. | checked 2026-11-07 |
 | [RF-213](tasks/RF-213.json) Docs that still say web-first agree with D26 | P3 / task | — | Logged from the /code-review high of #750 (Neo, 2026-11-07): non-blocking findings. Agent-created: Backlog until the owner sets Ready. | checked 2026-11-07 |
 | [RF-221](tasks/RF-221.json) Token refresh classification: follow-ups from the RF-218 final review | P3 / task | — | Non-blocking findings from the #767 final review (2026-11-13). The SoundCloud items come from the RF-218 agent's report to the conducting session, which is not on the PR: there is no prod-like SoundCloud route harness today, and SoundCloud's real token endpoint was not probed. Provider code and OpenAPI are owner-gated. Agent-created: Backlog until the owner sets Ready. | checked 2026-11-13 |
 | [RF-223](tasks/RF-223.json) Live preflight groups: follow-ups from the RF-136 final review and build | P3 / task | — | Non-blocking findings from the #768 final review and the RF-136 agent's suggested follow-ups (2026-11-13). The two owner decisions come first; the rest is cleanup. Playback and LiveMode paths are owner-gated. Agent-created: Backlog until the owner sets Ready. | checked 2026-11-13 |
