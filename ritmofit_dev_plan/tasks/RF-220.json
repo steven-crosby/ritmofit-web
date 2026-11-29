@@ -3,7 +3,7 @@
   "id": "RF-220",
   "title": "Playlist error states share one classifier and one caution alert",
   "kind": "task",
-  "status": "backlog",
+  "status": "done",
   "priority": "untriaged",
   "parent": null,
   "dependsOn": [],
@@ -13,7 +13,7 @@
     "Dashboard RF-74 tests build ApiError failures without reparenting the mocked ApiError prototype.",
     "Optional, owner call: Manage connections from the playlist dialog keeps the chosen template and playlist after reconnecting."
   ],
-  "nextAction": "Non-blocking findings from the #764 final review (2026-11-13), cleanup only. Propose the shared helper and component, then implement with the existing RF-74 tests as the regression net.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -21,8 +21,26 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/764",
       "summary": "Final review (/code-review medium) on 443c477a: no significant findings; five cleanup findings (classifier in a component file, duplicated caution markup, inconsistent index quota styling, prototype-mutating test helper, reconnect path drops dialog state).",
       "checkedOn": "2026-11-13"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/821",
+      "summary": "Implementation and verification for RF-220 in the owner-approved Codex Cloud review run.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "The builder ran 13 focused RF-74 and playlist-index tests against the implementation at 1ae8058. They cover real ApiError instances, retry and connection actions, and the missing-connection copy.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/commit/1ae8058132958358f113bea5d070ad372739534a",
+      "summary": "Independent Cloud verification on 1ae8058 captured 44 screenshots across 22 mocked states at 390 px and 1440 px. The three playlist surfaces shared caution styling and glyphs, exposed one alert per state, and passed scoped axe and overflow checks. Generic and allowlist failures retained Try again, the dialog offered Manage connections for reauth, and missing connections did not get an expiry heading. The verifier also passed 2,605 unit and 281 local Worker/D1 integration tests. Startup JavaScript was 179.12 kB gzip against a 180 kB budget.",
+      "checkedOn": "2026-11-29"
     }
   ],
-  "resolution": null,
+  "resolution": "TrackSearch and Dashboard use the shared playlist error classifiers in music-library.ts and the same PlaylistCautionAlert for forbidden, quota and reauth states. Retryable errors retain Try again, and the Music playlist dialog offers Manage connections for reauth. The RF-74 tests use the real ApiError class. Optional reconnect-state persistence was outside the approved scope.",
   "followUps": []
 }

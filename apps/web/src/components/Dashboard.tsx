@@ -126,6 +126,7 @@ import {
 } from '../lib/providers.js';
 import {
   appendSongPage,
+  classifyPlaylistDrillInError,
   defaultLibraryKind,
   filterLibrary,
   LIBRARY_SORT_OPTIONS,
@@ -169,11 +170,8 @@ import {
 import { IntensityReadout } from './IntensityReadout.js';
 import { IntensitySegmentedControl } from './IntensitySegmentedControl.js';
 import { ClassReadinessSummary } from './ClassReadinessSummary.js';
-import {
-  TrackSearch,
-  classifyPlaylistDrillInError,
-  providerTrackKeysFromRun,
-} from './TrackSearch.js';
+import { TrackSearch, providerTrackKeysFromRun } from './TrackSearch.js';
+import { PlaylistCautionAlert } from './PlaylistCautionAlert.js';
 import { CreateClassDialog, type CreateClassMode } from './CreateClassDialog.js';
 import { ClassPlanBlocks, planBlockOptionLabel, type PlanBlockTarget } from './ClassPlanBlocks.js';
 import { SourceList, sourceCandidateKey } from './SourceList.js';
@@ -4259,22 +4257,11 @@ function PlaylistBrowserDialog({
       </div>
 
       {rowError && openFailureKind !== null && openFailureKind !== 'generic' ? (
-        // An expected limitation, not a broken load (RF-74): the sentence says why.
-        // No Try again; a reauth offers the reconnect path instead.
-        <div
-          role="alert"
-          className="mb-3 flex flex-col items-start gap-2 rounded-control border border-state-caution/35 bg-state-caution/10 p-3 font-ui text-sm text-state-caution"
-        >
-          <span>{rowError}</span>
-          {openFailureKind === 'reauth' && onOpenConnections && (
-            <button
-              type="button"
-              onClick={onOpenConnections}
-              className="min-h-11 rounded-pill border border-state-caution/40 px-3 font-ui text-xs font-semibold text-state-caution rf-focus-ring"
-            >
-              Manage connections
-            </button>
-          )}
+        <div className="mb-3">
+          <PlaylistCautionAlert
+            message={rowError}
+            onOpenConnections={openFailureKind === 'reauth' ? onOpenConnections : undefined}
+          />
         </div>
       ) : rowError ? (
         <div className="mb-3 flex flex-wrap items-center gap-2">
