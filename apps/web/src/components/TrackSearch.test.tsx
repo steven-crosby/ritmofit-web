@@ -819,17 +819,35 @@ describe('TrackSearch saved-playlists drill-in', () => {
   it.each<[string, number, string]>([
     ['PROVIDER_QUOTA_EXCEEDED', 429, QUOTA_MESSAGE],
     ['PROVIDER_FORBIDDEN', 403, 'Spotify denied access to these playlists.'],
-  ])('shows %s as caution on the playlist index', async (code, status, message) => {
-    vi.mocked(api.listPlaylists).mockRejectedValueOnce(new api.ApiError(message, code, status));
+  ])(
+    'shows %s as caution on the playlist index',
+    async (code: string, status: number, message: string) => {
+      vi.mocked(api.listPlaylists).mockRejectedValueOnce(new api.ApiError(message, code, status));
+      render(<TrackSearch classId="c1" onAdded={() => {}} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Spotify' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Saved playlists' }));
+
+      const alert = await screen.findByRole('alert');
+      expect(within(alert).getByText(message)).toBeTruthy();
+      expect(alert.className).toContain('text-state-caution');
+      expect(screen.queryByText(/Couldn’t load your Spotify playlists/)).toBeNull();
+      expect(screen.queryByRole('button', { name: /try again/i })).toBeNull();
+    },
+  );
+
+  it.each([
+    new api.ApiError('Connect your Spotify account first.', 'NOT_CONNECTED', 409),
+    new Error('Connect your Spotify account first.'),
+  ])('does not describe a missing playlist connection as expired', async (failure: Error) => {
+    vi.mocked(api.listPlaylists).mockRejectedValueOnce(failure);
     render(<TrackSearch classId="c1" onAdded={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Spotify' }));
     fireEvent.click(screen.getByRole('button', { name: 'Saved playlists' }));
 
     const alert = await screen.findByRole('alert');
-    expect(within(alert).getByText(message)).toBeTruthy();
-    expect(alert.className).toContain('text-state-caution');
-    expect(screen.queryByText(/Couldn’t load your Spotify playlists/)).toBeNull();
-    expect(screen.queryByRole('button', { name: /try again/i })).toBeNull();
+    expect(within(alert).getByText(failure.message)).toBeTruthy();
+    expect(within(alert).queryByText('Session expired')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 
   it('shows the allowlist sentence on the playlist index and keeps Try again (RF-74)', async () => {

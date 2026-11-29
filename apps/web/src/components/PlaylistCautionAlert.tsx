@@ -1,11 +1,9 @@
-import type { PlaylistFailure } from '../lib/music-library.js';
-
 export function PlaylistCautionAlert({
-  kind,
+  title,
   message,
   onOpenConnections,
 }: {
-  kind: Exclude<PlaylistFailure, 'generic'>;
+  title?: string;
   message: string;
   onOpenConnections?: () => void;
 }) {
@@ -19,11 +17,11 @@ export function PlaylistCautionAlert({
           ⊘
         </span>
         <div className="min-w-0">
-          {kind === 'reauth' && <div className="font-semibold">Session expired</div>}
+          {title && <div className="font-semibold">{title}</div>}
           <span>{message}</span>
         </div>
       </div>
-      {kind === 'reauth' && onOpenConnections && (
+      {onOpenConnections && (
         <button
           type="button"
           onClick={onOpenConnections}

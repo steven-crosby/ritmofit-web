@@ -4259,9 +4259,8 @@ function PlaylistBrowserDialog({
       {rowError && openFailureKind !== null && openFailureKind !== 'generic' ? (
         <div className="mb-3">
           <PlaylistCautionAlert
-            kind={openFailureKind}
             message={rowError}
-            onOpenConnections={onOpenConnections}
+            onOpenConnections={openFailureKind === 'reauth' ? onOpenConnections : undefined}
           />
         </div>
       ) : rowError ? (

@@ -918,7 +918,7 @@ export function TrackSearch({
         </p>
       );
     }
-    return <PlaylistCautionAlert kind={kind} message={message} />;
+    return <PlaylistCautionAlert message={message} />;
   };
 
   const renderLibraryReauth = (message: string) => (
@@ -1344,7 +1344,16 @@ export function TrackSearch({
             Loading your {providerLabel(provider)} playlists…
           </p>
         ) : error && playlistIndexFailure && playlistIndexFailure !== 'generic' ? (
-          <PlaylistCautionAlert kind={playlistIndexFailure} message={error} />
+          <PlaylistCautionAlert
+            title={
+              playlistIndexFailure === 'reauth' &&
+              libraryErrorCode !== 'NOT_CONNECTED' &&
+              !/^connect your /i.test(error)
+                ? 'Session expired'
+                : undefined
+            }
+            message={error}
+          />
         ) : savedPlaylists === null ? (
           <p role="alert" className="flex flex-col gap-1 font-ui text-sm text-state-danger">
             <span>{error ?? `Couldn’t load your ${providerLabel(provider)} playlists.`}</span>

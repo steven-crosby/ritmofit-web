@@ -939,33 +939,39 @@ describe('Dashboard class library states', () => {
       },
     );
 
-    it('offers Manage connections, not Try again, when the playlist needs a reconnect (RF-74)', async () => {
-      const playlist = {
-        provider: 'spotify' as const,
-        playlistId: 'pl-reauth',
-        name: 'Needs Reconnect',
-        ownerName: 'Steven',
-        trackCount: 3,
-        coverImageUrl: null,
-      };
-      vi.mocked(api.listClasses).mockResolvedValue(page([]));
-      vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection()]);
-      vi.mocked(api.listPlaylists).mockResolvedValue([playlist]);
-      vi.mocked(api.listPlaylistTracks).mockRejectedValue(
-        new api.ApiError('Reconnect your Spotify account.', 'REAUTH_REQUIRED', 409),
-      );
+    it.each<[string, string]>([
+      ['REAUTH_REQUIRED', 'Reconnect your Spotify account.'],
+      ['NOT_CONNECTED', 'Connect your Spotify account first.'],
+    ])(
+      'offers Manage connections for %s in the playlist dialog (RF-74)',
+      async (code: string, message: string) => {
+        const playlist = {
+          provider: 'spotify' as const,
+          playlistId: 'pl-reauth',
+          name: 'Needs Reconnect',
+          ownerName: 'Steven',
+          trackCount: 3,
+          coverImageUrl: null,
+        };
+        vi.mocked(api.listClasses).mockResolvedValue(page([]));
+        vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection()]);
+        vi.mocked(api.listPlaylists).mockResolvedValue([playlist]);
+        vi.mocked(api.listPlaylistTracks).mockRejectedValue(new api.ApiError(message, code, 409));
 
-      renderDashboard();
-      fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
-      await openSavedPlaylist('Spotify', 'Needs Reconnect');
+        renderDashboard();
+        fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
+        await openSavedPlaylist('Spotify', 'Needs Reconnect');
 
-      const dialog = await screen.findByRole('dialog', { name: 'Browse Spotify playlists' });
-      expect(await within(dialog).findByText('Reconnect your Spotify account.')).toBeTruthy();
-      expect(within(dialog).queryByRole('button', { name: 'Try again' })).toBeNull();
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Manage connections' }));
-      expect(await screen.findByRole('dialog', { name: 'Music connections' })).toBeTruthy();
-      expect(screen.queryByRole('dialog', { name: 'Browse Spotify playlists' })).toBeNull();
-    });
+        const dialog = await screen.findByRole('dialog', { name: 'Browse Spotify playlists' });
+        const alert = await within(dialog).findByRole('alert');
+        expect(within(alert).getByText(message)).toBeTruthy();
+        expect(within(alert).queryByText('Session expired')).toBeNull();
+        expect(within(dialog).queryByRole('button', { name: 'Try again' })).toBeNull();
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Manage connections' }));
+        expect(await screen.findByRole('dialog', { name: 'Music connections' })).toBeTruthy();
+        expect(screen.queryByRole('dialog', { name: 'Browse Spotify playlists' })).toBeNull();
+      },
+    );
   });
 
   it('does not create a class when the provider collection fetch fails', async () => {
