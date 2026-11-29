@@ -50,14 +50,27 @@ const loads = vi.hoisted(() => ({
 }));
 vi.mock('./song-row-preview-load.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('./song-row-preview-load.js')>();
+  const plannedLoad = async () => {
+    const step = loads.plan[loads.calls++] ?? 'pass';
+    if (step === 'fail') throw new Error('Failed to fetch dynamically imported module');
+    if (step !== 'pass') await step.held;
+    return real.loadSongRowPreview();
+  };
   return {
     ...real,
     SONG_ROW_PRELOAD_RETRY_MS: 10,
-    loadSongRowPreview: async () => {
-      const step = loads.plan[loads.calls++] ?? 'pass';
-      if (step === 'fail') throw new Error('Failed to fetch dynamically imported module');
-      if (step !== 'pass') await step.held;
-      return real.loadSongRowPreview();
+    loadSongRowPreview: plannedLoad,
+    preloadSongRowPreview: async () => {
+      let lastError: unknown;
+      for (let attempt = 0; attempt < real.SONG_ROW_PRELOAD_TRIES; attempt++) {
+        if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 10));
+        try {
+          return await plannedLoad();
+        } catch (error) {
+          lastError = error;
+        }
+      }
+      throw lastError;
     },
   };
 });
@@ -192,6 +205,23 @@ it('tries a failed preload again, so a later ▶ tap plays without waiting for t
   await waitFor(() => expect(loads.calls).toBe(2));
   await settle();
 
+  fireEvent.click(preview);
+  expect(screen.queryByText('Starting preview…')).toBeNull();
+  await settle();
+  expect(playback.adapter.prepare).toHaveBeenCalledTimes(1);
+});
+
+it('starts a fresh preload budget after leaving and re-entering Songs (RF-210)', async () => {
+  stubSpotifySongs();
+  loads.plan = ['fail', 'fail', 'fail', 'pass'];
+  await openSpotifySongs();
+
+  await waitFor(() => expect(loads.calls).toBe(3));
+  fireEvent.click(screen.getByRole('button', { name: 'Playlists' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Songs' }));
+
+  await waitFor(() => expect(loads.calls).toBe(4));
+  const preview = await screen.findByRole('button', { name: 'Preview Levels' });
   fireEvent.click(preview);
   expect(screen.queryByText('Starting preview…')).toBeNull();
   await settle();

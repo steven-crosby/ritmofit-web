@@ -12,7 +12,7 @@
     "Leaving and re-entering Music › Songs after the preload gave up tries it again.",
     "The loader and its retry live in one helper (in src/lib if it is pure), with a co-located test, so MusicWorkspace makes one call."
   ],
-  "nextAction": "Investigate browser-cached import failure and reset retry on Songs re-entry in the Cloud builder session. Branch fix/rf-210-songs-preload-recovery.",
+  "nextAction": "Independently exercise built Chromium import recovery and Songs re-entry in Cloud. Review the exact implementation head and rerun the hosted gate.",
   "blocker": null,
   "evidence": [
     {
@@ -20,6 +20,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/745",
       "summary": "Final review of 0019fe0: no significant findings; four non-blocking findings commented on the PR before the merge.",
       "checkedOn": "2026-11-07"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/822",
+      "summary": "Draft claim and Cloud implementation for the four-hour review batch.",
+      "checkedOn": "2026-11-29"
     }
   ],
   "resolution": null,

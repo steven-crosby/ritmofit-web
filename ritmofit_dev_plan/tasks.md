@@ -18,7 +18,7 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| [RF-210](tasks/RF-210.json) Songs row player preload retry follow-ups from the #745 final review | P3 / task | — | Investigate browser-cached import failure and reset retry on Songs re-entry in the Cloud builder session. Branch fix/rf-210-songs-preload-recovery. | checked 2026-11-07 |
+| [RF-210](tasks/RF-210.json) Songs row player preload retry follow-ups from the #745 final review | P3 / task | — | Independently exercise built Chromium import recovery and Songs re-entry in Cloud. Review the exact implementation head and rerun the hosted gate. | checked 2026-11-07; checked 2026-11-29 |
 
 ## Blocked / waiting
 
