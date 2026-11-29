@@ -3,7 +3,7 @@
   "id": "RF-113",
   "title": "No API write can create overlapping free-mode tracks",
   "kind": "task",
-  "status": "backlog",
+  "status": "in_progress",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -11,7 +11,7 @@
     "PATCH /tracks/:id refuses a duration change that creates a free-mode overlap with 422, matching PATCH /class-tracks (repro A-07 passes).",
     "Existing track-edit tests stay green."
   ],
-  "nextAction": "Await owner Ready. Files: the track route and its free-mode overlap helper in apps/api. Not owner-gated per the audit; confirm with scripts/owner-gate.mjs.",
+  "nextAction": "Owner approved Cloud development through a reviewed draft PR on November 28. Continue on fix/rf-113-free-mode-duration. Reject duration edits that introduce a free-mode overlap. Verify the 422 response, unchanged stored timeline, and successful valid edits with Worker/D1 integration tests.",
   "blocker": null,
   "evidence": [
     {

@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-252 tasks. backlog: 81 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 154 · cancelled: 5.
+252 tasks. backlog: 80 · ready: 0 · in_progress: 1 · blocked: 2 · review: 10 · done: 154 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-113](tasks/RF-113.json) No API write can create overlapping free-mode tracks | P3 / task | — | Owner approved Cloud development through a reviewed draft PR on November 28. Continue on fix/rf-113-free-mode-duration. Reject duration edits that introduce a free-mode overlap. Verify the 422 response, unchanged stored timeline, and successful valid edits with Worker/D1 integration tests. | recorded |
 
 ## Blocked / waiting
 
@@ -84,7 +84,6 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-110](tasks/RF-110.json) deploy.sh --self-check fails when its git-guard or worktree assertions break | P3 / task | — | Await owner Ready. Files: scripts/deploy.sh, apps/api/src/lib/deploy-script.test.ts, ritmofit_dev_plan/deployment-runbook.md. Owner-gated paths: the PR needs owner-approved. | recorded |
 | [RF-111](tasks/RF-111.json) Opening, closing and duplicating in Music and Classes never acts on a stale or hidden request | P3 / task | — | Draft #811 is parked after the owner-authorized third fix round. Ask the owner whether to leave it parked, request another fix round, or explicitly accept the three known findings with a follow-up and approve the final PR head. Keep the existing 180 kB cap unless separately approved. A real Spotify sign-in from TrackPreview Reconnect back to the builder is still owed. | recorded; checked 2026-11-27 |
 | [RF-112](tasks/RF-112.json) A stored row that fails the response schema returns a logged 500, not a silent 422 | P3 / task | — | Await owner Ready. Prefer after RF-109 so it reuses the sanitizer. AUD-012 (unpaginated GET /classes above 100) moved to RF-91. Files: apps/api/src/index.ts, packages/shared schemas. Owner-gated paths: the PR needs owner-approved. | recorded |
-| [RF-113](tasks/RF-113.json) No API write can create overlapping free-mode tracks | P3 / task | — | Await owner Ready. Files: the track route and its free-mode overlap helper in apps/api. Not owner-gated per the audit; confirm with scripts/owner-gate.mjs. | recorded |
 | [RF-114](tasks/RF-114.json) Parallel library loads never show Reconnect for a healthy provider | P3 / task | — | Investigate SoundCloud refresh-token reuse before any code. Files if confirmed: apps/api/src/lib/music/ token refresh. Owner-gated paths: the PR needs owner-approved. | recorded |
 | [RF-117](tasks/RF-117.json) Disposition the 2026-10-28 audit items that are not fix packets | P3 / plan | — | Owner reviews the proposed dispositions; this record authorizes no implementation. | recorded |
 | [RF-119](tasks/RF-119.json) Track inspector re-seeds untouched clip start and downbeat when the stored value changes | P3 / task | — | Confirm whether any surface besides the inspector can change clipStartMs or beatAnchorMs while the inspector is open; if one can, apply RF-90's value-based re-seed-and-omit rule (Dashboard.tsx TrackInspector, startAtFieldValue / startAtStoredMs, with the value-based rule from #650) to those two fields with a fail-first test. If none can, cancel with that finding. | checked 2026-10-28 |
