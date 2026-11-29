@@ -3,7 +3,7 @@
   "id": "RF-209",
   "title": "Live queue follow-ups from the #746 final review: Retry note, chunk error boundary, fallback, preload",
   "kind": "task",
-  "status": "review",
+  "status": "done",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -14,7 +14,7 @@
     "The Live chunk is preloaded after first paint (idle), so the first Live open does not wait on a fetch.",
     "LiveWorkspace's per-class read tokens are pruned with the candidate set."
   ],
-  "nextAction": "Verify the final candidate in draft #826. The first product build passed hosted browser smoke, but independent review found a first-open layout shift. The follow-up must reserve the loaded Live header and queue layout and cover pending and repeat-failed chunk behavior before the owner is asked.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -34,8 +34,14 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46321079427",
       "summary": "On initial product head 212198512cda5bd6c7c63e623b38b93c063cf7aa, hosted build and all six Playwright tests passed. RF trace rejected the interim in_progress claim state. Review found the loading frame omitted the loaded ordering row and desktop queue grid.",
       "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46322007220",
+      "summary": "Hosted gate passed on 67d843f4395ef1a1948740acd7970bd25b999123, including Dashboard pending and repeat-failure tests, Dashboard read races, lazy loader tests, the bundle budget and six Playwright cases. Independent correctness and acceptance reviews found no remaining significant defect.",
+      "checkedOn": "2026-11-29"
     }
   ],
-  "resolution": null,
+  "resolution": "Live queue retries discard stale announcements and read tokens. The Live chunk warms during idle, shares its responsive frame across pending, loaded and failed states, and gives repeat failures a focused Live recovery action. Hosted checks and independent reviews passed on the product head; browser layout transition and network timing were not separately measured.",
   "followUps": []
 }
