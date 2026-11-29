@@ -3,7 +3,7 @@
   "id": "RF-104",
   "title": "Parallel delegated agents run the e2e smoke without port collisions",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P3",
   "parent": null,
   "dependsOn": [
@@ -12,7 +12,7 @@
   "acceptance": [
     "Concurrent delegated agents can run pnpm e2e without colliding on port 8798 (documented E2E_PORT use or serialization)."
   ],
-  "nextAction": "Cloud builder on docs/rf-104-parallel-e2e: document one E2E_PORT per worktree in the README, then verify overlapping smoke runs with separate local D1 state.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -26,8 +26,26 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/blob/d888d28115e94447a1e2e548783fb5a95b5686c7/ritmofit_dev_plan/handoffs/2026-10-28-r20261028a-orchestrator.md",
       "summary": "Round 20261028a, 2026-10-28: two lane worktrees ran pnpm e2e in parallel with E2E_PORT=8798 and E2E_PORT=8799 and per-worktree e2e/.state, with no port or state collision.",
       "checkedOn": "2026-10-28"
+    },
+    {
+      "kind": "document",
+      "ref": "README.md#end-to-end-smoke",
+      "summary": "Documents parallel smoke runs from two prepared Git worktrees with distinct E2E_PORT values and worktree-local build and state directories.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/smoke.spec.ts",
+      "summary": "On Linux Cloud with system Chromium, concurrent pnpm e2e runs on ports 8798 and 8799 passed 4/4 each. Both ports listened simultaneously at 15:34:29 UTC. The two worktrees had distinct on-disk local D1 database files under their respective e2e/.state directories.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/820",
+      "summary": "Work PR for the parallel smoke documentation and verification.",
+      "checkedOn": "2026-11-29"
     }
   ],
-  "resolution": null,
+  "resolution": "The README documents concurrent pnpm e2e runs in separate worktrees, each with a distinct free E2E_PORT and its own build and local D1 state. Both overlapping Linux Cloud smoke suites passed.",
   "followUps": []
 }

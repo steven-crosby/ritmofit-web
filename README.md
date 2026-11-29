@@ -109,8 +109,22 @@ E2E_EXECUTABLE_PATH=/abs/path/to/chromium pnpm e2e   # launch this Chromium bina
 ```
 
 It never reads your `apps/api/.dev.vars` or your local D1. Failure screenshots and traces land in
-`e2e/.state/test-results/`, and per-page screenshots in `e2e/.state/shots/`. Port 8798 must be
-free; set `E2E_PORT` to move it.
+`e2e/.state/test-results/`, and per-page screenshots in `e2e/.state/shots/`.
+
+For parallel runs on one machine, use a separate Git worktree and assign a distinct free
+`E2E_PORT` to each run. The smoke rebuilds `apps/web/dist/` and recreates `e2e/.state/`,
+including its local D1 database, so each worktree needs its own copy of those directories.
+Run these commands in separate terminals from the roots of two prepared worktrees, for example:
+
+```bash
+# Worktree A
+E2E_PORT=8798 pnpm e2e
+
+# Worktree B
+E2E_PORT=8799 pnpm e2e
+```
+
+The default port is 8798. Choose another free port if it is already in use.
 
 ## Build
 
