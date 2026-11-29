@@ -190,10 +190,16 @@ const PUBLISH = {
     },
     ownerChecks: { type: 'array', items: text('Task, what to do, where, and what result counts') },
     changedSinceReview: {
-      type: 'array',
-      items: text('A path from git diff --name-only <reviewed head SHA>..HEAD'),
-      description: 'Every file changed between the reviewed head and the published head',
+      type: 'string',
+      description:
+        'Exact nameStatus JSON string from approvalCheck, including its LF separators and final LF',
     },
+    ticketRecordDiff: text(
+      'Verbatim output of git diff --no-ext-diff --unified=100000 <reviewed head SHA>..HEAD -- ritmofit_dev_plan/tasks/<RF>.json',
+    ),
+    approvalCheck: text(
+      'The single JSON line printed by scripts/rf-ticket-publish-check.mjs for the reviewed and published heads, including its validated dispositions',
+    ),
     summary: text('One line'),
   },
   required: [
@@ -204,6 +210,8 @@ const PUBLISH = {
     'dispositions',
     'ownerChecks',
     'changedSinceReview',
+    'ticketRecordDiff',
+    'approvalCheck',
     'summary',
   ],
 };
@@ -226,6 +234,89 @@ const sameSha = (a, b) =>
   fullSha(b) &&
   (a.toLowerCase().startsWith(b.toLowerCase()) || b.toLowerCase().startsWith(a.toLowerCase()));
 const short = (sha) => (typeof sha === 'string' ? sha.slice(0, 12) : String(sha));
+
+function validApprovalCheck(
+  output,
+  reviewedHead,
+  publishedHead,
+  dispositions,
+  nameStatus,
+  ticketRecordDiff,
+) {
+  if (typeof output !== 'string' || !output.trim() || output.trim().includes('\n')) return false;
+  try {
+    const report = JSON.parse(output);
+    if (
+      !report ||
+      typeof report !== 'object' ||
+      !/^[0-9a-f]{40}$/i.test(report.base) ||
+      !/^[0-9a-f]{40}$/i.test(report.head) ||
+      !Array.isArray(report.additions) ||
+      !Array.isArray(report.dispositions) ||
+      !Array.isArray(dispositions) ||
+      typeof report.nameStatus !== 'string' ||
+      typeof report.ticketRecordDiff !== 'string' ||
+      typeof nameStatus !== 'string' ||
+      typeof ticketRecordDiff !== 'string'
+    ) {
+      return false;
+    }
+    const canonicalDispositions = (items) =>
+      items.map((item) => ({
+        finding: item?.finding,
+        handling: item?.handling,
+        detail: item?.detail,
+      }));
+    return (
+      report &&
+      report.approved === true &&
+      report.rf === rf &&
+      sameSha(report.base, reviewedHead) &&
+      sameSha(report.head, publishedHead) &&
+      report.additions.every((id) => typeof id === 'string' && RF_ID.test(id)) &&
+      JSON.stringify(canonicalDispositions(report.dispositions)) ===
+        JSON.stringify(canonicalDispositions(dispositions)) &&
+      Number.isInteger(report.filesChanged) &&
+      report.nameStatus === nameStatus &&
+      report.ticketRecordDiff === ticketRecordDiff
+    );
+  } catch {
+    return false;
+  }
+}
+
+function filedDispositionsMatchFindings(dispositions, eligibleFindings) {
+  if (!Array.isArray(dispositions) || !Array.isArray(eligibleFindings)) return false;
+  const remainingByTitle = new Map();
+  for (const finding of eligibleFindings) {
+    if (!finding || typeof finding.title !== 'string' || !finding.title) continue;
+    remainingByTitle.set(finding.title, (remainingByTitle.get(finding.title) ?? 0) + 1);
+  }
+  for (const disposition of dispositions) {
+    if (disposition?.handling !== 'P1/P2 task filed in this PR') continue;
+    const remaining = remainingByTitle.get(disposition.finding) ?? 0;
+    if (remaining === 0) return false;
+    remainingByTitle.set(disposition.finding, remaining - 1);
+  }
+  return true;
+}
+
+function distinctFindings(findings) {
+  const seen = new Set();
+  return findings.filter((finding) => {
+    const identity = JSON.stringify([
+      finding.from,
+      finding.title,
+      finding.location,
+      finding.detail,
+      finding.significant,
+      finding.reason,
+    ]);
+    if (seen.has(identity)) return false;
+    seen.add(identity);
+    return true;
+  });
+}
 
 // A stage that reports a different head (or none) did not check this one: re-run it once.
 async function onHead(stage, head, run) {
@@ -480,6 +571,7 @@ for (;;) {
 
 phase('Publish');
 const last = rounds[rounds.length - 1];
+const eligibleFindings = distinctFindings(rounds.flatMap((checks) => checks.other));
 log(`${rf}: publish ${short(build.headSha)}`);
 const results = {
   headSha: build.headSha,
@@ -497,54 +589,72 @@ const results = {
     fixedInNextRound: checks.blocking,
     nonSignificant: checks.other,
   })),
+  eligibleFindings,
 };
 const published = await agent(
   `${ticket(build)}\n\nPublish (agent-prompts/rf-pipeline.md stage 6). The head above passed verify and review. ` +
     'Fill .github/pull_request_template.md with a Pipeline section from the results below: the head SHA they all checked, ' +
     "the verifier's verdict, each reviewer's summary, how every finding was handled (Findings: fix or drop), and the owner checks left. " +
-    "File each finding worth a P1/P2 task as a Backlog RF record (use an ID the conductor reserved) in one records-only commit that changes nothing but those new records, the task's evidence and the re-rendered board; that push keeps the review (AGENTS.md). List polish notes in the Pipeline section for the conductor. " +
+    "Only file a Backlog P1/P2 record for an actual non-significant finding in results.eligibleFindings. Copy its reviewed title exactly into the disposition's finding field. Each entry may support at most one filing; distinct entries remain eligible even when their titles match. Blocking items are not eligible merely because a finding with the same title is eligible. Handle every other entry with the existing fix-or-drop choices; do not invent another process or an unrelated finding. Put all allowed finding records in one records-only commit that changes nothing but those new records, the task's evidence and the re-rendered board; that push keeps the review (AGENTS.md). List polish notes in the Pipeline section for the conductor. " +
     (batchIssue
       ? `Commit and push those records first. Then open the PR (not a draft): the batch issue #${batchIssue} was the claim. Then cite it as ${rf}'s pr evidence in one push that changes only the evidence and the board (ritmofit_dev_plan/two-machine-rules.md › 7.4 step 3). `
       : `The draft PR and its pr evidence already exist from stage 2: edit its body, then mark it ready for review. Push nothing beyond the finding records above; if the pr evidence is missing, add it in that same records-only commit and say so. `) +
     'Run the owner-gate check on the final diff and add needs-owner if it lists gated paths. ' +
-    `Report changedSinceReview from git diff --name-only ${build.headSha}..HEAD. ` +
+    `After all edits, use the exported validatePublish helper from scripts/rf-ticket-publish-check.mjs with base ${build.headSha}, head HEAD and rf ${rf}. Read the exact dispositions array from a temporary JSON data file outside the repo; never interpolate review text into an executable shell command. ` +
+    'The helper independently reads Git objects, rejects mode/type changes and malformed records, matches Backlog finding additions to dispositions, and renders the expected board. Stop if it fails; serialize its report as the single-line approvalCheck, then copy that object\'s nameStatus and ticketRecordDiff string values exactly into changedSinceReview and ticketRecordDiff. Do not run or reconstruct either diff separately: JSON escaping preserves Git\'s LF separators and trailing LF. ' +
     `Do not ask for the merge: the conductor does that at stage 7. ${NEVER}\n\nResults:\n${JSON.stringify(results, null, 2)}`,
   { label: `publish ${rf}`, phase: 'Publish', agentType: 'rf-builder', schema: PUBLISH },
 );
 if (!published) {
   return {
-    status: 'failed',
+    status: 'needs-review',
     rf,
     branch: build.branch,
     prUrl: build.prUrl,
     reviewedHeadSha: build.headSha,
+    headSha: null,
+    unreviewedFiles: ['<publish helper returned no response>'],
     reason:
-      'Publish returned no result; check the PR body and draft state before re-running publish.',
+      'Publish returned no result, so the actual head is unknown. The conductor must read the PR head, then restart verify and review on that head before re-running publish.',
   };
 }
 // A push after the review keeps it only if it touches records and the board (AGENTS.md).
-const RECORDS_ONLY = /^ritmofit_dev_plan\/(tasks\/RF-[1-9]\d*\.json|tasks\.md)$/;
-const unreviewed = (published.changedSinceReview || []).filter((file) => !RECORDS_ONLY.test(file));
+const changedSinceReview = published.changedSinceReview;
+const approvalValid = validApprovalCheck(
+  published.approvalCheck,
+  build.headSha,
+  published.headSha,
+  published.dispositions,
+  changedSinceReview,
+  published.ticketRecordDiff,
+);
+const filingsEligible = filedDispositionsMatchFindings(
+  published.dispositions,
+  eligibleFindings,
+);
 if (!sameSha(published.headSha, build.headSha)) {
   log(
     `${rf}: the head moved from ${short(build.headSha)} to ${short(published.headSha)} at publish` +
-      ` (${(published.changedSinceReview || []).length} file(s) changed since the review)`,
+      ` (${
+        typeof changedSinceReview === 'string' ? 'Git-object report supplied' : 'invalid report'
+      })`,
   );
 }
 if (
-  unreviewed.length ||
-  (!sameSha(published.headSha, build.headSha) && !published.changedSinceReview.length)
+  !approvalValid ||
+  !filingsEligible ||
+  (!sameSha(published.headSha, build.headSha) && changedSinceReview === '')
 ) {
-  log(`${rf}: files outside the records changed after the review; the PR needs a new review`);
+  log(`${rf}: unapproved changes landed after the review; the PR needs a new review`);
   return {
     status: 'needs-review',
     rf,
     prUrl: published.prUrl,
     headSha: published.headSha,
     reviewedHeadSha: build.headSha,
-    unreviewedFiles: unreviewed,
+    unreviewedFiles: ['<invalid, mismatched, or empty deterministic Git-object report>'],
     reason:
-      'Files other than RF records and the board changed after the review (or the change list was empty although the head moved); run verify and review again on the new head before any merge ask.',
+      'The publish changes were not limited to new finding records, the ticket evidence, and the rendered board (or the change list was empty although the head moved); run verify and review again on the new head before any merge ask.',
   };
 }
 log(`${rf}: published ${published.prUrl}${published.needsOwner ? ' (needs-owner)' : ''}`);

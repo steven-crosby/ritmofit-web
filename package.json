@@ -25,6 +25,7 @@
     "tasks:test": "node --test scripts/tasks.test.mjs",
     "owner-gate:test": "node --test scripts/owner-gate.test.mjs scripts/pr-gates.test.mjs",
     "rf-trace:test": "node --test scripts/rf-trace.test.mjs",
+    "rf-ticket:test": "node --test .claude/workflows/rf-ticket.test.mjs scripts/rf-ticket-publish-check.test.mjs",
     "release:status": "node scripts/release-status.mjs",
     "release-status:test": "node --test scripts/release-status.test.mjs"
   },
