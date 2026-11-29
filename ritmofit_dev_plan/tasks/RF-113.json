@@ -41,7 +41,13 @@
     {
       "kind": "test",
       "ref": "apps/api/test/track-duration-free-overlap.integration.test.ts",
-      "summary": "Worker/D1 public-route regressions cover 422 rejection with unchanged storage, adjacency, overrides, clips, explicit null cap removal, zero-width unknowns including a point strictly inside a positive interval, and coincident inherited growth. Round 1 GitHub CI passed the suite; this Round 2 head still requires CI because local Worker dependencies are unavailable (no node_modules, Node 20.20.2 versus required Node >=22.13). The repaired intersection was separately exercised with standalone SQLite.",
+      "summary": "Four Worker/D1 route regressions passed on 24046bc, including overlap rejection with unchanged storage, adjacency, overrides, clips, explicit null expansion, coincident inherited growth and an interior zero-width placement in both roles. The existing ten track-duration tests also passed.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46207191101/job/141172485235",
+      "summary": "GitHub Ubuntu passed the full gate on the reviewed tree, including 281 Worker/D1 tests, 2,601 unit tests and four Playwright tests. Independent correctness and acceptance reviews passed on 24046bcd45ba3d116c6155ff3338c67547262b5a.",
       "checkedOn": "2026-11-29"
     }
   ],
