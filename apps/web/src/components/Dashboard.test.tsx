@@ -4623,9 +4623,7 @@ describe('Dashboard track focus management', () => {
       displayBpmOverride: null,
       displayRpm: null,
       holdCount: null,
-      clipStartMs: 25000,
       clipEndMs: 390000,
-      beatAnchorMs: 0,
       notes: 'Check the climb cue.',
     });
     expect(vi.mocked(api.updateClassTrack).mock.calls[0]?.[1]).not.toHaveProperty(

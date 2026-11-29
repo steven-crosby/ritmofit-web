@@ -6066,6 +6066,12 @@ function TrackInspector({
   startAtRef.current = startAt;
   const [clipStartStoredMs, setClipStartStoredMs] = useState(track.clipStartMs ?? 0);
   const [downbeatStoredMs, setDownbeatStoredMs] = useState(track.beatAnchorMs ?? 0);
+  const clipStartStoredRef = useRef(clipStartStoredMs);
+  const downbeatStoredRef = useRef(downbeatStoredMs);
+  const clipStartPropRef = useRef(track.clipStartMs ?? 0);
+  const downbeatPropRef = useRef(track.beatAnchorMs ?? 0);
+  clipStartStoredRef.current = clipStartStoredMs;
+  downbeatStoredRef.current = downbeatStoredMs;
   const clipStartRef = useRef(clipStart);
   const downbeatRef = useRef(downbeat);
   clipStartRef.current = clipStart;
@@ -6157,22 +6163,30 @@ function TrackInspector({
     const saved = reseededSavedDraft ?? (JSON.parse(savedDraft) as Record<string, string>);
     if (saved[key] === value) reseededSavedDraft = { ...saved, [key]: reseeded };
   };
-  reseedAnchor(
-    track.clipStartMs ?? 0,
-    clipStartStoredMs,
-    clipStart,
-    'clipStart',
-    setClipStartStoredMs,
-    setClipStart,
-  );
-  reseedAnchor(
-    track.beatAnchorMs ?? 0,
-    downbeatStoredMs,
-    downbeat,
-    'downbeat',
-    setDownbeatStoredMs,
-    setDownbeat,
-  );
+  const clipStartPropMs = track.clipStartMs ?? 0;
+  if (clipStartPropMs !== clipStartPropRef.current) {
+    clipStartPropRef.current = clipStartPropMs;
+    reseedAnchor(
+      clipStartPropMs,
+      clipStartStoredMs,
+      clipStart,
+      'clipStart',
+      setClipStartStoredMs,
+      setClipStart,
+    );
+  }
+  const downbeatPropMs = track.beatAnchorMs ?? 0;
+  if (downbeatPropMs !== downbeatPropRef.current) {
+    downbeatPropRef.current = downbeatPropMs;
+    reseedAnchor(
+      downbeatPropMs,
+      downbeatStoredMs,
+      downbeat,
+      'downbeat',
+      setDownbeatStoredMs,
+      setDownbeat,
+    );
+  }
   if (reseededSavedDraft) setSavedDraft(JSON.stringify(reseededSavedDraft));
   const [justSaved, setJustSaved] = useState(false);
   const saveButtonRef = useRef<HTMLButtonElement>(null);
@@ -6334,6 +6348,8 @@ function TrackInspector({
     // status first, so a button-initiated save does not strand focus on <body>.
     if (document.activeElement === saveButtonRef.current) saveStatusRef.current?.focus();
     const submittedStartAt = startAt;
+    const submittedClipStartStoredMs = clipStartStoredMs;
+    const submittedDownbeatStoredMs = downbeatStoredMs;
     setBusy(true);
     clearError();
     try {
@@ -6356,14 +6372,16 @@ function TrackInspector({
       // (even back to the unchanged value). Text typed while the save was in
       // flight is a newer edit and is kept.
       const saved = JSON.parse(draft) as Record<string, string>;
-      if (clipStartMs !== undefined && clipStartRef.current === clipStart) {
+      if (clipStartMs !== undefined && clipStartStoredRef.current === submittedClipStartStoredMs) {
         const storedText = anchorFieldValue(updated?.clipStartMs ?? clipStartMs);
-        setClipStart(storedText);
+        setClipStartStoredMs(updated?.clipStartMs ?? clipStartMs);
+        if (clipStartRef.current === clipStart) setClipStart(storedText);
         saved.clipStart = storedText;
       }
-      if (beatAnchorMs !== undefined && downbeatRef.current === downbeat) {
+      if (beatAnchorMs !== undefined && downbeatStoredRef.current === submittedDownbeatStoredMs) {
         const storedText = anchorFieldValue(updated?.beatAnchorMs ?? beatAnchorMs);
-        setDownbeat(storedText);
+        setDownbeatStoredMs(updated?.beatAnchorMs ?? beatAnchorMs);
+        if (downbeatRef.current === downbeat) setDownbeat(storedText);
         saved.downbeat = storedText;
       }
       if (startOffsetMs !== undefined && startAtRef.current === submittedStartAt) {

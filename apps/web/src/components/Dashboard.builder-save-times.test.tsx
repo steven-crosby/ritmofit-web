@@ -48,6 +48,14 @@ type State = {
 };
 let state: State;
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 function cls(): ClassListItem {
   return {
     id: CLASS_ID,
@@ -194,8 +202,8 @@ beforeEach(() => {
       if (body.startOffsetMs != null) {
         state.startOffsetMs = Math.min(body.startOffsetMs, state.maxStartMs ?? Infinity);
       }
-      if (body.clipStartMs !== undefined) state.clipStartMs = body.clipStartMs;
-      if (body.beatAnchorMs !== undefined) state.beatAnchorMs = body.beatAnchorMs;
+      if (body.clipStartMs !== undefined) state.clipStartMs = body.clipStartMs ?? 0;
+      if (body.beatAnchorMs !== undefined) state.beatAnchorMs = body.beatAnchorMs ?? 0;
       if (body.notes !== undefined) state.notes = body.notes;
       return classTrack();
     },
@@ -241,7 +249,7 @@ describe('Builder saves keep timeline edits (RF-90)', () => {
     // only intensity, then its normal onSaved flow reloads the still-mounted inspector.
     state.clipStartMs = 25000;
     state.beatAnchorMs = 7000;
-    fireEvent.click(inspector.getByRole('radio', { name: 'Hard' }));
+    fireEvent.click(inspector.getByRole('button', { name: 'Attack' }));
     await waitFor(() =>
       expect(api.updateClassTrack).toHaveBeenCalledWith(CT, { intensity: 'hard' }),
     );
@@ -264,7 +272,7 @@ describe('Builder saves keep timeline edits (RF-90)', () => {
 
     state.clipStartMs = 25000;
     state.beatAnchorMs = 7000;
-    fireEvent.click(inspector.getByRole('radio', { name: 'Hard' }));
+    fireEvent.click(inspector.getByRole('button', { name: 'Attack' }));
     await waitFor(() => expect(api.listClassTracks).toHaveBeenCalledTimes(2));
     expect(clipStart.value).toBe('');
     expect(downbeat.value).toBe('0:09');
@@ -272,6 +280,45 @@ describe('Builder saves keep timeline edits (RF-90)', () => {
     expect(await saveInspector(inspector)).toEqual(
       expect.objectContaining({ clipStartMs: 0, beatAnchorMs: 9000 }),
     );
+  });
+
+  it('RF-119: a delayed save acknowledgement preserves a post-submit anchor draft', async () => {
+    const inspector = await openInspectorWithTimeline();
+    fireEvent.click(inspector.getByText('Advanced timing and placement'));
+    const clipStart = inspector.getByLabelText(/^Clip start/) as HTMLInputElement;
+    const pending = deferred<ClassTrack>();
+    vi.mocked(api.updateClassTrack).mockImplementationOnce(async (_id, body) => {
+      if (body.clipStartMs !== undefined) state.clipStartMs = body.clipStartMs ?? 0;
+      return pending.promise;
+    });
+
+    fireEvent.change(clipStart, { target: { value: '0:20' } });
+    fireEvent.click(inspector.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.updateClassTrack).toHaveBeenCalledTimes(1));
+    fireEvent.change(clipStart, { target: { value: '0:15' } });
+    await act(async () => pending.resolve(classTrack()));
+    await inspector.findByText('Saved.');
+
+    expect(clipStart.value).toBe('0:15');
+    expect(inspector.getByText(/unsaved typing/i)).toBeTruthy();
+    expect((await saveInspector(inspector)).clipStartMs).toBe(15000);
+  });
+
+  it('RF-119: a saved anchor baseline survives a failed refresh before a newer refresh', async () => {
+    const inspector = await openInspectorWithTimeline();
+    fireEvent.click(inspector.getByText('Advanced timing and placement'));
+    const clipStart = inspector.getByLabelText(/^Clip start/) as HTMLInputElement;
+
+    fireEvent.change(clipStart, { target: { value: '0:20' } });
+    vi.mocked(api.listClassTracks).mockRejectedValueOnce(new Error('refresh failed'));
+    expect((await saveInspector(inspector)).clipStartMs).toBe(20000);
+    expect(clipStart.value).toBe('0:20');
+
+    state.clipStartMs = 25000;
+    fireEvent.click(inspector.getByRole('button', { name: 'Attack' }));
+    await waitFor(() => expect(clipStart.value).toBe('0:25'));
+    fireEvent.change(inspector.getByLabelText('Creator notes'), { target: { value: 'Push' } });
+    expect(await saveInspector(inspector)).not.toHaveProperty('clipStartMs');
   });
 
   it('B-1: saving inspector notes keeps a start the timeline just moved', async () => {
