@@ -3,7 +3,7 @@
   "id": "RF-222",
   "title": "Live Full List with the pinned music banner: a focused row is never hidden under it, and short phones keep a row in view",
   "kind": "task",
-  "status": "backlog",
+  "status": "in_progress",
   "priority": "untriaged",
   "parent": null,
   "dependsOn": [],
@@ -13,7 +13,7 @@
     "The e2e smoke shows the Waiting for music banner in Full List, so CI screenshots cover the pinned layout.",
     "The reveal doc comment in LiveMode.tsx describes what Full List does."
   ],
-  "nextAction": "Non-blocking findings from the #766 final review, measured afterwards in Chromium at 390 wide (2026-11-13). Likely fix: add the panel's height to the Live shell's scroll padding in Full List. LiveMode.tsx is owner-gated. Agent-created: Backlog until the owner sets Ready.",
+  "nextAction": "Reproduce pinned playback banner overlap and verify focus and short viewport recovery in the Cloud builder session. Branch fix/rf-222-live-full-list-focus.",
   "blocker": null,
   "evidence": [
     {
