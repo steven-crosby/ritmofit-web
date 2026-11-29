@@ -3,7 +3,7 @@
   "id": "RF-209",
   "title": "Live queue follow-ups from the #746 final review: Retry note, chunk error boundary, fallback, preload",
   "kind": "task",
-  "status": "backlog",
+  "status": "done",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -14,7 +14,7 @@
     "The Live chunk is preloaded after first paint (idle), so the first Live open does not wait on a fetch.",
     "LiveWorkspace's per-class read tokens are pruned with the candidate set."
   ],
-  "nextAction": "Agent-created from the final review of #746 (RF-201, RF-208) at 4c7b5eb, all five findings non-blocking. Backlog until the owner sets Ready. Files: apps/web/src/components/LiveWorkspace.tsx, apps/web/src/components/Dashboard.tsx.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -22,8 +22,26 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/746",
       "summary": "Final review of 4c7b5eb: no significant findings; these five logged as non-blocking in a PR comment before the merge.",
       "checkedOn": "2026-11-07"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/826",
+      "summary": "Cloud product candidate submitted for hosted CI and independent review in the 2026-11-29 review-only run.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46321079427",
+      "summary": "On initial product head 212198512cda5bd6c7c63e623b38b93c063cf7aa, hosted build and all six Playwright tests passed. RF trace rejected the interim in_progress claim state. Review found the loading frame omitted the loaded ordering row and desktop queue grid.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46322007220",
+      "summary": "Hosted gate passed on 67d843f4395ef1a1948740acd7970bd25b999123, including Dashboard pending and repeat-failure tests, Dashboard read races, lazy loader tests, the bundle budget and six Playwright cases. Independent correctness and acceptance reviews found no remaining significant defect.",
+      "checkedOn": "2026-11-29"
     }
   ],
-  "resolution": null,
+  "resolution": "Live queue retries discard stale announcements and read tokens. The Live chunk warms during idle, shares its responsive frame across pending, loaded and failed states, and gives repeat failures a focused Live recovery action. Hosted checks and independent reviews passed on the product head; browser layout transition and network timing were not separately measured.",
   "followUps": []
 }

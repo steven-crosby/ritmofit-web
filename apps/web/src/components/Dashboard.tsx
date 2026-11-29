@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   Suspense,
+  Component,
   type ButtonHTMLAttributes,
   type FormEvent,
   type ReactNode,
@@ -161,7 +162,7 @@ import { ErrorBoundary } from './ErrorBoundary.js';
 import { ClassPulse } from './ClassPulse.js';
 import { TimelineStrip } from './TimelineStrip.js';
 import { SegmentBand } from './SegmentBand.js';
-import { lazyWithReload } from '../lib/lazyWithReload.js';
+import { lazyWithReload, lazyWithReloadAndPreload } from '../lib/lazyWithReload.js';
 import { loadSongRowPreview, preloadSongRowPreview } from './song-row-preview-load.js';
 import { IntensityReadout } from './IntensityReadout.js';
 import { IntensitySegmentedControl } from './IntensitySegmentedControl.js';
@@ -182,6 +183,7 @@ import { LibraryOrganizeControls, TagFilter } from './LibraryOrganize.js';
 import { LoadingSkeleton, RecoveryState, RETRY_BUTTON_CLASS, StatusLabel } from './SharedState.js';
 import { ProviderCapabilityLedger } from './ProviderCapabilityLedger.js';
 import { ClassCoverArt, TrackArt } from './TrackArt.js';
+import { LiveWorkspaceLayout } from './LiveWorkspaceLayout.js';
 
 // Code-split the heavy, interaction-gated surfaces into their own chunks so the
 // initial builder paint doesn't ship Live mode, the choreography editor, or the
@@ -191,9 +193,10 @@ const LiveMode = lazyWithReload(() =>
 );
 // The Live queue (RF-208): loaded the first time Live opens, which keeps the
 // startup bundle under its budget.
-const LiveWorkspace = lazyWithReload(() =>
+const liveWorkspaceChunk = lazyWithReloadAndPreload(() =>
   import('./LiveWorkspace.js').then((m) => ({ default: m.LiveWorkspace })),
 );
+const LiveWorkspace = liveWorkspaceChunk.Component;
 const ConnectionsDialog = lazyWithReload(() =>
   import('./ConnectionsDialog.js').then((m) => ({ default: m.ConnectionsDialog })),
 );
@@ -291,6 +294,18 @@ export function Dashboard({
   sessionLost?: boolean;
 }) {
   const [profileName, setProfileName] = useState(userName);
+  useEffect(() => {
+    // Warm Live only after the initial dashboard paint. A failed speculative
+    // import is intentionally quiet; lazyWithReloadAndPreload leaves reload
+    // recovery for an explicit Live open.
+    const preload = () => void liveWorkspaceChunk.preload();
+    if (typeof window.requestIdleCallback === 'function') {
+      const idleId = window.requestIdleCallback(preload, { timeout: 1_500 });
+      return () => window.cancelIdleCallback(idleId);
+    }
+    const timeoutId = window.setTimeout(preload, 0);
+    return () => window.clearTimeout(timeoutId);
+  }, []);
   // The URL names the screen (RF-129): read once here, then kept in sync below.
   const pathname = usePathname();
   const [initialRoute] = useState(() => parseRoute(window.location.pathname));
@@ -1500,21 +1515,23 @@ export function Dashboard({
               onCreateClass={handleCreateClassFromLikes}
             />
           ) : destination === 'live' ? (
-            <Suspense fallback={<LoadingSkeleton label="Loading Live" rows={3} />}>
-              <LiveWorkspace
-                classes={classes}
-                status={listStatus}
-                onRetry={() => {
-                  setListStatus('loading');
-                  void refreshClasses();
-                }}
-                onRunClass={runClass}
-                onOpenClass={async (cls) => {
-                  setDestination('classes');
-                  await openClass(cls);
-                }}
-              />
-            </Suspense>
+            <LiveChunkBoundary>
+              <Suspense fallback={<LiveWorkspaceLoading />}>
+                <LiveWorkspace
+                  classes={classes}
+                  status={listStatus}
+                  onRetry={() => {
+                    setListStatus('loading');
+                    void refreshClasses();
+                  }}
+                  onRunClass={runClass}
+                  onOpenClass={async (cls) => {
+                    setDestination('classes');
+                    await openClass(cls);
+                  }}
+                />
+              </Suspense>
+            </LiveChunkBoundary>
           ) : (
             <AccountWorkspace
               profileName={profileName}
@@ -1527,6 +1544,74 @@ export function Dashboard({
       </div>
     </main>
   );
+}
+
+function LiveWorkspaceFrame({ children }: { children: ReactNode }) {
+  return (
+    <LiveWorkspaceLayout
+      controls={
+        <div
+          aria-hidden="true"
+          className="h-11 w-full shrink-0 rounded-control bg-bg-sunken motion-safe:animate-pulse sm:w-52 sm:rounded-pill"
+        />
+      }
+    >
+      {children}
+    </LiveWorkspaceLayout>
+  );
+}
+
+function LiveWorkspaceLoading() {
+  return (
+    <LiveWorkspaceFrame>
+      <LoadingSkeleton label="Loading Live" rows={1} />
+      {[1, 2, 3].map((row) => (
+        <span
+          key={row}
+          aria-hidden="true"
+          className="block h-16 rounded-card border border-border-subtle bg-bg-raised motion-safe:animate-pulse"
+        />
+      ))}
+    </LiveWorkspaceFrame>
+  );
+}
+
+/** Keeps a repeat Live chunk failure inside the Live destination and its layout. */
+class LiveChunkBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch(error: Error, info: { componentStack?: string | null }) {
+    console.error('Live queue chunk failed to load:', error, info.componentStack);
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <LiveWorkspaceFrame>
+        <RecoveryState
+          kind="error"
+          role="alert"
+          title="Live didn't load."
+          event="Ritmo could not open the Live queue."
+          safety="Your classes and saved work are still safe."
+          primaryAction={
+            <button
+              type="button"
+              autoFocus
+              className={RETRY_BUTTON_CLASS}
+              onClick={() => window.location.reload()}
+            >
+              Reload Live
+            </button>
+          }
+        />
+      </LiveWorkspaceFrame>
+    );
+  }
 }
 
 /** Leaves the full-focus builder for the Classes library. */
