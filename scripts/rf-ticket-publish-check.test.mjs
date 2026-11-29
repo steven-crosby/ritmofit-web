@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cp, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -23,6 +23,18 @@ async function fixture() {
     path.join(root, 'ritmofit_dev_plan/tasks.md'),
     path.join(cwd, 'ritmofit_dev_plan/tasks.md'),
   );
+  const records = await readdir(path.join(cwd, 'ritmofit_dev_plan/tasks'));
+  for (const file of records.filter((name) => name.endsWith('.json'))) {
+    const task = JSON.parse(
+      await readFile(path.join(cwd, 'ritmofit_dev_plan/tasks', file), 'utf8'),
+    );
+    for (const entry of task.evidence) {
+      if (entry.ref.startsWith('https://')) continue;
+      const evidencePath = entry.ref.split('#')[0];
+      await mkdir(path.dirname(path.join(cwd, evidencePath)), { recursive: true });
+      await cp(path.join(root, evidencePath), path.join(cwd, evidencePath));
+    }
+  }
   git(cwd, 'init', '-q');
   git(cwd, 'config', 'user.email', 'test@example.com');
   git(cwd, 'config', 'user.name', 'Test');
@@ -122,7 +134,94 @@ test('real git check accepts only Backlog additions named by finding disposition
   await render(cwd);
   git(cwd, 'add', '.');
   git(cwd, 'commit', '-qm', 'bad status');
-  assert.match(check(cwd, base, disposition).stderr, /must be Backlog/);
+  assert.match(check(cwd, base, disposition).stderr, /Backlog P1\/P2 task/);
+});
+
+test('real git check binds added paths to P1/P2 task records and dispositions', async (t) => {
+  const cwd = await fixture();
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const base = git(cwd, 'rev-parse', 'HEAD');
+  const source = JSON.parse(await readFile(path.join(cwd, 'ritmofit_dev_plan/tasks/RF-252.json')));
+  const finding = (id, priority = 'P1') => ({
+    ...source,
+    id,
+    title: `Finding ${id}`,
+    status: 'backlog',
+    priority,
+    parent: null,
+    dependsOn: [],
+    nextAction: 'Address the finding.',
+    evidence: [],
+    resolution: null,
+  });
+  await writeFile(
+    path.join(cwd, 'ritmofit_dev_plan/tasks/RF-9997.json'),
+    `${JSON.stringify(finding('RF-9996'), null, 2)}\n`,
+  );
+  await writeFile(
+    path.join(cwd, 'ritmofit_dev_plan/tasks/RF-9996.json'),
+    `${JSON.stringify(finding('RF-9997'), null, 2)}\n`,
+  );
+  await render(cwd);
+  git(cwd, 'add', '.');
+  git(cwd, 'commit', '-qm', 'swapped ids');
+  const dispositions = ['RF-9996', 'RF-9997'].map((id) => ({
+    finding: `Finding ${id}`,
+    handling: 'P1/P2 task filed in this PR',
+    detail: `Filed ${id}.`,
+  }));
+  assert.match(check(cwd, base, dispositions).stderr, /filename must match id/);
+
+  git(cwd, 'reset', '--hard', base);
+  await writeFile(
+    path.join(cwd, 'ritmofit_dev_plan/tasks/RF-9997.json'),
+    `${JSON.stringify(finding('RF-9997', 'P3'), null, 2)}\n`,
+  );
+  await render(cwd);
+  git(cwd, 'add', '.');
+  git(cwd, 'commit', '-qm', 'p3 finding');
+  assert.match(check(cwd, base, [dispositions[1]]).stderr, /Backlog P1\/P2 task/);
+});
+
+test('real git check validates evidence from the published tree', async (t) => {
+  const cwd = await fixture();
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const base = git(cwd, 'rev-parse', 'HEAD');
+  await changeRecord(cwd, 'RF-252', (record) => ({
+    ...record,
+    evidence: [
+      ...record.evidence,
+      {
+        kind: 'test',
+        ref: '.claude/workflows/rf-ticket.test.mjs',
+        summary: 'Evidence present in the published tree.',
+        checkedOn: '2026-11-29',
+      },
+    ],
+  }));
+  git(cwd, 'add', '.');
+  git(cwd, 'commit', '-qm', 'valid evidence');
+  assert.equal(check(cwd, base).status, 0);
+
+  git(cwd, 'reset', '--hard', base);
+  await changeRecord(cwd, 'RF-252', (record) => ({
+    ...record,
+    evidence: [
+      ...record.evidence,
+      {
+        kind: 'test',
+        ref: 'fixtures/dirty-only-evidence.txt',
+        summary: 'This file is not published.',
+        checkedOn: '2026-11-29',
+      },
+    ],
+  }));
+  await render(cwd);
+  git(cwd, 'add', 'ritmofit_dev_plan');
+  git(cwd, 'commit', '-qm', 'missing evidence');
+  await mkdir(path.join(cwd, 'fixtures'), { recursive: true });
+  await writeFile(path.join(cwd, 'fixtures/dirty-only-evidence.txt'), 'dirty evidence\n');
+  assert.match(check(cwd, base).stderr, /ENOENT/);
 });
 
 test('real git check rejects a hand-edited board and mode-only changes', async (t) => {

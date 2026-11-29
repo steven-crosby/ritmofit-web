@@ -1,8 +1,11 @@
 #!/usr/bin/env node
 
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { renderBoard, validateTasks } from './tasks.mjs';
+import { loadTasks, renderBoard } from './tasks.mjs';
 
 const taskPath = (rf) => `ritmofit_dev_plan/tasks/${rf}.json`;
 const boardPath = 'ritmofit_dev_plan/tasks.md';
@@ -33,8 +36,24 @@ function parseRawDiff(output) {
   return changes;
 }
 
-function withoutEvidence({ evidence: _evidence, ...record }) {
-  return record;
+function withoutEvidence(record) {
+  const copy = { ...record };
+  delete copy.evidence;
+  return copy;
+}
+
+async function loadPublishedTasks(cwd, head) {
+  const temporaryRoot = mkdtempSync(path.join(tmpdir(), 'rf-publish-tree-'));
+  try {
+    git(['worktree', 'add', '--quiet', '--detach', temporaryRoot, head], cwd);
+    return await loadTasks(temporaryRoot);
+  } finally {
+    spawnSync('git', ['worktree', 'remove', '--force', temporaryRoot], {
+      cwd,
+      encoding: 'utf8',
+    });
+    rmSync(temporaryRoot, { recursive: true, force: true });
+  }
 }
 
 function filedTaskIds(dispositions) {
@@ -58,12 +77,24 @@ function filedTaskIds(dispositions) {
   return ids.sort();
 }
 
-export function validatePublish({ cwd, base, head, rf, dispositions }) {
+export async function validatePublish({ cwd, base, head, rf, dispositions }) {
   if (!rfPattern.test(rf)) throw new Error('invalid RF ID');
   const resolvedBase = git(['rev-parse', '--verify', `${base}^{commit}`], cwd).trim();
   const resolvedHead = git(['rev-parse', '--verify', `${head}^{commit}`], cwd).trim();
   const changes = parseRawDiff(
-    git(['diff', '--raw', '-z', '--no-renames', resolvedBase, resolvedHead], cwd),
+    git(
+      [
+        'diff',
+        '--no-ext-diff',
+        '--no-textconv',
+        '--raw',
+        '-z',
+        '--no-renames',
+        resolvedBase,
+        resolvedHead,
+      ],
+      cwd,
+    ),
   );
   if (!changes.length && resolvedBase !== resolvedHead) {
     throw new Error('head moved without a file diff');
@@ -99,23 +130,17 @@ export function validatePublish({ cwd, base, head, rf, dispositions }) {
     }
   }
 
-  const paths = git(
-    ['ls-tree', '-r', '--name-only', resolvedHead, '--', 'ritmofit_dev_plan/tasks'],
-    cwd,
-  )
-    .trim()
-    .split('\n')
-    .filter((file) => /^ritmofit_dev_plan\/tasks\/RF-[1-9]\d*\.json$/.test(file));
-  const tasks = paths.map((file) => JSON.parse(readAt(cwd, resolvedHead, file)));
-  const errors = validateTasks(tasks);
-  if (errors.length) {
-    throw new Error(`task records at published head are invalid:\n${errors.join('\n')}`);
-  }
+  const tasks = await loadPublishedTasks(cwd, resolvedHead);
 
   for (const id of additions) {
     const added = tasks.find((task) => task.id === id);
-    if (!added || added.status !== 'backlog') {
-      throw new Error(`${id}: added finding task must be Backlog`);
+    if (!added) throw new Error(`${id}: added path must contain the matching RF record`);
+    if (
+      added.status !== 'backlog' ||
+      added.kind !== 'task' ||
+      !['P1', 'P2'].includes(added.priority)
+    ) {
+      throw new Error(`${id}: added finding must be a Backlog P1/P2 task`);
     }
   }
   const expected = filedTaskIds(dispositions);
@@ -154,7 +179,7 @@ const invokedDirectly = process.argv[1] && fileURLToPath(import.meta.url) === pr
 if (invokedDirectly) {
   try {
     const args = process.argv.slice(2);
-    const report = validatePublish({
+    const report = await validatePublish({
       cwd: process.cwd(),
       base: option(args, '--base'),
       head: option(args, '--head'),
