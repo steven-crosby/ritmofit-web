@@ -1304,6 +1304,7 @@ describe('LiveMode waiting panel grace', () => {
     // ResizeObserver is absent in jsdom, so remount the measured layout effect by
     // changing views after the panel has a representative browser height.
     fireEvent.click(screen.getByRole('tab', { name: 'Cue-by-Cue' }));
+    expect(shell.style.getPropertyValue('--live-recovery-height')).toBe('0px');
     fireEvent.click(screen.getByRole('tab', { name: 'Full List' }));
 
     expect(shell.style.getPropertyValue('--live-top-height')).toBe('52px');
@@ -1313,7 +1314,7 @@ describe('LiveMode waiting panel grace', () => {
       'scroll-pt-[calc(var(--live-top-height,0px)+var(--live-recovery-height,0px))]',
     );
 
-    const row = screen.getByRole('button', { name: /Jump to track 2,/ });
+    const row = screen.getByRole('button', { name: 'Jump to track 1, Active Track' });
     row.focus();
     expect(document.activeElement).toBe(row);
   });

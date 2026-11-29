@@ -1410,6 +1410,7 @@ export function LiveMode({
               eventsByTrack={eventsByTrack}
               liveIndex={liveIndex}
               elapsedMs={elapsedMs}
+              compactHeading={showRecoveryPanel}
               onSeek={jumpTo}
             />
           )}
@@ -2270,17 +2271,23 @@ function FullList({
   eventsByTrack,
   liveIndex,
   elapsedMs,
+  compactHeading,
   onSeek,
 }: {
   payload: RunPayload;
   eventsByTrack: TimelineEvent[][];
   liveIndex: number;
   elapsedMs: number;
+  compactHeading: boolean;
   onSeek: (ms: number) => void;
 }) {
   return (
     <section className="mx-auto w-full max-w-5xl p-4 sm:p-6 [@media(max-height:480px)]:p-2">
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3 [@media(max-height:480px)]:sr-only">
+      <div
+        className={`mb-4 flex flex-wrap items-end justify-between gap-3 ${
+          compactHeading ? '[@media(max-height:480px)]:sr-only' : ''
+        }`}
+      >
         <div>
           <p className="rf-eyebrow text-text-tertiary">Run of show</p>
           <h2 className="mt-1 font-display text-2xl font-semibold text-text-primary">

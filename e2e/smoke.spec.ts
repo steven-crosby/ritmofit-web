@@ -19,19 +19,27 @@ const WCAG_22_AA = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const SOUNDCLOUD_WIDGET_FIXTURE = `
 (() => {
   const events = { READY: 'ready', PLAY: 'play', PAUSE: 'pause', FINISH: 'finish', ERROR: 'error' };
+  const fixture = {
+    playCount: 0,
+    triggerError: null,
+  };
   const Widget = () => {
     const listeners = new Map();
     const emit = (name) => listeners.get(name)?.();
+    fixture.triggerError = () => {
+      if (fixture.playCount === 0) throw new Error('Cannot fail SoundCloud before play().');
+      emit(events.ERROR);
+    };
     return {
       bind(name, listener) {
         listeners.set(name, listener);
-        if (name === events.READY) setTimeout(() => emit(events.READY), 0);
+        if (name === events.READY) emit(events.READY);
       },
       unbind(name) {
         listeners.delete(name);
       },
       play() {
-        setTimeout(() => emit(events.ERROR), 3000);
+        fixture.playCount += 1;
       },
       pause() {
         emit(events.PAUSE);
@@ -50,6 +58,7 @@ const SOUNDCLOUD_WIDGET_FIXTURE = `
   };
   Widget.Events = events;
   window.SC = { Widget };
+  window.__soundCloudFixture = fixture;
 })();`;
 
 async function installOfflineSoundCloudWidget(page: Page) {
@@ -96,6 +105,18 @@ async function expectRowClearOfPinnedChrome(rowButton: Locator) {
   expect(rects.rowBottom, 'entire Full List row is above the transport dock').toBeLessThanOrEqual(
     rects.dockTop + 1,
   );
+}
+
+async function triggerOfflineSoundCloudError(page: Page) {
+  await page.evaluate(() => {
+    const fixture = (
+      window as unknown as {
+        __soundCloudFixture?: { playCount: number; triggerError: (() => void) | null };
+      }
+    ).__soundCloudFixture;
+    if (!fixture?.triggerError) throw new Error('SoundCloud fixture is not ready.');
+    fixture.triggerError();
+  });
 }
 
 async function expectNoSidewaysOverflow(page: Page, where: string) {
@@ -306,26 +327,35 @@ test('signed-in core loop: build a class, run it live, End Class', async ({ page
   await expect(page.getByRole('heading', { name: CLASS_TITLE })).toBeVisible();
 
   await page.getByRole('button', { name: /Run live/ }).click();
-  // A local Widget API fixture readies deterministically, then withholds PLAY before
-  // raising ERROR. That drives waiting and hard failure without contacting a CDN.
+  // A local Widget API fixture readies deterministically, then withholds PLAY. The test
+  // raises ERROR explicitly after capturing waiting, without contacting a CDN.
   await page.getByRole('button', { name: 'Start class' }).click();
   await page.getByRole('tab', { name: 'Full List' }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (window as unknown as { __soundCloudFixture?: { playCount: number } }).__soundCloudFixture
+            ?.playCount ?? 0,
+      ),
+    )
+    .toBeGreaterThan(0);
   await page.clock.fastForward(2_100);
   await expect(page.getByRole('heading', { name: 'Waiting for music' })).toBeVisible();
   await expect(page.getByRole('button', { name: /Jump to track 1,/ })).toBeVisible();
   await checkPage(page, 'Live Full List waiting for music');
 
-  await page.clock.fastForward(1_000);
+  await triggerOfflineSoundCloudError(page);
   await expect(page.getByRole('heading', { name: 'Playback stopped' })).toBeVisible();
   if (testInfo.project.name === 'phone-390') {
+    const priorViewport = page.viewportSize();
     await page.setViewportSize({ width: 390, height: 480 });
     const row = page.getByRole('button', { name: /Jump to track 2,/ });
-    await page.getByRole('button', { name: 'Previous track' }).focus();
-    for (let step = 0; step < 12; step += 1) {
-      if ((await page.locator(':focus').getAttribute('aria-label'))?.startsWith('Jump to track'))
-        break;
-      await page.keyboard.press('Shift+Tab');
-    }
+    const dock = page.getByRole('region', { name: 'Live transport' });
+    const firstEnabledDockControl = dock.locator('button:enabled').first();
+    await firstEnabledDockControl.focus();
+    await expect(firstEnabledDockControl).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
     await expect(row).toBeFocused();
     await expectRowClearOfPinnedChrome(row);
 
@@ -333,6 +363,7 @@ test('signed-in core loop: build a class, run it live, End Class', async ({ page
     await firstRow.evaluate((element) => element.scrollIntoView({ block: 'nearest' }));
     await expectRowClearOfPinnedChrome(firstRow);
     await checkPage(page, 'Live Full List hard failure 390x480');
+    if (priorViewport) await page.setViewportSize(priorViewport);
   }
   expectOfflinePlayback();
   await page.getByRole('button', { name: 'Continue without music' }).click();
