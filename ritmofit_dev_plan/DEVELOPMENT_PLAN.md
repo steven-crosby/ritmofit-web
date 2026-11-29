@@ -60,7 +60,8 @@ allows 5 allowlisted users (D26), so other instructors cannot use Spotify in Rit
 the web is the priority goal, at Spotify's bar. The Mac matches the web the way Spotify's desktop app
 matches its web player, and the iPhone keeps native grammar
 ([decision](./decisions.md#d28--native-parity-with-the-web-at-spotifys-bar-the-mac-matches-the-web-resolved-2026-11-19)).
-The iOS parity matrix measures it. The web priorities below are unchanged by it.
+The iOS parity matrix measures it. D26's TestFlight order and the web priorities below are unchanged
+by it.
 **Machines (owner, 2026-11-19):** the Air is retired. The Neo does all dev work in both repos and holds
 the owner's own `wrangler login` ([record](https://github.com/steven-crosby/ritmofit-ios/issues/113#issuecomment-7032728249),
 [RF-229](./tasks/RF-229.json)), which ends the 2026-11-12 split by repo. The

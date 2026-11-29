@@ -3,7 +3,7 @@
   "id": "RF-228",
   "title": "Tidy the D28 records after the #773 review",
   "kind": "documentation",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "DEVELOPMENT_PLAN.md › Now's \"Parity bar (D28)\" line says D26's TestFlight order is unchanged, as D28 itself does.",
     "docs/audits/spotify-parity-2026-11-19/README.md agrees with itself on desktop sign-in: §1 says native login, while the §4 table says native with a browser handoff. Source [2] is either cited or removed, and the gaps in the source numbering are noted or closed."
   ],
-  "nextAction": "Complete the remaining D28 and parity-audit documentation in Cloud on docs/rf-228-parity-records. The RF-233/iOS RF-1226 link refresh already landed. Independently verify retained sources and scope.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -26,8 +26,20 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/782",
       "summary": "RF-233's PR makes 08's D28 and web-ios-parity.md links absolute (acceptance item 1, web half). Items 2 and 3 are untouched.",
       "checkedOn": "2026-11-22"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/824",
+      "summary": "Updates the D28 development-plan wording and the Spotify parity audit.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-ios/pull/217",
+      "summary": "RF-1226 refreshed the iOS 08 snapshot after the web source links were made absolute.",
+      "checkedOn": "2026-11-29"
     }
   ],
-  "resolution": null,
+  "resolution": "The development plan says D28 preserves the D26 TestFlight order. The historical Spotify parity audit distinguishes the 2021 native desktop sign-in from a dated Windows browser-handoff report and explains the retained citation numbering. The link changes and iOS refresh were already delivered by web #782 and iOS #217.",
   "followUps": []
 }
