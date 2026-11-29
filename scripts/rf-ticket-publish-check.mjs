@@ -58,9 +58,23 @@ async function loadPublishedTasks(cwd, head) {
 
 function filedTaskIds(dispositions) {
   if (!Array.isArray(dispositions)) throw new Error('dispositions must be an array');
+  const handlingValues = new Set([
+    'fixed here',
+    'P1/P2 task filed in this PR',
+    'polish note for the conductor',
+    'dropped',
+  ]);
   const ids = [];
   for (const disposition of dispositions) {
-    if (!disposition || typeof disposition !== 'object') {
+    if (
+      !disposition ||
+      typeof disposition !== 'object' ||
+      Array.isArray(disposition) ||
+      typeof disposition.finding !== 'string' ||
+      typeof disposition.handling !== 'string' ||
+      !handlingValues.has(disposition.handling) ||
+      typeof disposition.detail !== 'string'
+    ) {
       throw new Error('invalid finding disposition');
     }
     if (disposition.handling !== 'P1/P2 task filed in this PR') continue;

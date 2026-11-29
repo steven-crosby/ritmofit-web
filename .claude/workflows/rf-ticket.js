@@ -282,6 +282,8 @@ function unreviewedPublishChanges(nameStatusLines, ticketRecordDiff) {
   }
   if (ticketChanged && !evidenceOnlyTicketDiff(ticketRecordDiff)) {
     unreviewed.push(`ritmofit_dev_plan/tasks/${rf}.json (not evidence-only)`);
+  } else if (!ticketChanged && (typeof ticketRecordDiff !== 'string' || ticketRecordDiff.length)) {
+    unreviewed.push(`ritmofit_dev_plan/tasks/${rf}.json (unexpected ticket diff)`);
   }
   return unreviewed;
 }
@@ -290,6 +292,17 @@ function validApprovalCheck(output, reviewedHead, publishedHead, nameStatusLines
   if (typeof output !== 'string' || !output.trim() || output.trim().includes('\n')) return false;
   try {
     const report = JSON.parse(output);
+    if (
+      !report ||
+      typeof report !== 'object' ||
+      !/^[0-9a-f]{40}$/i.test(report.base) ||
+      !/^[0-9a-f]{40}$/i.test(report.head) ||
+      !Array.isArray(report.additions) ||
+      !Array.isArray(nameStatusLines) ||
+      !Array.isArray(dispositions)
+    ) {
+      return false;
+    }
     const reportedAdditions = [...report.additions].sort();
     const changedAdditions = nameStatusLines
       .filter(
@@ -311,7 +324,6 @@ function validApprovalCheck(output, reviewedHead, publishedHead, nameStatusLines
       report.rf === rf &&
       sameSha(report.base, reviewedHead) &&
       sameSha(report.head, publishedHead) &&
-      Array.isArray(report.additions) &&
       report.additions.every((id) => typeof id === 'string' && RF_ID.test(id)) &&
       Number.isInteger(report.filesChanged) &&
       report.filesChanged === nameStatusLines.length &&
@@ -622,7 +634,7 @@ if (!published) {
   };
 }
 // A push after the review keeps it only if it touches records and the board (AGENTS.md).
-const changedSinceReview = published.changedSinceReview || [];
+const changedSinceReview = published.changedSinceReview;
 const unreviewed = unreviewedPublishChanges(changedSinceReview, published.ticketRecordDiff);
 if (
   !validApprovalCheck(
@@ -638,7 +650,9 @@ if (
 if (!sameSha(published.headSha, build.headSha)) {
   log(
     `${rf}: the head moved from ${short(build.headSha)} to ${short(published.headSha)} at publish` +
-      ` (${changedSinceReview.length} file(s) changed since the review)`,
+      ` (${
+        Array.isArray(changedSinceReview) ? changedSinceReview.length : 'invalid'
+      } file(s) changed since the review)`,
   );
 }
 if (

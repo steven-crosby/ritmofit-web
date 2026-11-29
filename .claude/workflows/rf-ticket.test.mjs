@@ -43,8 +43,10 @@ function recordDiff(before, after) {
   ].join('\n');
 }
 
-async function dryRun(changedSinceReview, ticketRecordDiff = '', approvalCheck) {
-  const additions = changedSinceReview
+async function dryRun(changedSinceReview, ticketRecordDiff = '', approvalCheck, stageHeads = {}) {
+  const reviewedStage = stageHeads.reviewed ?? reviewed;
+  const publishedStage = stageHeads.published ?? published;
+  const additions = (Array.isArray(changedSinceReview) ? changedSinceReview : [])
     .filter((line) => line.startsWith('A\tritmofit_dev_plan/tasks/'))
     .map((line) => line.slice('A\tritmofit_dev_plan/tasks/'.length, -'.json'.length));
   const agent = async (_prompt, options) => {
@@ -52,7 +54,7 @@ async function dryRun(changedSinceReview, ticketRecordDiff = '', approvalCheck) 
       return {
         status: 'built',
         branch: 'fix/rf-252-publish-review',
-        headSha: reviewed,
+        headSha: reviewedStage,
         prUrl: 'https://github.com/steven-crosby/ritmofit-web/pull/817',
         summary: 'built',
         blockedReason: '',
@@ -60,7 +62,7 @@ async function dryRun(changedSinceReview, ticketRecordDiff = '', approvalCheck) 
     }
     if (options.agentType === 'rf-verifier') {
       return {
-        headSha: reviewed,
+        headSha: reviewedStage,
         verdict: 'pass',
         summary: 'pass',
         gate: [],
@@ -71,15 +73,15 @@ async function dryRun(changedSinceReview, ticketRecordDiff = '', approvalCheck) 
       };
     }
     if (options.agentType === 'rf-reviewer') {
-      return { headSha: reviewed, summary: 'pass', findings: [] };
+      return { headSha: reviewedStage, summary: 'pass', findings: [] };
     }
     if (options.agentType === 'rf-acceptance-auditor') {
-      return { headSha: reviewed, summary: 'pass', acceptance: [], findings: [] };
+      return { headSha: reviewedStage, summary: 'pass', acceptance: [], findings: [] };
     }
     if (options.phase === 'Publish') {
       return {
         prUrl: 'https://github.com/steven-crosby/ritmofit-web/pull/817',
-        headSha: published,
+        headSha: publishedStage,
         ready: false,
         needsOwner: true,
         dispositions: additions.map((id) => ({
@@ -98,7 +100,7 @@ async function dryRun(changedSinceReview, ticketRecordDiff = '', approvalCheck) 
             base: reviewed,
             head: published,
             additions,
-            filesChanged: changedSinceReview.length,
+            filesChanged: Array.isArray(changedSinceReview) ? changedSinceReview.length : 0,
           }),
         summary: 'published',
       };
@@ -147,4 +149,31 @@ test("mocked publish workflow rejects an edit to another ticket's record", async
 test('mocked publish workflow fails closed without deterministic command data', async () => {
   const result = await dryRun([], '', '');
   assert.equal(result.status, 'needs-review');
+});
+
+test('mocked publish workflow rejects missing change data and a stray ticket diff', async () => {
+  assert.equal((await dryRun(null)).status, 'needs-review');
+  assert.equal((await dryRun([], 'not a real ticket diff')).status, 'needs-review');
+});
+
+test('mocked publish workflow requires full commit IDs in the checker report', async () => {
+  const abbreviatedReport = JSON.stringify({
+    approved: true,
+    rf: 'RF-252',
+    base: reviewed.slice(0, 12),
+    head: published.slice(0, 12),
+    additions: [],
+    filesChanged: 0,
+  });
+  assert.equal((await dryRun([], '', abbreviatedReport)).status, 'needs-review');
+
+  // Stage results retain their existing abbreviation contract; full checker hashes bind to them.
+  const after = { ...record, evidence: [{ kind: 'pr', ref: 'https://example.com/pr/2' }] };
+  const result = await dryRun(
+    ['M\tritmofit_dev_plan/tasks/RF-252.json'],
+    recordDiff(record, after),
+    undefined,
+    { reviewed: reviewed.slice(0, 12), published: published.slice(0, 12) },
+  );
+  assert.equal(result.status, 'published');
 });

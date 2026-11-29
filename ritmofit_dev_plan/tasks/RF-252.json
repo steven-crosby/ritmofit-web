@@ -31,10 +31,10 @@
     {
       "kind": "test",
       "ref": ".claude/workflows/rf-ticket.test.mjs",
-      "summary": "Mocked workflow retains the four publish outcomes; real Git CLI fixtures cover legal additions and evidence edits, transposed path/content IDs, missing published evidence despite a dirty local file, P3 findings, exact board rendering, status edits, and mode changes.",
+      "summary": "Mocked workflow covers legal additions and evidence edits plus missing change arrays, stray ticket diffs, and full checker object IDs with abbreviated stage IDs; real Git CLI fixtures also cover malformed dispositions through the public checker and canonical loader.",
       "checkedOn": "2026-11-29"
     }
   ],
-  "resolution": "Publish approval now runs the canonical task loader against a temporary worktree of the published commit, so filename/record IDs and evidence paths or URLs are validated from Git rather than the dirty checkout. It validates deterministic raw status/mode/type data, evidence-only edits, and permits only new Backlog P1/P2 task records matched to finding dispositions plus the exact generated board; cleanup is reliable. Real Git repositories and mocked workflow runs cover accepted and rejected outcomes.",
+  "resolution": "Publish approval now runs the canonical task loader against a temporary worktree of the published commit, so filename/record IDs and evidence paths or URLs are validated from Git rather than the dirty checkout. It validates deterministic raw status/mode/type data, evidence-only edits, full checker commit IDs, complete typed disposition objects, and permits only new Backlog P1/P2 task records matched to finding dispositions plus the exact generated board. Missing change arrays and stray ticket diffs fail closed; real Git CLI and mocked workflow runs cover accepted and rejected outcomes.",
   "followUps": []
 }

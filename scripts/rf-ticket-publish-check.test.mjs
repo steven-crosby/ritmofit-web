@@ -81,6 +81,13 @@ test('real git check accepts the unchanged head and an evidence-only ticket edit
   t.after(() => rm(cwd, { recursive: true, force: true }));
   const base = git(cwd, 'rev-parse', 'HEAD');
   assert.equal(check(cwd, base).status, 0);
+  assert.equal(
+    check(cwd, base, [
+      { finding: 'Already fixed', handling: 'fixed here', detail: 'Fixed in round two.' },
+      { finding: 'Not actionable', handling: 'dropped', detail: 'Not reproducible.' },
+    ]).status,
+    0,
+  );
   await changeRecord(cwd, 'RF-252', (record) => ({
     ...record,
     evidence: [
@@ -97,6 +104,26 @@ test('real git check accepts the unchanged head and an evidence-only ticket edit
   git(cwd, 'add', '.');
   git(cwd, 'commit', '-qm', 'evidence');
   assert.equal(check(cwd, base).status, 0);
+});
+
+test('real git CLI rejects malformed finding dispositions', async (t) => {
+  const cwd = await fixture();
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const base = git(cwd, 'rev-parse', 'HEAD');
+  const malformed = [
+    null,
+    [],
+    {},
+    { finding: 'Missing handling', detail: 'No handling.' },
+    { finding: 'Unknown handling', handling: 'ignored', detail: 'Unknown.' },
+    { finding: 42, handling: 'fixed here', detail: 'Wrong finding type.' },
+    { finding: 'Wrong detail type', handling: 'fixed here', detail: null },
+  ];
+  for (const disposition of malformed) {
+    const result = check(cwd, base, [disposition]);
+    assert.notEqual(result.status, 0, JSON.stringify(disposition));
+    assert.match(result.stderr, /invalid finding disposition/);
+  }
 });
 
 test('real git check accepts only Backlog additions named by finding dispositions', async (t) => {
