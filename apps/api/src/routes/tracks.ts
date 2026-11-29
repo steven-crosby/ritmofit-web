@@ -148,7 +148,10 @@ trackRoutes.patch('/tracks/:id', async (c) => {
       where candidate.track_id = ${id}
         and candidate.duration_ms_override is null
         and timeline_class.timeline_mode = 'free'
-        and coalesce(candidate.start_offset_ms, 0) <
+        and max(
+          coalesce(candidate.start_offset_ms, 0),
+          coalesce(sibling.start_offset_ms, 0)
+        ) < min(
           coalesce(sibling.start_offset_ms, 0) + max(
             0,
             case
@@ -166,8 +169,7 @@ trackRoutes.patch('/tracks/:id', async (c) => {
                 0
               )
             end - sibling.clip_start_ms
-          )
-        and coalesce(sibling.start_offset_ms, 0) <
+          ),
           coalesce(candidate.start_offset_ms, 0) + max(
             0,
             case
@@ -176,6 +178,7 @@ trackRoutes.patch('/tracks/:id', async (c) => {
               else coalesce(${resultingDuration}, 0)
             end - candidate.clip_start_ms
           )
+        )
       limit 1
     `;
 
@@ -198,7 +201,7 @@ trackRoutes.patch('/tracks/:id', async (c) => {
       throw new HttpError(
         422,
         'VALIDATION_ERROR',
-        'Track duration must stay after every clip start, cue, or move in each inherited clipped class placement.',
+        'Track duration must stay after every clip start, cue, or move and must not overlap another track in each inherited clipped class placement.',
       );
     }
   } else {

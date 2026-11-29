@@ -35,16 +35,16 @@
     {
       "kind": "source",
       "ref": "apps/api/src/routes/tracks.ts",
-      "summary": "The guarded track-duration UPDATE uses a parenthesized SQLite NOT EXISTS predicate, evaluates every inherited placement and affected sibling at its post-edit clipped duration, and preserves zero-width unknown semantics.",
+      "summary": "The guarded track-duration UPDATE uses a parenthesized SQLite NOT EXISTS predicate and a strict max(start) < min(end) intersection, evaluates inherited placements and affected siblings at post-edit clipped duration, and preserves zero-width unknown semantics.",
       "checkedOn": "2026-11-29"
     },
     {
       "kind": "test",
       "ref": "apps/api/test/track-duration-free-overlap.integration.test.ts",
-      "summary": "Worker/D1 route regression covers 422 rejection with unchanged storage, adjacency, overrides, clips, explicit null cap removal, zero-width unknowns, and coincident inherited placements. Local execution remains deferred because the checkout has no dependencies and only Node 20.20.2 while pnpm 11 requires Node 22.13 or newer; CI must run the integration suite.",
+      "summary": "Worker/D1 public-route regressions cover 422 rejection with unchanged storage, adjacency, overrides, clips, explicit null cap removal, zero-width unknowns including a point strictly inside a positive interval, and coincident inherited growth. Round 1 GitHub CI passed the suite; this Round 2 head still requires CI because local Worker dependencies are unavailable (no node_modules, Node 20.20.2 versus required Node >=22.13). The repaired intersection was separately exercised with standalone SQLite.",
       "checkedOn": "2026-11-29"
     }
   ],
-  "resolution": "Repaired the atomic PATCH /tracks/:id guard with parenthesized SQLite SQL and post-edit effective widths for every inherited candidate and sibling, including explicit null cap removal and zero-width unknowns; expanded route-level Worker/D1 coverage while preserving overrides, half-open adjacency, and the existing error contract.",
+  "resolution": "Repaired the atomic PATCH /tracks/:id guard with a strict max(start) < min(end) SQLite intersection so zero-width points inside positive placements remain valid, while preserving overlap rejection, explicit-null expansion protection, overrides, clips, and half-open adjacency. Public-route Worker/D1 coverage now persists both a positive-duration edit and explicit-null edit with an interior unknown sibling, and the validation message names overlap while retaining its compatibility substring.",
   "followUps": []
 }

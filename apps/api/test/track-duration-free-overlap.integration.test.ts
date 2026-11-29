@@ -92,7 +92,7 @@ describe('PATCH /tracks/:id free-mode duration integrity (integration)', () => {
     });
     expect(overlapping.status).toBe(422);
     expect(((await overlapping.json()) as { error: { message: string } }).error.message).toBe(
-      'Track duration must stay after every clip start, cue, or move in each inherited clipped class placement.',
+      'Track duration must stay after every clip start, cue, or move and must not overlap another track in each inherited clipped class placement.',
     );
     expect(await storedDuration(trackId)).toBe(100_000);
 
@@ -218,5 +218,36 @@ describe('PATCH /tracks/:id free-mode duration integrity (integration)', () => {
     });
     expect(coincidentGrowth.status).toBe(422);
     expect(await storedDuration(sharedUnknownId)).toBeNull();
+  });
+
+  it('allows an unknown-duration point strictly inside a positive placement', async () => {
+    const positiveId = await createTrack('Positive containing track', 100_000);
+    const unknownId = await createTrack('Unknown interior track', null);
+    const placements = await createFreeTimeline('RF-113 unknown interior', [positiveId, unknownId]);
+    const unknownPlacement = placements.find((placement) => placement.trackId === unknownId)!;
+
+    const movedInside = await request(`/api/v1/class-tracks/${unknownPlacement.id}`, 'PATCH', {
+      startOffsetMs: 50_000,
+    });
+    expect(movedInside.status).toBe(200);
+
+    const shortenPositive = await request(`/api/v1/tracks/${positiveId}`, 'PATCH', {
+      durationMs: 80_000,
+    });
+    expect(shortenPositive.status).toBe(200);
+    expect(await storedDuration(positiveId)).toBe(80_000);
+
+    const keepUnknown = await request(`/api/v1/tracks/${unknownId}`, 'PATCH', {
+      durationMs: null,
+    });
+    expect(keepUnknown.status).toBe(200);
+    expect(await storedDuration(unknownId)).toBeNull();
+
+    const persistedPlacement = await env.DB.prepare(
+      'SELECT start_offset_ms FROM class_tracks WHERE id = ?',
+    )
+      .bind(unknownPlacement.id)
+      .first<{ start_offset_ms: number }>();
+    expect(persistedPlacement?.start_offset_ms).toBe(50_000);
   });
 });
