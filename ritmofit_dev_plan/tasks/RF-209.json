@@ -3,7 +3,7 @@
   "id": "RF-209",
   "title": "Live queue follow-ups from the #746 final review: Retry note, chunk error boundary, fallback, preload",
   "kind": "task",
-  "status": "in_progress",
+  "status": "review",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -14,7 +14,7 @@
     "The Live chunk is preloaded after first paint (idle), so the first Live open does not wait on a fetch.",
     "LiveWorkspace's per-class read tokens are pruned with the candidate set."
   ],
-  "nextAction": "Owner approved review-only implementation on 2026-11-29. Cloud builder owns Live queue read state and LiveWorkspace loading recovery on fix/rf-209-live-queue-recovery. Run focused tests, the hosted gate and independent review before asking for merge approval.",
+  "nextAction": "Verify the final candidate in draft #826. The first product build passed hosted browser smoke, but independent review found a first-open layout shift. The follow-up must reserve the loaded Live header and queue layout and cover pending and repeat-failed chunk behavior before the owner is asked.",
   "blocker": null,
   "evidence": [
     {
@@ -27,6 +27,12 @@
       "kind": "pr",
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/826",
       "summary": "Cloud product candidate submitted for hosted CI and independent review in the 2026-11-29 review-only run.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46321079427",
+      "summary": "On initial product head 212198512cda5bd6c7c63e623b38b93c063cf7aa, hosted build and all six Playwright tests passed. RF trace rejected the interim in_progress claim state. Review found the loading frame omitted the loaded ordering row and desktop queue grid.",
       "checkedOn": "2026-11-29"
     }
   ],
