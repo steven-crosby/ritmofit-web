@@ -310,15 +310,17 @@ async function addMockTrack(page: Page, title: string, artist: string, position:
   ).toBeVisible();
 }
 
-async function addManualTrack(page: Page, title: string, artist: string, position: number) {
-  await page.getByText('Add manually', { exact: true }).click();
-  await page.getByLabel('Track title').fill(title);
-  await page.getByLabel('Track artist').fill(artist);
-  await page.getByLabel('Track duration in minutes and seconds').fill('3:00');
-  await page.getByRole('button', { name: 'Add track', exact: true }).click();
-  await expect(
-    page.getByRole('button', { name: new RegExp(`^Reorder ${title}, position ${position} of`) }),
-  ).toBeVisible();
+async function appendProviderBackedTrack(page: Page) {
+  const classPath = new URL(page.url()).pathname;
+  expect(classPath).toMatch(/^\/classes\/[0-9a-f-]{36}$/);
+  const path = `/api/v1${classPath}/tracks`;
+  const response = await page.request.get(path);
+  await expect(response).toBeOK();
+  const tracks = (await response.json()) as { trackId: string }[];
+  const trackId = tracks[1]?.trackId;
+  expect(trackId).toBeTruthy();
+  const append = await page.request.post(path, { data: { trackId } });
+  await expect(append).toBeOK();
 }
 
 async function addCue(page: Page, move: string, at: string) {
@@ -364,7 +366,6 @@ test('signed-in core loop: build a class, run it live, End Class', async ({ page
   await page.getByRole('button', { name: 'Music search' }).click();
   await addMockTrack(page, 'Instinct', 'Lane 8', 1);
   await addMockTrack(page, 'Baianá', 'Bakermat', 2);
-  await addManualTrack(page, 'Night Drive', 'Local Fixture', 3);
   await expectNoZoomingFields(page, 'Music search');
   await page.getByRole('button', { name: 'Close music' }).click();
 
@@ -372,6 +373,8 @@ test('signed-in core loop: build a class, run it live, End Class', async ({ page
   await addCue(page, 'Seated climb', '0:30');
   await addCue(page, 'Standing sprint', '1:30');
   await checkPage(page, 'builder');
+  // Reuse an imported SoundCloud song for a third playable placement without moving the cue editor.
+  await appendProviderBackedTrack(page);
 
   await openDestination(page, 'Classes');
   await expect(page.getByRole('heading', { name: 'Your classes' })).toBeVisible();
