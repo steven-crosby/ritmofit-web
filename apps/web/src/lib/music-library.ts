@@ -37,6 +37,29 @@ export const SPOTIFY_ALLOWLIST_CODE = 'SPOTIFY_DEVELOPMENT_MODE';
 /** API code for a spent provider quota. Waiting fixes it; retrying now does not. */
 export const PROVIDER_QUOTA_CODE = 'PROVIDER_QUOTA_EXCEEDED';
 
+/**
+ * Library reads need reconnection when the API says so. Match the older
+ * message-only errors case-insensitively, including "Connect your …".
+ */
+export function classifyProviderLibraryError(message: string, code?: string): 'reauth' | 'generic' {
+  if (code === 'REAUTH_REQUIRED' || code === 'NOT_CONNECTED') return 'reauth';
+  if (/^(re)?connect your /i.test(message)) return 'reauth';
+  return 'generic';
+}
+
+/**
+ * Saved-playlist reads distinguish provider limits from retryable failures.
+ * Spotify allowlist errors stay retryable once the account is added.
+ */
+export type PlaylistFailure = 'forbidden' | 'limit' | 'reauth' | 'generic';
+
+export function classifyPlaylistDrillInError(message: string, code?: string): PlaylistFailure {
+  if (code === 'PROVIDER_FORBIDDEN') return 'forbidden';
+  if (code === PROVIDER_QUOTA_CODE) return 'limit';
+  if (/own or collaborate on/i.test(message)) return 'forbidden';
+  return classifyProviderLibraryError(message, code);
+}
+
 /** Failures whose API sentence already says why and what to do, so the UI shows it as-is. */
 export function libraryFailureExplainsItself(code: string | undefined): boolean {
   return code === SPOTIFY_ALLOWLIST_CODE || code === PROVIDER_QUOTA_CODE;

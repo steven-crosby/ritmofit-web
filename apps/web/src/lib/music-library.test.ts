@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   appendSongPage,
+  classifyPlaylistDrillInError,
+  classifyProviderLibraryError,
   LIBRARY_SORT_OPTIONS,
   serverSongSearchState,
   shouldAutoLoadForSearch,
@@ -27,6 +29,55 @@ import {
   resolveMusicProvider,
   songMetaLine,
 } from './music-library.js';
+
+describe('classifyPlaylistDrillInError', () => {
+  it('classifies the 403 ownership limitation as forbidden', () => {
+    expect(
+      classifyPlaylistDrillInError(
+        'Spotify only lets Ritmo read playlists you own or collaborate on.',
+      ),
+    ).toBe('forbidden');
+  });
+
+  it('classifies quota as a limit, and the allowlist as retryable once fixed (RF-74)', () => {
+    expect(classifyPlaylistDrillInError('Usage limit.', 'PROVIDER_QUOTA_EXCEEDED')).toBe('limit');
+    expect(classifyPlaylistDrillInError('Not on the list.', 'SPOTIFY_DEVELOPMENT_MODE')).toBe(
+      'generic',
+    );
+  });
+
+  it('prefers stable API codes over message wording', () => {
+    expect(
+      classifyPlaylistDrillInError('Provider denied this request.', 'PROVIDER_FORBIDDEN'),
+    ).toBe('forbidden');
+    expect(classifyPlaylistDrillInError('Authorization changed.', 'REAUTH_REQUIRED')).toBe(
+      'reauth',
+    );
+    expect(classifyPlaylistDrillInError('No account.', 'NOT_CONNECTED')).toBe('reauth');
+  });
+
+  it('classifies REAUTH_REQUIRED and the capitalized NOT_CONNECTED string as reauth', () => {
+    expect(classifyPlaylistDrillInError('Reconnect your Spotify account.')).toBe('reauth');
+    // NOT_CONNECTED starts with a capital C — the case-insensitive match must still
+    // land it on reauth rather than falling through to generic.
+    expect(classifyPlaylistDrillInError('Connect your Spotify account first.')).toBe('reauth');
+  });
+
+  it('falls back to generic for any other message', () => {
+    expect(classifyPlaylistDrillInError('Spotify is not configured.')).toBe('generic');
+    expect(classifyPlaylistDrillInError('Request failed (500)')).toBe('generic');
+  });
+});
+
+describe('classifyProviderLibraryError', () => {
+  it('uses stable authorization codes and keeps generic failures retryable', () => {
+    expect(classifyProviderLibraryError('Provider denied this request.', 'REAUTH_REQUIRED')).toBe(
+      'reauth',
+    );
+    expect(classifyProviderLibraryError('No account.', 'NOT_CONNECTED')).toBe('reauth');
+    expect(classifyProviderLibraryError('SoundCloud is unavailable.')).toBe('generic');
+  });
+});
 
 describe('musicChipBadge', () => {
   it('keeps a failed library off the Connected badge', () => {
