@@ -162,10 +162,7 @@ import { ClassPulse } from './ClassPulse.js';
 import { TimelineStrip } from './TimelineStrip.js';
 import { SegmentBand } from './SegmentBand.js';
 import { lazyWithReload } from '../lib/lazyWithReload.js';
-import {
-  loadSongRowPreview,
-  preloadSongRowPreview,
-} from './song-row-preview-load.js';
+import { loadSongRowPreview, preloadSongRowPreview } from './song-row-preview-load.js';
 import { IntensityReadout } from './IntensityReadout.js';
 import { IntensitySegmentedControl } from './IntensitySegmentedControl.js';
 import { ClassReadinessSummary } from './ClassReadinessSummary.js';
@@ -2608,18 +2605,20 @@ function MusicWorkspace({
   const closeSongPreview = () => setSongPreview(null);
   useEffect(() => setSongPreview(null), [selectedProvider, libraryKind]);
   const songsView = libraryKind === 'songs';
-  // The helper owns the retry URLs and budget. Re-entering Songs starts a fresh
-  // helper call, so an earlier exhausted preload does not strand later visits.
+  // The helper owns the retry budget. Re-entering Songs starts a fresh helper
+  // call, while leaving cancels that visit's delayed retries.
   useEffect(() => {
     if (!songsView || SongRowPreview) return;
+    const controller = new AbortController();
     let cancelled = false;
-    preloadSongRowPreview()
+    preloadSongRowPreview(controller.signal)
       .then((m) => {
         if (!cancelled) setSongRowPreview(() => m.default);
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [songsView, SongRowPreview]);
   const statusMark = musicConnectionMark(connectionsStatus, connectionState);

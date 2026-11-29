@@ -60,10 +60,11 @@ vi.mock('./song-row-preview-load.js', async (importOriginal) => {
     ...real,
     SONG_ROW_PRELOAD_RETRY_MS: 10,
     loadSongRowPreview: plannedLoad,
-    preloadSongRowPreview: async () => {
+    preloadSongRowPreview: async (signal?: AbortSignal) => {
       let lastError: unknown;
       for (let attempt = 0; attempt < real.SONG_ROW_PRELOAD_TRIES; attempt++) {
         if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 10));
+        if (signal?.aborted) throw lastError;
         try {
           return await plannedLoad();
         } catch (error) {
@@ -213,14 +214,18 @@ it('tries a failed preload again, so a later ▶ tap plays without waiting for t
 
 it('starts a fresh preload budget after leaving and re-entering Songs (RF-210)', async () => {
   stubSpotifySongs();
-  loads.plan = ['fail', 'fail', 'fail', 'pass'];
+  loads.plan = ['fail', 'pass'];
   await openSpotifySongs();
 
-  await waitFor(() => expect(loads.calls).toBe(3));
+  // Leave before the first visit's retry deadline. Its delayed retry is cancelled.
+  await waitFor(() => expect(loads.calls).toBe(1));
   fireEvent.click(screen.getByRole('button', { name: 'Playlists' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Songs' }));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(loads.calls).toBe(1);
 
-  await waitFor(() => expect(loads.calls).toBe(4));
+  // Re-entry owns a genuinely new budget and succeeds on its first attempt.
+  fireEvent.click(screen.getByRole('button', { name: 'Songs' }));
+  await waitFor(() => expect(loads.calls).toBe(2));
   const preview = await screen.findByRole('button', { name: 'Preview Levels' });
   fireEvent.click(preview);
   expect(screen.queryByText('Starting preview…')).toBeNull();

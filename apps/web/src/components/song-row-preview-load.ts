@@ -14,31 +14,43 @@ export const SONG_ROW_PRELOAD_TRIES = 3;
 type SongRowPreviewModule = Awaited<ReturnType<typeof loadSongRowPreview>>;
 type SongRowPreviewLoader = () => Promise<SongRowPreviewModule>;
 
-// Chromium caches a rejected import() promise by module URL. Each retry therefore
-// needs its own URL rather than calling loadSongRowPreview again. Static specifiers
-// also let Vite include every retry chunk in the production build.
-const songRowPreviewLoaders: readonly SongRowPreviewLoader[] = [
-  loadSongRowPreview,
-  () =>
-    import('./SongRowPreview.js?retry=1').then((m) => ({ default: m.SongRowPreview })),
-  () =>
-    import('./SongRowPreview.js?retry=2').then((m) => ({ default: m.SongRowPreview })),
-];
-
-const wait = (ms: number) => new Promise<void>((resolve) => globalThis.setTimeout(resolve, ms));
+const wait = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const timeout = globalThis.setTimeout(done, ms);
+    function done() {
+      signal?.removeEventListener('abort', cancel);
+      resolve();
+    }
+    function cancel() {
+      globalThis.clearTimeout(timeout);
+      done();
+    }
+    signal?.addEventListener('abort', cancel, { once: true });
+    if (signal?.aborted) cancel();
+  });
 
 /**
- * Preload the row player, using a fresh module URL after each failed import.
- * A new call gets a new retry budget, which lets leaving and re-entering Songs
- * recover after an earlier preload exhausted all of its attempts.
+ * Preload the row player with a bounded budget. A new call gets a new budget;
+ * aborting a visit prevents its delayed attempts from running after navigation.
+ *
+ * Vite emits one chunk URL for this module even when source imports have query
+ * suffixes, and Chromium caches a failed module fetch by that emitted URL. Thus
+ * retries cover transient failures only when Chromium did not cache the failure.
+ * A tap still goes through lazyWithReload, whose guarded reload is the recovery
+ * path for a cached rejected URL; background preload must never reload the page.
  */
 export async function preloadSongRowPreview(
-  loaders: readonly SongRowPreviewLoader[] = songRowPreviewLoaders,
+  signal?: AbortSignal,
+  loaders: readonly SongRowPreviewLoader[] = Array.from(
+    { length: SONG_ROW_PRELOAD_TRIES },
+    () => loadSongRowPreview,
+  ),
   retryMs = SONG_ROW_PRELOAD_RETRY_MS,
 ): Promise<SongRowPreviewModule> {
   let lastError: unknown;
   for (const [index, loader] of loaders.slice(0, SONG_ROW_PRELOAD_TRIES).entries()) {
-    if (index > 0) await wait(retryMs);
+    if (index > 0) await wait(retryMs, signal);
+    if (signal?.aborted) throw lastError;
     try {
       return await loader();
     } catch (error) {

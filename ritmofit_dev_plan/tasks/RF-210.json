@@ -3,7 +3,7 @@
   "id": "RF-210",
   "title": "Songs row player preload retry follow-ups from the #745 final review",
   "kind": "task",
-  "status": "in_progress",
+  "status": "review",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "Leaving and re-entering Music › Songs after the preload gave up tries it again.",
     "The loader and its retry live in one helper (in src/lib if it is pure), with a co-located test, so MusicWorkspace makes one call."
   ],
-  "nextAction": "Independently exercise built Chromium import recovery and Songs re-entry in Cloud. Review the exact implementation head and rerun the hosted gate.",
+  "nextAction": "Verify the fresh per-visit retry budget and navigation cancellation on the exact head. Confirm the documented browser-cached module failure limit and bounded tap-to-reload recovery.",
   "blocker": null,
   "evidence": [
     {
