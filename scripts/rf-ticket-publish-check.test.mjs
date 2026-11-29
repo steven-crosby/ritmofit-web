@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -104,6 +104,54 @@ test('real git check accepts the unchanged head and an evidence-only ticket edit
   git(cwd, 'add', '.');
   git(cwd, 'commit', '-qm', 'evidence');
   assert.equal(check(cwd, base).status, 0);
+});
+
+test('real git CLI runs through a symlink and import stays side-effect free', async (t) => {
+  const cwd = await fixture();
+  const linkedRoot = await mkdtemp(path.join(tmpdir(), 'rf-publish-link-'));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  t.after(() => rm(linkedRoot, { recursive: true, force: true }));
+  const linkedChecker = path.join(linkedRoot, 'checker.mjs');
+  await symlink(checker, linkedChecker);
+  const base = git(cwd, 'rev-parse', 'HEAD');
+
+  assert.equal(check(cwd, base).status, 0);
+  const valid = spawnSync(
+    process.execPath,
+    [
+      linkedChecker,
+      '--base',
+      base,
+      '--head',
+      'HEAD',
+      '--rf',
+      'RF-252',
+      '--dispositions-json',
+      '[]',
+    ],
+    { cwd, encoding: 'utf8' },
+  );
+  assert.equal(valid.status, 0, valid.stderr);
+  assert.equal(JSON.parse(valid.stdout).approved, true);
+
+  const invalid = spawnSync(process.execPath, [linkedChecker, '--base', base], {
+    cwd,
+    encoding: 'utf8',
+  });
+  assert.notEqual(invalid.status, 0);
+  assert.match(invalid.stderr, /missing --head/);
+
+  const imported = spawnSync(
+    process.execPath,
+    ['--input-type=module', '--eval', `import(${JSON.stringify(checker)})`],
+    {
+      cwd,
+      encoding: 'utf8',
+    },
+  );
+  assert.equal(imported.status, 0, imported.stderr);
+  assert.equal(imported.stdout, '');
+  assert.equal(imported.stderr, '');
 });
 
 test('real git CLI rejects malformed finding dispositions', async (t) => {

@@ -49,6 +49,9 @@ async function dryRun(changedSinceReview, ticketRecordDiff = '', approvalCheck, 
   const additions = (Array.isArray(changedSinceReview) ? changedSinceReview : [])
     .filter((line) => line.startsWith('A\tritmofit_dev_plan/tasks/'))
     .map((line) => line.slice('A\tritmofit_dev_plan/tasks/'.length, -'.json'.length));
+  const nameStatus = Array.isArray(changedSinceReview)
+    ? changedSinceReview.map((line) => `${line}\n`).join('')
+    : changedSinceReview;
   const agent = async (_prompt, options) => {
     if (options.agentType === 'rf-builder' && options.phase === 'Build') {
       return {
@@ -90,7 +93,7 @@ async function dryRun(changedSinceReview, ticketRecordDiff = '', approvalCheck, 
           detail: `Filed ${id}.`,
         })),
         ownerChecks: [],
-        changedSinceReview,
+        changedSinceReview: nameStatus,
         ticketRecordDiff,
         approvalCheck:
           approvalCheck ??
@@ -101,6 +104,8 @@ async function dryRun(changedSinceReview, ticketRecordDiff = '', approvalCheck, 
             head: published,
             additions,
             filesChanged: Array.isArray(changedSinceReview) ? changedSinceReview.length : 0,
+            nameStatus,
+            ticketRecordDiff,
           }),
         summary: 'published',
       };
@@ -137,12 +142,13 @@ test('mocked publish workflow rejects a ticket status update', async () => {
   const result = await dryRun(
     ['M\tritmofit_dev_plan/tasks/RF-252.json'],
     recordDiff(record, { ...record, status: 'review', nextAction: 'Review it.', resolution: null }),
+    '',
   );
   assert.equal(result.status, 'needs-review');
 });
 
 test("mocked publish workflow rejects an edit to another ticket's record", async () => {
-  const result = await dryRun(['M\tritmofit_dev_plan/tasks/RF-251.json']);
+  const result = await dryRun(['M\tritmofit_dev_plan/tasks/RF-251.json'], '', '');
   assert.equal(result.status, 'needs-review');
 });
 
@@ -164,6 +170,8 @@ test('mocked publish workflow requires full commit IDs in the checker report', a
     head: published.slice(0, 12),
     additions: [],
     filesChanged: 0,
+    nameStatus: '',
+    ticketRecordDiff: '',
   });
   assert.equal((await dryRun([], '', abbreviatedReport)).status, 'needs-review');
 
@@ -176,4 +184,46 @@ test('mocked publish workflow requires full commit IDs in the checker report', a
     { reviewed: reviewed.slice(0, 12), published: published.slice(0, 12) },
   );
   assert.equal(result.status, 'published');
+});
+
+test('mocked publish workflow binds both verbatim Git strings to the checker report', async () => {
+  const lines = [
+    'A\tritmofit_dev_plan/tasks/RF-999.json',
+    'M\tritmofit_dev_plan/tasks.md',
+  ];
+  const expectedNameStatus = lines.map((line) => `${line}\n`).join('');
+  const patch = recordDiff(record, { ...record, evidence: [] });
+  const report = {
+    approved: true,
+    rf: 'RF-252',
+    base: reviewed,
+    head: published,
+    additions: ['RF-999'],
+    filesChanged: 2,
+    nameStatus: expectedNameStatus,
+    ticketRecordDiff: patch,
+  };
+
+  assert.equal((await dryRun(lines, patch, JSON.stringify(report))).status, 'published');
+  for (const substituted of [
+    expectedNameStatus.replace('RF-999', 'RF-998'),
+    'M\tritmofit_dev_plan/tasks.md\nA\tritmofit_dev_plan/tasks/RF-999.json\n',
+    `${expectedNameStatus}M\tritmofit_dev_plan/tasks.md\n`,
+  ]) {
+    const result = await dryRun(substituted, patch, JSON.stringify(report));
+    assert.equal(result.status, 'needs-review');
+  }
+  assert.equal(
+    (await dryRun(lines, `${patch}\n`, JSON.stringify(report))).status,
+    'needs-review',
+  );
+  assert.equal(
+    (await dryRun(lines, JSON.stringify(record), JSON.stringify(report))).status,
+    'needs-review',
+  );
+  assert.equal(
+    (await dryRun(lines, patch.slice(0, -12), JSON.stringify(report))).status,
+    'needs-review',
+  );
+  assert.equal((await dryRun(lines, '', JSON.stringify(report))).status, 'needs-review');
 });

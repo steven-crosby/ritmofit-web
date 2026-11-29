@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -95,6 +95,40 @@ export async function validatePublish({ cwd, base, head, rf, dispositions }) {
   if (!rfPattern.test(rf)) throw new Error('invalid RF ID');
   const resolvedBase = git(['rev-parse', '--verify', `${base}^{commit}`], cwd).trim();
   const resolvedHead = git(['rev-parse', '--verify', `${head}^{commit}`], cwd).trim();
+  // These two strings are the single serialization shared with the workflow. Git writes LF line
+  // separators and a final LF for non-empty output; JSON escaping in the report preserves those
+  // bytes (including an empty string for no output) without normalizing paths or trailing newlines.
+  const nameStatus = git(
+    [
+      '-c',
+      'core.quotePath=true',
+      'diff',
+      '--no-ext-diff',
+      '--no-textconv',
+      '--name-status',
+      '--no-renames',
+      resolvedBase,
+      resolvedHead,
+      '--',
+    ],
+    cwd,
+  );
+  const ticketRecordDiff = git(
+    [
+      '-c',
+      'core.quotePath=true',
+      'diff',
+      '--no-ext-diff',
+      '--no-textconv',
+      '--no-renames',
+      '--unified=100000',
+      resolvedBase,
+      resolvedHead,
+      '--',
+      taskPath(rf),
+    ],
+    cwd,
+  );
   const changes = parseRawDiff(
     git(
       [
@@ -180,6 +214,8 @@ export async function validatePublish({ cwd, base, head, rf, dispositions }) {
     head: resolvedHead,
     additions,
     filesChanged: changes.length,
+    nameStatus,
+    ticketRecordDiff,
   };
 }
 
@@ -189,7 +225,13 @@ function option(args, name) {
   return args[index + 1];
 }
 
-const invokedDirectly = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
+const invokedDirectly = (() => {
+  try {
+    return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
 if (invokedDirectly) {
   try {
     const args = process.argv.slice(2);
