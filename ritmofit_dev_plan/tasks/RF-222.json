@@ -3,7 +3,7 @@
   "id": "RF-222",
   "title": "Live Full List with the pinned music banner: a focused row is never hidden under it, and short phones keep a row in view",
   "kind": "task",
-  "status": "in_progress",
+  "status": "review",
   "priority": "untriaged",
   "parent": null,
   "dependsOn": [],
@@ -13,7 +13,7 @@
     "The e2e smoke shows the Waiting for music banner in Full List, so CI screenshots cover the pinned layout.",
     "The reveal doc comment in LiveMode.tsx describes what Full List does."
   ],
-  "nextAction": "Independently exercise pinned Full List focus and 390 × 480 geometry in Cloud. Review exact implementation head and rerun the hosted gate.",
+  "nextAction": "Verify the offline widget transition and Full List geometry below pinned recovery on the exact head. Check required CI and obtain independent review.",
   "blocker": null,
   "evidence": [
     {

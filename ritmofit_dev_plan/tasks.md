@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-252 tasks. backlog: 76 · ready: 0 · in_progress: 1 · blocked: 2 · review: 10 · done: 158 · cancelled: 5.
+252 tasks. backlog: 76 · ready: 0 · in_progress: 0 · blocked: 2 · review: 11 · done: 158 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| [RF-222](tasks/RF-222.json) Live Full List with the pinned music banner: a focused row is never hidden under it, and short phones keep a row in view | untriaged / task | — | Independently exercise pinned Full List focus and 390 × 480 geometry in Cloud. Review exact implementation head and rerun the hosted gate. | checked 2026-11-13; checked 2026-11-29 |
+| — | — | — | — | — |
 
 ## Blocked / waiting
 
@@ -41,6 +41,7 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-16](tasks/RF-16.json) Editorial Spotify playlist 404 still shares the outage envelope | untriaged / investigation | — | Reconfirm the 404/error mapping against current code. Spotify reopened by the owner on 2026-10-28; any provider change needs its own approved task. Resume risk: the Spotify developer app rejects the connected account ("The user is not registered for this application"), so Web API calls return 403. | recorded; checked 2026-10-28 |
 | [RF-23](tasks/RF-23.json) Health check touches D1 and an authed smoke uses a gitignored token | untriaged / verification | — | Reconcile the merged implementation with its outstanding review/verification; current public probes returned 403 and do not certify production health. | recorded; checked 2026-10-27 |
 | [RF-32](tasks/RF-32.json) Reconcile Classes redesign B → A → C against shipped work | untriaged / plan | — | Reconcile #598 (B), #601 (A), and #607 (builder navigation) against the plan, especially remaining C stretch acceptance. Request approval only for newly identified implementation scope. | recorded; checked 2026-10-27 |
+| [RF-222](tasks/RF-222.json) Live Full List with the pinned music banner: a focused row is never hidden under it, and short phones keep a row in view | untriaged / task | — | Verify the offline widget transition and Full List geometry below pinned recovery on the exact head. Check required CI and obtain independent review. | checked 2026-11-13; checked 2026-11-29 |
 
 ## Ready
 

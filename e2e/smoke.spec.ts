@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 // The signed-in core loop on a fresh local D1 with mock providers: sign up, create an empty
 // Cycle class, add two mock tracks, write cues, run it live without music, play, End Class.
@@ -15,6 +15,88 @@ const SPOTIFY_PICKED_TITLE = 'Spotify Picks Ride';
 const EMPTY_PICKS = 'Tick up to 15 songs to create a class.';
 const NAME = 'E2E Tester';
 const WCAG_22_AA = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+
+const SOUNDCLOUD_WIDGET_FIXTURE = `
+(() => {
+  const events = { READY: 'ready', PLAY: 'play', PAUSE: 'pause', FINISH: 'finish', ERROR: 'error' };
+  const Widget = () => {
+    const listeners = new Map();
+    const emit = (name) => listeners.get(name)?.();
+    return {
+      bind(name, listener) {
+        listeners.set(name, listener);
+        if (name === events.READY) setTimeout(() => emit(events.READY), 0);
+      },
+      unbind(name) {
+        listeners.delete(name);
+      },
+      play() {
+        setTimeout(() => emit(events.ERROR), 3000);
+      },
+      pause() {
+        emit(events.PAUSE);
+      },
+      seekTo() {},
+      getDuration(callback) {
+        callback(420000);
+      },
+      getPosition(callback) {
+        callback(0);
+      },
+      isPaused(callback) {
+        callback(false);
+      },
+    };
+  };
+  Widget.Events = events;
+  window.SC = { Widget };
+})();`;
+
+async function installOfflineSoundCloudWidget(page: Page) {
+  const unexpectedNetwork: string[] = [];
+  await page.route(/^https?:\/\//, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') {
+      await route.continue();
+    } else if (url.href === 'https://w.soundcloud.com/player/api.js') {
+      await route.fulfill({
+        contentType: 'application/javascript',
+        body: SOUNDCLOUD_WIDGET_FIXTURE,
+      });
+    } else if (url.origin === 'https://w.soundcloud.com' && url.pathname === '/player/') {
+      await route.fulfill({
+        contentType: 'text/html',
+        body: '<!doctype html><title>Widget fixture</title>',
+      });
+    } else {
+      unexpectedNetwork.push(url.href);
+      await route.abort('blockedbyclient');
+    }
+  });
+  return () => expect(unexpectedNetwork, 'smoke made no real network requests').toEqual([]);
+}
+
+async function expectRowClearOfPinnedChrome(rowButton: Locator) {
+  const rects = await rowButton.evaluate((button) => {
+    const row = button.closest('li');
+    const recovery = document.querySelector<HTMLElement>('[aria-label="Playback recovery"]');
+    const dock = document.querySelector<HTMLElement>('[aria-label="Live transport"]');
+    if (!row || !recovery || !dock) throw new Error('Missing Full List layout landmarks.');
+    const rowRect = row.getBoundingClientRect();
+    return {
+      rowTop: rowRect.top,
+      rowBottom: rowRect.bottom,
+      recoveryBottom: recovery.getBoundingClientRect().bottom,
+      dockTop: dock.getBoundingClientRect().top,
+    };
+  });
+  expect(rects.rowTop, 'entire Full List row is below pinned recovery').toBeGreaterThanOrEqual(
+    rects.recoveryBottom - 1,
+  );
+  expect(rects.rowBottom, 'entire Full List row is above the transport dock').toBeLessThanOrEqual(
+    rects.dockTop + 1,
+  );
+}
 
 async function expectNoSidewaysOverflow(page: Page, where: string) {
   const { scrollWidth, clientWidth, offenders } = await page.evaluate(() => {
@@ -189,6 +271,7 @@ async function createClassFromPickedSongs(page: Page) {
 }
 
 test('signed-in core loop: build a class, run it live, End Class', async ({ page }, testInfo) => {
+  const expectOfflinePlayback = await installOfflineSoundCloudWidget(page);
   await page.clock.install();
   await signUp(page, `e2e+${testInfo.project.name}-${Date.now()}@example.test`);
 
@@ -223,15 +306,35 @@ test('signed-in core loop: build a class, run it live, End Class', async ({ page
   await expect(page.getByRole('heading', { name: CLASS_TITLE })).toBeVisible();
 
   await page.getByRole('button', { name: /Run live/ }).click();
-  // The local fixture connects mock SoundCloud but deliberately cannot complete
-  // official widget playback. Capture that per-provider wait in Full List so CI
-  // covers the pinned recovery layout, not only prompter-only Live.
+  // A local Widget API fixture readies deterministically, then withholds PLAY before
+  // raising ERROR. That drives waiting and hard failure without contacting a CDN.
   await page.getByRole('button', { name: 'Start class' }).click();
   await page.getByRole('tab', { name: 'Full List' }).click();
   await page.clock.fastForward(2_100);
   await expect(page.getByRole('heading', { name: 'Waiting for music' })).toBeVisible();
   await expect(page.getByRole('button', { name: /Jump to track 1,/ })).toBeVisible();
   await checkPage(page, 'Live Full List waiting for music');
+
+  await page.clock.fastForward(1_000);
+  await expect(page.getByRole('heading', { name: 'Playback stopped' })).toBeVisible();
+  if (testInfo.project.name === 'phone-390') {
+    await page.setViewportSize({ width: 390, height: 480 });
+    const row = page.getByRole('button', { name: /Jump to track 2,/ });
+    await page.getByRole('button', { name: 'Previous track' }).focus();
+    for (let step = 0; step < 12; step += 1) {
+      if ((await page.locator(':focus').getAttribute('aria-label'))?.startsWith('Jump to track'))
+        break;
+      await page.keyboard.press('Shift+Tab');
+    }
+    await expect(row).toBeFocused();
+    await expectRowClearOfPinnedChrome(row);
+
+    const firstRow = page.getByRole('button', { name: /Jump to track 1,/ });
+    await firstRow.evaluate((element) => element.scrollIntoView({ block: 'nearest' }));
+    await expectRowClearOfPinnedChrome(firstRow);
+    await checkPage(page, 'Live Full List hard failure 390x480');
+  }
+  expectOfflinePlayback();
   await page.getByRole('button', { name: 'Continue without music' }).click();
   await page.getByRole('tab', { name: 'Cue-by-Cue' }).click();
   await page.getByRole('button', { name: 'Pause', exact: true }).click();

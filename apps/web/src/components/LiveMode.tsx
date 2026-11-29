@@ -1062,7 +1062,9 @@ export function LiveMode({
       shell.style.setProperty('--live-bottom-height', `${transport.offsetHeight}px`);
       shell.style.setProperty(
         '--live-recovery-height',
-        view === 'list' && showRecoveryPanel ? `${recoveryRef.current?.offsetHeight ?? 0}px` : '0px',
+        view === 'list' && showRecoveryPanel
+          ? `${recoveryRef.current?.offsetHeight ?? 0}px`
+          : '0px',
       );
     };
     measure();
@@ -1320,7 +1322,7 @@ export function LiveMode({
             aria-label="Playback recovery"
             role={playbackFailure ? 'alert' : 'status'}
             data-quiet={recoveryQuiet || undefined}
-            className={`${recoveryQuiet ? 'invisible ' : ''}${view === 'list' ? 'sticky top-[var(--live-top-height,0px)] z-10 ' : ''}shrink-0 border-t border-state-caution/30 bg-bg-raised px-4 py-3 rf-focus-ring sm:px-6 [@media(max-height:480px)]:max-h-[calc(100dvh-var(--live-top-height,0px)-var(--live-bottom-height,0px))] [@media(max-height:480px)]:overflow-y-auto [@media(max-height:480px)]:px-2 [@media(max-height:480px)]:py-2`}
+            className={`${recoveryQuiet ? 'invisible ' : ''}${view === 'list' ? 'sticky top-[var(--live-top-height,0px)] z-10 [@media(max-height:480px)]:max-h-[min(40dvh,calc(100dvh-var(--live-top-height,0px)-var(--live-bottom-height,0px)))] [@media(max-height:480px)]:overflow-y-auto ' : '[@media(max-height:480px)]:max-h-[calc(100dvh-var(--live-top-height,0px)-var(--live-bottom-height,0px))] [@media(max-height:480px)]:overflow-y-auto '}shrink-0 border-t border-state-caution/30 bg-bg-raised px-4 py-3 rf-focus-ring sm:px-6 [@media(max-height:480px)]:px-2 [@media(max-height:480px)]:py-2`}
           >
             <h2 className="font-ui text-sm font-semibold text-text-primary">
               {playbackFailure ? 'Playback stopped' : 'Waiting for music'}
