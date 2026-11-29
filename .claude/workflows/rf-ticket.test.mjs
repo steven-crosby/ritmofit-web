@@ -65,6 +65,18 @@ async function dryRun(
       handling: 'P1/P2 task filed in this PR',
       detail: `Filed ${id}.`,
     }));
+  const reviewedFindings =
+    stageHeads.reviewedFindings ??
+    dispositions
+      .filter((item) => item.handling === 'P1/P2 task filed in this PR')
+      .map((item) => ({
+        title: item.finding,
+        location: 'scripts/example.mjs:1',
+        detail: 'A genuinely reviewed non-significant finding.',
+        significant: false,
+        reason: 'Eligible under fix-or-drop.',
+      }));
+  const eligibleFindingTitles = [...new Set(reviewedFindings.map((finding) => finding.title))];
   const agent = async (_prompt, options) => {
     if (options.agentType === 'rf-builder' && options.phase === 'Build') {
       return {
@@ -89,7 +101,7 @@ async function dryRun(
       };
     }
     if (options.agentType === 'rf-reviewer') {
-      return { headSha: reviewedStage, summary: 'pass', findings: [] };
+      return { headSha: reviewedStage, summary: 'pass', findings: reviewedFindings };
     }
     if (options.agentType === 'rf-acceptance-auditor') {
       return { headSha: reviewedStage, summary: 'pass', acceptance: [], findings: [] };
@@ -114,6 +126,7 @@ async function dryRun(
             head: published,
             additions,
             dispositions,
+            eligibleFindingTitles,
             filesChanged: Array.isArray(changedSinceReview) ? changedSinceReview.length : 0,
             nameStatus,
             ticketRecordDiff,
@@ -217,6 +230,7 @@ test('mocked publish workflow binds both verbatim Git strings to the checker rep
         finding: 'Finding for RF-999',
       },
     ],
+    eligibleFindingTitles: ['Finding for RF-999'],
     filesChanged: 2,
     nameStatus: expectedNameStatus,
     ticketRecordDiff: patch,
@@ -267,6 +281,7 @@ test('mocked publish workflow binds every disposition semantically to the checke
       finding,
       handling,
     })),
+    eligibleFindingTitles: ['Finding for RF-999'],
     filesChanged: 2,
     nameStatus: lines.map((line) => `${line}\n`).join(''),
     ticketRecordDiff: '',
@@ -285,6 +300,47 @@ test('mocked publish workflow binds every disposition semantically to the checke
   for (const mismatch of mismatches) {
     assert.equal((await dryRun(lines, '', report, {}, mismatch)).status, 'needs-review');
   }
+});
+
+test('mocked publish rejects an invented filing despite an authentic approval for a reviewed finding', async () => {
+  const reviewedFinding = {
+    title: 'Reviewed finding title',
+    location: 'scripts/example.mjs:1',
+    detail: 'The reviewer found this.',
+    significant: false,
+    reason: 'Eligible under fix-or-drop.',
+  };
+  const approvedDisposition = {
+    finding: reviewedFinding.title,
+    handling: 'P1/P2 task filed in this PR',
+    detail: 'Filed RF-999.',
+  };
+  const lines = ['A\tritmofit_dev_plan/tasks/RF-999.json', 'M\tritmofit_dev_plan/tasks.md'];
+  const authenticReceipt = JSON.stringify({
+    approved: true,
+    rf: 'RF-252',
+    base: reviewed,
+    head: published,
+    additions: ['RF-999'],
+    dispositions: [approvedDisposition],
+    eligibleFindingTitles: [reviewedFinding.title],
+    filesChanged: 2,
+    nameStatus: lines.map((line) => `${line}\n`).join(''),
+    ticketRecordDiff: '',
+  });
+  const inventedDisposition = {
+    ...approvedDisposition,
+    finding: 'Invented publisher finding',
+  };
+
+  const result = await dryRun(
+    lines,
+    '',
+    authenticReceipt,
+    { reviewedFindings: [reviewedFinding] },
+    [inventedDisposition],
+  );
+  assert.equal(result.status, 'needs-review');
 });
 
 test('mocked publish workflow returns needs-review when publish gives no response', async () => {

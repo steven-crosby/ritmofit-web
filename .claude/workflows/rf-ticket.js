@@ -242,6 +242,7 @@ function validApprovalCheck(
   dispositions,
   nameStatus,
   ticketRecordDiff,
+  eligibleFindingTitles,
 ) {
   if (typeof output !== 'string' || !output.trim() || output.trim().includes('\n')) return false;
   try {
@@ -253,7 +254,9 @@ function validApprovalCheck(
       !/^[0-9a-f]{40}$/i.test(report.head) ||
       !Array.isArray(report.additions) ||
       !Array.isArray(report.dispositions) ||
+      !Array.isArray(report.eligibleFindingTitles) ||
       !Array.isArray(dispositions) ||
+      !Array.isArray(eligibleFindingTitles) ||
       typeof report.nameStatus !== 'string' ||
       typeof report.ticketRecordDiff !== 'string' ||
       typeof nameStatus !== 'string' ||
@@ -276,6 +279,7 @@ function validApprovalCheck(
       report.additions.every((id) => typeof id === 'string' && RF_ID.test(id)) &&
       JSON.stringify(canonicalDispositions(report.dispositions)) ===
         JSON.stringify(canonicalDispositions(dispositions)) &&
+      JSON.stringify(report.eligibleFindingTitles) === JSON.stringify(eligibleFindingTitles) &&
       Number.isInteger(report.filesChanged) &&
       report.nameStatus === nameStatus &&
       report.ticketRecordDiff === ticketRecordDiff
@@ -538,6 +542,26 @@ for (;;) {
 
 phase('Publish');
 const last = rounds[rounds.length - 1];
+const blockingFindingTitles = new Set(
+  rounds.flatMap((checks) =>
+    checks.blocking
+      .map((finding) => finding.title)
+      .filter((title) => typeof title === 'string' && title.length > 0),
+  ),
+);
+const eligibleFindingTitles = [
+  ...new Set(
+    rounds
+      .flatMap((checks) => checks.other)
+      .map((finding) => finding.title)
+      .filter(
+        (title) =>
+          typeof title === 'string' &&
+          title.length > 0 &&
+          !blockingFindingTitles.has(title),
+      ),
+  ),
+];
 log(`${rf}: publish ${short(build.headSha)}`);
 const results = {
   headSha: build.headSha,
@@ -555,17 +579,18 @@ const results = {
     fixedInNextRound: checks.blocking,
     nonSignificant: checks.other,
   })),
+  eligibleFindingTitles,
 };
 const published = await agent(
   `${ticket(build)}\n\nPublish (agent-prompts/rf-pipeline.md stage 6). The head above passed verify and review. ` +
     'Fill .github/pull_request_template.md with a Pipeline section from the results below: the head SHA they all checked, ' +
     "the verifier's verdict, each reviewer's summary, how every finding was handled (Findings: fix or drop), and the owner checks left. " +
-    "File each finding worth a P1/P2 task as a Backlog RF record (use an ID the conductor reserved) in one records-only commit that changes nothing but those new records, the task's evidence and the re-rendered board; that push keeps the review (AGENTS.md). List polish notes in the Pipeline section for the conductor. " +
+    "Only file a Backlog P1/P2 record for an outstanding non-significant finding in results.eligibleFindingTitles. Copy that reviewed finding title exactly into both the disposition's finding field and the new record's title. File each eligible finding at most once. A blocking item fixed in a preceding round is not eligible to be refiled. Preserve multiple distinct eligible findings, and handle every other entry only with the existing fix-or-drop choices; do not invent another process or an unrelated finding. Put all allowed finding records in one records-only commit that changes nothing but those new records, the task's evidence and the re-rendered board; that push keeps the review (AGENTS.md). List polish notes in the Pipeline section for the conductor. " +
     (batchIssue
       ? `Commit and push those records first. Then open the PR (not a draft): the batch issue #${batchIssue} was the claim. Then cite it as ${rf}'s pr evidence in one push that changes only the evidence and the board (ritmofit_dev_plan/two-machine-rules.md › 7.4 step 3). `
       : `The draft PR and its pr evidence already exist from stage 2: edit its body, then mark it ready for review. Push nothing beyond the finding records above; if the pr evidence is missing, add it in that same records-only commit and say so. `) +
     'Run the owner-gate check on the final diff and add needs-owner if it lists gated paths. ' +
-    `After all edits, run node scripts/rf-ticket-publish-check.mjs --base ${build.headSha} --head HEAD --rf ${rf} --dispositions-json '<the exact dispositions JSON array>'. ` +
+    `After all edits, run node scripts/rf-ticket-publish-check.mjs --base ${build.headSha} --head HEAD --rf ${rf} --dispositions-json '<the exact dispositions JSON array>' --eligible-findings-json '${JSON.stringify(eligibleFindingTitles)}'. ` +
     'The command independently reads Git objects, rejects mode/type changes and malformed records, matches Backlog finding additions to dispositions, and renders the expected board. Stop if it fails; report its single JSON stdout line as approvalCheck, then copy that JSON object\'s nameStatus and ticketRecordDiff string values exactly into changedSinceReview and ticketRecordDiff. Do not run or reconstruct either diff separately: JSON escaping preserves Git\'s LF separators and trailing LF. ' +
     `Do not ask for the merge: the conductor does that at stage 7. ${NEVER}\n\nResults:\n${JSON.stringify(results, null, 2)}`,
   { label: `publish ${rf}`, phase: 'Publish', agentType: 'rf-builder', schema: PUBLISH },
@@ -592,6 +617,7 @@ const approvalValid = validApprovalCheck(
   published.dispositions,
   changedSinceReview,
   published.ticketRecordDiff,
+  eligibleFindingTitles,
 );
 if (!sameSha(published.headSha, build.headSha)) {
   log(

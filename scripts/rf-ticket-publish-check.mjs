@@ -56,8 +56,15 @@ async function loadPublishedTasks(cwd, head) {
   }
 }
 
-function validateDispositions(dispositions) {
+function validateDispositions(dispositions, eligibleFindingTitles) {
   if (!Array.isArray(dispositions)) throw new Error('dispositions must be an array');
+  if (
+    !Array.isArray(eligibleFindingTitles) ||
+    eligibleFindingTitles.some((title) => typeof title !== 'string')
+  ) {
+    throw new Error('eligible finding titles must be an array of strings');
+  }
+  const eligible = new Set(eligibleFindingTitles);
   const handlingValues = new Set([
     'fixed here',
     'P1/P2 task filed in this PR',
@@ -65,6 +72,7 @@ function validateDispositions(dispositions) {
     'dropped',
   ]);
   const ids = [];
+  const filedFindings = [];
   const validated = [];
   for (const disposition of dispositions) {
     if (
@@ -84,12 +92,21 @@ function validateDispositions(dispositions) {
       detail: disposition.detail,
     });
     if (disposition.handling !== 'P1/P2 task filed in this PR') continue;
+    if (!eligible.has(disposition.finding)) {
+      throw new Error(
+        `filed finding "${disposition.finding}" is not an outstanding non-significant reviewed finding`,
+      );
+    }
     const matches =
       typeof disposition.detail === 'string' ? disposition.detail.match(/RF-[1-9]\d*/g) : null;
     if (!matches || matches.length !== 1) {
       throw new Error(`filed finding "${disposition.finding ?? ''}" must name exactly one RF task`);
     }
     ids.push(matches[0]);
+    filedFindings.push(disposition.finding);
+  }
+  if (new Set(filedFindings).size !== filedFindings.length) {
+    throw new Error('a reviewed finding may be filed only once');
   }
   if (new Set(ids).size !== ids.length) {
     throw new Error('finding dispositions cite a task more than once');
@@ -97,7 +114,14 @@ function validateDispositions(dispositions) {
   return { filedTaskIds: ids.sort(), dispositions: validated };
 }
 
-export async function validatePublish({ cwd, base, head, rf, dispositions }) {
+export async function validatePublish({
+  cwd,
+  base,
+  head,
+  rf,
+  dispositions,
+  eligibleFindingTitles,
+}) {
   if (!rfPattern.test(rf)) throw new Error('invalid RF ID');
   const resolvedBase = git(['rev-parse', '--verify', `${base}^{commit}`], cwd).trim();
   const resolvedHead = git(['rev-parse', '--verify', `${head}^{commit}`], cwd).trim();
@@ -197,7 +221,18 @@ export async function validatePublish({ cwd, base, head, rf, dispositions }) {
       throw new Error(`${id}: added finding must be a Backlog P1/P2 task`);
     }
   }
-  const validated = validateDispositions(dispositions);
+  const validated = validateDispositions(dispositions, eligibleFindingTitles);
+  for (const id of additions) {
+    const added = tasks.find((task) => task.id === id);
+    const disposition = validated.dispositions.find(
+      (item) =>
+        item.handling === 'P1/P2 task filed in this PR' &&
+        item.detail.match(/RF-[1-9]\d*/g)?.[0] === id,
+    );
+    if (added.title !== disposition?.finding) {
+      throw new Error(`${id}: task title must exactly match its reviewed finding title`);
+    }
+  }
   const expected = validated.filedTaskIds;
   if (JSON.stringify(additions.sort()) !== JSON.stringify(expected)) {
     throw new Error(
@@ -221,6 +256,7 @@ export async function validatePublish({ cwd, base, head, rf, dispositions }) {
     head: resolvedHead,
     additions,
     dispositions: validated.dispositions,
+    eligibleFindingTitles: [...new Set(eligibleFindingTitles)],
     filesChanged: changes.length,
     nameStatus,
     ticketRecordDiff,
@@ -249,6 +285,7 @@ if (invokedDirectly) {
       head: option(args, '--head'),
       rf: option(args, '--rf'),
       dispositions: JSON.parse(option(args, '--dispositions-json')),
+      eligibleFindingTitles: JSON.parse(option(args, '--eligible-findings-json')),
     });
     console.log(JSON.stringify(report));
   } catch (error) {
