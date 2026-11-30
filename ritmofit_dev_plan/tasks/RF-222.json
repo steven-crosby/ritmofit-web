@@ -57,6 +57,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46326850569",
       "summary": "Hosted gate passed on independently reviewed product head 0dff9a112d932a55c5609606c46d7931aead2c08. Split Chromium checks cover keyboard and programmatic reveal in waiting and stopped states, a whole row after ordinary reveal at 390 × 480, and axe and screenshots at desktop and phone widths.",
       "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-11-30T0041Z-33818c5",
+      "summary": "Deployed 33818c5 alone to Worker 0f8973b7-7729-4709-bccc-ef3573b6e546 at 100%. Public and signed-in production smoke passed. Six local Chromium cases passed against the same product tree, including Full List keyboard, scroll, short-height, and axe assertions.",
+      "checkedOn": "2026-11-29"
     }
   ],
   "resolution": "Full List scroll targets account for row padding and measured recovery chrome. Hosted Chromium verified keyboard and programmatic reveal in both recovery states and a whole row at 390 × 480 after ordinary reveal. Axe scans and screenshots cover waiting and stopped states. Geometry at an arbitrary preserved pre-failure scroll offset was not claimed.",
