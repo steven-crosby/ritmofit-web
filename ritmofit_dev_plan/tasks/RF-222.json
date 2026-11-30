@@ -3,7 +3,7 @@
   "id": "RF-222",
   "title": "Live Full List with the pinned music banner: a focused row is never hidden under it, and short phones keep a row in view",
   "kind": "task",
-  "status": "review",
+  "status": "done",
   "priority": "untriaged",
   "parent": null,
   "dependsOn": [],
@@ -13,7 +13,7 @@
     "The e2e smoke shows the Waiting for music banner in Full List, so CI screenshots cover the pinned layout.",
     "The reveal doc comment in LiveMode.tsx describes what Full List does."
   ],
-  "nextAction": "Parked after the one additional owner-approved fix round. Waiting-state axe passes in hosted Chromium. Resolve the 390 × 480 stopped-state geometry: after Shift+Tab from the transport, the focused track 2 row ends at 459 px against a 380 px limit. Test a middle row under pinned recovery with both keyboard focus and explicit scrolling; the two-track fixture does not prove that case. Keep the axe rule enabled and the draft open.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -45,8 +45,20 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46320876225",
       "summary": "On be717110faa235ef297bcad5771a9e3fa920562e, desktop passed and both viewports passed the Waiting for music axe check. The 390 × 480 Playback stopped keyboard case focused the second track, then failed whole-row geometry (459 px vs max 380 px). The later programmatic scroll and stopped-state axe checks were not reached.",
       "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46325982048",
+      "summary": "Diagnostic head 2a4d9010 passed keyboard and axe checks, reproduced a 12 px middle-row overlap on programmatic reveal in both panel states and saw zero full rows at the inherited stopped offset.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46326850569",
+      "summary": "Hosted gate passed on independently reviewed product head 0dff9a112d932a55c5609606c46d7931aead2c08. Split Chromium checks cover keyboard and programmatic reveal in waiting and stopped states, a whole row after ordinary reveal at 390 × 480, and axe and screenshots at desktop and phone widths.",
+      "checkedOn": "2026-11-29"
     }
   ],
-  "resolution": null,
+  "resolution": "Full List scroll targets account for row padding and measured recovery chrome. Hosted Chromium verified keyboard and programmatic reveal in both recovery states and a whole row at 390 × 480 after ordinary reveal. Axe scans and screenshots cover waiting and stopped states. Geometry at an arbitrary preserved pre-failure scroll offset was not claimed.",
   "followUps": []
 }
