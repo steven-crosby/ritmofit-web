@@ -5530,9 +5530,7 @@ describe('Music Songs paging and search (RF-132)', () => {
     expect(screen.queryByText('A.F.U.')).toBeNull();
     // Results include loaded matches too, so Load more can still add some.
     expect(screen.getByRole('button', { name: 'Load more songs' })).toBeTruthy();
-    // Rendering the library can be scheduler-bound under concurrent builds; keep the assertions,
-    // but give this integration-style component test explicit per-test headroom (RF-243).
-  }, 15_000);
+  });
 
   it('falls back to loaded songs with a note when the Apple library search fails', async () => {
     vi.mocked(api.listClasses).mockResolvedValue(page([]));
@@ -5669,7 +5667,8 @@ describe('Music Songs paging and search (RF-132)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Load more songs' }));
     expect(await screen.findByText('Angel Two')).toBeTruthy();
     expect(api.listLikesPage).toHaveBeenCalledWith('apple_music', { cursor: 'apple-cursor' });
-  });
+    // A heavily loaded local run exceeded Vitest's 5 s default for this search failure path.
+  }, 15_000);
 
   // Regression (#665 review item 5): pages that add no new songs never reached the
   // 1,000-song bound, so one query kept requesting pages.
@@ -6010,9 +6009,8 @@ describe('Music Songs paging and search (RF-132)', () => {
     expect(within(list).getAllByRole('listitem')).toHaveLength(350);
     expect(within(list).getByText('Love 299')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Load more songs' })).toBeTruthy();
-    // Renders 350 rows several times. That work is scheduler-bound under concurrent builds, so the
-    // timeout is headroom for the harness rather than a product timing requirement (RF-243).
-  }, 30_000);
+    // A heavily loaded local run took just over 30 s to render and reconcile the 350 rows.
+  }, 45_000);
 
   it('keeps the song selection across search and Load more, and creates in list order (RF-151)', async () => {
     vi.mocked(api.listClasses).mockResolvedValue(page([]));
@@ -6127,8 +6125,7 @@ describe('Music Songs paging and search (RF-132)', () => {
     expect(checkbox(1).checked).toBe(false);
     expect(screen.getByText('14 of 15 selected')).toBeTruthy();
     expect(checkbox(16).disabled).toBe(false);
-    // Sixteen accessible rows and their repeated queries can be scheduler-bound under concurrent
-    // builds. The behavioral cap assertions above remain unchanged (RF-243).
+    // Fifteen selection updates have previously approached Vitest's 5 s default.
   }, 15_000);
 });
 
