@@ -40,6 +40,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46322007220",
       "summary": "Hosted gate passed on 67d843f4395ef1a1948740acd7970bd25b999123, including Dashboard pending and repeat-failure tests, Dashboard read races, lazy loader tests, the bundle budget and six Playwright cases. Independent correctness and acceptance reviews found no remaining significant defect.",
       "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-11-30T0031Z-58ff27c",
+      "summary": "Deployed 58ff27c to Worker 63db2627-9671-4256-9d18-77585384d25b at 100%. Public and signed-in production smoke passed, and six local Chromium smoke cases passed against the same product tree.",
+      "checkedOn": "2026-11-29"
     }
   ],
   "resolution": "Live queue retries discard stale announcements and read tokens. The Live chunk warms during idle, shares its responsive frame across pending, loaded and failed states, and gives repeat failures a focused Live recovery action. Hosted checks and independent reviews passed on the product head; browser layout transition and network timing were not separately measured.",

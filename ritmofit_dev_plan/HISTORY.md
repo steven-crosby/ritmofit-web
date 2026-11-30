@@ -13,6 +13,14 @@ detail). Current focus and `main` vs production live in the "Now" block of
 
 ## Deploy and session log (newest first)
 
+**2026-11-29 · Web production release.** Steven approved “Yes approve for deployment” for the RF-209 deploy. Revision `58ff27c` shipped [Live queue loading and readiness recovery](./tasks/RF-209.json) from [#826](https://github.com/steven-crosby/ritmofit-web/pull/826).
+
+- Cloudflare reported Worker `63db2627-9671-4256-9d18-77585384d25b` serving 100%. The [deploy tag](https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-11-30T0031Z-58ff27c) records the deploy at 00:31:59 UTC on November 30. The previous Worker was `28b2bfb0-ba70-4edc-acf6-d8280731888b`.
+- The deploy script passed its preflight and release gates. Remote D1 had no pending migrations. The shipped commit passed [hosted CI](https://github.com/steven-crosby/ritmofit-web/actions/runs/46324251480), and six local Chromium smoke tests passed against a mock Worker and D1 fixture using the same product tree.
+- The propagation check and three independent cache-busted fetches all served `assets/index-BCAdieCY.js`. Public status and security-header checks passed, and health reported database access. Signed-in class and Spotify playlist reads returned 200. Anonymous launch routes returned their expected 401 statuses, and the missing cover returned 404.
+- The five-minute Worker tail observed 12 requests: five 200s, six expected 401s and one expected 404. It recorded zero exceptions, 5xx responses, or unexpected health or auth failures.
+- `main` also contains [RF-222](./tasks/RF-222.json) in `33818c5`. That change is queued as the next standalone deploy.
+
 **2026-11-29 · Web production release.** Steven approved “Go ahead with the web deploy and both TestFlight uploads if the release checks are green.” Revision `a848b858` shipped shared playlist warning handling ([#821](https://github.com/steven-crosby/ritmofit-web/pull/821), [RF-220](./tasks/RF-220.json)) and Songs preview preload recovery ([#822](https://github.com/steven-crosby/ritmofit-web/pull/822), [RF-210](./tasks/RF-210.json)). It also carried documentation from #819, #820 and #824.
 
 - Cloudflare reported Worker `28b2bfb0-ba70-4edc-acf6-d8280731888b` at 100%. The [deploy tag](https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-11-29T2147Z-a848b85) records the deploy at 21:47:15 UTC. The previous Worker was `3426407e-3d71-45f8-a521-9a9bd750c580`.
