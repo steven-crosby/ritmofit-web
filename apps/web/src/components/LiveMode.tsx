@@ -1079,7 +1079,8 @@ export function LiveMode({
   /**
    * Reveal recovery or teaching. Cue-by-Cue scrolls the revealed surface to the
    * top; Full List preserves its position and pins recovery while the shell's
-   * measured scroll padding keeps focused or programmatically revealed rows below it.
+   * measured scroll padding and each target's row-padding inset keep focused or
+   * programmatically revealed rows fully below it.
    */
   const reveal = (needsRecovery: boolean, viewChanged: boolean) => {
     // The shell is the one scrollport, so scrolling the panel or the teaching
@@ -2313,7 +2314,7 @@ function FullList({
             >
               <div className="grid gap-3 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-4">
                 <button
-                  className="grid min-h-11 min-w-0 grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-3 rounded-control text-left rf-focus-ring"
+                  className="scroll-mt-3 grid min-h-11 min-w-0 grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-3 rounded-control text-left rf-focus-ring"
                   onClick={() => onSeek(start)}
                 >
                   <span className="sr-only">Jump to track {i + 1}: </span>

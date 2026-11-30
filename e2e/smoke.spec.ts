@@ -139,25 +139,28 @@ async function checkMiddleRowReveal(page: Page) {
 }
 
 async function expectAnyWholeRowBetweenPanelAndDock(page: Page) {
-  const geometry = await page
-    .getByRole('button', { name: /^Jump to track \d+:/ })
-    .evaluateAll((buttons) => {
-      const recovery = document.querySelector<HTMLElement>('[aria-label="Playback recovery"]');
-      const dock = document.querySelector<HTMLElement>('[aria-label="Live transport"]');
-      if (!recovery || !dock) throw new Error('Missing Full List layout landmarks.');
-      const recoveryBottom = recovery.getBoundingClientRect().bottom;
-      const dockTop = dock.getBoundingClientRect().top;
-      const wholeRows = buttons.filter((button) => {
-        const row = button.closest('li');
-        if (!row) throw new Error('Missing Full List track row.');
-        const rect = row.getBoundingClientRect();
-        return rect.top >= recoveryBottom - 1 && rect.bottom <= dockTop + 1;
-      });
-      return { recoveryBottom, dockTop, wholeRowCount: wholeRows.length };
-    });
+  // Start from a normal row reveal rather than inheriting the Waiting-state scroll.
+  // The focusable target is inset inside its li, so measuring the li proves the
+  // complete row (not merely the button) fits in the short stopped viewport.
+  const middleRow = page.getByRole('button', { name: /^Jump to track 2:/ });
+  await middleRow.evaluate((element) => element.scrollIntoView({ block: 'start' }));
+  const geometry = await middleRow.evaluate((button) => {
+    const recovery = document.querySelector<HTMLElement>('[aria-label="Playback recovery"]');
+    const dock = document.querySelector<HTMLElement>('[aria-label="Live transport"]');
+    if (!recovery || !dock) throw new Error('Missing Full List layout landmarks.');
+    const recoveryBottom = recovery.getBoundingClientRect().bottom;
+    const dockTop = dock.getBoundingClientRect().top;
+    const row = button.closest('li');
+    if (!row) throw new Error('Missing Full List track row.');
+    const rect = row.getBoundingClientRect();
+    return { recoveryBottom, dockTop, rowTop: rect.top, rowBottom: rect.bottom };
+  });
   expect
-    .soft(geometry.wholeRowCount, `whole rows between panel and dock: ${JSON.stringify(geometry)}`)
-    .toBeGreaterThan(0);
+    .soft(geometry.rowTop, JSON.stringify(geometry))
+    .toBeGreaterThanOrEqual(geometry.recoveryBottom - 1);
+  expect
+    .soft(geometry.rowBottom, JSON.stringify(geometry))
+    .toBeLessThanOrEqual(geometry.dockTop + 1);
 }
 
 async function triggerOfflineSoundCloudError(page: Page) {

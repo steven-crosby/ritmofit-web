@@ -2380,6 +2380,12 @@ describe('LiveMode type tokens', () => {
     expect(liveModeSource).toContain('rf-eyebrow');
     expect(liveModeSource).toContain('text-caption');
   });
+
+  it('matches the Full List focus target scroll inset to its row padding (RF-222)', () => {
+    expect(liveModeSource).toContain(
+      'className="scroll-mt-3 grid min-h-11 min-w-0 grid-cols-[auto_auto_minmax(0,1fr)]',
+    );
+  });
 });
 
 describe('eventCount', () => {
