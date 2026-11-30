@@ -312,6 +312,61 @@ describe('Builder saves keep timeline edits (RF-90)', () => {
     expect((await saveInspector(inspector)).clipStartMs).toBe(15000);
   });
 
+  it('RF-119: a stale save acknowledgement cannot hide a newer refreshed anchor', async () => {
+    state.cueAnchorMs = 30000;
+    const inspector = await openInspectorWithTimeline();
+    fireEvent.click(inspector.getByText('Advanced timing and placement'));
+    const clipStart = () => inspector.getByLabelText(/^Clip start/) as HTMLInputElement;
+    const startAt = () => inspector.getByLabelText(/^Start at/) as HTMLInputElement;
+    const pending = deferred<ClassTrack>();
+    let savedResponse!: ClassTrack;
+    vi.mocked(api.updateClassTrack).mockImplementationOnce(
+      async (_id: string, body: UpdateClassTrack) => {
+        state.clipStartMs = body.clipStartMs ?? 0;
+        savedResponse = classTrack();
+        return pending.promise;
+      },
+    );
+
+    fireEvent.change(clipStart(), { target: { value: '0:20' } });
+    fireEvent.click(inspector.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(api.updateClassTrack).toHaveBeenNthCalledWith(
+        1,
+        CT,
+        expect.objectContaining({ clipStartMs: 20000 }),
+      ),
+    );
+
+    // A normal timeline commit refreshes the inspector with the already-applied 0:20
+    // while that save's response is still pending.
+    const handle = screen.getByRole('slider', { name: /^Track 1 start at/ });
+    fireEvent.keyDown(handle, { key: 'ArrowRight', shiftKey: true });
+    await act(async () => fireEvent.keyDown(handle, { key: 'Enter' }));
+    await waitFor(() => expect(startAt().value).toBe('1:05'));
+    expect(clipStart().value).toBe('0:20');
+
+    const readsBeforeAcknowledgement = vi.mocked(api.listClassTracks).mock.calls.length;
+    await act(async () => pending.resolve(savedResponse));
+    await waitFor(() =>
+      expect(vi.mocked(api.listClassTracks).mock.calls.length).toBeGreaterThan(
+        readsBeforeAcknowledgement,
+      ),
+    );
+
+    // A later, independent PATCH publishes a genuinely newer remote value. The
+    // one-shot deferred mock must not capture this request.
+    state.clipStartMs = 25000;
+    fireEvent.click(inspector.getByRole('button', { name: 'Attack' }));
+    await waitFor(() =>
+      expect(api.updateClassTrack).toHaveBeenCalledWith(CT, { intensity: 'hard' }),
+    );
+    await waitFor(() => expect(clipStart().value).toBe('0:25'));
+
+    fireEvent.change(inspector.getByLabelText('Creator notes'), { target: { value: 'Push' } });
+    expect(await saveInspector(inspector)).not.toHaveProperty('clipStartMs');
+  });
+
   it('RF-119: a saved anchor baseline survives a failed refresh before a newer refresh', async () => {
     state.cueAnchorMs = 30000;
     const inspector = await openInspectorWithTimeline();
