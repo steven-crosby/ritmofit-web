@@ -3490,6 +3490,9 @@ describe('LiveMode timeline scrubber', () => {
       y: 0,
       toJSON: () => ({}),
     } as DOMRect);
+    // Freeze the monotonic clock so host scheduling cannot consume the product's 200 ms window.
+    // The pointer events still exercise that exact window; only harness jitter is removed (RF-243).
+    const performanceNow = vi.spyOn(performance, 'now').mockReturnValue(performance.now());
     // A discrete seek (keyboard Home) fires 0:00 to the first coordinator and
     // its start fails at once: Live offers Retry, which builds a new one.
     fireEvent.keyDown(slider, { key: 'Home' });
@@ -3503,6 +3506,7 @@ describe('LiveMode timeline scrubber', () => {
     // A tap at the pixel the old coordinator was sent: the new one must get it.
     fireEvent.pointerDown(slider, { clientX: 0, pointerId: 1 });
     fireEvent.pointerUp(slider, { clientX: 0, pointerId: 1 });
+    performanceNow.mockRestore();
     await waitFor(() => expect(built).toBe(4));
   }, 10_000);
 

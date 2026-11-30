@@ -5530,7 +5530,9 @@ describe('Music Songs paging and search (RF-132)', () => {
     expect(screen.queryByText('A.F.U.')).toBeNull();
     // Results include loaded matches too, so Load more can still add some.
     expect(screen.getByRole('button', { name: 'Load more songs' })).toBeTruthy();
-  });
+    // Rendering the library can be scheduler-bound under concurrent builds; keep the assertions,
+    // but give this integration-style component test explicit per-test headroom (RF-243).
+  }, 15_000);
 
   it('falls back to loaded songs with a note when the Apple library search fails', async () => {
     vi.mocked(api.listClasses).mockResolvedValue(page([]));
@@ -6008,8 +6010,9 @@ describe('Music Songs paging and search (RF-132)', () => {
     expect(within(list).getAllByRole('listitem')).toHaveLength(350);
     expect(within(list).getByText('Love 299')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Load more songs' })).toBeTruthy();
-    // Renders 350 rows several times: 3.8-5 s on the CI runner, about 1.3 s locally.
-  }, 15_000);
+    // Renders 350 rows several times. That work is scheduler-bound under concurrent builds, so the
+    // timeout is headroom for the harness rather than a product timing requirement (RF-243).
+  }, 30_000);
 
   it('keeps the song selection across search and Load more, and creates in list order (RF-151)', async () => {
     vi.mocked(api.listClasses).mockResolvedValue(page([]));
@@ -6124,7 +6127,9 @@ describe('Music Songs paging and search (RF-132)', () => {
     expect(checkbox(1).checked).toBe(false);
     expect(screen.getByText('14 of 15 selected')).toBeTruthy();
     expect(checkbox(16).disabled).toBe(false);
-  });
+    // Sixteen accessible rows and their repeated queries can be scheduler-bound under concurrent
+    // builds. The behavioral cap assertions above remain unchanged (RF-243).
+  }, 15_000);
 });
 
 describe('Dashboard URLs (RF-129)', () => {
