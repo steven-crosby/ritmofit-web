@@ -39,6 +39,7 @@ const CUE_ID = '00000000-0000-4000-8000-0000000000e1';
 type State = {
   startOffsetMs: number;
   clipStartMs: number;
+  clipEndMs: number | null;
   beatAnchorMs: number;
   notes: string | null;
   cueAnchorMs: number;
@@ -93,7 +94,7 @@ function classTrack(): ClassTrack {
     holdCount: null,
     durationMsOverride: null,
     clipStartMs: state.clipStartMs,
-    clipEndMs: null,
+    clipEndMs: state.clipEndMs,
     beatAnchorMs: state.beatAnchorMs,
     startOffsetMs: state.startOffsetMs,
     notes: state.notes,
@@ -180,6 +181,7 @@ beforeEach(() => {
   state = {
     startOffsetMs: 60000,
     clipStartMs: 15000,
+    clipEndMs: null,
     beatAnchorMs: 3000,
     notes: null,
     cueAnchorMs: 10000,
@@ -203,6 +205,7 @@ beforeEach(() => {
         state.startOffsetMs = Math.min(body.startOffsetMs, state.maxStartMs ?? Infinity);
       }
       if (body.clipStartMs !== undefined) state.clipStartMs = body.clipStartMs ?? 0;
+      if (body.clipEndMs !== undefined) state.clipEndMs = body.clipEndMs;
       if (body.beatAnchorMs !== undefined) state.beatAnchorMs = body.beatAnchorMs ?? 0;
       if (body.notes !== undefined) state.notes = body.notes;
       return classTrack();
@@ -238,6 +241,7 @@ async function openInspectorWithTimeline() {
 
 describe('Builder saves keep timeline edits (RF-90)', () => {
   it('RF-119: an intensity refresh re-seeds untouched anchors and notes omit them', async () => {
+    state.cueAnchorMs = 30000;
     const inspector = await openInspectorWithTimeline();
     fireEvent.click(inspector.getByText('Advanced timing and placement'));
     const clipStart = () => inspector.getByLabelText(/^Clip start/) as HTMLInputElement;
@@ -263,6 +267,7 @@ describe('Builder saves keep timeline edits (RF-90)', () => {
   });
 
   it('RF-119: refresh preserves edits, including zero resets, and sends them', async () => {
+    state.cueAnchorMs = 30000;
     const inspector = await openInspectorWithTimeline();
     fireEvent.click(inspector.getByText('Advanced timing and placement'));
     const clipStart = inspector.getByLabelText(/^Clip start/) as HTMLInputElement;
@@ -283,14 +288,17 @@ describe('Builder saves keep timeline edits (RF-90)', () => {
   });
 
   it('RF-119: a delayed save acknowledgement preserves a post-submit anchor draft', async () => {
+    state.cueAnchorMs = 30000;
     const inspector = await openInspectorWithTimeline();
     fireEvent.click(inspector.getByText('Advanced timing and placement'));
     const clipStart = inspector.getByLabelText(/^Clip start/) as HTMLInputElement;
     const pending = deferred<ClassTrack>();
-    vi.mocked(api.updateClassTrack).mockImplementationOnce(async (_id, body) => {
-      if (body.clipStartMs !== undefined) state.clipStartMs = body.clipStartMs ?? 0;
-      return pending.promise;
-    });
+    vi.mocked(api.updateClassTrack).mockImplementationOnce(
+      async (_id: string, body: UpdateClassTrack) => {
+        if (body.clipStartMs !== undefined) state.clipStartMs = body.clipStartMs ?? 0;
+        return pending.promise;
+      },
+    );
 
     fireEvent.change(clipStart, { target: { value: '0:20' } });
     fireEvent.click(inspector.getByRole('button', { name: 'Save' }));
@@ -305,6 +313,7 @@ describe('Builder saves keep timeline edits (RF-90)', () => {
   });
 
   it('RF-119: a saved anchor baseline survives a failed refresh before a newer refresh', async () => {
+    state.cueAnchorMs = 30000;
     const inspector = await openInspectorWithTimeline();
     fireEvent.click(inspector.getByText('Advanced timing and placement'));
     const clipStart = inspector.getByLabelText(/^Clip start/) as HTMLInputElement;
@@ -319,6 +328,86 @@ describe('Builder saves keep timeline edits (RF-90)', () => {
     await waitFor(() => expect(clipStart.value).toBe('0:25'));
     fireEvent.change(inspector.getByLabelText('Creator notes'), { target: { value: 'Push' } });
     expect(await saveInspector(inspector)).not.toHaveProperty('clipStartMs');
+  });
+
+  it('RF-119: explicit rounded intent survives a more precise remote anchor', async () => {
+    state.clipStartMs = 1000;
+    state.beatAnchorMs = 1000;
+    state.cueAnchorMs = 10000;
+    const inspector = await openInspectorWithTimeline();
+    fireEvent.click(inspector.getByText('Advanced timing and placement'));
+    const downbeat = inspector.getByLabelText(/^Downbeat/) as HTMLInputElement;
+    fireEvent.change(downbeat, { target: { value: '0:02' } });
+
+    state.beatAnchorMs = 2500;
+    fireEvent.click(inspector.getByRole('button', { name: 'Attack' }));
+    await waitFor(() => expect(api.listClassTracks).toHaveBeenCalledTimes(2));
+    expect(downbeat.value).toBe('0:02');
+    expect((await saveInspector(inspector)).beatAnchorMs).toBe(2000);
+  });
+
+  it('RF-119: untouched precision refresh is displayed but omitted', async () => {
+    state.beatAnchorMs = 1000;
+    state.cueAnchorMs = 30000;
+    const inspector = await openInspectorWithTimeline();
+    fireEvent.click(inspector.getByText('Advanced timing and placement'));
+    state.beatAnchorMs = 2500;
+    fireEvent.click(inspector.getByRole('button', { name: 'Attack' }));
+    await waitFor(() =>
+      expect((inspector.getByLabelText(/^Downbeat/) as HTMLInputElement).value).toBe('0:02'),
+    );
+    fireEvent.change(inspector.getByLabelText('Creator notes'), { target: { value: 'Push' } });
+    expect(await saveInspector(inspector)).not.toHaveProperty('beatAnchorMs');
+  });
+
+  it('RF-119: a refresh during a notes save retains every omitted timing baseline', async () => {
+    state.cueAnchorMs = 30000;
+    const inspector = await openInspectorWithTimeline();
+    fireEvent.click(inspector.getByText('Advanced timing and placement'));
+    const pending = deferred<ClassTrack>();
+    vi.mocked(api.updateClassTrack).mockImplementationOnce(() => pending.promise);
+    fireEvent.change(inspector.getByLabelText('Creator notes'), { target: { value: 'Push' } });
+    fireEvent.click(inspector.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.updateClassTrack).toHaveBeenCalledTimes(1));
+
+    state.clipStartMs = 20000;
+    state.beatAnchorMs = 7000;
+    const handle = screen.getByRole('slider', { name: /^Track 1 start at/ });
+    fireEvent.keyDown(handle, { key: 'ArrowRight', shiftKey: true });
+    await act(async () => fireEvent.keyDown(handle, { key: 'Enter' }));
+    await waitFor(() =>
+      expect((inspector.getByLabelText(/^Start at/) as HTMLInputElement).value).toBe('1:05'),
+    );
+    expect((inspector.getByLabelText(/^Clip start/) as HTMLInputElement).value).toBe('0:20');
+    expect((inspector.getByLabelText(/^Downbeat/) as HTMLInputElement).value).toBe('0:07');
+    await act(async () => pending.resolve(classTrack()));
+    await waitFor(() => expect(inspector.getByRole('button', { name: 'Save' })).toBeEnabled());
+
+    fireEvent.change(inspector.getByLabelText('Creator notes'), {
+      target: { value: 'Push harder' },
+    });
+    const saved = await saveInspector(inspector);
+    expect(saved).not.toHaveProperty('startOffsetMs');
+    expect(saved).not.toHaveProperty('clipStartMs');
+    expect(saved).not.toHaveProperty('beatAnchorMs');
+  });
+
+  it('RF-119: a fresh untouched clip end validates a notes save against a fresh start', async () => {
+    state.clipStartMs = 5000;
+    state.clipEndMs = 20000;
+    state.cueAnchorMs = 10000;
+    const inspector = await openInspectorWithTimeline();
+    state.clipStartMs = 25000;
+    state.clipEndMs = 40000;
+    state.cueAnchorMs = 30000;
+    fireEvent.click(inspector.getByRole('button', { name: 'Attack' }));
+    await waitFor(() =>
+      expect((inspector.getByLabelText(/^Clip start/) as HTMLInputElement).value).toBe('0:25'),
+    );
+    fireEvent.change(inspector.getByLabelText('Creator notes'), { target: { value: 'Push' } });
+    const saved = await saveInspector(inspector);
+    expect(saved).not.toHaveProperty('clipEndMs');
+    expect(saved).not.toHaveProperty('clipStartMs');
   });
 
   it('B-1: saving inspector notes keeps a start the timeline just moved', async () => {

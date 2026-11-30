@@ -6058,10 +6058,10 @@ function TrackInspector({
   const [startAt, setStartAt] = useState(() => startAtFieldValue(track.startOffsetMs));
   // The stored start (ms) the inspector last saw. A timeline drag changes
   // `track.startOffsetMs` underneath this keyed-by-id inspector (RF-90, Codex B-1).
-  // Start at follows one value rule, not keystrokes: the field is untouched while
-  // it parses to the stored start (`01:05` equals `1:05`; typing a value away and
-  // back counts as untouched), and only a different value is sent.
+  // Clip/downbeat intent is tracked separately below because a whole-second
+  // draft can equal a newly refreshed, higher-precision stored anchor.
   const [startAtStoredMs, setStartAtStoredMs] = useState(track.startOffsetMs ?? 0);
+  const timingIntent = useRef({ clipStart: false, downbeat: false });
   const startAtRef = useRef(startAt);
   startAtRef.current = startAt;
   const [clipStartStoredMs, setClipStartStoredMs] = useState(track.clipStartMs ?? 0);
@@ -6127,20 +6127,26 @@ function TrackInspector({
     notes,
   });
   const [savedDraft, setSavedDraft] = useState(draft);
+  const savedDraftRef = useRef(savedDraft);
+  savedDraftRef.current = savedDraft;
+  const replaceSavedDraft = (saved: Record<string, string>) => {
+    const next = JSON.stringify(saved);
+    savedDraftRef.current = next;
+    setSavedDraft(next);
+  };
   // When the stored start moves, re-seed Start at with its canonical text if the
-  // field still held the previous stored value (adjusting state during render,
-  // so the field never shows the stale value). Text that parses to anything else
-  // is the instructor's edit and is kept. The saved snapshot moves with the
-  // field, so the re-seed does not read as unsaved.
+  // field has no explicit local intent (adjusting state during render, so the
+  // field never shows the stale value). The saved snapshot moves with the field,
+  // so the re-seed does not read as unsaved.
   const storedStartMs = track.startOffsetMs ?? 0;
   if (storedStartMs !== startAtStoredMs) {
     setStartAtStoredMs(storedStartMs);
     if (parseInspectorAnchor(startAt, startAtStoredMs) === startAtStoredMs) {
       const reseeded = startAtFieldValue(track.startOffsetMs);
       setStartAt(reseeded);
-      const saved = JSON.parse(savedDraft) as { startAt?: string };
+      const saved = JSON.parse(savedDraftRef.current) as Record<string, string>;
       if (saved.startAt === startAt) {
-        setSavedDraft(JSON.stringify({ ...saved, startAt: reseeded }));
+        replaceSavedDraft({ ...saved, startAt: reseeded });
       }
     }
   }
@@ -6157,10 +6163,11 @@ function TrackInspector({
   ) => {
     if (storedMs === previousStoredMs) return;
     setStoredMs(storedMs);
-    if (parseInspectorAnchor(value, previousStoredMs) !== previousStoredMs) return;
+    if (timingIntent.current[key]) return;
     const reseeded = anchorFieldValue(storedMs);
     setValue(reseeded);
-    const saved = reseededSavedDraft ?? (JSON.parse(savedDraft) as Record<string, string>);
+    const saved =
+      reseededSavedDraft ?? (JSON.parse(savedDraftRef.current) as Record<string, string>);
     if (saved[key] === value) reseededSavedDraft = { ...saved, [key]: reseeded };
   };
   const clipStartPropMs = track.clipStartMs ?? 0;
@@ -6187,7 +6194,7 @@ function TrackInspector({
       setDownbeat,
     );
   }
-  if (reseededSavedDraft) setSavedDraft(JSON.stringify(reseededSavedDraft));
+  if (reseededSavedDraft) replaceSavedDraft(reseededSavedDraft);
   const [justSaved, setJustSaved] = useState(false);
   const saveButtonRef = useRef<HTMLButtonElement>(null);
   const saveStatusRef = useRef<HTMLParagraphElement>(null);
@@ -6291,7 +6298,10 @@ function TrackInspector({
     const roundedBaseDurationMs =
       baseDurationMs == null ? null : parseDurationInput(formatDurationInput(baseDurationMs));
     // Clip start: blank = 0 (from the beginning). Clip end: blank = null (to the end).
-    const parsedClipStartMs = parseInspectorAnchor(clipStart, clipStartStoredMs);
+    const parsedClipStartMs = parseInspectorAnchor(
+      clipStart,
+      timingIntent.current.clipStart ? null : clipStartStoredMs,
+    );
     if (parsedClipStartMs == null) {
       rejectField(
         'clipStart',
@@ -6301,13 +6311,17 @@ function TrackInspector({
     }
     // Preserve a stored sub-second end when only another field changed, just as
     // the other anchors do. Blank still resets to null; newly typed ends stay positive.
+    const currentClipEnd = track.clipEndMs != null ? formatDurationInput(track.clipEndMs) : '';
+    const savedClipEnd = (JSON.parse(savedDraftRef.current) as Record<string, string>).clipEnd;
+    const refreshedUntouchedEnd = clipEnd === savedClipEnd && clipEnd !== currentClipEnd;
+    const effectiveClipEnd = refreshedUntouchedEnd ? currentClipEnd : clipEnd;
     const clipEndMs =
-      clipEnd === (track.clipEndMs != null ? formatDurationInput(track.clipEndMs) : '')
+      effectiveClipEnd === currentClipEnd
         ? track.clipEndMs
-        : clipEnd.trim() === ''
+        : effectiveClipEnd.trim() === ''
           ? null
-          : parseDurationInput(clipEnd);
-    if (clipEnd.trim() !== '' && clipEndMs == null) {
+          : parseDurationInput(effectiveClipEnd);
+    if (effectiveClipEnd.trim() !== '' && clipEndMs == null) {
       rejectField(
         'clipEnd',
         'Enter the clip end as minutes:seconds, for example 2:15 (or leave it blank).',
@@ -6319,7 +6333,10 @@ function TrackInspector({
       return;
     }
     // Downbeat: blank = 0 (grid starts at the track start).
-    const parsedBeatAnchorMs = parseInspectorAnchor(downbeat, downbeatStoredMs);
+    const parsedBeatAnchorMs = parseInspectorAnchor(
+      downbeat,
+      timingIntent.current.downbeat ? null : downbeatStoredMs,
+    );
     if (parsedBeatAnchorMs == null) {
       rejectField(
         'downbeat',
@@ -6327,8 +6344,8 @@ function TrackInspector({
       );
       return;
     }
-    const clipStartMs = parsedClipStartMs !== clipStartStoredMs ? parsedClipStartMs : undefined;
-    const beatAnchorMs = parsedBeatAnchorMs !== downbeatStoredMs ? parsedBeatAnchorMs : undefined;
+    const clipStartMs = timingIntent.current.clipStart ? parsedClipStartMs : undefined;
+    const beatAnchorMs = timingIntent.current.downbeat ? parsedBeatAnchorMs : undefined;
     // Free-placement start: sent only in free mode (the server rejects it
     // otherwise) and only when the field's value differs from the stored start,
     // so a notes save cannot revert a timeline drag (RF-90, Codex B-1).
@@ -6363,7 +6380,7 @@ function TrackInspector({
         holdCount: trimmedHolds === '' ? null : Number(trimmedHolds),
         ...(parsedDuration !== roundedBaseDurationMs ? { durationMsOverride: parsedDuration } : {}),
         ...(clipStartMs !== undefined ? { clipStartMs } : {}),
-        clipEndMs,
+        ...(!refreshedUntouchedEnd ? { clipEndMs } : {}),
         ...(beatAnchorMs !== undefined ? { beatAnchorMs } : {}),
         ...(startOffsetMs !== undefined ? { startOffsetMs } : {}),
         notes: notes.trim() === '' ? null : notes.trim(),
@@ -6371,25 +6388,34 @@ function TrackInspector({
       // A sent start now shows what the server stored, which may be clamped
       // (even back to the unchanged value). Text typed while the save was in
       // flight is a newer edit and is kept.
-      const saved = JSON.parse(draft) as Record<string, string>;
+      const submitted = JSON.parse(draft) as Record<string, string>;
+      const refreshed = JSON.parse(savedDraftRef.current) as Record<string, string>;
+      const saved = {
+        ...submitted,
+        ...(clipStartMs === undefined ? { clipStart: refreshed.clipStart } : {}),
+        ...(beatAnchorMs === undefined ? { downbeat: refreshed.downbeat } : {}),
+        ...(startOffsetMs === undefined ? { startAt: refreshed.startAt } : {}),
+      };
       if (clipStartMs !== undefined && clipStartStoredRef.current === submittedClipStartStoredMs) {
         const storedText = anchorFieldValue(updated?.clipStartMs ?? clipStartMs);
         setClipStartStoredMs(updated?.clipStartMs ?? clipStartMs);
         if (clipStartRef.current === clipStart) setClipStart(storedText);
         saved.clipStart = storedText;
+        timingIntent.current.clipStart = clipStartRef.current !== clipStart;
       }
       if (beatAnchorMs !== undefined && downbeatStoredRef.current === submittedDownbeatStoredMs) {
         const storedText = anchorFieldValue(updated?.beatAnchorMs ?? beatAnchorMs);
         setDownbeatStoredMs(updated?.beatAnchorMs ?? beatAnchorMs);
         if (downbeatRef.current === downbeat) setDownbeat(storedText);
         saved.downbeat = storedText;
+        timingIntent.current.downbeat = downbeatRef.current !== downbeat;
       }
       if (startOffsetMs !== undefined && startAtRef.current === submittedStartAt) {
         const storedText = startAtFieldValue(updated?.startOffsetMs ?? startOffsetMs);
         setStartAt(storedText);
         saved.startAt = storedText;
       }
-      setSavedDraft(JSON.stringify(saved));
+      replaceSavedDraft(saved);
       setJustSaved(true);
       onSaved();
     } catch (e) {
@@ -6562,7 +6588,10 @@ function TrackInspector({
                   {...fieldProps('clipStart', `clip-help-${track.id}`)}
                   className={timeFieldClass('clipStart', 'w-24')}
                   value={clipStart}
-                  onChange={(e) => setClipStart(e.target.value)}
+                  onChange={(e) => {
+                    timingIntent.current.clipStart = true;
+                    setClipStart(e.target.value);
+                  }}
                 />
                 <span aria-hidden className="font-ui text-sm text-text-tertiary">
                   –
@@ -6665,7 +6694,10 @@ function TrackInspector({
                     {...fieldProps('downbeat', `downbeat-help-${track.id}`)}
                     className={timeFieldClass('downbeat', 'w-32')}
                     value={downbeat}
-                    onChange={(e) => setDownbeat(e.target.value)}
+                    onChange={(e) => {
+                      timingIntent.current.downbeat = true;
+                      setDownbeat(e.target.value);
+                    }}
                   />
                   <span
                     id={`downbeat-help-${track.id}`}
