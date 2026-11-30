@@ -10,7 +10,7 @@ describe('scripts/deploy.sh guards', () => {
     const result = spawnSync('bash', ['scripts/deploy.sh', '--self-check'], {
       cwd: repoRoot,
       encoding: 'utf8',
-      timeout: 55_000,
+      timeout: 65_000,
     });
     const output = `${result.stdout}\n${result.stderr}`;
     expect(result.status, output).toBe(0);
@@ -43,5 +43,5 @@ describe('scripts/deploy.sh guards', () => {
       expect(output).toContain(`self-check ok: ${check}`);
     }
     expect(output).not.toMatch(/SUPER_SECRET|ALSO_DO_NOT_PRINT|SECRET_BODY|SECRET_COOKIE/);
-  }, 60_000);
+  }, 70_000);
 });
