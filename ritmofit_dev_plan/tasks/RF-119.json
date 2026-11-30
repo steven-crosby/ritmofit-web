@@ -3,7 +3,7 @@
   "id": "RF-119",
   "title": "Track inspector re-seeds untouched clip start and downbeat when the stored value changes",
   "kind": "task",
-  "status": "backlog",
+  "status": "review",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -11,7 +11,7 @@
     "When the stored clipStartMs or beatAnchorMs of the selected track changes underneath the open track inspector (e.g. a clip-window or downbeat edit made outside the inspector), an untouched Clip start / Downbeat field shows the new value.",
     "A later unrelated inspector Save (e.g. notes) does not re-send the stale clipStartMs or beatAnchorMs, mirroring RF-90's startOffsetMs fix; a deliberately edited value is still sent."
   ],
-  "nextAction": "Confirm whether any surface besides the inspector can change clipStartMs or beatAnchorMs while the inspector is open; if one can, apply RF-90's value-based re-seed-and-omit rule (Dashboard.tsx TrackInspector, startAtFieldValue / startAtStoredMs, with the value-based rule from #650) to those two fields with a fail-first test. If none can, cancel with that finding.",
+  "nextAction": "Parked after the bounded recovery round on draft #827. Before another fix, add fail-first cases for a refresh that republishes the original numeric value, for editing away and back while a save is pending, and for a typed whole-second value that shares its display with a newer precise anchor. Separate published row freshness from anchor value and distinguish the acknowledged draft from later edits. Keep the displayed and validated Clip end in agreement. Preserve the proven report at the reviewed product head and rerun the full gate.",
   "blocker": null,
   "evidence": [
     {
@@ -19,6 +19,48 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/650",
       "summary": "Logged from RF-90: the inspector seeds clipStart and downbeat once per track id, the same stale-seed shape that caused B-1 for startOffsetMs. Not reproduced; RF-90 fixed only startOffsetMs, the field a timeline drag moves.",
       "checkedOn": "2026-10-28"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/827",
+      "summary": "Source trace proved a two-tab same-track refresh through the Builder intensity PATCH and track-list reload. Draft adds focused reseed and omission behavior and regression coverage.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46326874262",
+      "summary": "Hosted CI on product head 9f77192cebbf9151013d16c569c795b6c45cdecf passed typecheck and lint, then failed six Dashboard tests. Independent reviews also found a remaining acknowledgement ordering race that can replay a stale timing value on a later notes save. No merge approval requested.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://chatgpt.com/codex/tasks/task_e_6b0cef9dcf70832e9a27b57ace76989c",
+      "summary": "Codex Cloud at 8417a3e traced acknowledgement ownership being skipped when the published timing baseline advanced before the response. Its checkout lacked current main and Chromium and could not install dependencies, so it ran no browser or Vitest checks.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46337195269",
+      "summary": "Hosted full CI passed on web main de55457b before the recovery attempt.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46349071236",
+      "summary": "Hosted fail-first regression on bde0b30d observed stale Clip start 0:20 after a refresh published 0:25. The assertion was reached after the in-flight timing save was published and acknowledged. The six earlier draft test failures also reproduced.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46350038235",
+      "summary": "Hosted CI at e5eeb448 stopped at typecheck because the new table-driven test needed a typed callback parameter. The subsequent diagnostics update fixes the test annotation only.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/827",
+      "summary": "Fresh correctness review of product head e5eeb448 found that numeric and formatted-text comparisons cannot identify a refreshed row or a later edit. A same-valued published refresh can be lost, a same-display precise value can disable Save while edit intent remains, and editing away and back while a PATCH is pending can discard the later edit. A refreshed Clip end can also differ from the displayed end.",
+      "checkedOn": "2026-11-29"
     }
   ],
   "resolution": null,
