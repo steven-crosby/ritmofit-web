@@ -139,28 +139,38 @@ async function checkMiddleRowReveal(page: Page) {
 }
 
 async function expectAnyWholeRowBetweenPanelAndDock(page: Page) {
-  // Start from a normal row reveal rather than inheriting the Waiting-state scroll.
-  // The focusable target is inset inside its li, so measuring the li proves the
-  // complete row (not merely the button) fits in the short stopped viewport.
-  const middleRow = page.getByRole('button', { name: /^Jump to track 2:/ });
-  await middleRow.evaluate((element) => element.scrollIntoView({ block: 'start' }));
-  const geometry = await middleRow.evaluate((button) => {
-    const recovery = document.querySelector<HTMLElement>('[aria-label="Playback recovery"]');
-    const dock = document.querySelector<HTMLElement>('[aria-label="Live transport"]');
-    if (!recovery || !dock) throw new Error('Missing Full List layout landmarks.');
-    const recoveryBottom = recovery.getBoundingClientRect().bottom;
-    const dockTop = dock.getBoundingClientRect().top;
-    const row = button.closest('li');
-    if (!row) throw new Error('Missing Full List track row.');
-    const rect = row.getBoundingClientRect();
-    return { recoveryBottom, dockTop, rowTop: rect.top, rowBottom: rect.bottom };
-  });
+  // The keyboard case deliberately targets a middle row with authored cues. A
+  // short stopped viewport must fit a whole row when revealed, which may be a
+  // different row. Measure after an ordinary reveal of each candidate.
+  const rows = page.getByRole('button', { name: /^Jump to track \d+:/ });
+  await expect(rows).toHaveCount(3);
+  const candidates = [];
+  for (const rowButton of await rows.all()) {
+    const geometry = await rowButton.evaluate((button) => {
+      button.scrollIntoView({ block: 'start' });
+      const row = button.closest('li');
+      const recovery = document.querySelector<HTMLElement>('[aria-label="Playback recovery"]');
+      const dock = document.querySelector<HTMLElement>('[aria-label="Live transport"]');
+      if (!row || !recovery || !dock) throw new Error('Missing Full List layout landmarks.');
+      const rect = row.getBoundingClientRect();
+      return {
+        rowTop: rect.top,
+        rowBottom: rect.bottom,
+        recoveryBottom: recovery.getBoundingClientRect().bottom,
+        dockTop: dock.getBoundingClientRect().top,
+      };
+    });
+    const fits =
+      geometry.rowTop >= geometry.recoveryBottom - 1 && geometry.rowBottom <= geometry.dockTop + 1;
+    candidates.push({ ...geometry, fits });
+    if (fits) break;
+  }
   expect
-    .soft(geometry.rowTop, JSON.stringify(geometry))
-    .toBeGreaterThanOrEqual(geometry.recoveryBottom - 1);
-  expect
-    .soft(geometry.rowBottom, JSON.stringify(geometry))
-    .toBeLessThanOrEqual(geometry.dockTop + 1);
+    .soft(
+      candidates.some(({ fits }) => fits),
+      `whole-row bounds: ${JSON.stringify(candidates)}`,
+    )
+    .toBeTruthy();
 }
 
 async function triggerOfflineSoundCloudError(page: Page) {
