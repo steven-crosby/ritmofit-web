@@ -3377,11 +3377,18 @@ describe('Dashboard track focus management', () => {
       fireEvent.change(inspector.getByLabelText(label), {
         target: { value: '0:00' },
       });
+      fireEvent.change(inspector.getByLabelText('Creator notes'), {
+        target: { value: 'Only the notes changed.' },
+      });
       fireEvent.click(inspector.getByRole('button', { name: 'Save' }));
       await inspector.findByText('Saved.');
       // Value-based dirty tracking: 0:00 over a stored zero is unchanged. A
       // zero that differs is covered by "resets edited inspector anchors".
       expect(vi.mocked(api.updateClassTrack).mock.calls[0]?.[1]).not.toHaveProperty(key);
+      expect(api.updateClassTrack).toHaveBeenCalledWith(
+        'ct-1',
+        expect.objectContaining({ notes: 'Only the notes changed.' }),
+      );
     },
   );
 

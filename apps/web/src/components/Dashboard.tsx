@@ -6344,8 +6344,25 @@ function TrackInspector({
       );
       return;
     }
-    const clipStartMs = timingIntent.current.clipStart ? parsedClipStartMs : undefined;
-    const beatAnchorMs = timingIntent.current.downbeat ? parsedBeatAnchorMs : undefined;
+    const clipStartMs =
+      timingIntent.current.clipStart && parsedClipStartMs !== clipStartStoredMs
+        ? parsedClipStartMs
+        : undefined;
+    const beatAnchorMs =
+      timingIntent.current.downbeat && parsedBeatAnchorMs !== downbeatStoredMs
+        ? parsedBeatAnchorMs
+        : undefined;
+    // Typing an alternate spelling of the stored value (notably 0:00 for the
+    // canonical blank zero) is not an edit to publish. Release that intent and
+    // normalize the field so an unrelated save can settle cleanly.
+    if (timingIntent.current.clipStart && clipStartMs === undefined) {
+      timingIntent.current.clipStart = false;
+      setClipStart(anchorFieldValue(clipStartStoredMs));
+    }
+    if (timingIntent.current.downbeat && beatAnchorMs === undefined) {
+      timingIntent.current.downbeat = false;
+      setDownbeat(anchorFieldValue(downbeatStoredMs));
+    }
     // Free-placement start: sent only in free mode (the server rejects it
     // otherwise) and only when the field's value differs from the stored start,
     // so a notes save cannot revert a timeline drag (RF-90, Codex B-1).
@@ -6365,6 +6382,8 @@ function TrackInspector({
     // status first, so a button-initiated save does not strand focus on <body>.
     if (document.activeElement === saveButtonRef.current) saveStatusRef.current?.focus();
     const submittedStartAt = startAt;
+    const submittedSavedStartAt = (JSON.parse(savedDraftRef.current) as Record<string, string>)
+      .startAt;
     const submittedClipStartStoredMs = clipStartStoredMs;
     const submittedDownbeatStoredMs = downbeatStoredMs;
     setBusy(true);
@@ -6394,21 +6413,36 @@ function TrackInspector({
         ...submitted,
         ...(clipStartMs === undefined ? { clipStart: refreshed.clipStart } : {}),
         ...(beatAnchorMs === undefined ? { downbeat: refreshed.downbeat } : {}),
-        ...(startOffsetMs === undefined ? { startAt: refreshed.startAt } : {}),
+        ...(startOffsetMs === undefined && refreshed.startAt !== submittedSavedStartAt
+          ? { startAt: refreshed.startAt }
+          : {}),
       };
-      if (clipStartMs !== undefined && clipStartStoredRef.current === submittedClipStartStoredMs) {
-        const storedText = anchorFieldValue(updated?.clipStartMs ?? clipStartMs);
-        setClipStartStoredMs(updated?.clipStartMs ?? clipStartMs);
-        if (clipStartRef.current === clipStart) setClipStart(storedText);
+      if (clipStartMs !== undefined) {
+        const hasNewerDraft = clipStartRef.current !== clipStart;
+        const baselineAdvanced = clipStartStoredRef.current !== submittedClipStartStoredMs;
+        const storedMs = baselineAdvanced
+          ? clipStartStoredRef.current
+          : (updated?.clipStartMs ?? clipStartMs);
+        const storedText = anchorFieldValue(storedMs);
+        if (!baselineAdvanced) setClipStartStoredMs(storedMs);
+        if (!hasNewerDraft) setClipStart(storedText);
         saved.clipStart = storedText;
-        timingIntent.current.clipStart = clipStartRef.current !== clipStart;
+        // The request owns the submitted intent even when a refresh observed it
+        // before the acknowledgement. Only typing after submission creates new
+        // intent; an advanced published baseline must never be rolled backward.
+        timingIntent.current.clipStart = hasNewerDraft;
       }
-      if (beatAnchorMs !== undefined && downbeatStoredRef.current === submittedDownbeatStoredMs) {
-        const storedText = anchorFieldValue(updated?.beatAnchorMs ?? beatAnchorMs);
-        setDownbeatStoredMs(updated?.beatAnchorMs ?? beatAnchorMs);
-        if (downbeatRef.current === downbeat) setDownbeat(storedText);
+      if (beatAnchorMs !== undefined) {
+        const hasNewerDraft = downbeatRef.current !== downbeat;
+        const baselineAdvanced = downbeatStoredRef.current !== submittedDownbeatStoredMs;
+        const storedMs = baselineAdvanced
+          ? downbeatStoredRef.current
+          : (updated?.beatAnchorMs ?? beatAnchorMs);
+        const storedText = anchorFieldValue(storedMs);
+        if (!baselineAdvanced) setDownbeatStoredMs(storedMs);
+        if (!hasNewerDraft) setDownbeat(storedText);
         saved.downbeat = storedText;
-        timingIntent.current.downbeat = downbeatRef.current !== downbeat;
+        timingIntent.current.downbeat = hasNewerDraft;
       }
       if (startOffsetMs !== undefined && startAtRef.current === submittedStartAt) {
         const storedText = startAtFieldValue(updated?.startOffsetMs ?? startOffsetMs);

@@ -180,9 +180,9 @@ function payload(): RunPayload {
 beforeEach(() => {
   state = {
     startOffsetMs: 60000,
-    clipStartMs: 15000,
+    clipStartMs: 0,
     clipEndMs: null,
-    beatAnchorMs: 3000,
+    beatAnchorMs: 0,
     notes: null,
     cueAnchorMs: 10000,
     cueText: 'Climb',
@@ -241,6 +241,8 @@ async function openInspectorWithTimeline() {
 
 describe('Builder saves keep timeline edits (RF-90)', () => {
   it('RF-119: an intensity refresh re-seeds untouched anchors and notes omit them', async () => {
+    state.clipStartMs = 15000;
+    state.beatAnchorMs = 3000;
     state.cueAnchorMs = 30000;
     const inspector = await openInspectorWithTimeline();
     fireEvent.click(inspector.getByText('Advanced timing and placement'));
@@ -267,6 +269,8 @@ describe('Builder saves keep timeline edits (RF-90)', () => {
   });
 
   it('RF-119: refresh preserves edits, including zero resets, and sends them', async () => {
+    state.clipStartMs = 15000;
+    state.beatAnchorMs = 3000;
     state.cueAnchorMs = 30000;
     const inspector = await openInspectorWithTimeline();
     fireEvent.click(inspector.getByText('Advanced timing and placement'));
@@ -288,6 +292,7 @@ describe('Builder saves keep timeline edits (RF-90)', () => {
   });
 
   it('RF-119: a delayed save acknowledgement preserves a post-submit anchor draft', async () => {
+    state.clipStartMs = 15000;
     state.cueAnchorMs = 30000;
     const inspector = await openInspectorWithTimeline();
     fireEvent.click(inspector.getByText('Advanced timing and placement'));
@@ -305,69 +310,81 @@ describe('Builder saves keep timeline edits (RF-90)', () => {
     await waitFor(() => expect(api.updateClassTrack).toHaveBeenCalledTimes(1));
     fireEvent.change(clipStart, { target: { value: '0:15' } });
     await act(async () => pending.resolve(classTrack()));
-    await inspector.findByText('Saved.');
+    await waitFor(() =>
+      expect((inspector.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(
+        false,
+      ),
+    );
 
     expect(clipStart.value).toBe('0:15');
     expect(inspector.getByText(/unsaved typing/i)).toBeTruthy();
     expect((await saveInspector(inspector)).clipStartMs).toBe(15000);
   });
 
-  it('RF-119: a stale save acknowledgement cannot hide a newer refreshed anchor', async () => {
-    state.cueAnchorMs = 30000;
-    const inspector = await openInspectorWithTimeline();
-    fireEvent.click(inspector.getByText('Advanced timing and placement'));
-    const clipStart = () => inspector.getByLabelText(/^Clip start/) as HTMLInputElement;
-    const startAt = () => inspector.getByLabelText(/^Start at/) as HTMLInputElement;
-    const pending = deferred<ClassTrack>();
-    let savedResponse!: ClassTrack;
-    vi.mocked(api.updateClassTrack).mockImplementationOnce(
-      async (_id: string, body: UpdateClassTrack) => {
-        state.clipStartMs = body.clipStartMs ?? 0;
-        savedResponse = classTrack();
-        return pending.promise;
-      },
-    );
+  it.each([
+    { label: /^Clip start/, key: 'clipStartMs' as const },
+    { label: /^Downbeat/, key: 'beatAnchorMs' as const },
+  ])(
+    'RF-119: a stale save acknowledgement cannot hide a newer refreshed $key',
+    async ({ label, key }) => {
+      state[key] = 15000;
+      state.cueAnchorMs = 30000;
+      const inspector = await openInspectorWithTimeline();
+      fireEvent.click(inspector.getByText('Advanced timing and placement'));
+      const anchor = () => inspector.getByLabelText(label) as HTMLInputElement;
+      const startAt = () => inspector.getByLabelText(/^Start at/) as HTMLInputElement;
+      const pending = deferred<ClassTrack>();
+      let savedResponse!: ClassTrack;
+      vi.mocked(api.updateClassTrack).mockImplementationOnce(
+        async (_id: string, body: UpdateClassTrack) => {
+          state[key] = body[key] ?? 0;
+          savedResponse = classTrack();
+          return pending.promise;
+        },
+      );
 
-    fireEvent.change(clipStart(), { target: { value: '0:20' } });
-    fireEvent.click(inspector.getByRole('button', { name: 'Save' }));
-    await waitFor(() =>
-      expect(api.updateClassTrack).toHaveBeenNthCalledWith(
-        1,
-        CT,
-        expect.objectContaining({ clipStartMs: 20000 }),
-      ),
-    );
+      fireEvent.change(anchor(), { target: { value: '0:20' } });
+      fireEvent.click(inspector.getByRole('button', { name: 'Save' }));
+      await waitFor(() =>
+        expect(api.updateClassTrack).toHaveBeenNthCalledWith(
+          1,
+          CT,
+          expect.objectContaining({ [key]: 20000 }),
+        ),
+      );
 
-    // A normal timeline commit refreshes the inspector with the already-applied 0:20
-    // while that save's response is still pending.
-    const handle = screen.getByRole('slider', { name: /^Track 1 start at/ });
-    fireEvent.keyDown(handle, { key: 'ArrowRight', shiftKey: true });
-    await act(async () => fireEvent.keyDown(handle, { key: 'Enter' }));
-    await waitFor(() => expect(startAt().value).toBe('1:05'));
-    expect(clipStart().value).toBe('0:20');
+      // A normal timeline commit refreshes the inspector with the already-applied 0:20
+      // while that save's response is still pending.
+      const handle = screen.getByRole('slider', { name: /^Track 1 start at/ });
+      fireEvent.keyDown(handle, { key: 'ArrowRight', shiftKey: true });
+      await act(async () => fireEvent.keyDown(handle, { key: 'Enter' }));
+      await waitFor(() => expect(startAt().value).toBe('1:05'));
+      expect(anchor().value).toBe('0:20');
 
-    const readsBeforeAcknowledgement = vi.mocked(api.listClassTracks).mock.calls.length;
-    await act(async () => pending.resolve(savedResponse));
-    await waitFor(() =>
-      expect(vi.mocked(api.listClassTracks).mock.calls.length).toBeGreaterThan(
-        readsBeforeAcknowledgement,
-      ),
-    );
+      const readsBeforeAcknowledgement = vi.mocked(api.listClassTracks).mock.calls.length;
+      await act(async () => pending.resolve(savedResponse));
+      await waitFor(() =>
+        expect(vi.mocked(api.listClassTracks).mock.calls.length).toBeGreaterThan(
+          readsBeforeAcknowledgement,
+        ),
+      );
 
-    // A later, independent PATCH publishes a genuinely newer remote value. The
-    // one-shot deferred mock must not capture this request.
-    state.clipStartMs = 25000;
-    fireEvent.click(inspector.getByRole('button', { name: 'Attack' }));
-    await waitFor(() =>
-      expect(api.updateClassTrack).toHaveBeenCalledWith(CT, { intensity: 'hard' }),
-    );
-    await waitFor(() => expect(clipStart().value).toBe('0:25'));
+      // A later, independent PATCH publishes a genuinely newer remote value. The
+      // one-shot deferred mock must not capture this request.
+      state[key] = 25000;
+      fireEvent.click(inspector.getByRole('button', { name: 'Attack' }));
+      await waitFor(() =>
+        expect(api.updateClassTrack).toHaveBeenCalledWith(CT, { intensity: 'hard' }),
+      );
+      await waitFor(() => expect(anchor().value).toBe('0:25'));
 
-    fireEvent.change(inspector.getByLabelText('Creator notes'), { target: { value: 'Push' } });
-    expect(await saveInspector(inspector)).not.toHaveProperty('clipStartMs');
-  });
+      fireEvent.change(inspector.getByLabelText('Creator notes'), { target: { value: 'Push' } });
+      expect(await saveInspector(inspector)).not.toHaveProperty(key);
+    },
+  );
 
   it('RF-119: a saved anchor baseline survives a failed refresh before a newer refresh', async () => {
+    state.clipStartMs = 15000;
     state.cueAnchorMs = 30000;
     const inspector = await openInspectorWithTimeline();
     fireEvent.click(inspector.getByText('Advanced timing and placement'));
@@ -436,7 +453,11 @@ describe('Builder saves keep timeline edits (RF-90)', () => {
     expect((inspector.getByLabelText(/^Clip start/) as HTMLInputElement).value).toBe('0:20');
     expect((inspector.getByLabelText(/^Downbeat/) as HTMLInputElement).value).toBe('0:07');
     await act(async () => pending.resolve(classTrack()));
-    await waitFor(() => expect(inspector.getByRole('button', { name: 'Save' })).toBeEnabled());
+    await waitFor(() =>
+      expect((inspector.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(
+        true,
+      ),
+    );
 
     fireEvent.change(inspector.getByLabelText('Creator notes'), {
       target: { value: 'Push harder' },

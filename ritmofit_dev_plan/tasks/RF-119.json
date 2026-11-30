@@ -11,7 +11,7 @@
     "When the stored clipStartMs or beatAnchorMs of the selected track changes underneath the open track inspector (e.g. a clip-window or downbeat edit made outside the inspector), an untouched Clip start / Downbeat field shows the new value.",
     "A later unrelated inspector Save (e.g. notes) does not re-send the stale clipStartMs or beatAnchorMs, mirroring RF-90's startOffsetMs fix; a deliberately edited value is still sent."
   ],
-  "nextAction": "Parked after two fix rounds. Reproduce a track refresh completing before an anchor PATCH response, then a newer remote refresh and a notes-only save. Separate published stored values, acknowledged saves and edits made after submission, without leaving acknowledged timing marked as pending or sending an unchanged zero. Restore passing Builder save and RF-90 coverage before requesting review.",
+  "nextAction": "The authorized recovery round is on draft #827. Check the exact candidate head for Clip start and Downbeat after a refresh precedes save acknowledgement, post-submit edits, unchanged and intentional zeros, and the RF-90 timeline regressions. Require independent verification, both reviews and the full hosted gate before requesting approval.",
   "blocker": null,
   "evidence": [
     {
@@ -30,6 +30,24 @@
       "kind": "test",
       "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46326874262",
       "summary": "Hosted CI on product head 9f77192cebbf9151013d16c569c795b6c45cdecf passed typecheck and lint, then failed six Dashboard tests. Independent reviews also found a remaining acknowledgement ordering race that can replay a stale timing value on a later notes save. No merge approval requested.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://chatgpt.com/codex/tasks/task_e_6b0cef9dcf70832e9a27b57ace76989c",
+      "summary": "Codex Cloud at 8417a3e traced acknowledgement ownership being skipped when the published timing baseline advanced before the response. Its checkout lacked current main and Chromium and could not install dependencies, so it ran no browser or Vitest checks.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46337195269",
+      "summary": "Hosted full CI passed on web main de55457b before the recovery attempt.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46349071236",
+      "summary": "Hosted fail-first regression on bde0b30d observed stale Clip start 0:20 after a refresh published 0:25. The assertion was reached after the in-flight timing save was published and acknowledged. The six earlier draft test failures also reproduced.",
       "checkedOn": "2026-11-29"
     }
   ],
