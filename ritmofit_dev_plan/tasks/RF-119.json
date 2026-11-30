@@ -11,7 +11,7 @@
     "When the stored clipStartMs or beatAnchorMs of the selected track changes underneath the open track inspector (e.g. a clip-window or downbeat edit made outside the inspector), an untouched Clip start / Downbeat field shows the new value.",
     "A later unrelated inspector Save (e.g. notes) does not re-send the stale clipStartMs or beatAnchorMs, mirroring RF-90's startOffsetMs fix; a deliberately edited value is still sent."
   ],
-  "nextAction": "Verify the RF-119 draft product head in hosted CI and independent review before asking for merge approval.",
+  "nextAction": "Parked after two fix rounds. Reproduce a track refresh completing before an anchor PATCH response, then a newer remote refresh and a notes-only save. Separate published stored values, acknowledged saves and edits made after submission, without leaving acknowledged timing marked as pending or sending an unchanged zero. Restore passing Builder save and RF-90 coverage before requesting review.",
   "blocker": null,
   "evidence": [
     {
@@ -24,6 +24,12 @@
       "kind": "pr",
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/827",
       "summary": "Source trace proved a two-tab same-track refresh through the Builder intensity PATCH and track-list reload. Draft adds focused reseed and omission behavior and regression coverage.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46326874262",
+      "summary": "Hosted CI on product head 9f77192cebbf9151013d16c569c795b6c45cdecf passed typecheck and lint, then failed six Dashboard tests. Independent reviews also found a remaining acknowledgement ordering race that can replay a stale timing value on a later notes save. No merge approval requested.",
       "checkedOn": "2026-11-29"
     }
   ],
