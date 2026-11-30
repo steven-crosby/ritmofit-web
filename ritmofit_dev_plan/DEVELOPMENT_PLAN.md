@@ -42,9 +42,9 @@ them now: M0a iOS on TestFlight, M0b macOS, M1 Spotify in native Live, then nati
 work is tracked as iOS RF records). Web work below continues as maintenance and production checks.
 **Current actionable state:** [RF board](./tasks.md), backed by canonical [task records](./tasks/README.md).
 The order of work is [Phases](#phases) below; each phase lists RF records, not a second backlog.
-**Main vs production** — On November 29, 2026, `a848b858` shipped the [playlist warning](./tasks/RF-220.json) and [Songs preview retry](./tasks/RF-210.json) to [ritmofit.studio](https://ritmofit.studio).
-Worker `28b2bfb0-ba70-4edc-acf6-d8280731888b` served 100% at verification.
-The [deploy history](./HISTORY.md) records the tag, checks and rollback version.
+**Main vs production** — On November 29, 2026 (November 30 UTC), `33818c5` shipped [RF-222 Full List focus visibility](./tasks/RF-222.json) to [ritmofit.studio](https://ritmofit.studio), following the separate RF-209 release.
+Worker `0f8973b7-7729-4709-bccc-ef3573b6e546` served 100% with SPA entry `assets/index-C7zmN9zm.js`. Production matched the shipped changes on `main` at verification.
+The [deploy history](./HISTORY.md) records both tags, checks and rollback versions.
 **In flight:** [RF-183](./tasks/RF-183.json) is Blocked on the owner's checks: sign in again after
 sign-out (the rest of the native check passed on the simulator, #715), and on web two `expiresAt`
 readings from the app's own get-session at least 24 hours apart (first not yet taken). The signed-in
