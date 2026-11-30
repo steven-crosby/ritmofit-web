@@ -1049,7 +1049,9 @@ export function LiveMode({
   // failure still shows (RF-188).
   const recoveryQuiet = scrubbing && !hasPlaybackFailure;
   // Account for actual chrome height, including wrapped status and section text.
-  // Scroll-to/focus and the recovery scrollport then share the same visible bounds.
+  // In Full List the pinned recovery panel is chrome too: including its measured
+  // height in scroll-padding keeps browser focus scrolling and scrollIntoView
+  // from placing a row behind it.
   useLayoutEffect(() => {
     const shell = liveShellRef.current;
     const header = liveHeaderRef.current;
@@ -1058,16 +1060,28 @@ export function LiveMode({
     const measure = () => {
       shell.style.setProperty('--live-top-height', `${header.offsetHeight}px`);
       shell.style.setProperty('--live-bottom-height', `${transport.offsetHeight}px`);
+      shell.style.setProperty(
+        '--live-recovery-height',
+        view === 'list' && showRecoveryPanel
+          ? `${recoveryRef.current?.offsetHeight ?? 0}px`
+          : '0px',
+      );
     };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
     observer.observe(header);
     observer.observe(transport);
+    if (recoveryRef.current) observer.observe(recoveryRef.current);
     return () => observer.disconnect();
-  }, [phase]);
+  }, [phase, showRecoveryPanel, view]);
 
-  /** Scroll the recovery panel (or the teaching card) into view and focus it. */
+  /**
+   * Reveal recovery or teaching. Cue-by-Cue scrolls the revealed surface to the
+   * top; Full List preserves its position and pins recovery while the shell's
+   * measured scroll padding and each target's row-padding inset keep focused or
+   * programmatically revealed rows fully below it.
+   */
   const reveal = (needsRecovery: boolean, viewChanged: boolean) => {
     // The shell is the one scrollport, so scrolling the panel or the teaching
     // region to its start also takes a scrolled Full List back to row 1. In
@@ -1241,7 +1255,7 @@ export function LiveMode({
     // forcing instructors through every Full List row to pause or change tracks.
     <div
       ref={liveShellRef}
-      className="fixed inset-0 z-50 overflow-y-auto bg-bg-live scroll-pt-[var(--live-top-height,0px)] scroll-pb-[var(--live-bottom-height,0px)]"
+      className="fixed inset-0 z-50 overflow-y-auto bg-bg-live scroll-pt-[calc(var(--live-top-height,0px)+var(--live-recovery-height,0px))] scroll-pb-[var(--live-bottom-height,0px)]"
     >
       <div className="flex min-h-full flex-col">
         {/* The advancing cue, spoken for screen readers — the prompter's core function.
@@ -1309,7 +1323,7 @@ export function LiveMode({
             aria-label="Playback recovery"
             role={playbackFailure ? 'alert' : 'status'}
             data-quiet={recoveryQuiet || undefined}
-            className={`${recoveryQuiet ? 'invisible ' : ''}${view === 'list' ? 'sticky top-[var(--live-top-height,0px)] z-10 ' : ''}shrink-0 border-t border-state-caution/30 bg-bg-raised px-4 py-3 rf-focus-ring sm:px-6 [@media(max-height:480px)]:max-h-[calc(100dvh-var(--live-top-height,0px)-var(--live-bottom-height,0px))] [@media(max-height:480px)]:overflow-y-auto [@media(max-height:480px)]:px-2 [@media(max-height:480px)]:py-2`}
+            className={`${recoveryQuiet ? 'invisible ' : ''}${view === 'list' ? 'sticky top-[var(--live-top-height,0px)] z-10 [@media(max-height:480px)]:max-h-[min(40dvh,calc(100dvh-var(--live-top-height,0px)-var(--live-bottom-height,0px)))] [@media(max-height:480px)]:overflow-y-auto ' : '[@media(max-height:480px)]:max-h-[calc(100dvh-var(--live-top-height,0px)-var(--live-bottom-height,0px))] [@media(max-height:480px)]:overflow-y-auto '}shrink-0 border-t border-state-caution/30 bg-bg-raised px-4 py-3 rf-focus-ring sm:px-6 [@media(max-height:480px)]:px-2 [@media(max-height:480px)]:py-2`}
           >
             <h2 className="font-ui text-sm font-semibold text-text-primary">
               {playbackFailure ? 'Playback stopped' : 'Waiting for music'}
@@ -1397,6 +1411,7 @@ export function LiveMode({
               eventsByTrack={eventsByTrack}
               liveIndex={liveIndex}
               elapsedMs={elapsedMs}
+              compactHeading={showRecoveryPanel}
               onSeek={jumpTo}
             />
           )}
@@ -2257,17 +2272,23 @@ function FullList({
   eventsByTrack,
   liveIndex,
   elapsedMs,
+  compactHeading,
   onSeek,
 }: {
   payload: RunPayload;
   eventsByTrack: TimelineEvent[][];
   liveIndex: number;
   elapsedMs: number;
+  compactHeading: boolean;
   onSeek: (ms: number) => void;
 }) {
   return (
-    <section className="mx-auto w-full max-w-5xl p-4 sm:p-6">
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+    <section className="mx-auto w-full max-w-5xl p-4 sm:p-6 [@media(max-height:480px)]:p-2">
+      <div
+        className={`mb-4 flex flex-wrap items-end justify-between gap-3 ${
+          compactHeading ? '[@media(max-height:480px)]:sr-only' : ''
+        }`}
+      >
         <div>
           <p className="rf-eyebrow text-text-tertiary">Run of show</p>
           <h2 className="mt-1 font-display text-2xl font-semibold text-text-primary">
@@ -2293,10 +2314,10 @@ function FullList({
             >
               <div className="grid gap-3 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-4">
                 <button
-                  className="grid min-h-11 min-w-0 grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-3 rounded-control text-left rf-focus-ring"
+                  className="scroll-mt-3 grid min-h-11 min-w-0 grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-3 rounded-control text-left rf-focus-ring"
                   onClick={() => onSeek(start)}
-                  aria-label={`Jump to track ${i + 1}, ${t.track.title}`}
                 >
+                  <span className="sr-only">Jump to track {i + 1}: </span>
                   <span className="font-data text-xs text-text-tertiary">{fmt(start)}</span>
                   <span className="flex h-9 w-9 items-center justify-center rounded-control bg-bg-base font-data text-sm text-text-secondary">
                     {i + 1}
@@ -2471,15 +2492,20 @@ function Transport({
           ref={primaryButtonRef}
           className="min-h-11 rounded-control rf-btn-primary px-3 py-2 font-ui font-semibold text-text-on-accent sm:rounded-pill sm:px-6 [@media(max-height:480px)]:px-2 [@media(max-height:800px)_and_(max-width:639px)]:px-2"
           onClick={(e) => onToggle(() => describeActivation(e))}
-          aria-label={playing && musicBlocked ? 'Pause preparation' : undefined}
         >
-          {playing
-            ? musicBlocked
-              ? 'Pause start'
-              : 'Pause'
-            : playback?.kind === 'error'
-              ? 'Retry music'
-              : 'Play'}
+          {playing ? (
+            musicBlocked ? (
+              <>
+                Pause start<span className="sr-only">, pause preparation</span>
+              </>
+            ) : (
+              'Pause'
+            )
+          ) : playback?.kind === 'error' ? (
+            'Retry music'
+          ) : (
+            'Play'
+          )}
         </button>
         <button
           className="min-h-11 rounded-control border border-interactive px-2 py-2 font-ui text-sm font-semibold text-interactive rf-focus-ring disabled:pointer-events-none disabled:opacity-40 sm:rounded-pill sm:px-4"
