@@ -326,7 +326,7 @@ describe('Builder saves keep timeline edits (RF-90)', () => {
     { label: /^Downbeat/, key: 'beatAnchorMs' as const },
   ])(
     'RF-119: a stale save acknowledgement cannot hide a newer refreshed $key',
-    async ({ label, key }) => {
+    async ({ label, key }: { label: RegExp; key: 'clipStartMs' | 'beatAnchorMs' }) => {
       state[key] = 15000;
       state.cueAnchorMs = 30000;
       const inspector = await openInspectorWithTimeline();

@@ -11,7 +11,7 @@
     "When the stored clipStartMs or beatAnchorMs of the selected track changes underneath the open track inspector (e.g. a clip-window or downbeat edit made outside the inspector), an untouched Clip start / Downbeat field shows the new value.",
     "A later unrelated inspector Save (e.g. notes) does not re-send the stale clipStartMs or beatAnchorMs, mirroring RF-90's startOffsetMs fix; a deliberately edited value is still sent."
   ],
-  "nextAction": "The authorized recovery round is on draft #827. Check the exact candidate head for Clip start and Downbeat after a refresh precedes save acknowledgement, post-submit edits, unchanged and intentional zeros, and the RF-90 timeline regressions. Require independent verification, both reviews and the full hosted gate before requesting approval.",
+  "nextAction": "Parked after the bounded recovery round on draft #827. Before another fix, add fail-first cases for a refresh that republishes the original numeric value, for editing away and back while a save is pending, and for a typed whole-second value that shares its display with a newer precise anchor. Separate published row freshness from anchor value and distinguish the acknowledged draft from later edits. Keep the displayed and validated Clip end in agreement. Preserve the proven report at the reviewed product head and rerun the full gate.",
   "blocker": null,
   "evidence": [
     {
@@ -48,6 +48,18 @@
       "kind": "test",
       "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46349071236",
       "summary": "Hosted fail-first regression on bde0b30d observed stale Clip start 0:20 after a refresh published 0:25. The assertion was reached after the in-flight timing save was published and acknowledged. The six earlier draft test failures also reproduced.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46350038235",
+      "summary": "Hosted CI at e5eeb448 stopped at typecheck because the new table-driven test needed a typed callback parameter. The subsequent diagnostics update fixes the test annotation only.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/827",
+      "summary": "Fresh correctness review of product head e5eeb448 found that numeric and formatted-text comparisons cannot identify a refreshed row or a later edit. A same-valued published refresh can be lost, a same-display precise value can disable Save while edit intent remains, and editing away and back while a PATCH is pending can discard the later edit. A refreshed Clip end can also differ from the displayed end.",
       "checkedOn": "2026-11-29"
     }
   ],
