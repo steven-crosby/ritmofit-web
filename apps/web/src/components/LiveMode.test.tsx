@@ -678,7 +678,7 @@ describe('LiveMode focus management', () => {
     expect(screen.getByRole('status', { name: 'Playback recovery' })).toBe(recovery);
   });
 
-  it.each(['Full List', 'Pause preparation'])(
+  it.each(['Full List', 'Pause start, pause preparation'])(
     'retains focus on %s when asynchronous preparation becomes ready',
     async (controlName: string) => {
       const pending = deferred<{ provider: 'soundcloud'; classTrackId: string }>();
@@ -762,7 +762,7 @@ describe('LiveMode playback failure', () => {
         await vi.advanceTimersByTimeAsync(3000);
       });
       expect(screen.getByText('0:00 / 3:00')).toBeTruthy();
-      expect(screen.getByRole('button', { name: 'Pause preparation' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Pause start, pause preparation' })).toBeTruthy();
       fireEvent.click(screen.getByRole('tab', { name: 'Full List' }));
       expect(screen.getByRole('heading', { name: 'Waiting for music' })).toBeTruthy();
       fireEvent.click(screen.getByRole('button', { name: 'Continue without music' }));
@@ -786,7 +786,7 @@ describe('LiveMode playback failure', () => {
     render(<LiveMode payload={payload} onExit={() => {}} />);
     await screen.findByRole('list', { name: 'Track playback check' });
     fireEvent.click(screen.getByRole('button', { name: 'Start class' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Pause preparation' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pause start, pause preparation' }));
     await act(async () => {
       pending.resolve({ provider: 'soundcloud', classTrackId: activeTrack.classTrackId });
     });
@@ -1276,6 +1276,47 @@ describe('LiveMode waiting panel grace', () => {
     } finally {
       delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
     }
+  });
+
+  it('reserves a pinned recovery panel above focused and revealed Full List rows (RF-222)', async () => {
+    const stalled = { current: false };
+    let transport: NonNullable<AdapterEvents['onTransportState']> = () => {};
+    await startTeaching((events) => {
+      transport = (state) => events.onTransportState?.(state);
+      return playingTransportAdapter(stalled);
+    });
+    fireEvent.click(screen.getByRole('tab', { name: 'Full List' }));
+
+    const shell = document.querySelector<HTMLElement>('.overflow-y-auto')!;
+    const header = shell.querySelector<HTMLElement>('.sticky.top-0')!;
+    const dock = screen.getByRole('region', { name: 'Live transport' });
+    Object.defineProperty(header, 'offsetHeight', { configurable: true, value: 52 });
+    Object.defineProperty(dock, 'offsetHeight', { configurable: true, value: 96 });
+
+    stalled.current = true;
+    act(() => transport('buffering'));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_100);
+    });
+    const recovery = screen.getByRole('status', { name: 'Playback recovery' });
+    Object.defineProperty(recovery, 'offsetHeight', { configurable: true, value: 148 });
+
+    // ResizeObserver is absent in jsdom, so remount the measured layout effect by
+    // changing views after the panel has a representative browser height.
+    fireEvent.click(screen.getByRole('tab', { name: 'Cue-by-Cue' }));
+    expect(shell.style.getPropertyValue('--live-recovery-height')).toBe('0px');
+    fireEvent.click(screen.getByRole('tab', { name: 'Full List' }));
+
+    expect(shell.style.getPropertyValue('--live-top-height')).toBe('52px');
+    expect(shell.style.getPropertyValue('--live-recovery-height')).toBe('148px');
+    expect(shell.style.getPropertyValue('--live-bottom-height')).toBe('96px');
+    expect(shell.className).toContain(
+      'scroll-pt-[calc(var(--live-top-height,0px)+var(--live-recovery-height,0px))]',
+    );
+
+    const row = screen.getByRole('button', { name: /^Jump to track 1:/ });
+    row.focus();
+    expect(document.activeElement).toBe(row);
   });
 
   it('keeps a sub-2s buffering gap off the recovery panel and leaves focus put', async () => {
@@ -2232,7 +2273,7 @@ describe('LiveMode track notes', () => {
     expect(within(marks).getByText('Stand and climb')).toBeTruthy();
     expect(
       screen
-        .getByRole('button', { name: 'Jump to track 1, Active Track' })
+        .getByRole('button', { name: /^Jump to track 1:/ })
         .closest('li')
         ?.getAttribute('aria-current'),
     ).toBe('step');
@@ -2338,6 +2379,12 @@ describe('LiveMode type tokens', () => {
     expect(liveModeSource).not.toMatch(/tracking-\[0\.(18|22)em\]/);
     expect(liveModeSource).toContain('rf-eyebrow');
     expect(liveModeSource).toContain('text-caption');
+  });
+
+  it('matches the Full List focus target scroll inset to its row padding (RF-222)', () => {
+    expect(liveModeSource).toContain(
+      'className="scroll-mt-3 grid min-h-11 min-w-0 grid-cols-[auto_auto_minmax(0,1fr)]',
+    );
   });
 });
 

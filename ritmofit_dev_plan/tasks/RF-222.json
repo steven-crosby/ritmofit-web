@@ -3,7 +3,7 @@
   "id": "RF-222",
   "title": "Live Full List with the pinned music banner: a focused row is never hidden under it, and short phones keep a row in view",
   "kind": "task",
-  "status": "backlog",
+  "status": "done",
   "priority": "untriaged",
   "parent": null,
   "dependsOn": [],
@@ -13,7 +13,7 @@
     "The e2e smoke shows the Waiting for music banner in Full List, so CI screenshots cover the pinned layout.",
     "The reveal doc comment in LiveMode.tsx describes what Full List does."
   ],
-  "nextAction": "Non-blocking findings from the #766 final review, measured afterwards in Chromium at 390 wide (2026-11-13). Likely fix: add the panel's height to the Live shell's scroll padding in Full List. LiveMode.tsx is owner-gated. Agent-created: Backlog until the owner sets Ready.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -27,8 +27,38 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/766",
       "summary": "From the RF-211 agent's measurement report to the conducting session (2026-11-13, Chromium, 390 wide, built SPA with mock providers; not posted on the PR): walking focus up the list from row 15 left 12 to 14 of 15 rows overlapping the pinned panel, most of them fully hidden in the failure states; with the sticky class removed, none did.",
       "checkedOn": "2026-11-13"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/823",
+      "summary": "Draft claim and Cloud implementation for the four-hour review batch.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46301615728",
+      "summary": "Hosted verification on a59f984a stopped on both desktop and phone at the Waiting for music Full List axe scan. Label-in-name mismatch on Jump to track 1, Instinct. Hard-failure row geometry was not reached.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46320876225",
+      "summary": "On be717110faa235ef297bcad5771a9e3fa920562e, desktop passed and both viewports passed the Waiting for music axe check. The 390 × 480 Playback stopped keyboard case focused the second track, then failed whole-row geometry (459 px vs max 380 px). The later programmatic scroll and stopped-state axe checks were not reached.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46325982048",
+      "summary": "Diagnostic head 2a4d9010 passed keyboard and axe checks, reproduced a 12 px middle-row overlap on programmatic reveal in both panel states and saw zero full rows at the inherited stopped offset.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46326850569",
+      "summary": "Hosted gate passed on independently reviewed product head 0dff9a112d932a55c5609606c46d7931aead2c08. Split Chromium checks cover keyboard and programmatic reveal in waiting and stopped states, a whole row after ordinary reveal at 390 × 480, and axe and screenshots at desktop and phone widths.",
+      "checkedOn": "2026-11-29"
     }
   ],
-  "resolution": null,
+  "resolution": "Full List scroll targets account for row padding and measured recovery chrome. Hosted Chromium verified keyboard and programmatic reveal in both recovery states and a whole row at 390 × 480 after ordinary reveal. Axe scans and screenshots cover waiting and stopped states. Geometry at an arbitrary preserved pre-failure scroll offset was not claimed.",
   "followUps": []
 }
