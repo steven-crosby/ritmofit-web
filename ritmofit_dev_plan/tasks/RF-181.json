@@ -3,7 +3,7 @@
   "id": "RF-181",
   "title": "Session middleware cleanups after RF-177/RF-178: refresh short-circuit, explicit cookie strip, per-cookie copies, gate mounts",
   "kind": "task",
-  "status": "backlog",
+  "status": "in_progress",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -14,7 +14,7 @@
     "The per-cookie Response copy via c.header is removed or justified (moot if no session cookie is forwarded).",
     "conventions.md and authorization.md lines touched by #705 are re-wrapped to the file width."
   ],
-  "nextAction": "Owner triages. Kept out of RF-183, which ships #703 and #705 as merged; these cleanups get their own PR.",
+  "nextAction": "Implement the owner-approved RF-181 middleware and regression checks on fix/rf-181-session-refresh.",
   "blocker": null,
   "evidence": [
     {
