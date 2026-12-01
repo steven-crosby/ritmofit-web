@@ -104,13 +104,13 @@ by hand unless you are debugging the script itself.
 scripts/deploy.sh --self-check   # local guards only; does not deploy or call Cloudflare
 scripts/deploy.sh                 # clean tree whose HEAD is origin/main
 scripts/deploy.sh <sha>           # clean tree; HEAD may differ from origin/main
-scripts/deploy.sh --allow-batch [sha]  # only when the owner said, in the session, to batch
-scripts/deploy.sh --accept-live <version-id> [sha]  # only when the owner accepted that live Worker
+scripts/deploy.sh --allow-batch [sha]  # owner approved the batch in session; record in HISTORY
+scripts/deploy.sh --accept-live <version-id> [sha]  # owner accepted this version in session; record in HISTORY
 ```
 
-The script fetches `origin main` and the deploy tags (force-updated, as `release:status` does), and
-refuses when `git status --porcelain` is not empty, with or without a SHA. A SHA does not override a dirty tree. With no SHA it also refuses
-unless `HEAD` equals `origin/main`. A SHA deploys that commit from a clean tree whose HEAD is not
+The script fetches `origin main` and the deploy tags (force-updated, as `release:status` does),
+and refuses when `git status --porcelain` is not empty, with or without a SHA. A SHA does not
+override a dirty tree. With no SHA it also refuses unless `HEAD` equals `origin/main`. A SHA deploys that commit from a clean tree whose HEAD is not
 `origin/main`.
 
 Before the guard, the script refuses unless `node -v`'s major matches `.nvmrc` (the file is `22`;
@@ -123,7 +123,8 @@ refuses (exit 1), names them, and prints the steps to deploy instead, one `scrip
 each. Nothing is built, uploaded or tagged. A range with one shipped change, or none (a redeploy of
 the tag's commit), passes. For a commit older than the tag it passes and says the deploy takes the
 newer changes back. **With no deploy tag yet it refuses:** the conductor backfills the first tag
-(RF-245) before any deploy, or the owner says to pass `--allow-batch`.
+(RF-245) before any deploy, or the owner approves `--allow-batch` in this session and the
+conductor records that approval in HISTORY.
 
 `--allow-batch` lets such a range through as one deploy. Pass it only when the owner, in the
 session, has seen the steps and said to batch those changes; record the owner's words in that
@@ -154,7 +155,10 @@ is unknown it says so and goes on.
 `--accept-live <version-id>` is the only way past that refusal; `--allow-batch` does not clear it.
 The ID must be the single live version at 100%, or the script refuses. Pass it only when the owner,
 in the session, has seen the live version and its source and said to deploy over it. Record the
-owner's words in that deploy's HISTORY entry. The tag message records it as
+owner's words in that deploy's HISTORY entry. For a [rollback rehearsal](#rollback-rehearsal),
+the approval request that names `<previous-version-id>` as the version the rollback will publish
+and the forward deploy will replace satisfies the requirement to show the owner the live version.
+The script still checks the actual live version before proceeding. The tag message records it as
 `live: accepted <version-id> (owner, in session)`.
 
 ## Deploy
@@ -270,8 +274,8 @@ creates an annotated tag on the deployed commit and pushes only that ref
   `wrangler deploy` writes when `WRANGLER_OUTPUT_FILE_PATH` is set), `rollback version:` (the
   version or versions `wrangler deployments status` showed before the upload), `spa entry:` (the
   built entry the propagation loop matched), `since:` (the previous deploy tag), and only when they
-  apply, `batch:` (an allowed batch) and `live: accepted …` (an accepted live version). A version the script could not read says `unknown`, with a warning; put the
-  real one in HISTORY.
+  apply, `batch:` (an allowed batch) and `live: accepted …` (an accepted live version). A version the
+  script could not read says `unknown`, with a warning; put the real one in HISTORY.
 - **Exit 3:** the deploy went out and passed its checks, but the tag was not created or not pushed.
   The deploy stands: do not roll back for this. The script prints the exact command. After a failed
   push the tag exists locally, and
@@ -284,7 +288,8 @@ creates an annotated tag on the deployed commit and pushes only that ref
   and prints the `git tag -a … && git push …` command and the message file for this deploy. Follow
   [Rollback / recovery](#rollback--recovery) first. Run that command only if the owner keeps the
   deploy instead of rolling it back.
-- **Upload failed:** when `wrangler deploy` itself fails, the script says so. Run
+- **Upload failed or interrupted:** if Wrangler fails or the script is interrupted before it
+  confirms the upload, the Worker may already be live. Run
   `pnpm --filter @ritmofit/api exec wrangler deployments status`. If a new version is at 100%,
   production changed without a tag: tell the owner, and follow this runbook (roll back, or deploy
   again once the owner accepts the live version).

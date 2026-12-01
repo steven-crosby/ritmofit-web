@@ -511,6 +511,8 @@ step in the RF record and handoff rather than inferring approval. See
 
 ## Security And Deployment
 
+<!-- Codex, 2026-12-01: RF-247 clarifies owner authorization for the first deploy tag. -->
+
 Never commit `.env`, `.dev.vars`, credentials, tokens, private keys, or production data dumps. Local
 Worker secrets belong in ignored `apps/api/.dev.vars`; production secrets are managed with
 `wrangler secret put`.
@@ -522,12 +524,12 @@ own; apply required remote D1 migrations before code. `scripts/deploy.sh` enforc
 deploy that mixes such a change with other shipped changes unless the owner says, in the session, to
 batch them (`--allow-batch`, recorded in HISTORY). Each deploy tags its commit
 `deploy/<UTC time>-<sha7>`; that tag is production's record, and `pnpm release:status` reads it to
-say what is due. With no deploy tag yet it also refuses unless the owner says to pass
-`--allow-batch`; the conductor backfills the first tag (RF-245) before any deploy. When production's
-Worker is not the newest tag's (a rollback, secret change or dashboard edit), it refuses unless the
-owner, in the session, accepts that live version (`--accept-live <version-id>`, recorded in HISTORY;
-`--allow-batch` does not clear it). The Worker deploy command does not build the SPA; build
-`apps/web/dist` before deploying the Worker that serves it.
+say what is due. With no deploy tag yet the conductor backfills the first tag (RF-245), unless the
+owner approves `--allow-batch` in this session and the conductor records that approval in HISTORY.
+When production's Worker is not the newest tag's (a rollback, secret change or dashboard edit), it
+refuses unless the owner, in the session, accepts that live version (`--accept-live <version-id>`,
+recorded in HISTORY; `--allow-batch` does not clear it). The Worker deploy command does not build
+the SPA; build `apps/web/dist` before deploying the Worker that serves it.
 
 For deploys and rollback, follow `ritmofit_dev_plan/deployment-runbook.md`. After deployment, smoke-test
 the SPA, health endpoint, a protected endpoint, relevant assets/headers, and report the Worker version
