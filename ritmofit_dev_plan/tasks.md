@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-253 tasks. backlog: 60 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 176 · cancelled: 5.
+253 tasks. backlog: 59 · ready: 0 · in_progress: 1 · blocked: 2 · review: 10 · done: 176 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-120](tasks/RF-120.json) Builder time fields: one untouched-field rule and cheaper choreography sync | P3 / task | — | Cover near-end edits, share untouched clock handling, and coalesce inspector choreography refreshes. | checked 2026-10-28 |
 
 ## Blocked / waiting
 
@@ -81,7 +81,6 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-114](tasks/RF-114.json) Parallel library loads never show Reconnect for a healthy provider | P3 / task | — | Investigate SoundCloud refresh-token reuse before any code. Files if confirmed: apps/api/src/lib/music/ token refresh. Owner-gated paths: the PR needs owner-approved. | recorded |
 | [RF-117](tasks/RF-117.json) Disposition the 2026-10-28 audit items that are not fix packets | P3 / plan | — | Owner reviews the proposed dispositions; this record authorizes no implementation. | recorded |
 | [RF-119](tasks/RF-119.json) Track inspector re-seeds untouched clip start and downbeat when the stored value changes | P3 / task | — | Confirm whether any surface besides the inspector can change clipStartMs or beatAnchorMs while the inspector is open; if one can, apply RF-90's value-based re-seed-and-omit rule (Dashboard.tsx TrackInspector, startAtFieldValue / startAtStoredMs, with the value-based rule from #650) to those two fields with a fail-first test. If none can, cancel with that finding. | checked 2026-10-28 |
-| [RF-120](tasks/RF-120.json) Builder time fields: one untouched-field rule and cheaper choreography sync | P3 / task | — | One web PR. Start with a fail-first test for the near-end validation case, then extract the shared helper and reduce the double reload. Keep RF-90's regression tests green. RF-119 covers the remaining inspector fields separately. iOS note from the retired Lane 2 handoff: if the iOS builder re-sends rounded clock values on unrelated edits, it has the same stored-time revert bug RF-90 fixed on web; check before iOS builder work. | checked 2026-10-28 |
 | [RF-121](tasks/RF-121.json) Apple Music held-error and probe state are hardened after RF-107 | P3 / task | — | Parked under D27 (owner, 2026-11-12): Apple Music work is paused and Apple Music stays in the app; restart only if the owner reopens Apple Music. Before parking (backlog): Acceptance 0 (held-error attempt token) is folded into RF-108. It was implemented on #668 and then reverted out of it on 2026-10-30 (owner: measure first); the code and test are preserved on wip/rf-108-apple-locks and land with RF-108's redesign PR, which should cite RF-121. Criteria 1-3 stay here in Backlog until the owner sets Ready. Owner-gated (playback code). | checked 2026-10-28; checked 2026-10-30; checked 2026-11-12 |
 | [RF-125](tasks/RF-125.json) Apple Music authorization completes on any network where Apple Music works | P3 / investigation | — | Parked under D27 (owner, 2026-11-12): Apple Music work is paused and Apple Music stays in the app; restart only if the owner reopens Apple Music. Before parking (backlog): Owner: retry authorization on cellular to confirm it completes there, then on home Wi-Fi with Web Inspector attached to the Apple authorization page (Develop menu lists it separately). Do not change product code from this task without approval; any fix is owner-gated (playback/auth surfaces). | checked 2026-10-28; checked 2026-11-12 |
 | [RF-146](tasks/RF-146.json) Instructor benchmark gaps from 2026-09-29 are triaged into records | P3 / plan | — | Walk the gap list in DEVELOPMENT_PLAN.md › Backlog › Instructor benchmark gaps against open records, propose the mapping, and file only what the owner accepts. Schema-changing gaps (cue plus per-cue note) need their own plan. | checked 2026-10-29 |
