@@ -201,11 +201,9 @@ function LibraryShell({
             // A plan can also start with a manual block or a playlist import.
             const blocks = await listClassPlanBlocks(cls.id);
             if (!active) return;
-            if (blocks?.length) {
-              const tracks = await listClassTracks(cls.id);
-              if (!active) return;
-              setPlans((current) => ({ ...current, [cls.id]: { blocks, tracks } }));
-            }
+            const tracks = blocks.length ? await listClassTracks(cls.id) : [];
+            if (!active) return;
+            setPlans((current) => ({ ...current, [cls.id]: { blocks, tracks } }));
           } catch {
             if (!active) return;
             setPlans((current) => ({ ...current, [cls.id]: null }));

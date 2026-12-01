@@ -373,6 +373,18 @@ describe('ClassesHome library shell', () => {
     expect(api.listClassTracks).toHaveBeenCalledWith(cls(1).id);
   });
 
+  it('recognizes an empty draft after the last scaffold block was removed', async () => {
+    const empty = payload('Emptied');
+    empty.tracks = [];
+    empty.class.totalDurationMs = 0;
+    vi.mocked(api.getClassShelfPayload).mockResolvedValue(empty);
+    vi.mocked(api.listClassPlanBlocks).mockResolvedValue([]);
+    renderHome([cls(1, { trackCount: 0, totalDurationMs: 0, scaffoldRecipeId: 'cycle_45_v1' })]);
+    expect(await screen.findByText('No tracks')).toBeTruthy();
+    expect(screen.queryByText('Plan has no music')).toBeNull();
+    expect(api.listClassTracks).not.toHaveBeenCalled();
+  });
+
   it('shows an over-time manual block as runnable without a scaffold recipe', async () => {
     const run = payload('Manual');
     run.tracks.splice(1);

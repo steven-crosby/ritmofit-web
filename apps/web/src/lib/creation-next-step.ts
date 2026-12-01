@@ -82,7 +82,7 @@ export function creationNextStep(
     }
   }
 
-  if (cls.scaffoldRecipeId && cls.trackCount === 0) {
+  if (!plan && cls.scaffoldRecipeId && cls.trackCount === 0) {
     return planWork('Add music to the plan', 'Teaching plan · no music yet', 'Plan has no music');
   }
 
