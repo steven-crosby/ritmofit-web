@@ -3,7 +3,7 @@
   "id": "RF-256",
   "title": "Signed-out navigation and password reveal controls are accessible",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P2",
   "parent": "RF-142",
   "dependsOn": [],
@@ -12,9 +12,22 @@
     "The existing landing navigation links remain keyboard reachable in a CSS-only responsive layout below the desktop breakpoint.",
     "Chromium verifies the controls at 320, 390, and 1440 CSS pixels."
   ],
-  "nextAction": "Resume the owner-approved cloud builder on fix/rf-256-signed-out-accessibility. Apply the shared password target and CSS-only landing navigation changes, then run responsive Chromium checks.",
+  "nextAction": null,
   "blocker": null,
-  "evidence": [],
-  "resolution": null,
+  "evidence": [
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/831",
+      "summary": "Scope, implementation, and verification for this child of RF-142.",
+      "checkedOn": "2026-11-30"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/signed-out-accessibility.spec.ts",
+      "summary": "On local fixtures in Chromium the baseline hid the landing links at 320 and 390 CSS px and rendered a 36 px password reveal button at 1440. The candidate passed all three widths, exercising keyboard navigation and measuring the sign-in and both password reset reveal controls.",
+      "checkedOn": "2026-11-30"
+    }
+  ],
+  "resolution": "The shared reveal control has a 44 by 44 CSS-pixel minimum. Landing navigation wraps in keyboard order at narrow widths and the narrow header scrolls with the page. RF-142 retains its remaining scope.",
   "followUps": []
 }
