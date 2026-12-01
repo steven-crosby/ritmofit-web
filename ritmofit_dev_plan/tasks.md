@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-253 tasks. backlog: 72 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 164 · cancelled: 5.
+253 tasks. backlog: 71 · ready: 0 · in_progress: 1 · blocked: 2 · review: 10 · done: 164 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-239](tasks/RF-239.json) Live's Next row does not name a cue from a song past an unchoreographed next song | untriaged / task | — | On fix/rf-239-next-cue-song, name the later song in Live's Next row and verify that its countdown still agrees with the choreography queue. | checked 2026-11-23 |
 
 ## Blocked / waiting
 
@@ -123,7 +123,6 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-254](tasks/RF-254.json) Verify the RF-235 Apple sign-in button in Safari and at real phone zoom | P3 / verification | needs RF-235 | Ask the owner to run the Safari and phone checks on a build containing RF-235. Run the real sign-in check after an approved deploy publishes #807. | checked 2026-11-27 |
 | [RF-224](tasks/RF-224.json) Owner browser check: Live preflight groups with a provider disconnected (RF-136) | untriaged / verification | — | Owed by the owner on production: RF-136 is deployed (Worker 1fa79a87, main 35b5e73, 2026-11-21). CI uses mock providers, and the PR's screenshots are the component alone with fixture tracks, so the signed-in screen with a real connection has not been seen. Agent-created: Backlog until the owner sets Ready. | checked 2026-11-13; checked 2026-11-21 |
 | [RF-226](tasks/RF-226.json) Class Pulse card is revisited and refined | untriaged / plan | — | Owner note (2026-11-15): revisit and refine the Class Pulse card/feature; no specifics given yet. Next: owner says what bothers them about Class Pulse today, then turn that into concrete acceptance or child tasks. Related: RF-141 already covers Class Pulse accessible-label copy (D17 effort words, summary instead of a track list). This record authorizes no implementation. Surface: web (ClassPulse.tsx); check iOS impact if it changes. | none |
-| [RF-239](tasks/RF-239.json) Live's Next row does not name a cue from a song past an unchoreographed next song | untriaged / task | — | Agent-created (Neo, 2026-11-23, round 1123 lane 1, from RF-130's review of #611). Backlog until the owner sets Ready. First decide the behaviour in the acceptance (stop at the next song, or name the cue's song); then a small web change in apps/web/src/components/LiveMode.tsx (followingTrackEvents and the nextEvent memo), with the same check for iOS Live (LiveRunState.swift). | checked 2026-11-23 |
 
 ## Done
 

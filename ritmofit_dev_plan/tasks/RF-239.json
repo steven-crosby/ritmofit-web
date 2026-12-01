@@ -3,7 +3,7 @@
   "id": "RF-239",
   "title": "Live's Next row does not name a cue from a song past an unchoreographed next song",
   "kind": "task",
-  "status": "backlog",
+  "status": "in_progress",
   "priority": "untriaged",
   "parent": null,
   "dependsOn": [],
@@ -11,7 +11,7 @@
     "After a song's last cue or move, when the next song has no choreography, Cue-by-Cue's Next row (and its 'Time to next cue' clock) no longer shows a cue from a later song as if it came next without saying which song it belongs to. Either the row stops at the next song, or it names the song the cue belongs to; the choice is the owner's.",
     "The choreography queue's rows and the Next row agree on what comes next, and Live's tests cover a class whose second song has no cues and whose third song does."
   ],
-  "nextAction": "Agent-created (Neo, 2026-11-23, round 1123 lane 1, from RF-130's review of #611). Backlog until the owner sets Ready. First decide the behaviour in the acceptance (stop at the next song, or name the cue's song); then a small web change in apps/web/src/components/LiveMode.tsx (followingTrackEvents and the nextEvent memo), with the same check for iOS Live (LiveRunState.swift).",
+  "nextAction": "On fix/rf-239-next-cue-song, name the later song in Live's Next row and verify that its countdown still agrees with the choreography queue.",
   "blocker": null,
   "evidence": [
     {
