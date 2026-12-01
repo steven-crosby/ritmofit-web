@@ -3,7 +3,7 @@
   "id": "RF-246",
   "title": "Owner-gate scripts/release-status.mjs: deploy.sh's deploy-alone guard depends on it, but owner-gate's GATES does not cover it",
   "kind": "task",
-  "status": "backlog",
+  "status": "in_progress",
   "priority": "P3",
   "parent": null,
   "dependsOn": [
@@ -12,7 +12,7 @@
   "acceptance": [
     "scripts/owner-gate.mjs counts scripts/release-status.mjs and scripts/release-status.test.mjs as CI / deploy / infrastructure, with cases in scripts/owner-gate.test.mjs, so a PR that weakens deploy.sh's deploy-alone guard or its tests needs owner-approved, like a change to deploy.sh itself."
   ],
-  "nextAction": "Agent-created (round 1124 web Lane 1, 2026-11-24): deploy.sh calls scripts/release-status.mjs --guard, but owner-gate's CI / deploy / infrastructure class does not match that file. Changing owner-gate classes was outside RF-244's brief. Backlog until the owner sets Ready; the change itself is owner-gated.",
+  "nextAction": "Codex on fix/rf-246-release-status-gate: add both release-status paths to the CI / deploy / infrastructure gate and verify each classification.",
   "blocker": null,
   "evidence": [
     {
