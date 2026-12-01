@@ -25,7 +25,7 @@ export function MarketingPage({ onSignIn, onStartBuilding }: MarketingPageProps)
       </a>
 
       {/* ── Top navigation ────────────────────────────────────────────── */}
-      <header className="rf-topbar flex items-center justify-between gap-3 px-4 py-3 sm:gap-6 sm:px-6">
+      <header className="rf-topbar flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-3 max-lg:static sm:gap-x-6 sm:px-6 lg:flex-nowrap">
         {/* Brand */}
         <a
           href="/"
@@ -41,7 +41,7 @@ export function MarketingPage({ onSignIn, onStartBuilding }: MarketingPageProps)
         {/* Anchor nav */}
         <nav
           aria-label="Marketing navigation"
-          className="hidden items-center gap-4 lg:flex xl:gap-6"
+          className="flex flex-wrap items-center gap-x-3 lg:flex-nowrap lg:gap-4 xl:gap-6"
         >
           <a
             href="#product"
