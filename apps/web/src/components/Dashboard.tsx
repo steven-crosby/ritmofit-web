@@ -315,6 +315,8 @@ export function Dashboard({
   // Music reopens where the viewer left it (RF-137). State here outlives the
   // MusicWorkspace mount, so this works even when storage is unavailable.
   const [musicView, setMusicView] = useState<MusicView | null>(() => recallMusicView(userId));
+  // A successful redirect is consumed when Music resolves its initial service.
+  const musicReturnProvider = useRef<Provider | null>(null);
   // RF-152: when each Songs search autoload request went out, across search sessions and
   // services. Held here, not in MusicWorkspace, so leaving Music and coming back within
   // the minute keeps the budget (the server's likes limit is per user).
@@ -667,6 +669,8 @@ export function Dashboard({
     const validProvider = PROVIDER_ORDER.find((provider) => provider === connected);
     const origin = consumeConnectionReturn(userId, validProvider);
     if (origin) {
+      if (origin.destination === 'music' && validProvider && !errorReason)
+        musicReturnProvider.current = validProvider;
       setDestination(origin.destination);
       if (origin.classId) {
         void getClass(origin.classId)
@@ -1506,6 +1510,7 @@ export function Dashboard({
               userId={userId}
               autoLoadSentAt={songAutoLoadSentAt}
               connectionRevision={connectionRevision}
+              returnProvider={musicReturnProvider}
               rememberedView={musicView}
               onViewChange={rememberView}
               onOpenConnections={() => setConnectionsOpen(true)}
@@ -2348,6 +2353,7 @@ function MusicWorkspace({
   autoLoadSentAt: songAutoLoadSentAt,
   connectionRevision,
   rememberedView,
+  returnProvider,
   onViewChange,
   onOpenConnections,
   onOpenPlaylist,
@@ -2358,6 +2364,7 @@ function MusicWorkspace({
   autoLoadSentAt: { current: number[] };
   connectionRevision: number;
   rememberedView: MusicView | null;
+  returnProvider: { current: Provider | null };
   onViewChange: (view: MusicView) => void;
   onOpenConnections: () => void;
   onOpenPlaylist: (
@@ -2453,10 +2460,14 @@ function MusicWorkspace({
     if (!providerResolved.current && connectionsStatus === 'ready') {
       providerResolved.current = true;
       const restore = restoreView.current;
-      const provider = resolveMusicProvider(
-        restore?.provider ?? null,
-        PROVIDER_ORDER.filter(isConnected),
-      );
+      const provider =
+        returnProvider.current ??
+        resolveMusicProvider(
+          restore?.provider ?? null,
+          PROVIDER_ORDER.filter(isConnected),
+          connections.map((row) => row.provider),
+        );
+      returnProvider.current = null;
       const kind = resolveMusicKind(
         provider === restore?.provider ? restore.kind : null,
         isConnected(provider),
@@ -2830,6 +2841,7 @@ function MusicWorkspace({
           failed: Boolean(loadMoreLikesError),
         });
   const chooseProvider = (provider: Provider) => {
+    returnProvider.current = null;
     providerResolved.current = true;
     if (flow.operation && flow.operation.provider !== provider) flow.cancel();
     if (provider !== selectedProvider) {
