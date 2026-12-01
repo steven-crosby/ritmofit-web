@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-253 tasks. backlog: 72 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 164 · cancelled: 5.
+253 tasks. backlog: 71 · ready: 0 · in_progress: 1 · blocked: 2 · review: 10 · done: 164 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-240](tasks/RF-240.json) Live's Next song line: a tied final time, and songs with zero or one action | P3 / task | — | Implement the approved distinct-anchor and final-20%-of-known-duration rules on fix/rf-240-next-song-timing. | checked 2026-11-23 |
 
 ## Blocked / waiting
 
@@ -116,7 +116,6 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-230](tasks/RF-230.json) Follow-ups from the #776 reviews: records and rules that still name the Air or disagree, and iOS CI vs a running dev:api | P3 / task | — | Backlog until the owner sets it Ready. | checked 2026-11-20 |
 | [RF-234](tasks/RF-234.json) The iOS token emitter fails on a missing token, and its RFColorLight comment matches RFGlass | P3 / task | — | Agent-created (Neo, 2026-11-22) from notes 1 and 2 of #779's final review, routed here when RF-233 started. Backlog until the owner sets Ready. Notes 3 and 4 (the README's emitter list and glass wording, and 08's glass row) landed with RF-233. | recorded |
 | [RF-237](tasks/RF-237.json) The web's remaining buttons follow 05's radius rule: 10 px on phones, a pill from 640 px | P3 / task | — | Agent-created (Neo, 2026-11-23) from RF-236 (#786). Backlog until the owner sets Ready. Unstarted. Find the primaries with `git grep -n rf-btn-primary -- 'apps/web/src/**/*.tsx' ':!*.test.tsx'` and keep the lines with `rounded-pill` but not `sm:rounded-pill`; SourceList's radius is on the line above its `rf-btn-primary`. Explore, Share and Teams are deferred surfaces (AGENTS.md › Product Boundaries), so leave them unchanged unless the owner reopens them. Whether the signed-out marketing page's calls to action stay pills on phones is the owner's call. Before reconciling design guidance, recheck the Mac call sites against iOS RF-1207 and #227, which landed after the review. Keep the documented radius target and any deliberate platform exceptions explicit. | checked 2026-11-23 |
-| [RF-240](tasks/RF-240.json) Live's Next song line: a tied final time, and songs with zero or one action | P3 / task | — | Agent-created (Neo, 2026-11-23) at the close of round 1123 from #789's final review, notes 1 and 2 (neither significant). Backlog until the owner sets Ready. Owner-gated path (LiveMode.tsx). iOS RF-1240 should follow whatever rule this lands. | checked 2026-11-23 |
 | [RF-246](tasks/RF-246.json) Owner-gate scripts/release-status.mjs: deploy.sh's deploy-alone guard depends on it, but owner-gate's GATES does not cover it | P3 / task | needs RF-244 | Agent-created (round 1124 web Lane 1, 2026-11-24): deploy.sh calls scripts/release-status.mjs --guard, but owner-gate's CI / deploy / infrastructure class does not match that file. Changing owner-gate classes was outside RF-244's brief. Backlog until the owner sets Ready; the change itself is owner-gated. | checked 2026-11-24 |
 | [RF-247](tasks/RF-247.json) deploy.sh follow-ups from #796's last review: trap wording and second signals, the --accept-live record and repeat, and owner-word wording | P3 / task | — | Agent-created (Neo, 2026-11-24) from #796's last review pass at da723d5 (no significant findings; notes 1-3 and 5-9). Backlog until the owner sets Ready. Note 4 (RF-244's wording) was fixed in #796. | checked 2026-11-24 |
 | [RF-249](tasks/RF-249.json) Polish notes from reviews (rolling record): small fixes reviewers found outside their PR's scope | P3 / task | — | Collects P3 review notes under agent-prompts/rf-pipeline.md › Findings: fix or drop (RF-248). Triage proposes it for a batch once its notes are worth a PR. Backlog until the owner sets Ready. | none |

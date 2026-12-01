@@ -3,7 +3,7 @@
   "id": "RF-240",
   "title": "Live's Next song line: a tied final time, and songs with zero or one action",
   "kind": "task",
-  "status": "backlog",
+  "status": "in_progress",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -11,7 +11,7 @@
     "When a song's last time holds two actions (a cue and a move at the same anchor), 'Next song: <title>' shows while they are next, not only after they fire: nextSongTitle in apps/web/src/components/LiveMode.tsx counts actions ahead by anchor time, not by event index.",
     "On a song with no cues or moves, or with one, the line does not show from the song's first second as if the song were ending; the owner chooses the rule (for example, only in the song's last part, or only once an action has passed), and the tests that assert today's behaviour change with it."
   ],
-  "nextAction": "Agent-created (Neo, 2026-11-23) at the close of round 1123 from #789's final review, notes 1 and 2 (neither significant). Backlog until the owner sets Ready. Owner-gated path (LiveMode.tsx). iOS RF-1240 should follow whatever rule this lands.",
+  "nextAction": "Implement the approved distinct-anchor and final-20%-of-known-duration rules on fix/rf-240-next-song-timing.",
   "blocker": null,
   "evidence": [
     {
