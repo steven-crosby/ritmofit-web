@@ -3,7 +3,7 @@
   "id": "RF-246",
   "title": "Owner-gate scripts/release-status.mjs: deploy.sh's deploy-alone guard depends on it, but owner-gate's GATES does not cover it",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P3",
   "parent": null,
   "dependsOn": [
@@ -12,7 +12,7 @@
   "acceptance": [
     "scripts/owner-gate.mjs counts scripts/release-status.mjs and scripts/release-status.test.mjs as CI / deploy / infrastructure, with cases in scripts/owner-gate.test.mjs, so a PR that weakens deploy.sh's deploy-alone guard or its tests needs owner-approved, like a change to deploy.sh itself."
   ],
-  "nextAction": "Codex on fix/rf-246-release-status-gate: add both release-status paths to the CI / deploy / infrastructure gate and verify each classification.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -20,8 +20,14 @@
       "ref": "scripts/owner-gate.mjs",
       "checkedOn": "2026-11-24",
       "summary": "The CI / deploy / infrastructure gate matches scripts/ files only by /^scripts\\/(deploy|owner-gate|pr-gates|rf-trace|required-secrets|production-smoke)[^/]*$/, so owner-gate reports a change to scripts/release-status.mjs or its test as not owner-gated."
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/833",
+      "checkedOn": "2026-12-01",
+      "summary": "Both paths have classifier regression cases. The new coverage failed on the old classifier and passes with the updated rules."
     }
   ],
-  "resolution": null,
+  "resolution": "The owner gate classifies release-status.mjs and its test as CI / deploy / infrastructure.",
   "followUps": []
 }
