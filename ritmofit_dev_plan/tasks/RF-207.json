@@ -3,7 +3,7 @@
   "id": "RF-207",
   "title": "RF-195 final-review follow-ups: Back reshow clears page errors, one run-payload read on a failed /live restore, one Apple error read",
   "kind": "task",
-  "status": "done",
+  "status": "review",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "A refreshed /classes/<id>/live whose detail read could not get the run payload shows that read’s error instead of sending a second run-payload request for it.",
     "App reads a failed Apple sign-in code once per page load (for example a ref captured on the first sign-in render), so showing it no longer depends on Login having captured it before the code is stripped."
   ],
-  "nextAction": null,
+  "nextAction": "With a new owner-approved scope, fail Run live in Builder A, go Back to Classes, then duplicate B or delete A using the library row menu, or load another page. Scope outgoing Builder notices to class ownership and explicit navigation or recovery. Preserve the intentional import error handoff and prevent asynchronous library responses from changing the current Builder notice. Add regression coverage for the library and the next Builder.",
   "blocker": null,
   "evidence": [
     {
@@ -50,8 +50,14 @@
       "ref": "apps/web/src/components/Dashboard.test.tsx",
       "summary": "Round two reproduced and fixed the restore notice masking a later Builder action error, and a delayed library pagination error leaking into Builder after a successful payload retry. Library errors stay in Classes and later Builder action errors remain visible.",
       "checkedOn": "2026-11-30"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/830/commits/24fa4d67af1e6ad07b78f93ed6a84849d326170d",
+      "summary": "Two independent reviews on the second fix-round head found that a failed explicit Run live in Builder A can stay visible after Back to Classes and a library duplicate, delete, or pagination action. The stale error can hide a newer notice or carry into another Builder. This is code-review evidence. The PR stays in draft after two fix rounds.",
+      "checkedOn": "2026-11-30"
     }
   ],
-  "resolution": "Back and Forward clear stale page errors when reshowing the loaded class. Failed Live restore reuses the original detail-read error and stays in Builder. App retains the Apple callback error for the current sign-in visit after removing it from the URL.",
+  "resolution": null,
   "followUps": []
 }
