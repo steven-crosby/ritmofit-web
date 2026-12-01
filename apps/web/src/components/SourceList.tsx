@@ -48,7 +48,7 @@ export type SourceListAction = ImportAction | SelectionAction;
 export function SourceList({
   tracks,
   action,
-  ariaLabel = 'Music sources',
+  ariaLabel = 'Songs',
 }: {
   tracks: TrackSearchResult[];
   action: SourceListAction;
