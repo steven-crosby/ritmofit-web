@@ -1529,7 +1529,7 @@ describe('Dashboard class library states', () => {
     expect(screen.getByText('Press Preflight on the one you want.')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Account' }));
-    expect(await screen.findByText('Personal workspace')).toBeTruthy();
+    expect(await screen.findByText('Your account')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Provider accounts' })).toBeTruthy();
     expect(screen.queryByText('Workspace defaults')).toBeNull();
     expect(screen.queryByRole('link', { name: 'Preferences' })).toBeNull();
@@ -2278,7 +2278,7 @@ describe('Dashboard class library states', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm disconnect Spotify' }));
 
     expect(await screen.findByRole('button', { name: 'Spotify, Catalog only' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Catalog' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Search music' }));
     expect(screen.getByRole('searchbox', { name: 'Search Spotify catalog' })).toBeTruthy();
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: 'Open Recovery Ride' })).toBeNull(),
@@ -2559,7 +2559,7 @@ describe('Music tab library', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry Spotify library' }));
     await waitFor(() => expect(api.listConnections).toHaveBeenCalledTimes(2));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Catalog' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Search music' }));
     expect(screen.getByRole('searchbox', { name: 'Search Spotify catalog' })).toBeTruthy();
   });
 
@@ -2740,6 +2740,43 @@ describe('Music remembers the last service and view (RF-137)', () => {
     expect(pressed(/^SoundCloud,/)).toBe('false');
     expect(pressed('Playlists')).toBe('true');
   });
+
+  it('opens the returned Music service once, even when a different service was remembered', async () => {
+    window.localStorage.setItem(
+      'ritmofit:music-view:v1',
+      JSON.stringify({ userId: 'me', provider: 'apple_music', kind: 'songs' }),
+    );
+    vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection(), apple()]);
+    rememberConnectionReturn({ userId: 'me', destination: 'music', provider: 'spotify' });
+    window.history.replaceState(null, '', '/?connected=spotify');
+    renderDashboard();
+    fireEvent.click(await screen.findByRole('button', { name: 'Close connections dialog' }));
+    await waitFor(() => expect(pressed(/^Spotify,/)).toBe('true'));
+    expect(pressed('Playlists')).toBe('true');
+
+    await selectMusicService('Apple Music');
+    fireEvent.click(screen.getByRole('button', { name: 'Classes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Music' }));
+    await waitFor(() => expect(pressed(/^Apple Music,/)).toBe('true'));
+  });
+
+  it.each([{ expiresAt: 1 }, { reauthRequired: true }])(
+    'keeps a remembered service with a reconnectable account (%j)',
+    async (state: { expiresAt?: number; reauthRequired?: boolean }) => {
+      window.localStorage.setItem(
+        'ritmofit:music-view:v1',
+        JSON.stringify({ userId: 'me', provider: 'soundcloud', kind: 'songs' }),
+      );
+      vi.mocked(api.listConnections).mockResolvedValue([
+        spotifyConnection(),
+        { ...spotifyConnection(), id: 'conn-sc', provider: 'soundcloud', ...state },
+      ]);
+      renderDashboard();
+      fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
+      await screen.findByRole('button', { name: 'Reconnect SoundCloud' });
+      await waitFor(() => expect(pressed('SoundCloud')).toBe('true'));
+    },
+  );
 
   it('falls back to a connected service when the remembered one is disconnected', async () => {
     window.localStorage.setItem(
@@ -2925,9 +2962,7 @@ describe('Dashboard Account status ledger', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Account' }));
 
     const musicSection = await waitFor(() => document.getElementById('account-music-connections')!);
-    expect(
-      within(musicSection).getAllByText(/Provider audio and authorization remain with the music/),
-    ).toHaveLength(1);
+    expect(within(musicSection).getAllByText(/See which services you can search/)).toHaveLength(1);
     const subNav = screen.getByRole('link', { name: 'Profile' }).closest('nav')!;
     // jsdom cannot measure layout: assert one flex row that scrolls, not a wrapping grid.
     expect(subNav.className).toContain('flex');

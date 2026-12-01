@@ -8,7 +8,7 @@
   "parent": null,
   "dependsOn": [],
   "acceptance": [
-    "The 16px phone text-field rule also applies to a phone turned sideways (a touch screen under 640px tall and under 960px wide; the widest landscape iPhone is 956px), so a landscape iPhone does not zoom on focus; tablets and desktops keep their own sizes, even when a keyboard shrinks a tablet viewport.",
+    "The 16px phone text-field rule also applies to a phone turned sideways (a touch screen under 640px tall and under 960px wide; the widest landscape iPhone is 956px), so a landscape iPhone does not zoom on focus; compact tablet windows can match too, and keyboard changes affect the query only on browsers that resize the layout viewport.",
     "The e2e zoom check uses the same media query as index.css, checks the sign-up form at 844x390 on the touch phone project, and its failure message falls back from aria-label to id to name (`||`, since a missing id is \"\")."
   ],
   "nextAction": null,

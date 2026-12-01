@@ -48,6 +48,27 @@ describe('ClassPulse', () => {
     expect(screen.getByText(/1 unscored effort/i)).toBeTruthy();
   });
 
+  it('summarizes duration and contiguous All Out peaks without reciting each track', () => {
+    const base = payload();
+    const efforts = ['easy', 'mod', 'hard', 'all_out', 'all_out', 'mod', 'all_out'] as const;
+    const tracks = efforts.map((intensity, position) => ({
+      ...base.tracks[0]!,
+      classTrackId: String(position),
+      intensity,
+      position,
+    }));
+    render(
+      <ClassPulse
+        payload={{ ...base, class: { ...base.class, totalDurationMs: 420_000 }, tracks }}
+      />,
+    );
+    const label = screen.getByRole('img').getAttribute('aria-label')!;
+    expect(label).toContain('Duration 7:00');
+    expect(label).toContain('Z1 Build, Z2 Push, Z3 Attack, Z4 All Out');
+    expect(label).toContain('2 All Out peaks');
+    expect(label.match(/Z4 All Out/g)).toHaveLength(1);
+  });
+
   it('explains the picture: axes in words, a time axis, and a colour key', () => {
     render(<ClassPulse payload={payload()} />);
     expect(
@@ -85,15 +106,13 @@ describe('ClassPulse', () => {
     const { rerender } = render(<ClassPulse payload={unshapedPayload()} variant="sparkline" />);
 
     const chart = screen.getByRole('img');
-    expect(chart.getAttribute('aria-label')).toContain('auto-shaped from track order and length');
+    expect(chart.getAttribute('aria-label')).toContain('Auto-shaped from track order and length');
     expect(screen.getByText('◇ auto').getAttribute('aria-hidden')).not.toBeNull();
     expect(screen.queryByRole('button')).toBeNull();
 
     rerender(<ClassPulse payload={payload()} variant="sparkline" />);
     expect(screen.queryByText('◇ auto')).toBeNull();
-    expect(screen.getByRole('img').getAttribute('aria-label')).toContain(
-      'derived from track order, duration, and effort',
-    );
+    expect(screen.getByRole('img').getAttribute('aria-label')).toContain('1 unscored effort');
   });
 
   it('renders a truthful empty state without an image-shaped fake', () => {

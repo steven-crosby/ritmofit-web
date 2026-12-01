@@ -239,7 +239,7 @@ export function providerCapabilityTruth(
 
   let playback: ProviderCapabilityView;
   if (!playbackRequiresConnection(provider)) {
-    playback = { state: 'ready', label: 'Public widget ready' };
+    playback = { state: 'ready', label: 'Plays without signing in' };
   } else if (freshness === 'checking') {
     playback = { state: 'checking', label: 'Checking authorization' };
   } else if (freshness === 'unverified') {
