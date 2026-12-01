@@ -3,7 +3,7 @@
   "id": "RF-207",
   "title": "RF-195 final-review follow-ups: Back reshow clears page errors, one run-payload read on a failed /live restore, one Apple error read",
   "kind": "task",
-  "status": "backlog",
+  "status": "review",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "A refreshed /classes/<id>/live whose detail read could not get the run payload shows that read’s error instead of sending a second run-payload request for it.",
     "App reads a failed Apple sign-in code once per page load (for example a ref captured on the first sign-in render), so showing it no longer depends on Login having captured it before the code is stripped."
   ],
-  "nextAction": "Agent-created from the final review of #728 (RF-195) at fe07411, non-blocking findings 3-5. Backlog until the owner sets Ready. Files: apps/web/src/components/Dashboard.tsx, apps/web/src/App.tsx.",
+  "nextAction": "With a new owner-approved scope, fail Run live in Builder A, go Back to Classes, then duplicate B or delete A using the library row menu, or load another page. Scope outgoing Builder notices to class ownership and explicit navigation or recovery. Preserve the intentional import error handoff and prevent asynchronous library responses from changing the current Builder notice. Add regression coverage for the library and the next Builder.",
   "blocker": null,
   "evidence": [
     {
@@ -20,6 +20,42 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/728#issuecomment-6691335377",
       "summary": "Final review of fe07411: one significant finding fixed in #728; these three logged as non-blocking.",
       "checkedOn": "2026-11-06"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/830",
+      "summary": "Scoped web implementation and regression coverage for all three RF-195 follow-ups.",
+      "checkedOn": "2026-11-30"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "Focused regressions failed before the fix and passed after it: Back clears the page error without reading the class again, and failed Live restore shows the original error after exactly one payload read and stays in Builder.",
+      "checkedOn": "2026-11-30"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/App.test.tsx",
+      "summary": "Focused regression failed before the fix and passed after it: the callback error survives a form remount after URL cleanup and does not carry into a later sign-in visit.",
+      "checkedOn": "2026-11-30"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "Round one reproduced and fixed early library shelf warmup and delayed library reads overwriting the original Live restore error. The focused tests exercise delayed list success and failure, delayed class lookup, and a successful explicit Builder retry clearing the notice.",
+      "checkedOn": "2026-11-30"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "Round two reproduced and fixed the restore notice masking a later Builder action error, and a delayed library pagination error leaking into Builder after a successful payload retry. Library errors stay in Classes and later Builder action errors remain visible.",
+      "checkedOn": "2026-11-30"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/830/commits/24fa4d67af1e6ad07b78f93ed6a84849d326170d",
+      "summary": "Two independent reviews on the second fix-round head found that a failed explicit Run live in Builder A can stay visible after Back to Classes and a library duplicate, delete, or pagination action. The stale error can hide a newer notice or carry into another Builder. This is code-review evidence. The PR stays in draft after two fix rounds.",
+      "checkedOn": "2026-11-30"
     }
   ],
   "resolution": null,

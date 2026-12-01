@@ -72,15 +72,17 @@ export function App() {
 
   // Signed in anywhere but Sign in or Sign up (on "/", say), a remembered deep link
   // is moot: drop it, so a later /sign-in visit in this tab cannot jump to it.
-  // A failed Sign in with Apple returns to "/sign-in?error=<code>". Login shows it
-  // once; drop the code so a refresh does not show it again, but only once the
-  // session check settles: until then Login is not on screen to read it.
+  // Capture a failed Apple callback for this sign-in visit so a Login remount
+  // can still show it after the session check settles and the URL is cleaned up.
   const signedInAway = !!retained && !authRoute;
-  const appleError =
-    route.kind === 'sign-in' ? new URLSearchParams(window.location.search).get('error') : null;
+  const appleErrorRef = useRef<string | null>();
+  if (route.kind !== 'sign-in') appleErrorRef.current = undefined;
+  else if (appleErrorRef.current === undefined)
+    appleErrorRef.current = new URLSearchParams(window.location.search).get('error');
+  const appleError = appleErrorRef.current;
   useLayoutEffect(() => {
     if (signedInAway) clearReturnTo();
-    if (appleError && !isPending)
+    if (appleError && !isPending && window.location.search)
       window.history.replaceState(window.history.state, '', window.location.pathname);
   }, [signedInAway, appleError, isPending]);
 

@@ -328,6 +328,7 @@ export function Dashboard({
   );
   const [classes, setClasses] = useState<ClassListItem[]>([]);
   const [listStatus, setListStatus] = useState<ListStatus>('loading');
+  const [libraryError, setLibraryError] = useState<string | null>(null);
   const [nextClassCursor, setNextClassCursor] = useState<string | null>(null);
   const [loadingMoreClasses, setLoadingMoreClasses] = useState(false);
   // Server-side tag (theme) search. `activeTag` drives the UI; the ref lets the
@@ -388,6 +389,7 @@ export function Dashboard({
     null,
   );
   const [error, setError] = useState<string | null>(null);
+  const [liveRestoreError, setLiveRestoreError] = useState<string | null>(null);
   const [importResult, setImportResult] = useState<CollectionImportResult | null>(null);
   const [retryingImport, setRetryingImport] = useState(false);
 
@@ -420,10 +422,10 @@ export function Dashboard({
       setNextClassCursor(page.nextCursor);
       mergeKnownTags(ownedItems);
       setListStatus('ready');
-      setError(null);
+      setLibraryError(null);
     } catch (e) {
       setListStatus('error');
-      setError(errMessage(e));
+      setLibraryError(errMessage(e));
     }
   }, [mergeKnownTags, userId]);
 
@@ -441,7 +443,7 @@ export function Dashboard({
   const loadMoreClasses = useCallback(async () => {
     if (!nextClassCursor || loadingMoreClasses) return;
     setLoadingMoreClasses(true);
-    setError(null);
+    setLibraryError(null);
     try {
       const page = await listClasses(undefined, nextClassCursor, activeTagRef.current ?? undefined);
       const ownedItems = page.items.filter((cls) => cls.ownerUserId === userId);
@@ -452,7 +454,7 @@ export function Dashboard({
       setNextClassCursor(page.nextCursor);
       mergeKnownTags(ownedItems);
     } catch (e) {
-      setError(errMessage(e));
+      setLibraryError(errMessage(e));
     } finally {
       setLoadingMoreClasses(false);
     }
@@ -488,9 +490,8 @@ export function Dashboard({
   // reorder) never unmounts the workspace — preserving grip focus and the reorder
   // announcement. Only use it to refresh the class already open, never to switch.
   //
-  // Resolves to the run payload this read published (null when it could not be
-  // read), or undefined when the read was dropped as stale, so a caller that
-  // needs the payload next (a refreshed /live path) does not fetch it twice.
+  // Return the settled run-payload read to Live restore so either its value or
+  // its original error can be reused. A discarded read returns undefined.
   const loadDetail = useCallback(
     async (
       classId: string,
@@ -499,7 +500,7 @@ export function Dashboard({
         owner?: DetailWorkspaceOwner | null;
         origin?: DetailRefreshOrigin;
       },
-    ): Promise<RunPayload | null | undefined> => {
+    ): Promise<PromiseSettledResult<RunPayload> | undefined> => {
       const requestedOwner = opts?.silent ? opts.owner : detailWorkspace.current;
       const owner = detailWorkspace.current;
       // A successful mutation from the session suspended by Live may complete
@@ -547,7 +548,7 @@ export function Dashboard({
           requestId,
           error: message,
         });
-        return;
+        return payloadResult;
       }
 
       // Restore retry focus after the fresh detail commits: its selected song
@@ -555,6 +556,7 @@ export function Dashboard({
       if (document.activeElement === refreshRetryRef.current) restoreRefreshFocus.current = true;
       setRefreshWarning((current) => (current?.owner === owner ? null : current));
       const payload = payloadResult.status === 'fulfilled' ? payloadResult.value : null;
+      if (payload) setLiveRestoreError(null);
       dispatchDetail({
         type: 'success',
         classId,
@@ -572,7 +574,7 @@ export function Dashboard({
         ? cardSummaryFromPayload(payload)
         : { trackCount: tracksResult.value.length };
       setClasses((prev) => prev.map((c) => (c.id === classId ? { ...c, ...summary } : c)));
-      return payload;
+      return payloadResult;
     },
     [],
   );
@@ -640,6 +642,7 @@ export function Dashboard({
       liveRequestId.current += 1;
       detailWorkspace.current = { classId: cls.id, session: {} };
       setRefreshWarning(null);
+      setLiveRestoreError(null);
       setSelected(cls);
       return loadDetail(cls.id);
     },
@@ -652,6 +655,7 @@ export function Dashboard({
     liveRequestId.current += 1;
     detailWorkspace.current = null;
     setRefreshWarning(null);
+    setLiveRestoreError(null);
     setSelected(null);
     dispatchDetail({ type: 'reset', requestId: ++detailRequestId.current });
   }, []);
@@ -730,6 +734,7 @@ export function Dashboard({
 
   const runClass = useCallback(
     async (classId: string) => {
+      setLiveRestoreError(null);
       const requestId = ++liveRequestId.current;
       pendingLiveRequest.current = { classId, requestId };
       const owner = detailWorkspace.current;
@@ -765,6 +770,7 @@ export function Dashboard({
     initialRoute.kind === 'class' || initialRoute.kind === 'class-live',
   );
   const restoreRequest = useRef(0);
+  const appliedPath = useRef(pathname);
   // Re-runs the writer once a restore settles: a click during the restore (Back to
   // Classes, say) changed state while the writer was holding the path.
   const [restoreEpoch, settleRestore] = useReducer((n: number) => n + 1, 0);
@@ -777,6 +783,7 @@ export function Dashboard({
       const stale = () => request !== restoreRequest.current;
       restoringRoute.current = true;
       setRouteProblem(null);
+      setError(null);
       setDestination('classes');
       try {
         let cls: ClassWithAccess;
@@ -795,32 +802,20 @@ export function Dashboard({
         }
         if (stale()) return;
         const loaded = await openClass(cls);
-        if (stale() || !toLive) return;
-        const requestId = ++liveRequestId.current;
-        pendingLiveRequest.current = { classId, requestId };
-        const owner = detailWorkspace.current;
-        try {
-          // The detail read already fetched the run payload; fetch again only when
-          // it could not (its error is the one to show).
-          const payload = loaded ?? (await getRunPayload(classId));
-          if (stale() || requestId !== liveRequestId.current || owner !== detailWorkspace.current)
-            return;
-          const blocked = runBlockedMessage(payload);
-          if (blocked) {
-            setError(blocked);
-            navigate(`/classes/${classId}`, { replace: true });
+        if (stale() || !toLive || !loaded) return;
+        if (loaded.status === 'fulfilled') {
+          const blocked = runBlockedMessage(loaded.value);
+          if (!blocked) {
+            restoringRoute.current = false;
+            enterLive(loaded.value);
             return;
           }
-          restoringRoute.current = false;
-          enterLive(payload);
-        } catch (e) {
-          if (stale()) return;
-          setError(errMessage(e));
-          navigate(`/classes/${classId}`, { replace: true });
-        } finally {
-          if (pendingLiveRequest.current?.requestId === requestId)
-            pendingLiveRequest.current = null;
-        }
+          setLiveRestoreError(blocked);
+        } else setLiveRestoreError(errMessage(loaded.reason));
+        // The detail read already handled this class. Treat the fallback as a
+        // path we wrote, even if React hasn't published the selected class yet.
+        appliedPath.current = `/classes/${classId}`;
+        navigate(appliedPath.current, { replace: true });
       } finally {
         if (!stale()) {
           restoringRoute.current = false;
@@ -839,6 +834,7 @@ export function Dashboard({
     liveRequestId.current += 1;
     detailWorkspace.current = null;
     setRefreshWarning(null);
+    setLiveRestoreError(null);
     setDestination(value);
     if (value === 'classes') {
       setSelected(null);
@@ -866,7 +862,6 @@ export function Dashboard({
   }, [destination, selectedId, liveClassId, routeProblem, restoreEpoch]);
 
   // The reader: a path this component did not write (Back/Forward).
-  const appliedPath = useRef(pathname);
   useEffect(() => {
     if (appliedPath.current === pathname) return;
     appliedPath.current = pathname;
@@ -898,6 +893,7 @@ export function Dashboard({
           liveRequestId.current += 1;
           if (detailWorkspace.current?.classId !== classId)
             detailWorkspace.current = { classId, session: {} };
+          setError(null);
           setDestination('classes');
           return;
         }
@@ -1124,6 +1120,13 @@ export function Dashboard({
       </div>
     );
 
+  const showingLibrary =
+    destination === 'classes' && !selected && !routeProblem && !restoringRoute.current;
+  const pageError =
+    error ??
+    (destination === 'classes' && selected ? liveRestoreError : null) ??
+    (showingLibrary && (listStatus !== 'error' || classes.length > 0) ? libraryError : null);
+
   return (
     <main id="main-content" className="flex min-h-screen flex-col">
       {/* Persistent top bar — glass nav surface (design system 04/05): brand
@@ -1263,10 +1266,7 @@ export function Dashboard({
       </Suspense>
 
       <div className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6">
-        {error &&
-          !(destination === 'classes' && listStatus === 'error' && classes.length === 0) && (
-            <p className="mb-4 font-ui text-sm text-state-danger">{error}</p>
-          )}
+        {pageError && <p className="mb-4 font-ui text-sm text-state-danger">{pageError}</p>}
         {refreshWarning && refreshWarning.owner === workspaceOwner && destination === 'classes' && (
           <section
             role="status"
@@ -1468,11 +1468,13 @@ export function Dashboard({
                   </section>
                 )}
               </div>
+            ) : restoringRoute.current ? (
+              <LoadingSkeleton label="Loading class" shape="card" />
             ) : (
               <ClassesHome
                 classes={classes}
                 status={listStatus}
-                libraryError={error}
+                libraryError={libraryError}
                 activeTag={activeTag}
                 knownTags={knownTags}
                 hasMore={nextClassCursor !== null}
