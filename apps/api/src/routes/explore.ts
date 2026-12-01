@@ -7,6 +7,7 @@
  * `lib/authz.ts` lets the same users then open the class / run-payload). It never
  * touches `listVisibleClasses` — discovery is deliberately separate from "my classes".
  */
+import { parseResponse } from '../lib/errors.js';
 import { Hono } from 'hono';
 import { desc, eq, sql } from 'drizzle-orm';
 import { exploreClassSchema, type ExploreClass } from '@ritmofit/shared';
@@ -60,11 +61,12 @@ exploreRoutes.get('/explore', async (c) => {
     .all();
 
   const out: ExploreClass[] = rows.map((r) =>
-    exploreClassSchema.parse({
+    parseResponse(exploreClassSchema, {
       ...serializeClass({ ...r.cls, tags: r.tagsCsv ? String(r.tagsCsv).split(',') : [] }),
       // Never fall back to the owner's email (PII) — email is private everywhere else
       // in the app. Use a neutral label when an owner hasn't set a display name.
-      ownerName: r.ownerName ?? 'Ritmo Studio instructor',
+      ownerName:
+        r.ownerName === '' || r.ownerName === null ? 'Ritmo Studio instructor' : r.ownerName,
       trackCount: Number(r.trackCount),
     }),
   );
