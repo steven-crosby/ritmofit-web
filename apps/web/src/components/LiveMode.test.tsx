@@ -1737,6 +1737,36 @@ describe('LiveMode runtime composition', () => {
     ).toEqual(['in 2:15', 'in 2:45']);
   });
 
+  it("names the cue's song when the next song has no choreography", async () => {
+    await renderLive({
+      ...threeTrack,
+      tracks: [
+        threeTrack.tracks[0]!,
+        threeTrack.tracks[1]!,
+        { ...threeTrack.tracks[2]!, cues: [teachingCue('third-cue', 'Sprint', 15000)] },
+      ],
+    });
+    const focal = document.querySelector<HTMLElement>('[data-live-region="focal"]')!;
+    // A cue still ahead in this track keeps its original label.
+    expect(within(focal).getByText('Climb now')).toBeTruthy();
+    const slider = screen.getByRole('slider', { name: 'Seek class timeline' });
+    fireEvent.keyDown(slider, { key: 'PageUp' });
+    fireEvent.keyDown(slider, { key: 'PageUp' });
+
+    // At 1:00 the next song starts at 3:00, but the next cue is at 5:15 in song 3.
+    expect(focal.querySelector('[data-teaching="next-song"]')?.textContent).toBe(
+      'Next song: Second Track',
+    );
+    expect(within(focal).getByText('Sprint · Third Track')).toBeTruthy();
+    expect(
+      within(focal).getByRole('timer', { name: 'Time to next cue in Third Track' }).textContent,
+    ).toBe('4:15');
+    const queue = screen.getByRole('list', { name: 'Choreography queue' });
+    const upcoming = within(queue).getAllByRole('listitem')[1]!;
+    expect(upcoming.textContent).toContain('Sprintcue · Track 3');
+    expect(within(upcoming).getByLabelText('Time until this starts').textContent).toBe('in 4:15');
+  });
+
   it('still ends at the last cue of the class', async () => {
     await renderLive({
       ...payload,
