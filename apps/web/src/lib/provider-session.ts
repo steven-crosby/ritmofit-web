@@ -16,6 +16,16 @@ let signingOut: Promise<void> | undefined;
 let pendingConsents = 0;
 let cancelledConsents = 0;
 
+// The MusicKit consent sheet cannot be cancelled from JS. A reload discards
+// its page-level singleton; keep the sign-out marker for the replacement page.
+export class AppleConsentReloadRequired extends Error {
+  constructor() {
+    super(
+      'Close the previous Apple Music sign-in window and reload this page before connecting again.',
+    );
+  }
+}
+
 function rememberAppleSignOut(needed: boolean) {
   needsAppleSignOut = needed;
   try {
@@ -31,6 +41,11 @@ function rememberAppleSignOut(needed: boolean) {
 export function finishAppleSignOut(
   instance: Pick<MusicKitInstance, 'unauthorize' | 'isAuthorized'>,
 ) {
+  if (cancelledConsents > 0) throw new AppleConsentReloadRequired();
+  return clearAppleGrant(instance);
+}
+
+function clearAppleGrant(instance: Pick<MusicKitInstance, 'unauthorize' | 'isAuthorized'>) {
   if (signingOut) return signingOut;
   if (!needsAppleSignOut) {
     try {
@@ -40,12 +55,14 @@ export function finishAppleSignOut(
     }
   }
   if (!instance.isAuthorized) {
-    rememberAppleSignOut(false);
+    if (cancelledConsents === 0) rememberAppleSignOut(false);
     return;
   }
   signingOut = Promise.resolve()
     .then(() => instance.unauthorize())
-    .then(() => rememberAppleSignOut(false))
+    .then(() => {
+      if (cancelledConsents === 0) rememberAppleSignOut(false);
+    })
     .finally(() => {
       signingOut = undefined;
     });
@@ -56,9 +73,6 @@ export async function authorizeAppleSession(
   instance: Pick<MusicKitInstance, 'authorize' | 'unauthorize' | 'isAuthorized'>,
 ) {
   const session = appleSession;
-  if (cancelledConsents > 0) {
-    throw new Error('Close the previous Apple Music sign-in window, then try again.');
-  }
   const cleanup = finishAppleSignOut(instance);
   if (cleanup) {
     await cleanup;
@@ -89,7 +103,7 @@ export function endProviderSession(provider?: Provider) {
     rememberAppleSignOut(true);
     try {
       const instance = window.MusicKit?.getInstance();
-      if (instance) return finishAppleSignOut(instance);
+      if (instance) return clearAppleGrant(instance);
     } catch {
       // Retry when MusicKit is next configured, including after a reload.
     }

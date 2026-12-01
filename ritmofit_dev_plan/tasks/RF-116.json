@@ -50,6 +50,12 @@
       "ref": "apps/web/src/lib/provider-session.test.ts",
       "summary": "162 focused tests passed across provider teardown, Spotify playback, Apple consent and playback, the connection dialog and Live session loss. The SDK calls use test doubles.",
       "checkedOn": "2026-12-01"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/lib/use-provider-connect.test.tsx",
+      "summary": "An abandoned consent after explicit sign-out offers Reload page instead of reopening the blocked prompt. A late token is discarded; a fresh page clears a restored grant before authorizing again.",
+      "checkedOn": "2026-12-01"
     }
   ],
   "resolution": "Password reset revokes existing sessions. Explicit Sign out tears down both browser provider sessions, and confirmed Disconnect clears the selected service. Involuntary session loss preserves Live and its providers.",

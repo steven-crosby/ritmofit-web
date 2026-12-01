@@ -60,3 +60,30 @@ it('retries a failed SDK sign-out before trusting a remembered grant', async () 
   await finishAppleSignOut(instance);
   expect(instance.unauthorize).toHaveBeenCalledTimes(2);
 });
+
+it('recovers from an abandoned consent by reloading, clearing the restored grant before reuse', async () => {
+  vi.resetModules();
+  const before = await import('./provider-session.js');
+  const previous = {
+    isAuthorized: false,
+    authorize: vi.fn(() => new Promise<string>(() => {})),
+    unauthorize: vi.fn(async () => {}),
+  };
+  vi.stubGlobal('MusicKit', { getInstance: () => previous });
+  void before.authorizeAppleSession(previous);
+  before.endProviderSession();
+  await expect(before.authorizeAppleSession(previous)).rejects.toThrow(/reload this page/i);
+  expect(previous.authorize).toHaveBeenCalledOnce();
+
+  // A new page has a fresh SDK but can see a grant restored from browser storage.
+  vi.resetModules();
+  const after = await import('./provider-session.js');
+  const restored = {
+    isAuthorized: true,
+    authorize: vi.fn(async () => 'new-token'),
+    unauthorize: vi.fn(async () => {}),
+  };
+  await after.finishAppleSignOut(restored);
+  expect(restored.unauthorize).toHaveBeenCalledOnce();
+  await expect(after.authorizeAppleSession(restored)).resolves.toBe('new-token');
+});

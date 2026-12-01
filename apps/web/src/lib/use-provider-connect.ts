@@ -1,4 +1,8 @@
-import { authorizeAppleSession } from './provider-session.js';
+import {
+  AppleConsentReloadRequired,
+  authorizeAppleSession,
+  finishAppleSignOut,
+} from './provider-session.js';
 import { useEffect, useRef, useState } from 'react';
 import type { Provider } from '@ritmofit/shared';
 import { connectAppleMusic, connectProvider, getAppleMusicConfig } from './api.js';
@@ -11,6 +15,7 @@ export interface ConnectionOperation {
   stage: ConnectionStage;
   slow: boolean;
   error?: string;
+  reloadRequired?: boolean;
 }
 
 /** One operation for a surface, shared by its service cards or dialog rows. */
@@ -100,6 +105,12 @@ export function useProviderConnect({
           // Consent opens from a fresh explicit tap, after SDK/network preparation.
           return;
         }
+        const cleanup = finishAppleSignOut(instance.current);
+        if (cleanup) {
+          await cleanup;
+          if (isCurrent()) setOperation({ provider, stage: 'ready', slow: false });
+          return;
+        }
         if (onPrepared?.(instance.current)) {
           setOperation(null);
           return;
@@ -132,6 +143,7 @@ export function useProviderConnect({
           provider,
           stage: previous?.stage ?? 'preparing',
           slow: false,
+          reloadRequired: e instanceof AppleConsentReloadRequired,
           error: (e instanceof Error ? e.message.trim() : '') || 'Could not connect. Try again.',
         }));
       }
