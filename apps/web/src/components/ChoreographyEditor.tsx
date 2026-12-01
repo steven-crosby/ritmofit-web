@@ -631,7 +631,7 @@ export function CuesSection({
       // Always send the builder fields (including null) so a cleared duration,
       // BPM, intensity, note, or color persists. An omitted field would leave
       // the old value. The anchor is the exception: it is sent only when edited.
-      await updateCue(editingId, {
+      const confirmed = await updateCue(editingId, {
         anchorMs: sentAnchorMs,
         text: editText.trim(),
         durationMs: editDuration.value,
@@ -641,6 +641,10 @@ export function CuesSection({
         color: editColor,
       });
       if (!active.current) return;
+      // The PATCH returns the stored row. Invalidate reads begun before its
+      // acknowledgement, and keep this baseline even if the next list GET fails.
+      loadRevision.current++;
+      setCues((rows) => rows?.map((row) => (row.id === confirmed.id ? confirmed : row)) ?? null);
       // A row kept open by a newer edit now compares against the saved clock, so
       // typing the pre-save value back is a change and is sent.
       if (anchor.revision.current === submittedClock) anchor.reset();
@@ -1256,12 +1260,16 @@ export function MovesSection({
       // Switching the reference nulls the others to hold the at-most-one invariant
       // (the server re-checks the merged result).
       // The anchor is sent only when edited.
-      await updatePlacedMove(editingId, {
+      const confirmed = await updatePlacedMove(editingId, {
         anchorMs: sentAnchorMs,
         intensity: editIntensity === '' ? null : editIntensity,
         ...refFields(editPick, editCustom),
       });
       if (!active.current) return;
+      // The PATCH returns the stored row. Invalidate reads begun before its
+      // acknowledgement, and keep this baseline even if the next list GET fails.
+      loadRevision.current++;
+      setMoves((rows) => rows?.map((row) => (row.id === confirmed.id ? confirmed : row)) ?? null);
       // A row kept open by a newer edit now compares against the saved clock, so
       // typing the pre-save value back is a change and is sent.
       if (anchor.revision.current === submittedClock) anchor.reset();

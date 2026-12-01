@@ -35,6 +35,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/846",
       "summary": "The near-end cue test failed before the fix. All 101 focused cases passed after the fix, including RF-90, reload timing and Snap to beat. The web build passed at 179.90 kB gzip.",
       "checkedOn": "2026-12-01"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/CuesSection.test.tsx",
+      "summary": "Fix round 1: cue and move regressions failed when the list read failed after an acknowledged PATCH. The editor now applies the returned row immediately and preserves edits typed while saving. All 103 focused cases passed.",
+      "checkedOn": "2026-12-01"
     }
   ],
   "resolution": "Untouched cue, move and section clocks validate against their stored milliseconds. The inspector follows refreshed clocks, preserves an active edit, and shares each confirmed choreography refresh with the parent payload update.",

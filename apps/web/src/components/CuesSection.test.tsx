@@ -692,6 +692,28 @@ describe('CuesSection — list refresh after a write', () => {
 });
 
 describe('CuesSection — the seed follows a save that keeps the row open (RF-90)', () => {
+  it('preserves a clock typed back while saving when the post-write list read fails', async () => {
+    const saved = (anchorMs: number) => cue('cue-1', 'Climb', { anchorMs });
+    vi.mocked(api.listCues)
+      .mockResolvedValueOnce([saved(10000)])
+      .mockRejectedValue(new Error('Refresh unavailable'));
+    const request = deferred<Awaited<ReturnType<typeof api.updateCue>>>();
+    vi.mocked(api.updateCue).mockReturnValueOnce(request.promise).mockResolvedValue(saved(10000));
+    render(<CuesSection classTrackId="ct-1" durationMs={240000} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit cue Climb' }));
+    const time = screen.getAllByLabelText('Cue time (m:ss)')[0] as HTMLInputElement;
+    const save = screen.getByRole('button', { name: 'Save' });
+    fireEvent.change(time, { target: { value: '0:20' } });
+    fireEvent.click(save);
+    fireEvent.change(time, { target: { value: '0:10' } });
+    await act(async () => request.resolve(saved(20000)));
+    expect((await screen.findByRole('alert')).textContent).toBe('Refresh unavailable');
+    expect(time.value).toBe('0:10');
+    fireEvent.click(save);
+    await waitFor(() => expect(api.updateCue).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.updateCue).mock.calls[1]![1].anchorMs).toBe(10000);
+  });
+
   it('sends a clock typed back to its pre-save value', async () => {
     vi.mocked(api.listCues).mockResolvedValue([cue('cue-1', 'Climb', { anchorMs: 10000 })]);
     let resolveFirst!: (value: never) => void;
