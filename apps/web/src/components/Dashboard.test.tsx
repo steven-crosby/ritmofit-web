@@ -2741,6 +2741,43 @@ describe('Music remembers the last service and view (RF-137)', () => {
     expect(pressed('Playlists')).toBe('true');
   });
 
+  it('opens the returned Music service once, even when a different service was remembered', async () => {
+    window.localStorage.setItem(
+      'ritmofit:music-view:v1',
+      JSON.stringify({ userId: 'me', provider: 'apple_music', kind: 'songs' }),
+    );
+    vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection(), apple()]);
+    rememberConnectionReturn({ userId: 'me', destination: 'music', provider: 'spotify' });
+    window.history.replaceState(null, '', '/?connected=spotify');
+    renderDashboard();
+    fireEvent.click(await screen.findByRole('button', { name: 'Close connections dialog' }));
+    await waitFor(() => expect(pressed(/^Spotify,/)).toBe('true'));
+    expect(pressed('Playlists')).toBe('true');
+
+    await selectMusicService('Apple Music');
+    fireEvent.click(screen.getByRole('button', { name: 'Classes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Music' }));
+    await waitFor(() => expect(pressed(/^Apple Music,/)).toBe('true'));
+  });
+
+  it.each([{ expiresAt: 1 }, { reauthRequired: true }])(
+    'keeps a remembered service with a reconnectable account (%j)',
+    async (state: { expiresAt?: number; reauthRequired?: boolean }) => {
+      window.localStorage.setItem(
+        'ritmofit:music-view:v1',
+        JSON.stringify({ userId: 'me', provider: 'soundcloud', kind: 'songs' }),
+      );
+      vi.mocked(api.listConnections).mockResolvedValue([
+        spotifyConnection(),
+        { ...spotifyConnection(), id: 'conn-sc', provider: 'soundcloud', ...state },
+      ]);
+      renderDashboard();
+      fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
+      await screen.findByRole('button', { name: 'Reconnect SoundCloud' });
+      await waitFor(() => expect(pressed('SoundCloud')).toBe('true'));
+    },
+  );
+
   it('falls back to a connected service when the remembered one is disconnected', async () => {
     window.localStorage.setItem(
       'ritmofit:music-view:v1',
