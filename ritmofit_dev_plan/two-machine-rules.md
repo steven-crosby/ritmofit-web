@@ -60,7 +60,7 @@ comment, and it lasts until the owner ends it. The Air's retirement ended the 20
   and neither machine owns a repo. Whichever conductor the owner is working with plans and decides with the owner, and works in
   either repo. It takes any unclaimed RF task in either repo, and finishes PRs under the usual owner
   permissions, without first asking the other.
-  - **Claiming.** A task is claimed by its draft PR (web `AGENTS.md` › "Task sync"), not by a
+  - **Claiming.** A task is claimed by its open work PR, from draft through review (for web, use the pre- and post-open check in `AGENTS.md` › "Task sync"), not by a
     message. In a pre-approved batch, the pre-approval issue's queue is the claim for its items
     (§7.4), and the other conductor leaves them alone until the issue is closed. If both conductors claim the same task, the later claim closes its draft PR, says so
     to the other, and leaves the record to the first.
@@ -189,7 +189,7 @@ with exactly that text after the owner's yes, before the window opens.
 Check each item while planning, and note the result in the issue. An item is eligible only if it
 passes all five checks:
 
-- **Unclaimed.** No open draft PR, in-progress RF record or other open pre-approval issue (in
+- **Unclaimed.** No open work PR, in-progress RF record or other open pre-approval issue (in
   either repo) claims it.
 - **No plan needed, or a plan the owner confirmed.** It isn't substantial work that `AGENTS.md` says
   needs a confirmed plan, or its plan is confirmed in the owner's own words quoted in the issue.
