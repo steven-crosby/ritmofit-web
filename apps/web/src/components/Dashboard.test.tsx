@@ -6193,6 +6193,22 @@ describe('Dashboard URLs (RF-129)', () => {
     await waitFor(() => expect(window.location.pathname).toBe(`/classes/${ride.id}`));
   });
 
+  it('shows the original run-payload error on a failed Live restore without retrying (RF-207)', async () => {
+    const ride = makeClass('Sunset climb');
+    stubClass(ride);
+    vi.mocked(api.getRunPayload)
+      .mockRejectedValueOnce(new Error('The run payload could not be loaded.'))
+      .mockResolvedValue(runnable(ride));
+    window.history.replaceState(null, '', `/classes/${ride.id}/live`);
+
+    renderDashboard();
+
+    expect(await screen.findByText('The run payload could not be loaded.')).toBeTruthy();
+    expect(api.getRunPayload).toHaveBeenCalledExactlyOnceWith(ride.id);
+    expect(window.location.pathname).toBe(`/classes/${ride.id}`);
+    expect(isLiveActive()).toBe(false);
+  });
+
   it('keeps Live on Back, so an edge swipe mid-class does not end it', async () => {
     const ride = makeClass('Sunset climb');
     stubClass(ride);
@@ -6269,11 +6285,15 @@ describe('Dashboard URLs (RF-129)', () => {
   it('shows the open class again on Back from Account, without refetching it (RF-195)', async () => {
     const ride = makeClass('Sunset climb');
     stubClass(ride);
-    vi.mocked(api.getRunPayload).mockRejectedValue(new Error('no payload'));
+    vi.mocked(api.getRunPayload).mockResolvedValueOnce(runnable(ride));
+    vi.mocked(api.getRunPayload).mockRejectedValue(new Error('Could not run this class.'));
     renderDashboard();
     fireEvent.click(await screen.findByRole('button', { name: /^Sunset climb$/ }));
     await screen.findByRole('heading', { name: 'Sunset climb' });
-    await waitFor(() => expect(api.listClassTracks).toHaveBeenCalledTimes(1));
+    const run = screen.getByRole('button', { name: /Run live/ });
+    await waitFor(() => expect(run).toHaveProperty('disabled', false));
+    fireEvent.click(run);
+    await screen.findByText('Could not run this class.');
     fireEvent.click(screen.getByRole('button', { name: 'Account' }));
     expect(window.location.pathname).toBe('/account');
     const reads = {
@@ -6289,6 +6309,7 @@ describe('Dashboard URLs (RF-129)', () => {
       'page',
     );
     expect(window.location.pathname).toBe(`/classes/${ride.id}`);
+    expect(screen.queryByText('Could not run this class.')).toBeNull();
     expect(vi.mocked(api.getClass).mock.calls.length).toBe(reads.getClass);
     expect(vi.mocked(api.listClassTracks).mock.calls.length).toBe(reads.tracks);
     expect(vi.mocked(api.getRunPayload).mock.calls.length).toBe(reads.payload);

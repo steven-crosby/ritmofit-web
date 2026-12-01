@@ -488,9 +488,8 @@ export function Dashboard({
   // reorder) never unmounts the workspace — preserving grip focus and the reorder
   // announcement. Only use it to refresh the class already open, never to switch.
   //
-  // Resolves to the run payload this read published (null when it could not be
-  // read), or undefined when the read was dropped as stale, so a caller that
-  // needs the payload next (a refreshed /live path) does not fetch it twice.
+  // Return the settled run-payload read to Live restore so either its value or
+  // its original error can be reused. A discarded read returns undefined.
   const loadDetail = useCallback(
     async (
       classId: string,
@@ -499,7 +498,7 @@ export function Dashboard({
         owner?: DetailWorkspaceOwner | null;
         origin?: DetailRefreshOrigin;
       },
-    ): Promise<RunPayload | null | undefined> => {
+    ): Promise<PromiseSettledResult<RunPayload> | undefined> => {
       const requestedOwner = opts?.silent ? opts.owner : detailWorkspace.current;
       const owner = detailWorkspace.current;
       // A successful mutation from the session suspended by Live may complete
@@ -547,7 +546,7 @@ export function Dashboard({
           requestId,
           error: message,
         });
-        return;
+        return payloadResult;
       }
 
       // Restore retry focus after the fresh detail commits: its selected song
@@ -572,7 +571,7 @@ export function Dashboard({
         ? cardSummaryFromPayload(payload)
         : { trackCount: tracksResult.value.length };
       setClasses((prev) => prev.map((c) => (c.id === classId ? { ...c, ...summary } : c)));
-      return payload;
+      return payloadResult;
     },
     [],
   );
@@ -765,6 +764,7 @@ export function Dashboard({
     initialRoute.kind === 'class' || initialRoute.kind === 'class-live',
   );
   const restoreRequest = useRef(0);
+  const appliedPath = useRef(pathname);
   // Re-runs the writer once a restore settles: a click during the restore (Back to
   // Classes, say) changed state while the writer was holding the path.
   const [restoreEpoch, settleRestore] = useReducer((n: number) => n + 1, 0);
@@ -795,32 +795,20 @@ export function Dashboard({
         }
         if (stale()) return;
         const loaded = await openClass(cls);
-        if (stale() || !toLive) return;
-        const requestId = ++liveRequestId.current;
-        pendingLiveRequest.current = { classId, requestId };
-        const owner = detailWorkspace.current;
-        try {
-          // The detail read already fetched the run payload; fetch again only when
-          // it could not (its error is the one to show).
-          const payload = loaded ?? (await getRunPayload(classId));
-          if (stale() || requestId !== liveRequestId.current || owner !== detailWorkspace.current)
-            return;
-          const blocked = runBlockedMessage(payload);
-          if (blocked) {
-            setError(blocked);
-            navigate(`/classes/${classId}`, { replace: true });
+        if (stale() || !toLive || !loaded) return;
+        if (loaded.status === 'fulfilled') {
+          const blocked = runBlockedMessage(loaded.value);
+          if (!blocked) {
+            restoringRoute.current = false;
+            enterLive(loaded.value);
             return;
           }
-          restoringRoute.current = false;
-          enterLive(payload);
-        } catch (e) {
-          if (stale()) return;
-          setError(errMessage(e));
-          navigate(`/classes/${classId}`, { replace: true });
-        } finally {
-          if (pendingLiveRequest.current?.requestId === requestId)
-            pendingLiveRequest.current = null;
-        }
+          setError(blocked);
+        } else setError(errMessage(loaded.reason));
+        // The detail read already handled this class. Treat the fallback as a
+        // path we wrote, even if React hasn't published the selected class yet.
+        appliedPath.current = `/classes/${classId}`;
+        navigate(appliedPath.current, { replace: true });
       } finally {
         if (!stale()) {
           restoringRoute.current = false;
@@ -866,7 +854,6 @@ export function Dashboard({
   }, [destination, selectedId, liveClassId, routeProblem, restoreEpoch]);
 
   // The reader: a path this component did not write (Back/Forward).
-  const appliedPath = useRef(pathname);
   useEffect(() => {
     if (appliedPath.current === pathname) return;
     appliedPath.current = pathname;
@@ -898,6 +885,7 @@ export function Dashboard({
           liveRequestId.current += 1;
           if (detailWorkspace.current?.classId !== classId)
             detailWorkspace.current = { classId, session: {} };
+          setError(null);
           setDestination('classes');
           return;
         }

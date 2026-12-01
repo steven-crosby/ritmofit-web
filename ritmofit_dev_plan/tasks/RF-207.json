@@ -3,7 +3,7 @@
   "id": "RF-207",
   "title": "RF-195 final-review follow-ups: Back reshow clears page errors, one run-payload read on a failed /live restore, one Apple error read",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "A refreshed /classes/<id>/live whose detail read could not get the run payload shows that read’s error instead of sending a second run-payload request for it.",
     "App reads a failed Apple sign-in code once per page load (for example a ref captured on the first sign-in render), so showing it no longer depends on Login having captured it before the code is stripped."
   ],
-  "nextAction": "Codex cloud is reproducing the three approved RF-195 follow-ups on fix/rf-207-navigation-recovery before implementation and independent review.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -20,8 +20,26 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/728#issuecomment-6691335377",
       "summary": "Final review of fe07411: one significant finding fixed in #728; these three logged as non-blocking.",
       "checkedOn": "2026-11-06"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/830",
+      "summary": "Scoped web implementation and regression coverage for all three RF-195 follow-ups.",
+      "checkedOn": "2026-11-30"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "Focused regressions failed before the fix and passed after it: Back clears the page error without reading the class again, and failed Live restore shows the original error after exactly one payload read and stays in Builder.",
+      "checkedOn": "2026-11-30"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/App.test.tsx",
+      "summary": "Focused regression failed before the fix and passed after it: the callback error survives a form remount after URL cleanup and does not carry into a later sign-in visit.",
+      "checkedOn": "2026-11-30"
     }
   ],
-  "resolution": null,
+  "resolution": "Back and Forward clear stale page errors when reshowing the loaded class. Failed Live restore reuses the original detail-read error and stays in Builder. App retains the Apple callback error for the current sign-in visit after removing it from the URL.",
   "followUps": []
 }
