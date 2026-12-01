@@ -14,6 +14,7 @@ import {
   PROVIDER_QUOTA_EXCEEDED_MESSAGE,
 } from './lib/music/provider-quota.js';
 import { healthHttpStatus, readHealth } from './lib/health.js';
+import { stripSessionCookies } from './middleware/auth.js';
 import { authRoutes } from './routes/auth.js';
 import { classRoutes } from './routes/classes.js';
 import { classTrackRoutes } from './routes/class-tracks.js';
@@ -35,6 +36,7 @@ import { playlistImportRoutes } from './routes/playlist-import.js';
 export type { Env } from './lib/types.js';
 
 const app = new Hono<AppEnv>();
+app.use(`/api/${API_VERSION}/*`, stripSessionCookies);
 
 // Baseline browser security headers on every Worker response (the API + health;
 // the SPA/static assets are served by the [assets] handler, which the Worker does

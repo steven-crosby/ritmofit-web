@@ -3,7 +3,7 @@
   "id": "RF-181",
   "title": "Session middleware cleanups after RF-177/RF-178: refresh short-circuit, explicit cookie strip, per-cookie copies, gate mounts",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -14,7 +14,7 @@
     "The per-cookie Response copy via c.header is removed or justified (moot if no session cookie is forwarded).",
     "conventions.md and authorization.md lines touched by #705 are re-wrapped to the file width."
   ],
-  "nextAction": "Implement the owner-approved RF-181 middleware and regression checks on fix/rf-181-session-refresh.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -28,8 +28,26 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/703",
       "summary": "Deferred RF-177 review items: per-cookie Response copies via c.header and the session gate mounted on about 14 routers.",
       "checkedOn": "2026-11-02"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/840",
+      "summary": "RF-181 work PR and review.",
+      "checkedOn": "2026-12-01"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/src/middleware/auth.test.ts",
+      "summary": "All seven tests passed. Before implementation three failed. Stacked ordinary lookups resolve once; explicit refresh resolves again. Both successful and unauthorized responses filter session tokens, retaining unrelated cookies and their attributes.",
+      "checkedOn": "2026-12-01"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/native-session.integration.test.ts",
+      "summary": "Nineteen native-session checks passed, including an aged D1 row extended behind an earlier read-only gate. All 39 cases across native session, auth profile, reset and provider callback passed with #836 at a8402f3b applied in a separate checkout.",
+      "checkedOn": "2026-12-01"
     }
   ],
-  "resolution": null,
+  "resolution": "Explicit refresh resolves and extends a due session even after an identity lookup. Versioned REST responses filter Better Auth session tokens, preserving all other cookies. Router-local identity gates intentionally protect independently mounted routes and reuse one read-only resolution.",
   "followUps": []
 }
