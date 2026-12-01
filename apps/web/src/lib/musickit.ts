@@ -12,6 +12,7 @@
  * and an Apple Music subscriber consenting in a browser, so this path is exercised
  * by live verification, not the headless test suite.
  */
+import { finishAppleSignOut } from './provider-session.js';
 import type { AppleMusicClientConfig } from '@ritmofit/shared';
 import { playbackTimingEnabled } from './playback/start-timing.js';
 
@@ -324,6 +325,7 @@ export interface MusicKitInstance {
   readonly isAuthorized: boolean;
   /** Prompt Apple's consent surface; resolves with the Music-User-Token. */
   authorize(): Promise<string>;
+  unauthorize(): Promise<void>;
   /** Load a queue; `song`/`songs` are catalog ids, `startTime` is seconds. */
   setQueue(options: MusicKitSetQueueOptions): Promise<unknown>;
   play(): Promise<void>;
@@ -494,5 +496,7 @@ export async function configureMusicKit(
 
 /** Prepare without queuing music; consent belongs to a subsequent explicit tap. */
 export async function prepareAppleMusic(config: AppleMusicClientConfig): Promise<MusicKitInstance> {
-  return configureMusicKit(await loadMusicKit(), config);
+  const instance = await configureMusicKit(await loadMusicKit(), config);
+  await finishAppleSignOut(instance);
+  return instance;
 }

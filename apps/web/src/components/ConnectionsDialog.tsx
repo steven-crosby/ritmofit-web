@@ -18,6 +18,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { type MusicConnectionView, type Provider } from '@ritmofit/shared';
+import { endProviderSession } from '../lib/provider-session.js';
 import { listConnections, disconnectProvider } from '../lib/api.js';
 import { errMessage } from '../lib/errors.js';
 import { useProviderConnect } from '../lib/use-provider-connect.js';
@@ -101,6 +102,13 @@ export function ConnectionsDialog({
     setError(null);
     try {
       await disconnectProvider(provider);
+      // Revocation is already recorded server-side. Refresh even if the
+      // browser SDK refuses to finish, and retry cleanup before the next use.
+      void endProviderSession(provider)?.catch(() =>
+        setError(
+          'The connection was removed. Browser sign-out will retry next time Apple Music opens.',
+        ),
+      );
       setConfirming(null);
       await refresh();
       onConnectionsChanged?.();

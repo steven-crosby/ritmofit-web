@@ -85,6 +85,9 @@ class FakeInstance implements MusicKitInstance {
   constructor(isAuthorized = true) {
     this.isAuthorized = isAuthorized;
   }
+  async unauthorize() {
+    this.isAuthorized = false;
+  }
   authorize(): Promise<string> {
     this.calls.push('authorize');
     this.isAuthorized = true;

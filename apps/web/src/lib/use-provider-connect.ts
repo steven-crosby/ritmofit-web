@@ -1,7 +1,8 @@
+import { authorizeAppleSession } from './provider-session.js';
 import { useEffect, useRef, useState } from 'react';
 import type { Provider } from '@ritmofit/shared';
 import { connectAppleMusic, connectProvider, getAppleMusicConfig } from './api.js';
-import { prepareAppleMusic, type MusicKitInstance } from './musickit.js';
+import type { MusicKitInstance } from './musickit.js';
 import { providerLabel } from './providers.js';
 
 export type ConnectionStage = 'preparing' | 'ready' | 'authorizing' | 'saving' | 'redirecting';
@@ -84,6 +85,8 @@ export function useProviderConnect({
           stage('preparing');
           const config = await getAppleMusicConfig(controller.signal);
           if (!isCurrent()) return;
+          const { prepareAppleMusic } = await import('./musickit.js');
+          if (!isCurrent()) return;
           const prepared = await prepareAppleMusic(config);
           if (!isCurrent()) return;
           instance.current = prepared;
@@ -102,7 +105,7 @@ export function useProviderConnect({
           return;
         }
         stage('authorizing', 60_000);
-        const consent = instance.current.authorize();
+        const consent = authorizeAppleSession(instance.current);
         const token = await consent;
         if (!isCurrent()) return;
         if (!token) throw new Error('Apple Music authorization was cancelled.');
