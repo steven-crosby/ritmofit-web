@@ -139,7 +139,13 @@ placedMoveRoutes.patch('/class-track-moves/:id', async (c) => {
     nameOverride: 'nameOverride' in body ? (body.nameOverride ?? null) : existing!.nameOverride,
     intensity: 'intensity' in body ? (body.intensity ?? null) : existing!.intensity,
   };
-  placeClassTrackMoveSchema.parse(merged);
+  const proposed = placeClassTrackMoveSchema.safeParse(merged);
+  if (!proposed.success) {
+    // Only blame the patch if the stored placement was valid. Checking the
+    // proposed values first also lets a caller repair a previously invalid row.
+    serializeClassTrackMove(existing!);
+    throw proposed.error;
+  }
   await assertValidMoveRefs(db, me, merged.moveId, merged.userMoveId);
   await assertAnchorWithinTrack(db, classTrackId, merged.anchorMs);
 
