@@ -1,4 +1,7 @@
 import { spawnSync } from 'node:child_process';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const repoRoot = decodeURIComponent(new URL('../../../..', import.meta.url).pathname);
@@ -43,5 +46,29 @@ describe('scripts/deploy.sh guards', () => {
       expect(output).toContain(`self-check ok: ${check}`);
     }
     expect(output).not.toMatch(/SUPER_SECRET|ALSO_DO_NOT_PRINT|SECRET_BODY|SECRET_COOKIE/);
+  }, 70_000);
+
+  it('rejects a worktree created at the parent of the requested commit', () => {
+    const fixture = mkdtempSync(join(tmpdir(), 'ritmo-deploy-mutant-'));
+    try {
+      cpSync(join(repoRoot, 'scripts'), fixture, { recursive: true });
+      const path = join(fixture, 'deploy.sh');
+      const source = readFileSync(path, 'utf8');
+      const checkout = 'git worktree add --detach "$wt" "$sha"';
+      expect(source).toContain(checkout);
+      writeFileSync(path, source.replace(checkout, 'git worktree add --detach "$wt" "$sha~1"'));
+
+      const result = spawnSync('bash', [path, '--self-check'], {
+        cwd: repoRoot,
+        encoding: 'utf8',
+        timeout: 65_000,
+      });
+      const output = `${result.stdout}\n${result.stderr}`;
+      expect(result.status, output).toBe(1);
+      expect(output).toContain('self-check FAIL: git guard and /tmp worktree');
+      expect(output).toMatch(/^self-check failed: 1$/m);
+    } finally {
+      rmSync(fixture, { recursive: true, force: true });
+    }
   }, 70_000);
 });

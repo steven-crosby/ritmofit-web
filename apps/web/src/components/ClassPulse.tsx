@@ -15,13 +15,6 @@ const HEIGHT: Record<NonNullable<ClassPulseModel['segments'][number]['effort']>,
   all_out: 88,
 };
 
-const EFFORT_LABEL = {
-  easy: 'easy',
-  mod: 'moderate',
-  hard: 'hard',
-  all_out: 'all out',
-} as const;
-
 /** Zone words, so the legend reads in the same vocabulary as the inspector. */
 const EFFORT_ZONE_LABEL = {
   easy: 'Z1 Build',
@@ -87,27 +80,18 @@ export function ClassPulseView({
 }) {
   const unscoredPatternId = `class-pulse-unscored-${useId().replaceAll(':', '')}`;
   const coverage = classPulseCoverageLabel(model);
-  // The arc in words describes what is DRAWN, not the stored zones — on an
-  // unshaped class those disagree, and the picture is what the reader is asking
-  // about. An unscored track says so, because its height is derived but its
-  // effort genuinely is not known.
-  const effortArc = model.segments
-    .map((segment) =>
-      segment.effort
-        ? EFFORT_LABEL[segment.shapeEffort ?? segment.effort]
-        : segment.shapeEffort
-          ? `unscored (drawn ${EFFORT_LABEL[segment.shapeEffort]})`
-          : 'unscored',
-    )
-    .join(', ');
-  const accessibleLabel =
-    model.state === 'empty'
-      ? 'Class Pulse is empty. Add tracks to derive the class shape.'
-      : `Class Pulse, ${
-          model.provisional
-            ? 'auto-shaped from track order and length'
-            : 'derived from track order, duration, and effort'
-        }: ${effortArc}. ${coverage}`;
+  // Count a continuous All Out stretch once, including adjacent move or track spans.
+  const zones = new Set(model.segments.map((segment) => segment.shapeEffort));
+  const peaks = model.segments.filter(
+    (segment, i) =>
+      segment.shapeEffort === 'all_out' && model.segments[i - 1]?.shapeEffort !== 'all_out',
+  ).length;
+  const zoneNames = (Object.keys(EFFORT_ZONE_LABEL) as (keyof typeof EFFORT_ZONE_LABEL)[])
+    .filter((zone) => zones.has(zone))
+    .map((zone) => EFFORT_ZONE_LABEL[zone]);
+  const duration =
+    totalDurationMs === undefined ? '' : `Duration ${formatDuration(totalDurationMs)}. `;
+  const accessibleLabel = `Class Pulse. ${duration}${coverage} ${zoneNames.join(', ')}. ${peaks} All Out ${peaks === 1 ? 'peak' : 'peaks'}.`;
 
   if (variant === 'sparkline') {
     return (

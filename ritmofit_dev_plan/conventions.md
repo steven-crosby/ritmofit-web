@@ -76,8 +76,9 @@
   stores the session cookie with no client-side expiry and keeps it alive by calling
   `POST /api/v1/auth/session` at launch and on foreground, which extends the session server-side
   and sets no cookie. It treats a 401 as signed out and discards its own cookie (the API never
-  sends a session cookie), and sends `Origin` (the API base URL's origin) on cookie-bearing `/api/auth/*` POSTs
-  other than sign-out. See `authorization.md` › "Sessions and CSRF" (RF-177, RF-178).
+  sends a session cookie), and sends `Origin` (the API base URL's origin) on cookie-bearing
+  `/api/auth/*` POSTs other than sign-out. See `authorization.md` › "Sessions and CSRF"
+  (RF-177, RF-178).
 
 ## Logging
 - Never log tokens, refresh tokens, `Authorization` headers, cookies, provider secrets, or Apple

@@ -235,7 +235,7 @@ export function renderBoard(tasks) {
     '**Status is not authorization.** A task, dependency, or green check never grants permission',
     'to commit, push, merge, deploy, send, delete, or access production data. **Ready** is the',
     "owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md ›",
-    '"Delegation And Merge Policy". An open draft PR moving a task to In progress is its claim.',
+    '"Delegation And Merge Policy". An open work PR holds its claim through review; pre-approved queues reserve their items.',
     '',
     'Evidence marked **recorded** is a carried-forward claim, not fresh verification.',
     'A checked PR proves its GitHub state, not product acceptance or production behavior.',

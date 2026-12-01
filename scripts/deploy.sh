@@ -956,58 +956,59 @@ EOF
     fi
   fi
 
-  local tmp wt sha dirty_err dirty_sha_err diverge_err
+  local tmp wt sha worktree_head worktree_status dirty_err dirty_sha_err diverge_err
   tmp="$(mktemp -d)"
   dirty_err="$(mktemp)"
   dirty_sha_err="$(mktemp)"
   diverge_err="$(mktemp)"
   (
-    set -euo pipefail
-    cd "$tmp"
+    # Bash ignores errexit in a subshell used as an && condition. Check each step.
+    cd "$tmp" || exit 1
     wt=""
     trap 'if [[ -n "${wt:-}" ]]; then git worktree remove --force "$wt" >/dev/null 2>&1 || true; fi' EXIT
-    git init -b main >/dev/null
-    git config user.email deploy-selfcheck@example.com
-    git config user.name deploy-selfcheck
-    echo a >a.txt
-    git add a.txt
-    git commit -m init >/dev/null
-    git update-ref refs/remotes/origin/main HEAD
+    git init -b main >/dev/null || exit 1
+    git config user.email deploy-selfcheck@example.com || exit 1
+    git config user.name deploy-selfcheck || exit 1
+    echo a >a.txt || exit 1
+    git add a.txt || exit 1
+    git commit -m init >/dev/null || exit 1
+    git update-ref refs/remotes/origin/main HEAD || exit 1
     if ! resolve_deploy_sha >/dev/null; then
       printf '%s\n' "clean origin/main was refused" >&2
       exit 1
     fi
-    echo dirty >dirty.txt
+    echo dirty >dirty.txt || exit 1
     if resolve_deploy_sha >/dev/null 2>"$dirty_err"; then
       printf '%s\n' "dirty tree was accepted" >&2
       exit 1
     fi
-    grep -q "not empty" "$dirty_err"
-    sha="$(git rev-parse HEAD)"
+    grep -q "not empty" "$dirty_err" || exit 1
+    sha="$(git rev-parse HEAD)" || exit 1
     if resolve_deploy_sha "$sha" >/dev/null 2>"$dirty_sha_err"; then
       printf '%s\n' "dirty tree with a sha was accepted" >&2
       exit 1
     fi
-    grep -q "not empty" "$dirty_sha_err"
-    git update-ref refs/remotes/origin/main HEAD~0
-    # Move origin/main off HEAD without a second commit by using an empty tree parent.
-    git commit --allow-empty -m second >/dev/null
-    git update-ref refs/remotes/origin/main HEAD~1
-    rm -f dirty.txt
+    grep -q "not empty" "$dirty_sha_err" || exit 1
+    # Advance HEAD while origin/main stays on the first commit.
+    git commit --allow-empty -m second >/dev/null || exit 1
+    rm -f dirty.txt || exit 1
     if resolve_deploy_sha >/dev/null 2>"$diverge_err"; then
       printf '%s\n' "diverged HEAD was accepted" >&2
       exit 1
     fi
-    grep -q "not origin/main" "$diverge_err"
+    grep -q "not origin/main" "$diverge_err" || exit 1
     if ! resolve_deploy_sha HEAD >/dev/null; then
       printf '%s\n' "clean tree with a sha was refused" >&2
       exit 1
     fi
-    wt="$(create_deploy_worktree HEAD)"
-    [[ "$(git -C "$wt" rev-parse HEAD)" == "$(git rev-parse HEAD)" ]]
-    [[ "$(git -C "$wt" status --porcelain)" == "" ]]
-    git worktree remove --force "$wt"
-    [[ ! -d "$wt" ]]
+    wt="$(create_deploy_worktree HEAD)" || exit 1
+    sha="$(git rev-parse HEAD)" || exit 1
+    worktree_head="$(git -C "$wt" rev-parse HEAD)" || exit 1
+    [[ "$worktree_head" == "$sha" ]] || exit 1
+    worktree_status="$(git -C "$wt" status --porcelain)" || exit 1
+    [[ -z "$worktree_status" ]] || exit 1
+    git worktree remove --force "$wt" || exit 1
+    [[ ! -d "$wt" ]] || exit 1
   ) && pass "git guard and /tmp worktree" || fail "git guard and /tmp worktree"
 
   PROP_SEQ=()

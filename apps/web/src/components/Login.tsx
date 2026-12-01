@@ -166,7 +166,7 @@ export function Login({
   const description =
     mode === 'signup'
       ? inviteOnly
-        ? 'Your name and email stay here if the invitation needs attention.'
+        ? 'Use the email your invitation was sent to.'
         : 'Create your personal instructor workspace.'
       : mode === 'forgot'
         ? 'We will send one secure reset link if the account exists.'
@@ -375,7 +375,7 @@ export function Login({
           >
             {mode === 'signin'
               ? inviteOnly
-                ? 'Need an invited account? Sign up'
+                ? 'Invited? Create your account.'
                 : 'Need an account? Sign up'
               : mode === 'forgot'
                 ? 'Back to sign in'
@@ -402,18 +402,15 @@ export function Login({
           <span className="font-display text-lg font-bold text-text-primary">Ritmo Studio</span>
         </div>
         <div className="w-full max-w-md">
-          <p className="rf-eyebrow">Your creative loop is waiting</p>
           <h2 className="mt-3 font-display text-2xl font-semibold tracking-tight text-text-primary">
             The room starts here.
           </h2>
           <p className="mt-3 font-ui text-sm leading-6 text-text-secondary">
-            Music, class shape, rehearsal, and Live—one private creator workspace.
+            Pick your music, write your cues, and rehearse before class.
           </p>
         </div>
         <p className="font-ui text-xs text-text-tertiary">
-          {inviteOnly
-            ? 'Private beta · invited instructors only · provider-authorized playback'
-            : 'Provider-authorized playback'}
+          Your music plays through your music service.
         </p>
       </section>
     </main>

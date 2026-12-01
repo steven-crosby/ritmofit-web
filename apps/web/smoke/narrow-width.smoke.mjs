@@ -182,13 +182,17 @@ async function openManualEntry(page) {
  */
 async function openLogin(page) {
   await page.locator('#marketing-signin-btn').click();
-  await page.getByRole('button', { name: /Need an (invited )?account\? Sign up/ }).waitFor({
-    timeout: 10000,
-  });
+  await page
+    .getByRole('button', { name: /^(Invited\? Create your account\.|Need an account\? Sign up)$/ })
+    .waitFor({
+      timeout: 10000,
+    });
 }
 
 async function fillSignup(page, email) {
-  await page.getByRole('button', { name: /Need an (invited )?account\? Sign up/ }).click();
+  await page
+    .getByRole('button', { name: /^(Invited\? Create your account\.|Need an account\? Sign up)$/ })
+    .click();
   await page.getByLabel('Name').fill('Smoke Tester');
   await page.getByLabel('Email').fill(email);
   await page.locator('#login-password').fill('smoke-pass-1234');
