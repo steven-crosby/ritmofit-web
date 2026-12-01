@@ -39,6 +39,12 @@
       "ref": "apps/api/test/response-validation.integration.test.ts",
       "summary": "Both mounted Worker regressions failed on the original code and passed with the fix. A corrupt stored track returns a generic 500 with one category-only log. Legacy profile images and unnamed publishers remain readable. All six auth-profile integration tests also passed, including the original invalid-input 422.",
       "checkedOn": "2026-12-01"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/response-validation.integration.test.ts",
+      "summary": "An unrelated PATCH to a plan block with invalid stored guidance returned 422 before the fix. The regression checks invalid stored guidance and malformed stored JSON return bounded 500s and leave the row untouched, while invalid caller guidance returns 422.",
+      "checkedOn": "2026-12-01"
     }
   ],
   "resolution": "Output schema failures reach the existing sanitized 500 handler. Read projections tolerate legacy non-URL profile images and empty publisher names. Request validation, shared schemas and storage are unchanged.",

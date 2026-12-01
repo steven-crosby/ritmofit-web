@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { classes, tracks, users } from '../src/db/schema.js';
+import { classes, classPlanBlocks, tracks, users } from '../src/db/schema.js';
 import { createDb } from '../src/lib/db.js';
 import { authed, signUpUser } from './helpers.js';
 
@@ -31,6 +31,50 @@ describe('response validation', () => {
     }
   });
 
+  it('attributes invalid plan-block guidance to its source before applying a patch', async () => {
+    const api = authed((await signUpUser()).cookie);
+    const created = await api('/api/v1/classes', {
+      method: 'POST',
+      body: JSON.stringify({ mode: 'scaffold', title: 'Ride', recipeId: 'cycle_30_v1' }),
+    });
+    expect(created.status).toBe(201);
+    const { id: classId } = await created.json<{ id: string }>();
+    const db = createDb(env);
+    const block = await db
+      .select()
+      .from(classPlanBlocks)
+      .where(eq(classPlanBlocks.classId, classId))
+      .get();
+    expect(block).toBeDefined();
+    const id = block!.id;
+    const patch = (body: object) =>
+      api(`/api/v1/plan-blocks/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+    const invalidInput = await patch({ guidance: { kind: 'unknown' } });
+    expect(invalidInput.status).toBe(422);
+    expect(await invalidInput.json()).toMatchObject({ error: { code: 'VALIDATION_ERROR' } });
+
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      for (const [guidanceJson, diagnostic] of [
+        ['{"kind":"private-stored-value"}', 'ResponseValidationError'],
+        ['private-malformed-json', 'Error'],
+      ] as const) {
+        await db.update(classPlanBlocks).set({ guidanceJson }).where(eq(classPlanBlocks.id, id));
+        const response = await patch({ label: 'Changed' });
+        expect(response.status).toBe(500);
+        expect(await response.json()).toEqual({
+          error: { code: 'INTERNAL_ERROR', message: 'An unexpected error occurred.' },
+        });
+        expect(log.mock.calls).toEqual([['Unhandled error:', diagnostic]]);
+        log.mockClear();
+      }
+    } finally {
+      log.mockRestore();
+    }
+    const stored = await db.select().from(classPlanBlocks).where(eq(classPlanBlocks.id, id)).get();
+    expect(stored?.label).toBe(block!.label);
+  });
+
   it('reads an existing non-URL profile image as absent and uses a neutral label for an unnamed publisher', async () => {
     const user = await signUpUser();
     const viewer = await signUpUser();
@@ -40,16 +84,14 @@ describe('response validation', () => {
       .update(users)
       .set({ imageUrl: 'legacy-image', displayName: '' })
       .where(eq(users.id, user.userId));
-    await db
-      .insert(classes)
-      .values({
-        id,
-        title: 'Published',
-        ownerUserId: user.userId,
-        visibility: 'public',
-        createdAt: 1,
-        updatedAt: 1,
-      });
+    await db.insert(classes).values({
+      id,
+      title: 'Published',
+      ownerUserId: user.userId,
+      visibility: 'public',
+      createdAt: 1,
+      updatedAt: 1,
+    });
     const api = authed(user.cookie);
     const read = await api('/api/v1/auth/me');
     expect(read.status).toBe(200);
