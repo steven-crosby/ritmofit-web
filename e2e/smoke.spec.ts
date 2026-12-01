@@ -306,7 +306,9 @@ async function checkPage(page: Page, where: string) {
 async function signUp(page: Page, email: string) {
   await page.goto('/');
   await page.locator('#marketing-signin-btn').click();
-  await page.getByRole('button', { name: /Need an (invited )?account\? Sign up/ }).click();
+  await page
+    .getByRole('button', { name: /^(Invited\? Create your account\.|Need an account\? Sign up)$/ })
+    .click();
   // RF-129: sign-in and sign-up have their own paths.
   await expect(page).toHaveURL(/\/sign-up$/);
   await page.getByLabel('Name').fill(NAME);

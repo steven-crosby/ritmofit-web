@@ -2972,7 +2972,7 @@ function MusicWorkspace({
       <div role="group" aria-label="Library" className="flex flex-wrap gap-2">
         {musicLibraryKinds(selectedProvider).map((kind) => {
           const kindLabel =
-            kind === 'playlists' ? 'Playlists' : kind === 'songs' ? 'Songs' : 'Catalog';
+            kind === 'playlists' ? 'Playlists' : kind === 'songs' ? 'Songs' : 'Search music';
           const selected = libraryKind === kind;
           return (
             <button
@@ -3709,7 +3709,7 @@ function AccountWorkspace({
 
       <div className="w-full min-w-0 overflow-hidden rounded-panel border border-border-subtle bg-bg-raised">
         <header className="border-b border-border-subtle p-5 sm:p-6">
-          <p className="rf-eyebrow">Personal workspace</p>
+          <p className="rf-eyebrow">Your account</p>
           <div className="mt-3 flex min-w-0 flex-wrap items-end justify-between gap-3">
             <div className="min-w-0">
               <h2 className="break-words font-display text-3xl font-semibold text-text-primary">
@@ -3892,8 +3892,7 @@ function AccountWorkspace({
                 Provider accounts
               </h3>
               <p className="mt-1 font-ui text-xs leading-5 text-text-tertiary">
-                Provider audio and authorization remain with the music service. Catalog, library,
-                and playback are separate capabilities.
+                See which services you can search, play music from, or use to open your library.
               </p>
             </div>
             <button
@@ -4133,19 +4132,17 @@ function MusicCarryPath({ source, destination }: { source: string; destination: 
   return (
     <div
       className="mb-4 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 rounded-control border border-interactive/20 bg-interactive/5 px-3 py-2 font-ui text-xs"
-      aria-label={`Source ${source}; destination ${destination}`}
+      aria-label={`From ${source} to ${destination}`}
     >
       <span className="min-w-0">
-        <span className="block text-[10px] uppercase tracking-wide text-text-tertiary">Source</span>
+        <span className="block text-[10px] uppercase tracking-wide text-text-tertiary">From</span>
         <strong className="block truncate font-semibold text-text-primary">{source}</strong>
       </span>
       <span aria-hidden className="text-interactive">
         →
       </span>
       <span className="min-w-0 text-right">
-        <span className="block text-[10px] uppercase tracking-wide text-text-tertiary">
-          Destination
-        </span>
+        <span className="block text-[10px] uppercase tracking-wide text-text-tertiary">To</span>
         <strong className="block truncate font-semibold text-text-primary">{destination}</strong>
       </span>
     </div>
@@ -4291,9 +4288,7 @@ function PlaylistBrowserDialog({
     >
       <div className="mb-5 flex items-start justify-between gap-4">
         <div>
-          <p className="font-ui text-xs uppercase tracking-wide text-text-tertiary">
-            Music sources
-          </p>
+          <p className="font-ui text-xs uppercase tracking-wide text-text-tertiary">Playlists</p>
           <h2 className="mt-1 font-display text-xl font-semibold text-text-primary">
             {selectedPlaylist ? selectedPlaylist.name : `${label} playlists`}
           </h2>
@@ -4372,7 +4367,7 @@ function PlaylistBrowserDialog({
       {selectedPlaylist ? (
         <div className="flex flex-col gap-3">
           <p className="font-ui text-xs text-text-secondary">
-            The playlist becomes the class blocks. The discipline sets the movement language.
+            Each song becomes a class block. Choose the type of class you teach.
           </p>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <button

@@ -1529,7 +1529,7 @@ describe('Dashboard class library states', () => {
     expect(screen.getByText('Press Preflight on the one you want.')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Account' }));
-    expect(await screen.findByText('Personal workspace')).toBeTruthy();
+    expect(await screen.findByText('Your account')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Provider accounts' })).toBeTruthy();
     expect(screen.queryByText('Workspace defaults')).toBeNull();
     expect(screen.queryByRole('link', { name: 'Preferences' })).toBeNull();
@@ -2278,7 +2278,7 @@ describe('Dashboard class library states', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm disconnect Spotify' }));
 
     expect(await screen.findByRole('button', { name: 'Spotify, Catalog only' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Catalog' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Search music' }));
     expect(screen.getByRole('searchbox', { name: 'Search Spotify catalog' })).toBeTruthy();
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: 'Open Recovery Ride' })).toBeNull(),
@@ -2559,7 +2559,7 @@ describe('Music tab library', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry Spotify library' }));
     await waitFor(() => expect(api.listConnections).toHaveBeenCalledTimes(2));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Catalog' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Search music' }));
     expect(screen.getByRole('searchbox', { name: 'Search Spotify catalog' })).toBeTruthy();
   });
 
@@ -2962,9 +2962,7 @@ describe('Dashboard Account status ledger', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Account' }));
 
     const musicSection = await waitFor(() => document.getElementById('account-music-connections')!);
-    expect(
-      within(musicSection).getAllByText(/Provider audio and authorization remain with the music/),
-    ).toHaveLength(1);
+    expect(within(musicSection).getAllByText(/See which services you can search/)).toHaveLength(1);
     const subNav = screen.getByRole('link', { name: 'Profile' }).closest('nav')!;
     // jsdom cannot measure layout: assert one flex row that scrolls, not a wrapping grid.
     expect(subNav.className).toContain('flex');
