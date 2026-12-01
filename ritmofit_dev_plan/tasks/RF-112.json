@@ -43,7 +43,7 @@
     {
       "kind": "test",
       "ref": "apps/api/test/response-validation.integration.test.ts",
-      "summary": "An unrelated PATCH to a plan block with invalid stored guidance returned 422 before the fix. The regression checks invalid stored guidance and malformed stored JSON return bounded 500s and leave the row untouched, while invalid caller guidance returns 422.",
+      "summary": "An unrelated PATCH to a plan block with invalid stored guidance returned 422 before the fix. The regression checks invalid stored guidance and malformed stored JSON return bounded 500s and leave the row untouched, while invalid caller guidance returns 422. Placement PATCH coverage distinguishes a client edit that breaks a valid row (422), unrelated edits to stored drift (sanitized 500), and an explicit repair (200).",
       "checkedOn": "2026-12-01"
     }
   ],
