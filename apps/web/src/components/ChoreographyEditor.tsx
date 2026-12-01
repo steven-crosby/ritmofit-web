@@ -14,6 +14,7 @@ import {
   intensityValues,
   snapToBeat,
   beatPositionAt,
+  type RunPayloadTrackEntry,
   type Cue,
   type CueIntensity,
   type ClassTrackMove,
@@ -42,7 +43,7 @@ import { CUSTOM, NEW, parseMovePick, pickForPlacement } from '../lib/move-pick.j
 import { groupMovesByTemplate, moveOptionLabel } from '../lib/move-groups.js';
 import { formatTemplateLabel } from '../lib/class-summary.js';
 import { CustomMovesDialog } from './CustomMovesDialog.js';
-import { anchorFieldState, formatClockFromMs } from '../lib/duration.js';
+import { anchorFieldState, formatClockFromMs, isStoredClock } from '../lib/duration.js';
 import {
   CUE_INTENSITY_LABEL,
   formatCueDurationInput,
@@ -99,36 +100,65 @@ function useBeatSnap(bpm: number | null, beatAnchorMs: number) {
   return { canSnap, snap, setSnap, maybeSnap };
 }
 
-/**
- * The anchor an inline edit should send: `undefined` (omit it, so the server keeps
- * the stored millisecond value) while the field still shows the clock it was seeded
- * with, else the typed value through the snapper. The clock rounds to whole
- * seconds, so re-sending an untouched field would move a sub-second or
- * beat-snapped anchor (RF-90, Codex B-3), and a stale seed would revert a timeline
- * marker drag (B-2).
- */
-export function editedAnchorMs(
-  clock: string,
-  seededClock: string,
-  parsedMs: number,
-  snapMs: (ms: number) => number,
-): number | undefined {
-  return clock === seededClock ? undefined : snapMs(parsedMs);
+/** Show the latest stored clock unless the instructor is working on a different one. */
+function useEditAnchor(storedMs: number, maxMs: number | null, busy: boolean) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const revision = useRef(0);
+  const clock = draft ?? formatClockFromMs(storedMs);
+  const untouched = isStoredClock(clock, storedMs);
+  if (!busy && draft !== null && untouched) setDraft(null);
+  return {
+    clock,
+    untouched,
+    field: anchorFieldState(clock, maxMs, storedMs),
+    revision,
+    change(value: string) {
+      revision.current++;
+      // A value typed while saving might be a deliberate return to the pre-save time.
+      setDraft(!busy && isStoredClock(value, storedMs) ? null : value);
+    },
+    reset() {
+      setDraft(null);
+    },
+  };
 }
 
-/**
- * Reload a choreography list when the parent's run payload says it changed
- * underneath it (a timeline marker drag), not only when the track changes. Any
- * change counts, including the payload first arriving after mount (undefined to
- * a key): the list may have loaded before a drag the payload already reflects.
- */
-function useReloadOnSync(syncKey: string | undefined, load: () => Promise<void>) {
-  const synced = useRef(syncKey);
+type SyncKey = readonly unknown[] | string | undefined;
+type Choreography = Pick<RunPayloadTrackEntry, 'classTrackId' | 'cues' | 'moves'>;
+type RefreshParent = () => Promise<{ tracks: Choreography[] } | null | undefined> | void;
+
+function signature(rows: SyncKey) {
+  return typeof rows === 'string' ? rows : JSON.stringify(rows);
+}
+
+/** A write must refresh granular rows even if only a field absent from the run payload changed. */
+function useListRefresh(
+  rows: SyncKey,
+  load: () => Promise<void>,
+  onChanged: RefreshParent | undefined,
+  classTrackId: string,
+  kind: 'cues' | 'moves',
+) {
+  const key = useMemo(() => signature(rows), [rows]);
+  const latest = useRef<{ key: string | undefined; read?: Promise<void> }>({ key });
   useEffect(() => {
-    if (synced.current === syncKey) return;
-    synced.current = syncKey;
-    void load();
-  }, [syncKey, load]);
+    if (latest.current.key !== key) latest.current = { key, read: load() };
+  }, [key, load]);
+  return async () => {
+    const before = latest.current;
+    const payload = await onChanged?.();
+    // The parent returns the exact snapshot it published. React may already have
+    // committed it, or the sync effect may still be pending. Share that one read.
+    if (payload !== undefined) {
+      const next = signature(
+        payload?.tracks.find((row) => row.classTrackId === classTrackId)?.[kind],
+      );
+      if (latest.current !== before && latest.current.key === next) return latest.current.read;
+      latest.current = { key: next, read: load() };
+      return latest.current.read;
+    }
+    await load();
+  };
 }
 
 function SnapToggle({
@@ -470,9 +500,9 @@ export function CuesSection({
    */
   startEntryNonce?: number;
   /** Refresh run-payload-derived readiness and timeline after cue mutations. */
-  onChanged?: () => void;
+  onChanged?: RefreshParent;
   /** Changes when the run payload's cues for this track change; reloads the list. */
-  syncKey?: string;
+  syncKey?: SyncKey;
 }) {
   const { canSnap, snap, setSnap, maybeSnap } = useBeatSnap(bpm, beatAnchorMs);
   const [cues, setCues] = useState<Cue[] | null>(null);
@@ -493,9 +523,6 @@ export function CuesSection({
   const [editCueBpm, setEditCueBpm] = useState('');
   const [editIntensity, setEditIntensity] = useState<CueIntensity | ''>('');
   const [editNote, setEditNote] = useState('');
-  const [editAnchorClock, setEditAnchorClock] = useState('0:00');
-  // The clock the edit row was seeded with; an unchanged field is not re-sent.
-  const [editAnchorSeed, setEditAnchorSeed] = useState('0:00');
   const [editColor, setEditColor] = useState<string | null>(null);
   const editButtonRefs = useRef(new Map<string, HTMLButtonElement>());
   const addAnchorRef = useRef<HTMLInputElement>(null);
@@ -515,7 +542,12 @@ export function CuesSection({
   const validationId = useId();
 
   const addAnchor = anchorFieldState(anchorClock, durationMs);
-  const editAnchor = anchorFieldState(editAnchorClock, durationMs);
+  const anchor = useEditAnchor(
+    cues?.find((row) => row.id === editingId)?.anchorMs ?? 0,
+    durationMs,
+    busy,
+  );
+  const editAnchor = anchor.field;
   const addDuration = parseCueDurationSeconds(durationSeconds);
   const addBpm = parseCueBpm(cueBpm);
   const editDuration = parseCueDurationSeconds(editDurationSeconds);
@@ -566,7 +598,7 @@ export function CuesSection({
       loadRevision.current += 1;
     };
   }, [load]);
-  useReloadOnSync(syncKey, load);
+  const refresh = useListRefresh(syncKey, load, onChanged, classTrackId, 'cues');
 
   const startEdit = (cue: Cue) => {
     setEditingId(cue.id);
@@ -575,8 +607,7 @@ export function CuesSection({
     setEditCueBpm(cue.bpm == null ? '' : String(cue.bpm));
     setEditIntensity(cue.intensity ?? '');
     setEditNote(cue.note ?? '');
-    setEditAnchorClock(formatClockFromMs(cue.anchorMs));
-    setEditAnchorSeed(formatClockFromMs(cue.anchorMs));
+    anchor.reset();
     setEditColor(cue.color);
     setError(null);
   };
@@ -592,14 +623,15 @@ export function CuesSection({
     const savedId = editingId;
     const submittedRevision = editRevision.current;
     const submittedFocus = focusRevision.current;
-    const sentAnchorMs = editedAnchorMs(editAnchorClock, editAnchorSeed, anchorMs, maybeSnap);
+    const submittedClock = anchor.revision.current;
+    const sentAnchorMs = anchor.untouched ? undefined : maybeSnap(anchorMs);
     setBusy(true);
     setError(null);
     try {
       // Always send the builder fields (including null) so a cleared duration,
       // BPM, intensity, note, or color persists. An omitted field would leave
       // the old value. The anchor is the exception: it is sent only when edited.
-      await updateCue(editingId, {
+      const confirmed = await updateCue(editingId, {
         anchorMs: sentAnchorMs,
         text: editText.trim(),
         durationMs: editDuration.value,
@@ -609,17 +641,20 @@ export function CuesSection({
         color: editColor,
       });
       if (!active.current) return;
+      // The PATCH returns the stored row. Invalidate reads begun before its
+      // acknowledgement, and keep this baseline even if the next list GET fails.
+      loadRevision.current++;
+      setCues((rows) => rows?.map((row) => (row.id === confirmed.id ? confirmed : row)) ?? null);
       // A row kept open by a newer edit now compares against the saved clock, so
       // typing the pre-save value back is a change and is sent.
-      if (sentAnchorMs !== undefined) setEditAnchorSeed(formatClockFromMs(sentAnchorMs));
+      if (anchor.revision.current === submittedClock) anchor.reset();
       const draftUnchanged = editRevision.current === submittedRevision;
       if (draftUnchanged) setEditingId(null);
-      await load();
+      await refresh();
       if (!active.current) return;
       if (draftUnchanged) {
         setPendingFocus({ target: { kind: 'edit', id: savedId }, revision: submittedFocus });
       }
-      onChanged?.();
     } catch (e) {
       if (active.current) setError(errMessage(e, 'Could not save the cue. Try again.'));
     } finally {
@@ -660,8 +695,7 @@ export function CuesSection({
         setAnchorClock('0:00');
         setColor(null);
       }
-      await load();
-      if (active.current) onChanged?.();
+      await refresh();
     } catch (e) {
       if (active.current) setError(errMessage(e, 'Could not add the cue. Try again.'));
     } finally {
@@ -677,10 +711,9 @@ export function CuesSection({
     try {
       await deleteCue(id);
       if (!active.current) return;
-      await load();
+      await refresh();
       if (!active.current) return;
       setPendingFocus({ target: nextFocus, revision: submittedFocus });
-      onChanged?.();
     } catch (e) {
       if (active.current) setError(errMessage(e, 'Could not delete the cue. Try again.'));
     } finally {
@@ -729,8 +762,8 @@ export function CuesSection({
                 type="text"
                 inputMode="numeric"
                 placeholder="m:ss"
-                value={editAnchorClock}
-                onChange={(e) => setEditAnchorClock(e.target.value)}
+                value={anchor.clock}
+                onChange={(e) => anchor.change(e.target.value)}
                 aria-label="Cue time (m:ss)"
                 aria-invalid={editAnchor.invalid || undefined}
                 aria-describedby={editAnchor.message ? `${validationId}-edit-anchor` : undefined}
@@ -965,11 +998,11 @@ export function MovesSection({
   beatAnchorMs?: number;
   focus?: RowFocus;
   /** Parent reload (run-payload → ribbon/timeline) after the custom-move library changes. */
-  onChanged?: () => void;
+  onChanged?: RefreshParent;
   /** Open the Songs-by-Move dialog — recall songs choreographed with a move. */
   onOpenSongsByMove?: () => void;
   /** Changes when the run payload's moves for this track change; reloads the list. */
-  syncKey?: string;
+  syncKey?: SyncKey;
 }) {
   const { canSnap, snap, setSnap, maybeSnap } = useBeatSnap(bpm, beatAnchorMs);
   const [moves, setMoves] = useState<ClassTrackMove[] | null>(null);
@@ -993,9 +1026,6 @@ export function MovesSection({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editPick, setEditPick] = useState<string>(CUSTOM); // CUSTOM | m:<id> | u:<id>
   const [editCustom, setEditCustom] = useState('');
-  const [editAnchorClock, setEditAnchorClock] = useState('0:00');
-  // The clock the edit row was seeded with; an unchanged field is not re-sent.
-  const [editAnchorSeed, setEditAnchorSeed] = useState('0:00');
   const [editIntensity, setEditIntensity] = useState<Intensity | ''>('');
   const editButtonRefs = useRef(new Map<string, HTMLButtonElement>());
   const addAnchorRef = useRef<HTMLInputElement>(null);
@@ -1009,7 +1039,12 @@ export function MovesSection({
   const validationId = useId();
 
   const addAnchor = anchorFieldState(anchorClock, durationMs);
-  const editAnchor = anchorFieldState(editAnchorClock, durationMs);
+  const anchor = useEditAnchor(
+    moves?.find((row) => row.id === editingId)?.anchorMs ?? 0,
+    durationMs,
+    busy,
+  );
+  const editAnchor = anchor.field;
 
   useEffect(() => {
     if (!pendingFocus) return;
@@ -1046,7 +1081,7 @@ export function MovesSection({
       loadRevision.current += 1;
     };
   }, [load]);
-  useReloadOnSync(syncKey, load);
+  const refresh = useListRefresh(syncKey, load, onChanged, classTrackId, 'moves');
   useEffect(() => {
     void loadMovesLibrary()
       .then((rows) => {
@@ -1188,8 +1223,7 @@ export function MovesSection({
         setAnchorClock('0:00');
         setIntensity('');
       }
-      await load();
-      if (active.current) onChanged?.();
+      await refresh();
     } catch (e) {
       if (active.current) setError(errMessage(e, 'Could not add the move. Try again.'));
     } finally {
@@ -1199,8 +1233,7 @@ export function MovesSection({
 
   const startEdit = (m: ClassTrackMove) => {
     setEditingId(m.id);
-    setEditAnchorClock(formatClockFromMs(m.anchorMs));
-    setEditAnchorSeed(formatClockFromMs(m.anchorMs));
+    anchor.reset();
     setEditIntensity(m.intensity ?? '');
     // Seed the selector from the placement's reference (library / user move / one-off).
     setEditPick(pickForPlacement(m.moveId, m.userMoveId));
@@ -1219,30 +1252,34 @@ export function MovesSection({
     const savedId = editingId;
     const submittedRevision = editRevision.current;
     const submittedFocus = focusRevision.current;
-    const sentAnchorMs = editedAnchorMs(editAnchorClock, editAnchorSeed, anchorMs, maybeSnap);
+    const submittedClock = anchor.revision.current;
+    const sentAnchorMs = anchor.untouched ? undefined : maybeSnap(anchorMs);
     setBusy(true);
     setError(null);
     try {
       // Switching the reference nulls the others to hold the at-most-one invariant
       // (the server re-checks the merged result).
-      // The anchor is sent only when edited (see `editedAnchorMs`).
-      await updatePlacedMove(editingId, {
+      // The anchor is sent only when edited.
+      const confirmed = await updatePlacedMove(editingId, {
         anchorMs: sentAnchorMs,
         intensity: editIntensity === '' ? null : editIntensity,
         ...refFields(editPick, editCustom),
       });
       if (!active.current) return;
+      // The PATCH returns the stored row. Invalidate reads begun before its
+      // acknowledgement, and keep this baseline even if the next list GET fails.
+      loadRevision.current++;
+      setMoves((rows) => rows?.map((row) => (row.id === confirmed.id ? confirmed : row)) ?? null);
       // A row kept open by a newer edit now compares against the saved clock, so
       // typing the pre-save value back is a change and is sent.
-      if (sentAnchorMs !== undefined) setEditAnchorSeed(formatClockFromMs(sentAnchorMs));
+      if (anchor.revision.current === submittedClock) anchor.reset();
       const draftUnchanged = editRevision.current === submittedRevision;
       if (draftUnchanged) setEditingId(null);
-      await load();
+      await refresh();
       if (!active.current) return;
       if (draftUnchanged) {
         setPendingFocus({ target: { kind: 'edit', id: savedId }, revision: submittedFocus });
       }
-      onChanged?.();
     } catch (e) {
       if (active.current) setError(errMessage(e, 'Could not save the move. Try again.'));
     } finally {
@@ -1258,10 +1295,9 @@ export function MovesSection({
     try {
       await deletePlacedMove(id);
       if (!active.current) return;
-      await load();
+      await refresh();
       if (!active.current) return;
       setPendingFocus({ target: nextFocus, revision: submittedFocus });
-      onChanged?.();
     } catch (e) {
       if (active.current) setError(errMessage(e, 'Could not delete the move. Try again.'));
     } finally {
@@ -1313,8 +1349,7 @@ export function MovesSection({
             // Refresh the picker + this track's placements (a delete snapshots the
             // move name into placements), then reload the run-payload-derived views.
             await loadUserMoves();
-            await load();
-            if (active.current) onChanged?.();
+            if (active.current) await refresh();
           }}
         />
       )}
@@ -1337,8 +1372,8 @@ export function MovesSection({
                 type="text"
                 inputMode="numeric"
                 placeholder="m:ss"
-                value={editAnchorClock}
-                onChange={(e) => setEditAnchorClock(e.target.value)}
+                value={anchor.clock}
+                onChange={(e) => anchor.change(e.target.value)}
                 aria-label="Move time (m:ss)"
                 aria-invalid={editAnchor.invalid || undefined}
                 aria-describedby={editAnchor.message ? `${validationId}-edit-anchor` : undefined}
