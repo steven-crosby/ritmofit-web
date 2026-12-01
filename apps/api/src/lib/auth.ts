@@ -163,6 +163,8 @@ export function createAuth(env: Env) {
   };
 
   return betterAuth({
+    // Typed API errors retain their Better Call responses; unexpected failures reach Hono.
+    onAPIError: { throw: true },
     secret: env.BETTER_AUTH_SECRET,
     baseURL: env.BETTER_AUTH_URL,
     trustedOrigins: [env.WEB_ORIGIN ?? 'http://localhost:5173', 'https://ritmofit.studio'],

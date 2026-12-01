@@ -240,11 +240,10 @@ export function CreateClassDialog({
         >
           {missing === 'discipline' ? (
             <>
-              <span aria-hidden>! </span>Pick a discipline — it names the movement language and the
-              class clock.
+              <span aria-hidden>! </span>Choose a discipline to create your class.
             </>
           ) : emptyFirst ? (
-            `Creates an empty ${duration}-minute class. The discipline sets its movement language.`
+            `Creates an empty ${duration}-minute class.`
           ) : preview ? (
             `Creates ${preview.length} editable blocks totaling ${duration} minutes.`
           ) : (

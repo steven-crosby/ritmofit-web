@@ -194,8 +194,11 @@ clean checkout deploys a commit that is not `origin/main`.
 there is no `npm ci` for it. Do not add an install step. The gate is
 `(cd ritmofit_design_system && npm run verify)`, and it runs with node only.
 
-The script runs the CI-equivalent gates (the same list as `.github/workflows/ci.yml`, including one
-web build), then builds the SPA again, then deploys. `pnpm --filter @ritmofit/api run deploy` is
+The deploy script's `run_gates` checks formatting, types, lint, design tokens, theme classes, unit
+and integration tests, the web build, OpenAPI drift, iOS contract parity, and the dependency audit.
+CI also runs the owner-gate, RF-trace, release-status and theme-class self-tests, task-system tests
+and board validation, PR trace enforcement, and the Playwright browser smoke. Those checks run
+outside `run_gates`. After the local gates, the deploy script builds the SPA again, then deploys. `pnpm --filter @ritmofit/api run deploy` is
 only `wrangler deploy` and does not build web or set a message. The shell script calls:
 
 ```bash
