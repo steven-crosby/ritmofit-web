@@ -54,7 +54,7 @@
     {
       "kind": "test",
       "ref": "apps/web/src/lib/use-provider-connect.test.tsx",
-      "summary": "An abandoned consent after explicit sign-out offers Reload page instead of reopening the blocked prompt. A late token is discarded; a fresh page clears a restored grant before authorizing again.",
+      "summary": "An abandoned consent after explicit sign-out offers Reload page instead of reopening the blocked prompt. A late token is discarded; a fresh page clears a restored grant before authorizing again. In a Chromium browser with a local Worker and SDK fixture, the recovery row kept the provider name on one line at both 390 and 1440 CSS pixels; reloading cleared the restored grant at both widths.",
       "checkedOn": "2026-12-01"
     }
   ],

@@ -226,8 +226,8 @@ export function ConnectionsDialog({
                 key={provider}
                 className="flex flex-col gap-2 rounded-card bg-bg-base px-3 py-2.5"
               >
-                <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-3">
-                  <div className="min-w-0 flex-1">
+                <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                  <div className="min-w-0 sm:shrink-0">
                     <p className="break-words font-ui text-sm font-semibold text-text-primary">
                       {providerLabel(provider)}
                     </p>
