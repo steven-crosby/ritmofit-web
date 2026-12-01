@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-253 tasks. backlog: 60 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 176 · cancelled: 5.
+253 tasks. backlog: 59 · ready: 0 · in_progress: 1 · blocked: 2 · review: 10 · done: 176 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-247](tasks/RF-247.json) deploy.sh follow-ups from #796's last review: trap wording and second signals, the --accept-live record and repeat, and owner-word wording | P3 / task | — | Verify deploy recovery and acceptance recording with mocked Wrangler and local Git fixtures. | checked 2026-11-24 |
 
 ## Blocked / waiting
 
@@ -107,7 +107,6 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-230](tasks/RF-230.json) Follow-ups from the #776 reviews: records and rules that still name the Air or disagree, and iOS CI vs a running dev:api | P3 / task | — | Backlog until the owner sets it Ready. | checked 2026-11-20 |
 | [RF-234](tasks/RF-234.json) The iOS token emitter fails on a missing token, and its RFColorLight comment matches RFGlass | P3 / task | — | Agent-created (Neo, 2026-11-22) from notes 1 and 2 of #779's final review, routed here when RF-233 started. Backlog until the owner sets Ready. Notes 3 and 4 (the README's emitter list and glass wording, and 08's glass row) landed with RF-233. | recorded |
 | [RF-237](tasks/RF-237.json) The web's remaining buttons follow 05's radius rule: 10 px on phones, a pill from 640 px | P3 / task | — | Agent-created (Neo, 2026-11-23) from RF-236 (#786). Backlog until the owner sets Ready. Unstarted. Find the primaries with `git grep -n rf-btn-primary -- 'apps/web/src/**/*.tsx' ':!*.test.tsx'` and keep the lines with `rounded-pill` but not `sm:rounded-pill`; SourceList's radius is on the line above its `rf-btn-primary`. Explore, Share and Teams are deferred surfaces (AGENTS.md › Product Boundaries), so leave them unchanged unless the owner reopens them. Whether the signed-out marketing page's calls to action stay pills on phones is the owner's call. Before reconciling design guidance, recheck the Mac call sites against iOS RF-1207 and #227, which landed after the review. Keep the documented radius target and any deliberate platform exceptions explicit. | checked 2026-11-23 |
-| [RF-247](tasks/RF-247.json) deploy.sh follow-ups from #796's last review: trap wording and second signals, the --accept-live record and repeat, and owner-word wording | P3 / task | — | Agent-created (Neo, 2026-11-24) from #796's last review pass at da723d5 (no significant findings; notes 1-3 and 5-9). Backlog until the owner sets Ready. Note 4 (RF-244's wording) was fixed in #796. | checked 2026-11-24 |
 | [RF-249](tasks/RF-249.json) Polish notes from reviews (rolling record): small fixes reviewers found outside their PR's scope | P3 / task | — | Collects P3 review notes under agent-prompts/rf-pipeline.md › Findings: fix or drop (RF-248). Triage proposes it for a batch once its notes are worth a PR. Backlog until the owner sets Ready. | none |
 | [RF-254](tasks/RF-254.json) Verify the RF-235 Apple sign-in button in Safari and at real phone zoom | P3 / verification | needs RF-235 | Ask the owner to run the Safari and phone checks on a build containing RF-235. Run the real sign-in check after an approved deploy publishes #807. | checked 2026-11-27 |
 | [RF-224](tasks/RF-224.json) Owner browser check: Live preflight groups with a provider disconnected (RF-136) | untriaged / verification | — | Owed by the owner on production: RF-136 is deployed (Worker 1fa79a87, main 35b5e73, 2026-11-21). CI uses mock providers, and the PR's screenshots are the component alone with fixture tracks, so the signed-in screen with a real connection has not been seen. Agent-created: Backlog until the owner sets Ready. | checked 2026-11-13; checked 2026-11-21 |
