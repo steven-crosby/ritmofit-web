@@ -3,7 +3,7 @@
   "id": "RF-179",
   "title": "Deployment runbook fixes from #699 review: owner rollback path, rollback source, verification claim",
   "kind": "documentation",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "The rollback Worker version is taken from `wrangler deployments list` (live), not from docs or HISTORY.",
     "The runbook's 'both paths verified' wording states only what was actually exercised."
   ],
-  "nextAction": "Codex, docs/rf-179-rollback-runbook: reconcile the rollback instructions with the Neo credential rule and the recorded read-only checks.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -20,8 +20,14 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/699",
       "summary": "Final review of #699 (merged as ec0c3cd) logged three non-blocking runbook findings: the owner-signs-in-on-own-machine path conflicts with the Air-only Cloudflare credentials rule; the rollback version should come from wrangler deployments list; 'both paths verified' is overstated.",
       "checkedOn": "2026-11-02"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/841",
+      "summary": "Compared the runbook with two-machine-rules.md §1 and archive/REVIEW.md’s recovery checklist: the archived checks listed Worker versions and read the D1 bookmark. This documentation change used no production credentials or commands.",
+      "checkedOn": "2026-12-01"
     }
   ],
-  "resolution": null,
+  "resolution": "The runbook assigns production Wrangler to the Neo with the owner’s session, selects the rollback target from live Worker deployment history, and describes the historical read-only checks.",
   "followUps": []
 }
