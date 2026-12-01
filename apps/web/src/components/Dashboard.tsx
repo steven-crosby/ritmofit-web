@@ -100,6 +100,7 @@ import { formatLastOpened } from '../lib/relative-time.js';
 import {
   canRunPayload,
   formatDurationInput,
+  isStoredClock,
   parseClockToMs,
   parseDurationInput,
   runBlockedMessage,
@@ -1429,7 +1430,7 @@ export function Dashboard({
                       void loadDetail(selected.id, { silent: true, owner: workspaceOwner })
                     }
                     onChoreographyChanged={() =>
-                      void loadDetail(selected.id, { silent: true, owner: workspaceOwner })
+                      loadDetail(selected.id, { silent: true, owner: workspaceOwner })
                     }
                     onReordered={() =>
                       void loadDetail(selected.id, { silent: true, owner: workspaceOwner })
@@ -4519,7 +4520,7 @@ function ClassWorkspace({
   onTrackChanged: () => void;
   onTrackAdded: (classTrackId: string) => void;
   /** Silent refresh after cue/move mutations so inspector focus stays in place. */
-  onChoreographyChanged: () => void;
+  onChoreographyChanged: () => Promise<RunPayload | null | undefined>;
   /** Refresh after a reorder without the loading mask, so the track list stays
    *  mounted (grip focus + the reorder announcement survive). */
   onReordered: () => void;
@@ -5096,8 +5097,8 @@ function ClassWorkspace({
               title={selectedEntry?.track.title ?? 'Track'}
               durationMs={selectedEntry?.track.durationMs ?? null}
               baseDurationMs={selectedEntry?.track.baseDurationMs ?? null}
-              cueSyncKey={selectedEntry ? JSON.stringify(selectedEntry.cues) : undefined}
-              moveSyncKey={selectedEntry ? JSON.stringify(selectedEntry.moves) : undefined}
+              cueSyncKey={selectedEntry?.cues}
+              moveSyncKey={selectedEntry?.moves}
               displayBpm={selectedEntry?.displayBpm ?? null}
               template={cls.template}
               canEdit={canEdit}
@@ -5982,8 +5983,7 @@ function startAtFieldValue(startOffsetMs: number | null): string {
 
 /** Preserve stored precision on unrelated saves; typed anchors use the m:ss contract. */
 function parseInspectorAnchor(value: string, storedMs: number | null): number | null {
-  const displayed = storedMs ? formatDurationInput(storedMs) : '';
-  if (value === displayed) return storedMs ?? 0;
+  if (isStoredClock(value, storedMs ?? 0, startAtFieldValue)) return storedMs ?? 0;
   return value.trim() === '' ? 0 : parseClockToMs(value);
 }
 
@@ -6032,7 +6032,7 @@ function TrackInspector({
   /** Bumped when readiness sends the instructor here to write the first cue. */
   startCueEntry: number;
   onSaved: () => void;
-  onChoreographyChanged: () => void;
+  onChoreographyChanged: () => Promise<RunPayload | null | undefined>;
   onRemoved: () => void;
   /** Open the Songs-by-Move dialog from the Moves section. */
   onOpenSongsByMove: () => void;
@@ -6040,8 +6040,8 @@ function TrackInspector({
    * This track's cues / moves as the run payload last saw them. A change (a
    * timeline marker drag) reloads the inspector's lists (RF-90, Codex B-2).
    */
-  cueSyncKey?: string;
-  moveSyncKey?: string;
+  cueSyncKey?: RunPayloadTrackEntry['cues'];
+  moveSyncKey?: RunPayloadTrackEntry['moves'];
 }) {
   const containerRef = useRef<HTMLElement>(null);
   useLayoutEffect(() => {

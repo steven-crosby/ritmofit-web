@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-253 tasks. backlog: 59 · ready: 0 · in_progress: 1 · blocked: 2 · review: 10 · done: 176 · cancelled: 5.
+253 tasks. backlog: 59 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 177 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| [RF-120](tasks/RF-120.json) Builder time fields: one untouched-field rule and cheaper choreography sync | P3 / task | — | Cover near-end edits, share untouched clock handling, and coalesce inspector choreography refreshes. | checked 2026-10-28 |
+| — | — | — | — | — |
 
 ## Blocked / waiting
 
@@ -178,6 +178,7 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-109](tasks/RF-109.json) Worker logs carry no query parameters, tokens or emails on D1 failure | P3 / task | — | Unexpected database failures reach the Worker handler as 5xx. Error logs keep a query-error category and a recognized D1 or SQLite cause code. Provider callbacks still redirect on failure. Reset-link storage and expiry are unchanged. | recorded; checked 2026-12-01 |
 | [RF-110](tasks/RF-110.json) deploy.sh --self-check fails when its git-guard or worktree assertions break | P3 / task | — | The git fixture checks setup, refusal messages, selected worktree commit, clean state and removal explicitly. The API unit suite permanently exercises the wrong-parent mutation. The deployment runbook names checks that run only in CI. | recorded; checked 2026-12-01 |
 | [RF-113](tasks/RF-113.json) No API write can create overlapping free-mode tracks | P3 / task | — | Repaired the atomic PATCH /tracks/:id guard with a strict max(start) &lt; min(end) SQLite intersection so zero-width points inside positive placements remain valid, while preserving overlap rejection, explicit-null expansion protection, overrides, clips, and half-open adjacency. Public-route Worker/D1 coverage now persists both a positive-duration edit and explicit-null edit with an interior unknown sibling, and the validation message names overlap while retaining its compatibility substring. | recorded; checked 2026-11-29; checked 2026-11-28 |
+| [RF-120](tasks/RF-120.json) Builder time fields: one untouched-field rule and cheaper choreography sync | P3 / task | — | Untouched cue, move and section clocks validate against their stored milliseconds. The inspector follows refreshed clocks, preserves an active edit, and shares each confirmed choreography refresh with the parent payload update. | checked 2026-10-28; checked 2026-12-01 |
 | [RF-130](tasks/RF-130.json) Live shows the next song, not only the next cue, in Cue-by-Cue | P3 / task | follow-ups RF-239, RF-240 | Cue-by-Cue's focal card names the song after the live one, as 'Next song: &lt;title&gt;' under the Next row, once the live song has at most its last cue or move ahead: when the last cue is next, and after it, whether the Next row then says 'End of track' or a later song's first cue. Mid-song and on the class's last song the focal card is unchanged. It is a visible label and text (no colour, no motion); playback, seeking, transport and the screen-reader cue announcements are unchanged. Not verified on a real device: the owner's glance at Cue-by-Cue at a song's last cue is the manual check named in #789. RF-239 holds the Next row naming a cue from a song past an unchoreographed next song. | checked 2026-10-29; checked 2026-11-23 |
 | [RF-144](tasks/RF-144.json) The design brief and D21 describe the provider capabilities and Account sections the product has | P3 / documentation | needs RF-131 | Design brief 9.8 and D21 match the product (#679): provider capabilities per providerCapabilities, and the three Account sections with Preferences cut per RF-131 decision 5. | checked 2026-10-29; checked 2026-10-31 |
 | [RF-147](tasks/RF-147.json) Apple Music adapter diagnostics and FairPlay flag handling match the legacy path RF-124 restored | P3 / task | — | Criteria 0-2 shipped in #668; criterion 3 met by the owner's 2026-11-03 iPhone Safari run on af800c8 (Start, Next and auto-advance audible). FairPlay flag clearing is unchanged; once-per-load clear and late-settle checks remain RF-159. | checked 2026-10-29; checked 2026-10-30; checked 2026-11-03 |

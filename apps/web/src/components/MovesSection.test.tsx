@@ -455,23 +455,29 @@ describe('MovesSection — untouched anchors survive an edit', () => {
     return within(li!);
   }
 
-  it('keeps a sub-second 12750 ms anchor on an unchanged save (no tempo)', async () => {
-    vi.mocked(api.listPlacedMoves).mockResolvedValue([
-      { ...placedMove('pm-1', 'Sprint'), anchorMs: 12750 },
-    ]);
-    vi.mocked(api.listMoves).mockResolvedValue([]);
-    vi.mocked(api.listUserMoves).mockResolvedValue([]);
-    vi.mocked(api.updatePlacedMove).mockResolvedValue({} as never);
-    render(<MovesSection classTrackId="ct-1" durationMs={240000} />);
+  it.each([
+    [12750, 240000],
+    [239600, 239800],
+  ])(
+    'keeps an untouched %i ms anchor in a %i ms track',
+    async (anchorMs: number, durationMs: number) => {
+      vi.mocked(api.listPlacedMoves).mockResolvedValue([
+        { ...placedMove('pm-1', 'Sprint'), anchorMs },
+      ]);
+      vi.mocked(api.listMoves).mockResolvedValue([]);
+      vi.mocked(api.listUserMoves).mockResolvedValue([]);
+      vi.mocked(api.updatePlacedMove).mockResolvedValue({} as never);
+      render(<MovesSection classTrackId="ct-1" durationMs={durationMs} />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit move Sprint' }));
-    await act(async () => {
-      fireEvent.click(editRow().getByRole('button', { name: 'Save' }));
-    });
-    await waitFor(() => expect(api.updatePlacedMove).toHaveBeenCalledTimes(1));
-    const body = vi.mocked(api.updatePlacedMove).mock.calls[0]![1];
-    expect(body.anchorMs ?? 12750).toBe(12750);
-  });
+      fireEvent.click(await screen.findByRole('button', { name: 'Edit move Sprint' }));
+      await act(async () => {
+        fireEvent.click(editRow().getByRole('button', { name: 'Save' }));
+      });
+      await waitFor(() => expect(api.updatePlacedMove).toHaveBeenCalledTimes(1));
+      const body = vi.mocked(api.updatePlacedMove).mock.calls[0]![1];
+      expect(body.anchorMs).toBeUndefined();
+    },
+  );
 
   it('still snaps a deliberately edited move time (128 BPM, snap on)', async () => {
     vi.mocked(api.listPlacedMoves).mockResolvedValue([
@@ -503,19 +509,22 @@ describe('MovesSection — reload when the run payload changes (RF-90, B-2)', ()
     await screen.findByRole('button', { name: 'Edit move Sprint' });
     expect(api.listPlacedMoves).toHaveBeenCalledTimes(1);
 
+    fireEvent.click(screen.getByRole('button', { name: 'Edit move Sprint' }));
+    const clock = screen.getAllByLabelText('Move time (m:ss)')[0] as HTMLInputElement;
     vi.mocked(api.listPlacedMoves).mockResolvedValue([
       { ...placedMove('pm-1', 'Sprint'), anchorMs: 11000 },
     ]);
     rerender(<MovesSection classTrackId="ct-1" durationMs={240000} syncKey="a" />);
     await waitFor(() => expect(api.listPlacedMoves).toHaveBeenCalledTimes(2));
-    expect(await screen.findByText('0:11')).toBeTruthy();
+    await waitFor(() => expect(clock.value).toBe('0:11'));
+    fireEvent.change(clock, { target: { value: '0:18' } });
 
     vi.mocked(api.listPlacedMoves).mockResolvedValue([
       { ...placedMove('pm-1', 'Sprint'), anchorMs: 12000 },
     ]);
     rerender(<MovesSection classTrackId="ct-1" durationMs={240000} syncKey="b" />);
     await waitFor(() => expect(api.listPlacedMoves).toHaveBeenCalledTimes(3));
-    expect(await screen.findByText('0:12')).toBeTruthy();
+    expect(clock.value).toBe('0:18');
   });
 });
 
