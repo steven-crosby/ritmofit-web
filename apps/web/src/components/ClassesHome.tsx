@@ -197,26 +197,18 @@ function LibraryShell({
             throw new Error('Class details unavailable');
           }
           if (!active) return;
-          setDetails((current) => ({ ...current, [cls.id]: { status: 'ready', payload } }));
-          if (cls.scaffoldRecipeId) {
-            try {
-              const [blocks, tracks] = await Promise.all([
-                listClassPlanBlocks(cls.id),
-                listClassTracks(cls.id),
-              ]);
-              if (!active) return;
-              setPlans((current) => ({
-                ...current,
-                [cls.id]: {
-                  blocks: Array.isArray(blocks) ? blocks : [],
-                  tracks: Array.isArray(tracks) ? tracks : [],
-                },
-              }));
-            } catch {
-              if (!active) return;
-              setPlans((current) => ({ ...current, [cls.id]: null }));
-            }
+          try {
+            // A plan can also start with a manual block or a playlist import.
+            const blocks = await listClassPlanBlocks(cls.id);
+            if (!active) return;
+            const tracks = blocks.length ? await listClassTracks(cls.id) : [];
+            if (!active) return;
+            setPlans((current) => ({ ...current, [cls.id]: { blocks, tracks } }));
+          } catch {
+            if (!active) return;
+            setPlans((current) => ({ ...current, [cls.id]: null }));
           }
+          setDetails((current) => ({ ...current, [cls.id]: { status: 'ready', payload } }));
         } catch {
           if (!active) return;
           setDetails((current) => ({ ...current, [cls.id]: { status: 'error' } }));

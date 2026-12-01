@@ -1526,7 +1526,9 @@ describe('Dashboard class library states', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Live' }));
     expect(await screen.findByRole('heading', { name: 'Teach a class' })).toBeTruthy();
-    expect(screen.getByText('Press Preflight on the one you want.')).toBeTruthy();
+    expect(
+      screen.getByText(/every track has a length\. Press Preflight on the one you want\./),
+    ).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Account' }));
     expect(await screen.findByText('Your account')).toBeTruthy();
@@ -1976,7 +1978,7 @@ describe('Dashboard class library states', () => {
     expect(screen.queryByText('Queue readiness')).toBeNull();
     expect(screen.queryByText('Needs a duration')).toBeNull();
     expect(screen.queryByText('All linked')).toBeNull();
-    expect(screen.getByText('0 of 1 class can run live: every track has a length.')).toBeTruthy();
+    expect(screen.getByText('0 of 1 class can run live.')).toBeTruthy();
   });
 
   it('surfaces a retry when a class run-payload fails to load, and keeps Run live disabled', async () => {
@@ -5188,6 +5190,28 @@ describe('Dashboard plan-first next step', () => {
     });
     expect(within(picker).getByLabelText('Track destination').textContent).toMatch(
       /Block 1 · Cadence climb/,
+    );
+  });
+
+  it('gives Run live the primary action when the filled plan runs over time', async () => {
+    const ride = { ...makeClass('Over-time ride'), scaffoldRecipeId: 'cycle_45_v1' as const };
+    const assigned = { ...makeClassTrack('ct-1', 0), planBlockId: firstBlock.id };
+    vi.mocked(api.listClasses).mockResolvedValue(page([ride]));
+    vi.mocked(api.listClassTracks).mockResolvedValue([assigned]);
+    vi.mocked(api.getRunPayload).mockResolvedValue(
+      liveRunPayload([{ classTrackId: 'ct-1', durationMs: 540_000, title: 'Long climb' }]),
+    );
+    vi.mocked(api.listClassPlanBlocks).mockResolvedValue([firstBlock]);
+    vi.mocked(api.listConnections).mockResolvedValue([]);
+
+    renderDashboard();
+    fireEvent.click(await screen.findByRole('button', { name: 'Over-time ride' }));
+    await screen.findByText('Block 1 is 3:00 over');
+    const run = screen.getByRole('button', { name: /run live/i });
+    expect(run).toHaveProperty('disabled', false);
+    expect(run.className).toContain('rf-btn-primary');
+    expect(screen.getByRole('button', { name: 'Add block' }).className).not.toContain(
+      'rf-btn-primary',
     );
   });
 

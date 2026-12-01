@@ -181,7 +181,7 @@ export function LiveWorkspace({
         : !allResolved
           ? `Checking readiness for ${candidates.length} ${candidates.length === 1 ? 'class' : 'classes'}…`
           : // Counts what it checked (RF-134): every track has a length, so the class can run.
-            `${summary.runnable} of ${candidates.length} ${candidates.length === 1 ? 'class' : 'classes'} can run live: every track has a length.`;
+            `${summary.runnable} of ${candidates.length} ${candidates.length === 1 ? 'class' : 'classes'} can run live.`;
 
   return (
     <LiveWorkspaceLayout

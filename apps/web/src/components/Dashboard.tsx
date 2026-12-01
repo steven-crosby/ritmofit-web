@@ -105,7 +105,11 @@ import {
   runBlockedMessage,
 } from '../lib/duration.js';
 import { classReadiness } from '../lib/readiness.js';
-import { nextEmptyPlanBlock, type ScaffoldDiscipline } from '../lib/class-scaffold.js';
+import {
+  nextEmptyPlanBlock,
+  type PlanGap,
+  type ScaffoldDiscipline,
+} from '../lib/class-scaffold.js';
 import { deleteClassConfirmMessage } from '../lib/class-delete.js';
 import { errMessage } from '../lib/errors.js';
 import { errorReference } from '../lib/error-reference.js';
@@ -4549,7 +4553,7 @@ function ClassWorkspace({
   const [assigningPlanBlock, setAssigningPlanBlock] = useState<PlanBlockTarget | null>(null);
   const assigningPlanBlockId = assigningPlanBlock?.id ?? null;
   const [assignStay, setAssignStay] = useState(false);
-  const [planLead, setPlanLead] = useState<string | null>(null);
+  const [planLead, setPlanLead] = useState<Pick<PlanGap, 'kind' | 'lead'> | null>(null);
   const [planFailed, setPlanFailed] = useState(false);
   const [planBlocks, setPlanBlocks] = useState<ClassPlanBlock[]>([]);
   const currentAssigningPlanBlock = assigningPlanBlock
@@ -5211,7 +5215,7 @@ export function ClassHeaderCard({
   onClassUpdated: (cls: Class) => void;
   onDeleted: () => void;
   /** Plan-block next step, shown ahead of Live-readiness when the class can already run. */
-  planLead?: string | null;
+  planLead?: Pick<PlanGap, 'kind' | 'lead'> | null;
   /** Header Add a playlist. Absent when the empty run of show owns that action. */
   addPlaylist?: {
     expanded: boolean;
@@ -5417,9 +5421,9 @@ export function ClassHeaderCard({
           )}
           <button
             // Enabled whenever durations allow (RF-133). Copper only when it is the
-            // surface's one primary: while the plan has gaps the plan step leads (RF-135).
+            // surface’s one primary: an editable music placement/fill step leads over Run.
             className={
-              runEnabled && !planLead
+              runEnabled && (!planLead || planLead.kind === 'over' || !canEdit)
                 ? 'order-first col-span-2 min-h-11 rounded-control rf-btn-primary px-3 font-ui text-sm font-semibold text-text-on-accent disabled:opacity-40 sm:order-none sm:col-span-auto sm:rounded-pill sm:px-4'
                 : 'order-first col-span-2 min-h-11 rounded-control border border-interactive/35 px-3 font-ui text-sm font-semibold text-text-secondary disabled:opacity-40 sm:order-none sm:col-span-auto sm:rounded-pill sm:px-4'
             }
@@ -5487,14 +5491,14 @@ export function ClassHeaderCard({
         )}
       </div>
       {/* Plan next step can speak at 0 tracks. Live readiness waits until there
-          are tracks — and collapses again while the plan is still unfinished. */}
+          are tracks, then shows the timeline gaps alongside any plan guidance. */}
       {(planLead || (readiness && trackCount > 0)) && (
         <ClassReadinessSummary
           readiness={readiness && trackCount > 0 ? readiness : null}
           canEdit={canEdit}
           onSelectTrack={onSelectTrack}
           onStartChoreography={onStartChoreography}
-          planLead={planLead}
+          planLead={planLead?.lead}
           compact
         />
       )}

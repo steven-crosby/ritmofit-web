@@ -22,7 +22,7 @@ export function LiveWorkspaceLayout({
             Teach a class
           </h2>
           <p className="mt-1 font-ui text-sm text-text-secondary">
-            Press Preflight on the one you want.
+            A class can run live when every track has a length. Press Preflight on the one you want.
           </p>
         </div>
         {controls}

@@ -75,8 +75,7 @@ export type ClassNextStep = {
   /** One line of supporting fact for the status label. */
   detail: string;
   /**
-   * Short Classes-row label naming the exact gap, when the step knows it better
-   * than its action does (plan gaps: "2 blocks empty"). RF-134.
+   * Classes-row status when the planning action alone does not convey run readiness.
    */
   label?: string;
   /**
@@ -95,6 +94,8 @@ export type ClassNextStep = {
  * teach" would be a claim the system cannot support.
  */
 const KNOWN_RANKS = 5;
+export const REFINE_WORK_RANK = 3;
+export const REFINE_TEACH_RANK = KNOWN_RANKS - 1 - REFINE_WORK_RANK;
 const UNKNOWN_ERROR_RANK = 5;
 const UNKNOWN_LOADING_RANK = 6;
 
@@ -183,7 +184,7 @@ export function classNextStep(state: ClassDetailState | undefined): ClassNextSte
         : gap.key === 'music'
           ? 'Link music to tracks'
           : 'Finish refinements';
-    return known(3, {
+    return known(REFINE_WORK_RANK, {
       eyebrow: 'Refine before teaching',
       action,
       // Count only the gaps this list names; tempo stays in the builder (RF-166).

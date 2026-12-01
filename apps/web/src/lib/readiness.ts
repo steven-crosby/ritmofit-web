@@ -57,7 +57,7 @@ export type ClassReadiness = {
   attentionCount: number;
 };
 
-const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
+export const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 export function classReadiness(payload: RunPayload): ClassReadiness {
   const tracks = payload.tracks;

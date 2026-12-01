@@ -11,6 +11,8 @@ vi.mock('../lib/api.js');
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.mocked(api.listClassPlanBlocks).mockReset();
+  vi.mocked(api.listClassTracks).mockReset();
   window.sessionStorage.clear();
 });
 
@@ -331,6 +333,7 @@ describe('ClassesHome library shell', () => {
     renderHome(Array.from({ length: 3 }, (_, index) => cls(index + 1)));
     await waitFor(() => expect(api.getClassShelfPayload).toHaveBeenCalledTimes(3));
     expect(await screen.findAllByText('Needs cues')).toHaveLength(3);
+    expect(api.listClassTracks).not.toHaveBeenCalled();
   });
 
   it('keeps a failed detail distinct and retries without hiding the class', async () => {
@@ -347,7 +350,10 @@ describe('ClassesHome library shell', () => {
   });
 
   it('names the exact plan gap on the row (RF-134)', async () => {
-    vi.mocked(api.getClassShelfPayload).mockResolvedValue(payload('UXF-1'));
+    const empty = payload('UXF-1');
+    empty.tracks = [];
+    empty.class.totalDurationMs = 0;
+    vi.mocked(api.getClassShelfPayload).mockResolvedValue(empty);
     vi.mocked(api.listClassPlanBlocks).mockResolvedValue([
       { id: 'b1', position: 0, targetDurationMs: 360_000 } as ClassPlanBlock,
     ]);
@@ -365,6 +371,37 @@ describe('ClassesHome library shell', () => {
     expect(screen.queryByRole('button', { name: 'Ready to teach' })).toBeNull();
     expect(api.listClassPlanBlocks).toHaveBeenCalledWith(cls(1).id);
     expect(api.listClassTracks).toHaveBeenCalledWith(cls(1).id);
+  });
+
+  it('recognizes an empty draft after the last scaffold block was removed', async () => {
+    const empty = payload('Emptied');
+    empty.tracks = [];
+    empty.class.totalDurationMs = 0;
+    vi.mocked(api.getClassShelfPayload).mockResolvedValue(empty);
+    vi.mocked(api.listClassPlanBlocks).mockResolvedValue([]);
+    renderHome([cls(1, { trackCount: 0, totalDurationMs: 0, scaffoldRecipeId: 'cycle_45_v1' })]);
+    expect(await screen.findByText('No tracks')).toBeTruthy();
+    expect(screen.queryByText('Plan has no music')).toBeNull();
+    expect(api.listClassTracks).not.toHaveBeenCalled();
+  });
+
+  it('shows an over-time manual block as runnable without a scaffold recipe', async () => {
+    const run = payload('Manual');
+    run.tracks.splice(1);
+    run.tracks[0]!.track.durationMs = 190_000;
+    run.class.totalDurationMs = 190_000;
+    vi.mocked(api.getClassShelfPayload).mockResolvedValue(run);
+    vi.mocked(api.listClassPlanBlocks).mockResolvedValue([
+      { id: 'manual', position: 0, targetDurationMs: 60_000 } as ClassPlanBlock,
+    ]);
+    vi.mocked(api.listClassTracks).mockResolvedValue([
+      { id: run.tracks[0]!.classTrackId, planBlockId: 'manual' } as Awaited<
+        ReturnType<typeof api.listClassTracks>
+      >[number],
+    ]);
+    renderHome([cls(1, { title: 'Manual' })]);
+    expect(await screen.findByText('Ready to run')).toBeTruthy();
+    expect(document.querySelector('[data-readiness-dot]')).toBeNull();
   });
 
   it('limits concurrent detail requests to two', async () => {
