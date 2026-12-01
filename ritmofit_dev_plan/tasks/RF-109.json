@@ -3,7 +3,7 @@
   "id": "RF-109",
   "title": "Worker logs carry no query parameters, tokens or emails on D1 failure",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -13,7 +13,7 @@
     "Repro d2-quality-q01-reset-token-log reports tokenInLog=false for message and stack while the status stays 5xx; the unit repro shows no ciphertext sentinel; auth integration tests stay green.",
     "Hashed verification identifiers are optional and, if adopted, ship with a note that links already sent stop working."
   ],
-  "nextAction": "Codex implements safe database error logging on fix/rf-109-safe-error-logs, then verifies synthetic failures and auth compatibility.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -27,8 +27,26 @@
       "ref": "docs/audits/claude-code-audit-2026-10-28-4c344e2/findings.md",
       "summary": "AUD-003 (P3, confirmed on the mounted Worker): a D1 failure logs every bound value, including a live reset token, emails, password hashes and provider-token ciphertext. Repro and evidence files are listed in the audit package.",
       "checkedOn": null
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/836",
+      "summary": "Defensive logging implementation, independent verification and reviews.",
+      "checkedOn": "2026-12-01"
+    },
+    {
+      "kind": "test",
+      "ref": "docs/audits/claude-code-audit-2026-10-28-4c344e2/repro/d2-quality-q01-reset-token-log.integration.test.ts",
+      "summary": "Ran the archived local fixture on the fix with its expectation switched to absence of the token and status 500. It reported status=500 logLines=1 tokenInLog=false, checking error messages and stacks.",
+      "checkedOn": "2026-12-01"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/password-reset.integration.test.ts",
+      "summary": "Mounted password-reset, provider-callback and auth-profile suites passed all 20 checks. The synthetic failed reset write logged only the bounded database category and returned 500; invalid credentials retained 401 and INVALID_EMAIL_OR_PASSWORD. A failed OAuth persistence returned 302 and logged only the provider and category. Five error helper tests passed, including hidden query, ciphertext and nested-cause markers.",
+      "checkedOn": "2026-12-01"
     }
   ],
-  "resolution": null,
+  "resolution": "Unexpected database failures reach the Worker handler as 5xx. Error logs keep a query-error category and a recognized D1 or SQLite cause code. Provider callbacks still redirect on failure. Reset-link storage and expiry are unchanged.",
   "followUps": []
 }

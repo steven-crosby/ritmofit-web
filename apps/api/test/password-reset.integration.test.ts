@@ -8,7 +8,8 @@
  * covered by `email.test.ts`; this verifies the route + token + DB mechanism the
  * email merely carries, plus the no-enumeration response for an unknown address.
  */
-import { describe, expect, it } from 'vitest';
+import { env } from 'cloudflare:test';
+import { describe, expect, it, vi } from 'vitest';
 import { call, readResetToken, signUpUser } from './helpers.js';
 
 const REDIRECT_TO = 'https://test.ritmofit.studio/reset-password';
@@ -50,7 +51,8 @@ describe('password reset flow (integration)', () => {
       email: user.email,
       password: oldPassword,
     });
-    expect(oldSignIn.ok).toBe(false);
+    expect(oldSignIn.status).toBe(401);
+    expect(await oldSignIn.json()).toMatchObject({ code: 'INVALID_EMAIL_OR_PASSWORD' });
 
     // New password must authenticate.
     const newSignIn = await postJson('/api/auth/sign-in/email', {
@@ -58,6 +60,28 @@ describe('password reset flow (integration)', () => {
       password: newPassword,
     });
     expect(newSignIn.ok).toBe(true);
+  });
+
+  it('logs only a database category when storing a synthetic reset request fails', async () => {
+    const user = await signUpUser();
+    await env.DB.prepare(
+      "CREATE TRIGGER rf109_test BEFORE INSERT ON verifications BEGIN SELECT RAISE(ABORT, 'synthetic-cause-marker'); END",
+    ).run();
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const res = await postJson('/api/auth/request-password-reset', {
+        email: user.email,
+        redirectTo: REDIRECT_TO,
+      });
+      expect(res.status).toBe(500);
+      expect(error.mock.calls).toEqual([['Unhandled error:', 'QueryError: D1_ERROR']]);
+      expect(warn.mock.calls).toEqual([]);
+    } finally {
+      error.mockRestore();
+      warn.mockRestore();
+      await env.DB.prepare('DROP TRIGGER rf109_test').run();
+    }
   });
 
   it('does not create a token or leak existence for an unknown email', async () => {

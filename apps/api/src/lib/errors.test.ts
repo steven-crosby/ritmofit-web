@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isUniqueViolation } from './errors.js';
+import { isUniqueViolation, safeErrorSummary } from './errors.js';
 
 describe('isUniqueViolation', () => {
   it('detects the SQLite message at the top level', () => {
@@ -18,5 +18,23 @@ describe('isUniqueViolation', () => {
   it('is false for unrelated errors', () => {
     expect(isUniqueViolation(new Error('Failed query: something else'))).toBe(false);
     expect(isUniqueViolation('not even an error')).toBe(false);
+  });
+});
+
+describe('safeErrorSummary', () => {
+  it('keeps only the database category when both the wrapper and cause contain fixture values', () => {
+    const cause = new Error('D1_ERROR: private email fixture@example.test');
+    const err = Object.assign(new Error('Failed query: insert ciphertext-fixture', { cause }), {
+      query: 'insert fixture',
+      params: ['reset-token-fixture', 'ciphertext-fixture'],
+    });
+    expect(safeErrorSummary(err)).toBe('QueryError: D1_ERROR');
+    err.cause = new Error('ciphertext-fixture');
+    expect(safeErrorSummary(err)).toBe('QueryError');
+  });
+
+  it('does not stringify unfamiliar thrown values or messages', () => {
+    expect(safeErrorSummary('ciphertext-fixture')).toBe('Unknown error');
+    expect(safeErrorSummary(new TypeError('token-fixture'))).toBe('TypeError');
   });
 });
