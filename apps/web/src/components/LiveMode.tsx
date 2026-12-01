@@ -336,9 +336,8 @@ export function followingTrackEvents(
 }
 
 /**
- * The song after the live one, once the live song has at most its last cue or move
- * ahead (RF-130), so the Next row's "End of track" is not the only hint that the
- * song is ending. Null mid-song, on the class's last song, and for an empty class.
+ * Name the next song once only the final choreography anchor remains. With zero
+ * or one action, use the last fifth of the track’s known playback duration.
  */
 export function nextSongTitle(
   payload: RunPayload,
@@ -349,8 +348,16 @@ export function nextSongTitle(
   if (liveIndex < 0) return null;
   const nextEntry = payload.tracks[liveIndex + 1];
   if (!nextEntry) return null;
-  const ahead = events.length - 1 - lastAtOrBefore(events, elapsedMs);
-  return ahead <= 1 ? nextEntry.track.title : null;
+  if (events.length <= 1) {
+    const entry = payload.tracks[liveIndex]!;
+    const duration = entry.track.durationMs;
+    if (duration == null || duration <= 0) return null;
+    const trackElapsedMs = elapsedMs - (entry.startOffsetMs ?? 0);
+    return trackElapsedMs >= duration * 0.8 ? nextEntry.track.title : null;
+  }
+  const next = events[lastAtOrBefore(events, elapsedMs) + 1];
+  const last = events[events.length - 1]!;
+  return !next || next.atMs === last.atMs ? nextEntry.track.title : null;
 }
 
 /** All cues + moves of a track as class-absolute events, time-ordered. */
@@ -1972,10 +1979,6 @@ function CueByCue({
             </span>
           )}
         </div>
-        {/* The song after this one, once this song has at most its last action
-            ahead (RF-130). Without it the Next row can only say "End of track", or
-            name a later song's cue without saying a new song starts. A label and
-            text, no colour or motion; the cue announcements stay as they are. */}
         {nextSong != null && (
           <p
             data-teaching="next-song"
