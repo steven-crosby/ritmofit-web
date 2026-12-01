@@ -388,6 +388,7 @@ export function Dashboard({
     null,
   );
   const [error, setError] = useState<string | null>(null);
+  const [liveRestoreError, setLiveRestoreError] = useState<string | null>(null);
   const [importResult, setImportResult] = useState<CollectionImportResult | null>(null);
   const [retryingImport, setRetryingImport] = useState(false);
 
@@ -554,6 +555,7 @@ export function Dashboard({
       if (document.activeElement === refreshRetryRef.current) restoreRefreshFocus.current = true;
       setRefreshWarning((current) => (current?.owner === owner ? null : current));
       const payload = payloadResult.status === 'fulfilled' ? payloadResult.value : null;
+      if (payload) setLiveRestoreError(null);
       dispatchDetail({
         type: 'success',
         classId,
@@ -639,6 +641,7 @@ export function Dashboard({
       liveRequestId.current += 1;
       detailWorkspace.current = { classId: cls.id, session: {} };
       setRefreshWarning(null);
+      setLiveRestoreError(null);
       setSelected(cls);
       return loadDetail(cls.id);
     },
@@ -651,6 +654,7 @@ export function Dashboard({
     liveRequestId.current += 1;
     detailWorkspace.current = null;
     setRefreshWarning(null);
+    setLiveRestoreError(null);
     setSelected(null);
     dispatchDetail({ type: 'reset', requestId: ++detailRequestId.current });
   }, []);
@@ -729,6 +733,7 @@ export function Dashboard({
 
   const runClass = useCallback(
     async (classId: string) => {
+      setLiveRestoreError(null);
       const requestId = ++liveRequestId.current;
       pendingLiveRequest.current = { classId, requestId };
       const owner = detailWorkspace.current;
@@ -803,8 +808,8 @@ export function Dashboard({
             enterLive(loaded.value);
             return;
           }
-          setError(blocked);
-        } else setError(errMessage(loaded.reason));
+          setLiveRestoreError(blocked);
+        } else setLiveRestoreError(errMessage(loaded.reason));
         // The detail read already handled this class. Treat the fallback as a
         // path we wrote, even if React hasn't published the selected class yet.
         appliedPath.current = `/classes/${classId}`;
@@ -827,6 +832,7 @@ export function Dashboard({
     liveRequestId.current += 1;
     detailWorkspace.current = null;
     setRefreshWarning(null);
+    setLiveRestoreError(null);
     setDestination(value);
     if (value === 'classes') {
       setSelected(null);
@@ -1251,10 +1257,14 @@ export function Dashboard({
       </Suspense>
 
       <div className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6">
-        {error &&
+        {destination === 'classes' && selected && liveRestoreError ? (
+          <p className="mb-4 font-ui text-sm text-state-danger">{liveRestoreError}</p>
+        ) : (
+          error &&
           !(destination === 'classes' && listStatus === 'error' && classes.length === 0) && (
             <p className="mb-4 font-ui text-sm text-state-danger">{error}</p>
-          )}
+          )
+        )}
         {refreshWarning && refreshWarning.owner === workspaceOwner && destination === 'classes' && (
           <section
             role="status"
@@ -1456,6 +1466,8 @@ export function Dashboard({
                   </section>
                 )}
               </div>
+            ) : restoringRoute.current ? (
+              <LoadingSkeleton label="Loading class" shape="card" />
             ) : (
               <ClassesHome
                 classes={classes}

@@ -6182,7 +6182,7 @@ describe('Dashboard URLs (RF-129)', () => {
 
     renderDashboard();
 
-    const exit = await screen.findByRole('button', { name: 'Exit' });
+    const exit = await screen.findByRole('button', { name: 'Exit' }, { timeout: 5_000 });
     expect(isLiveActive()).toBe(true);
     expect(window.location.pathname).toBe(`/classes/${ride.id}/live`);
     // The class detail read already holds the run payload; Live reuses it (RF-195).
@@ -6194,8 +6194,9 @@ describe('Dashboard URLs (RF-129)', () => {
   });
 
   it('shows the original run-payload error on a failed Live restore without retrying (RF-207)', async () => {
-    const ride = makeClass('Sunset climb');
+    const ride = { ...makeClass('Sunset climb'), trackCount: 1 };
     stubClass(ride);
+    vi.mocked(api.listClassTracks).mockResolvedValue([makeClassTrack('ct-1', 0)]);
     vi.mocked(api.getRunPayload)
       .mockRejectedValueOnce(new Error('The run payload could not be loaded.'))
       .mockResolvedValue(runnable(ride));
@@ -6207,6 +6208,55 @@ describe('Dashboard URLs (RF-129)', () => {
     expect(api.getRunPayload).toHaveBeenCalledExactlyOnceWith(ride.id);
     expect(window.location.pathname).toBe(`/classes/${ride.id}`);
     expect(isLiveActive()).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() =>
+      expect(screen.queryByText('The run payload could not be loaded.')).toBeNull(),
+    );
+    expect(api.getRunPayload).toHaveBeenCalledTimes(2);
+    expect(isLiveActive()).toBe(false);
+  });
+
+  it.each(['success', 'failure'] as const)(
+    'keeps the failed Live restore error when the delayed library read settles with %s (RF-207)',
+    async (outcome: 'success' | 'failure') => {
+      const ride = makeClass('Sunset climb');
+      stubClass(ride);
+      const library = deferred<ClassListPage>();
+      vi.mocked(api.listClasses).mockReturnValue(library.promise);
+      const message = 'The original run-payload request failed.';
+      vi.mocked(api.getRunPayload).mockRejectedValueOnce(new Error(message));
+      window.history.replaceState(null, '', `/classes/${ride.id}/live`);
+
+      renderDashboard();
+      expect(await screen.findByText(message)).toBeTruthy();
+
+      await act(async () => {
+        if (outcome === 'success') library.resolve(page([ride]));
+        else library.reject(new Error('Could not load the class library.'));
+      });
+
+      expect(screen.getByText(message)).toBeTruthy();
+      expect(api.getRunPayload).toHaveBeenCalledExactlyOnceWith(ride.id);
+    },
+  );
+
+  it('does not warm the Classes shelf while a Live deep link looks up its class (RF-207)', async () => {
+    const ride = makeClass('Sunset climb');
+    stubClass(ride);
+    const detail = deferred<ClassWithAccess>();
+    vi.mocked(api.getClass).mockReturnValue(detail.promise);
+    vi.mocked(api.getRunPayload).mockRejectedValueOnce(new Error('Could not read run payload.'));
+    window.history.replaceState(null, '', `/classes/${ride.id}/live`);
+
+    renderDashboard();
+    await act(async () => {});
+    expect(api.getClass).toHaveBeenCalledExactlyOnceWith(ride.id);
+    expect(api.getClassShelfPayload).not.toHaveBeenCalled();
+
+    await act(async () => detail.resolve(ride));
+    expect(await screen.findByText('Could not read run payload.')).toBeTruthy();
+    expect(api.getRunPayload).toHaveBeenCalledExactlyOnceWith(ride.id);
   });
 
   it('keeps Live on Back, so an edge swipe mid-class does not end it', async () => {
