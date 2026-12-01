@@ -19,7 +19,7 @@ import type { AppEnv } from '../lib/types.js';
 import { requireSession } from '../middleware/auth.js';
 import { createDb } from '../lib/db.js';
 import { requireAccess, requirePlanBlockAccess } from '../lib/authz.js';
-import { HttpError } from '../lib/errors.js';
+import { HttpError, parseResponse } from '../lib/errors.js';
 import { serializeClassPlanBlock } from '../lib/serialize.js';
 import { classes, classPlanBlocks, classTracks } from '../db/schema.js';
 import { touchClassUpdatedAt } from '../lib/class-recency.js';
@@ -122,10 +122,11 @@ classPlanBlockRoutes.patch('/plan-blocks/:id', async (c) => {
   const existing = await db.select().from(classPlanBlocks).where(eq(classPlanBlocks.id, id)).get();
   if (!existing) throw new HttpError(404, 'NOT_FOUND', 'Not found.');
 
-  const storedGuidance = classPlanBlockGuidanceSchema.parse(JSON.parse(existing.guidanceJson));
-  const guidance = body.guidance
-    ? classPlanBlockGuidanceSchema.parse(body.guidance)
-    : storedGuidance;
+  const storedGuidance = parseResponse(
+    classPlanBlockGuidanceSchema,
+    JSON.parse(existing.guidanceJson),
+  );
+  const guidance = body.guidance ?? storedGuidance;
   await requireMatchingGuidance(db, classId, guidance, existing.guidanceKind);
   const clearRecipeKey = playlistSongEditClearsKey(
     {

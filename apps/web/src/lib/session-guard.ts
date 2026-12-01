@@ -7,6 +7,7 @@
  * - Otherwise → Sign in, with a "session ended" line.
  */
 import { useSyncExternalStore } from 'react';
+import { endProviderSession } from './provider-session.js';
 import { authClient } from './auth-client.js';
 
 let liveActive = false;
@@ -41,6 +42,8 @@ export function useLiveActive() {
 /** The instructor's own Sign out. Automatic sign-outs (a 401) never set this. */
 export function signOutByUser() {
   explicitSignOut = true;
+  // Never let a third-party SDK prevent the app session from signing out.
+  void endProviderSession()?.catch(() => console.warn('Apple Music browser sign-out pending.'));
   return authClient.signOut();
 }
 

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { endProviderSession } from './provider-session.js';
 import { ApiError, SpotifyPlaybackTokenError } from './api.js';
 import {
   getSpotifyPlayback,
@@ -12,7 +13,9 @@ import {
 /** A fake SDK whose Player readies at once and exposes the token callback. */
 function fakeSdk() {
   let options: SpotifyPlayerConstructorOptions | undefined;
+  const disconnect = vi.fn();
   class Player {
+    disconnect = disconnect;
     private readyCb: ((p: { device_id: string }) => void) | undefined;
     constructor(opts: SpotifyPlayerConstructorOptions) {
       options = opts;
@@ -28,6 +31,7 @@ function fakeSdk() {
   }
   const sdk = { Player } as unknown as SpotifyNamespace;
   return {
+    disconnect,
     loadSdk: () => Promise.resolve(sdk),
     requestToken: async (): Promise<string[]> => {
       const tokens: string[] = [];
@@ -35,6 +39,14 @@ function fakeSdk() {
       return tokens;
     },
   };
+}
+
+function pending<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
 }
 
 const TOKEN = { accessToken: 'sp-access', expiresInMs: 3_600_000 };
@@ -64,6 +76,32 @@ describe('SDK token callback (RF-216)', () => {
   afterEach(() => {
     vi.useRealTimers();
     resetSpotifyPlayback();
+  });
+
+  it('disconnects the device, drops pending token callbacks and creates a fresh device', async () => {
+    const sdk = fakeSdk();
+    const { promise, resolve } = pending<typeof TOKEN>();
+    const getToken = vi.fn(() => promise);
+    const host = { loadSdk: sdk.loadSdk, getToken };
+    const before = await getSpotifyPlayback(host);
+    const tokens = await sdk.requestToken();
+    endProviderSession('spotify');
+    expect(sdk.disconnect).toHaveBeenCalledTimes(1);
+    resolve(TOKEN);
+    await vi.runAllTimersAsync();
+    expect(tokens).toEqual([]);
+    expect((await getSpotifyPlayback(host)).player).not.toBe(before.player);
+  });
+
+  it('drops a pending SDK load without evicting a later session', async () => {
+    const sdk = fakeSdk();
+    const { promise, resolve } = pending<SpotifyNamespace>();
+    const old = getSpotifyPlayback({ loadSdk: () => promise });
+    endProviderSession('spotify');
+    const fresh = getSpotifyPlayback({ loadSdk: sdk.loadSdk });
+    resolve(await sdk.loadSdk());
+    await expect(old).rejects.toThrow();
+    expect(await getSpotifyPlayback()).toBe(await fresh);
   });
 
   it('retries a temporary failure once and hands the SDK the token', async () => {

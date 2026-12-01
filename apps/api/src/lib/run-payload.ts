@@ -13,6 +13,7 @@
  *   - cue durationMs, bpm, intensity, and position are copied as stored. `note`
  *     stays off. Cues stay in `anchorMs` order. Beat/bar stay on the track tempo.
  */
+import { parseResponse } from './errors.js';
 import { eq, inArray } from 'drizzle-orm';
 import {
   runPayloadSchema,
@@ -276,5 +277,5 @@ export async function assembleRunPayload(db: Db, classId: string): Promise<RunPa
   };
 
   // Validate the projection against the contract before it leaves the server.
-  return runPayloadSchema.parse(payload);
+  return parseResponse(runPayloadSchema, payload);
 }

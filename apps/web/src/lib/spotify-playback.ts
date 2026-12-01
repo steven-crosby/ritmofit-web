@@ -19,6 +19,7 @@
  * live handshake is exercised by live verification, not the headless suite. The
  * adapter drives this behind host seams so its logic is unit-tested with a fake SDK.
  */
+import { setSpotifySessionTeardown } from './provider-session.js';
 import type { SpotifyPlaybackToken } from '@ritmofit/shared';
 import { SpotifyPlaybackTokenError, getSpotifyPlaybackToken } from './api.js';
 
@@ -160,6 +161,8 @@ export interface SpotifyPlaybackHost {
 
 const DEFAULT_CONNECT_TIMEOUT_MS = 20_000;
 
+let session: AbortController | null = null;
+let device: SpotifyPlayer | null = null;
 let playbackPromise: Promise<SpotifyPlayback> | null = null;
 
 /**
@@ -172,8 +175,12 @@ let playbackPromise: Promise<SpotifyPlayback> | null = null;
 export function getSpotifyPlayback(host: SpotifyPlaybackHost = {}): Promise<SpotifyPlayback> {
   if (playbackPromise) return playbackPromise;
   const getToken = host.getToken ?? getSpotifyPlaybackToken;
-  playbackPromise = (async () => {
+  session = new AbortController();
+  const { signal } = session;
+  setSpotifySessionTeardown(resetSpotifyPlayback);
+  const pending = (async () => {
     const sdk = await (host.loadSdk ?? loadSpotifySdk)();
+    signal.throwIfAborted();
     const player = new sdk.Player({
       name: PLAYER_NAME,
       getOAuthToken: (cb) => {
@@ -182,12 +189,15 @@ export function getSpotifyPlayback(host: SpotifyPlaybackHost = {}): Promise<Spot
         // authentication_error reaches the adapter, which words it as retry or
         // reconnect from `lastSpotifyTokenFailureWasRetryable()` (RF-216).
         const attempt = (retriesLeft: number): void => {
+          if (signal.aborted) return;
           void getToken()
             .then((t) => {
+              if (signal.aborted) return;
               lastTokenFailureRetryable = null;
               cb(t.accessToken);
             })
             .catch((err: unknown) => {
+              if (signal.aborted) return;
               const retryable = isRetryableSpotifyTokenError(err);
               lastTokenFailureRetryable = retryable;
               if (retryable && retriesLeft > 0) {
@@ -199,48 +209,66 @@ export function getSpotifyPlayback(host: SpotifyPlaybackHost = {}): Promise<Spot
       },
     });
 
+    device = player;
     const deviceId = await new Promise<string>((resolve, reject) => {
-      let settled = false;
-      const timer = setTimeout(() => {
-        if (settled) return;
-        settled = true;
-        reject(new Error('The Spotify player timed out connecting.'));
-      }, host.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS);
-      player.addListener('ready', ({ device_id }) => {
-        if (settled) return;
-        settled = true;
+      const timer = setTimeout(
+        () => reject(new Error('The Spotify player timed out connecting.')),
+        host.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS,
+      );
+      const stopped = () => {
         clearTimeout(timer);
-        resolve(device_id);
-      });
-      player.addListener('initialization_error', ({ message }) => {
-        if (settled) return;
-        settled = true;
+        reject(signal.reason);
+      };
+      signal.addEventListener('abort', stopped, { once: true });
+      const finish = (action: () => void) => {
         clearTimeout(timer);
-        reject(new Error(message || 'Spotify player failed to initialize.'));
-      });
-      void player.connect().then((ok) => {
-        if (!ok && !settled) {
-          settled = true;
-          clearTimeout(timer);
-          reject(new Error('The Spotify player could not connect (Premium required).'));
-        }
-      });
+        signal.removeEventListener('abort', stopped);
+        action();
+      };
+      player.addListener('ready', ({ device_id }) => finish(() => resolve(device_id)));
+      player.addListener('initialization_error', ({ message }) =>
+        finish(() => reject(new Error(message || 'Spotify player failed to initialize.'))),
+      );
+      void player.connect().then(
+        (ok) => {
+          if (!ok)
+            finish(() =>
+              reject(new Error('The Spotify player could not connect (Premium required).')),
+            );
+        },
+        (error) => finish(() => reject(error)),
+      );
     });
+    signal.throwIfAborted();
 
     return { player, deviceId };
   })();
 
   // Reset the cache on failure so the next prepare can rebuild the device.
-  playbackPromise.catch(() => {
-    playbackPromise = null;
+  playbackPromise = pending;
+  void pending.catch(() => {
+    if (playbackPromise === pending) resetSpotifyPlayback();
   });
-  return playbackPromise;
+  return pending;
 }
 
 /** Drop the cached singleton device — used by tests and after a hard teardown. */
 export function resetSpotifyPlayback(): void {
+  const player = device;
+  device = null;
+  session?.abort();
+  session = null;
+  setSpotifySessionTeardown();
   playbackPromise = null;
   lastTokenFailureRetryable = null;
+  if (player) {
+    invalidateSpotifyActivation(player);
+    try {
+      player.disconnect();
+    } catch {
+      console.warn('Spotify device disconnect failed.');
+    }
+  }
 }
 
 /**

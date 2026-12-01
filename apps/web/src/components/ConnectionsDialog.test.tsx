@@ -2,10 +2,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { MusicConnectionView, Provider } from '@ritmofit/shared';
+import { endProviderSession } from '../lib/provider-session.js';
 import { ConnectionsDialog } from './ConnectionsDialog.js';
 import * as api from '../lib/api.js';
 
 vi.mock('../lib/api.js');
+vi.mock('../lib/provider-session.js');
 
 function connection(provider: Provider): MusicConnectionView {
   return {
@@ -58,6 +60,7 @@ describe('ConnectionsDialog capability gating', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm disconnect SoundCloud' }));
 
     await waitFor(() => expect(api.disconnectProvider).toHaveBeenCalledWith('soundcloud'));
+    expect(endProviderSession).toHaveBeenCalledExactlyOnceWith('soundcloud');
     expect(onConnectionsChanged).toHaveBeenCalledTimes(1);
     // After the refresh returns no connections, all three providers offer Connect.
     expect(await screen.findByRole('button', { name: 'Connect SoundCloud' })).toBeTruthy();

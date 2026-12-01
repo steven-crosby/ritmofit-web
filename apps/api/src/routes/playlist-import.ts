@@ -10,7 +10,7 @@ import { requireSession } from '../middleware/auth.js';
 import { requireAccess } from '../lib/authz.js';
 import { rateLimit } from '../lib/rate-limit.js';
 import { createDb } from '../lib/db.js';
-import { HttpError } from '../lib/errors.js';
+import { HttpError, parseResponse } from '../lib/errors.js';
 import { getMusicProvider } from '../lib/music/registry.js';
 import { fetchSpotifyPlaylistPreview } from '../lib/music/user-playlists.js';
 import {
@@ -113,5 +113,5 @@ playlistImportRoutes.post('/classes/:id/import-playlist', importLimiter, async (
     providerTrackId: candidate.providerTrackId,
   }));
 
-  return c.json(playlistPreviewResponseSchema.parse({ occurrences }), 200);
+  return c.json(parseResponse(playlistPreviewResponseSchema, { occurrences }), 200);
 });

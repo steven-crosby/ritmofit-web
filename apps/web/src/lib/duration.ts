@@ -40,6 +40,15 @@ export function parseClockToMs(value: string): number | null {
   return (Number(match[1]) * 60 + Number(match[2])) * 1000;
 }
 
+/** A displayed clock can round away milliseconds. Keep the stored value until its text changes. */
+export function isStoredClock(
+  value: string,
+  storedMs: number,
+  format = formatClockFromMs,
+): boolean {
+  return value === format(storedMs);
+}
+
 /** UI-ready validation of an `m:ss` anchor field against an optional upper bound. */
 export type AnchorFieldState = {
   /** Parsed anchor in ms, or `null` when the field can't be submitted (malformed or past `maxMs`). */
@@ -56,8 +65,13 @@ export type AnchorFieldState = {
  * caught client-side with a friendly message instead of the server's generic 422.
  * An empty field is invalid (callers disable submit) but shows no message.
  */
-export function anchorFieldState(value: string, maxMs: number | null): AnchorFieldState {
-  const ms = parseClockToMs(value);
+export function anchorFieldState(
+  value: string,
+  maxMs: number | null,
+  storedMs?: number,
+): AnchorFieldState {
+  const ms =
+    storedMs !== undefined && isStoredClock(value, storedMs) ? storedMs : parseClockToMs(value);
   if (ms == null) {
     return { ms: null, invalid: true, message: value.trim() ? 'Use m:ss (e.g. 1:30).' : null };
   }
