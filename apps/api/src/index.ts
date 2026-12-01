@@ -8,7 +8,7 @@ import { createAuth, withNativeSignOutOrigin } from './lib/auth.js';
 import { createDb } from './lib/db.js';
 import { drainPurgeQueue, createD1PurgeStore } from './lib/music/purge.js';
 import { pruneRateLimits } from './lib/rate-limit.js';
-import { HttpError } from './lib/errors.js';
+import { HttpError, safeErrorSummary } from './lib/errors.js';
 import {
   PROVIDER_QUOTA_EXCEEDED_CODE,
   PROVIDER_QUOTA_EXCEEDED_MESSAGE,
@@ -117,7 +117,7 @@ app.onError((err, c) => {
       422,
     );
   }
-  console.error('Unhandled error:', err);
+  console.error('Unhandled error:', safeErrorSummary(err));
   return c.json(
     { error: { code: 'INTERNAL_ERROR', message: 'An unexpected error occurred.' } },
     500,

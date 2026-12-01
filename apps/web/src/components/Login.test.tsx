@@ -54,7 +54,6 @@ describe('Login accessible labels', () => {
 
     expect(container.querySelector('#auth-product-proof')).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Example class' })).toBeNull();
-    expect(screen.getByText('Your creative loop is waiting')).toBeTruthy();
     expect(screen.getByText('The room starts here.')).toBeTruthy();
   });
 
@@ -76,7 +75,7 @@ describe('Login accessible labels', () => {
     render(<Login />);
     // No name field while signing in.
     expect(screen.queryByLabelText('Name')).toBeNull();
-    fireEvent.click(screen.getByText('Need an invited account? Sign up'));
+    fireEvent.click(screen.getByText('Invited? Create your account.'));
     expect(screen.getByLabelText('Name')).toBeTruthy();
     expect(screen.getByLabelText('Email')).toBeTruthy();
     expect(screen.getByLabelText('Password')).toBeTruthy();
@@ -226,15 +225,11 @@ describe('Login accessible labels', () => {
     expect(
       await screen.findByText('Private beta · New accounts require an invitation.'),
     ).toBeTruthy();
-    expect(
-      screen.getByText('Private beta · invited instructors only · provider-authorized playback'),
-    ).toBeTruthy();
-    fireEvent.click(screen.getByText('Need an invited account? Sign up'));
+    expect(screen.getAllByText(/private beta/i)).toHaveLength(1);
+    fireEvent.click(screen.getByText('Invited? Create your account.'));
     expect(screen.getByText('Invitation required')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Use your invited email' })).toBeTruthy();
-    expect(
-      screen.getByText('Your name and email stay here if the invitation needs attention.'),
-    ).toBeTruthy();
+    expect(screen.getByText('Use the email your invitation was sent to.')).toBeTruthy();
   });
 
   it('makes no invitation claim where the gate reports signup is open', async () => {
@@ -250,10 +245,8 @@ describe('Login accessible labels', () => {
 
     expect(await screen.findByText('Need an account? Sign up')).toBeTruthy();
     expect(screen.queryByText('Private beta · New accounts require an invitation.')).toBeNull();
-    expect(
-      screen.queryByText('Private beta · invited instructors only · provider-authorized playback'),
-    ).toBeNull();
-    expect(screen.getByText('Provider-authorized playback')).toBeTruthy();
+    expect(screen.queryByText(/private beta/i)).toBeNull();
+    expect(screen.getByText('Your music plays through your music service.')).toBeTruthy();
     fireEvent.click(screen.getByText('Need an account? Sign up'));
     expect(screen.getByText('Create account', { selector: 'p' })).toBeTruthy();
     expect(screen.queryByText('Invitation required')).toBeNull();
@@ -267,7 +260,7 @@ describe('Login accessible labels', () => {
     authMocks.signUpEmail.mockResolvedValue({ error: null });
 
     render(<Login onSignedUp={onSignedUp} />);
-    fireEvent.click(screen.getByText('Need an invited account? Sign up'));
+    fireEvent.click(screen.getByText('Invited? Create your account.'));
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'New Instructor' } });
     fireEvent.change(screen.getByLabelText('Email'), {
       target: { value: 'instructor@example.com' },
@@ -290,7 +283,7 @@ describe('Login accessible labels', () => {
     authMocks.signUpEmail.mockResolvedValue({ error: { message: 'Email already exists' } });
 
     render(<Login onSignedUp={onSignedUp} />);
-    fireEvent.click(screen.getByText('Need an invited account? Sign up'));
+    fireEvent.click(screen.getByText('Invited? Create your account.'));
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'New Instructor' } });
     fireEvent.change(screen.getByLabelText('Email'), {
       target: { value: 'instructor@example.com' },
@@ -343,14 +336,14 @@ describe('Login accessible labels', () => {
     expect(screen.getByLabelText('Password')).toHaveProperty('minLength', -1);
     expect(screen.queryByText('At least eight characters.')).toBeNull();
 
-    fireEvent.click(screen.getByText('Need an invited account? Sign up'));
+    fireEvent.click(screen.getByText('Invited? Create your account.'));
     expect(screen.getByLabelText('Password')).toHaveProperty('minLength', 8);
     expect(screen.getByText('At least eight characters.')).toBeTruthy();
   });
 
   it('moves focus to the new heading on an intentional mode switch', () => {
     render(<Login />);
-    fireEvent.click(screen.getByText('Need an invited account? Sign up'));
+    fireEvent.click(screen.getByText('Invited? Create your account.'));
     expect(document.activeElement).toBe(
       screen.getByRole('heading', { name: 'Use your invited email' }),
     );

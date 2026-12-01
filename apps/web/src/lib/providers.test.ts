@@ -262,6 +262,6 @@ describe('providerCapabilityTruth', () => {
   it('keeps SoundCloud widget playback independent from account status', () => {
     const truth = providerCapabilityTruth('soundcloud', undefined, NOW, 'unverified');
     expect(truth.library).toEqual({ state: 'unverified', label: 'Status unavailable' });
-    expect(truth.playback).toEqual({ state: 'ready', label: 'Public widget ready' });
+    expect(truth.playback).toEqual({ state: 'ready', label: 'Plays without signing in' });
   });
 });
