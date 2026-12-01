@@ -2584,15 +2584,38 @@ describe('nextSongTitle', () => {
   it("names the next song when this song's last cue or move is next", () => {
     expect(nextSongTitle(songs, song1, 0, 60000)).toBe("Rollin'");
     expect(nextSongTitle(songs, song1, 0, 90000)).toBe("Rollin'");
-    // A song with one action: it is the last one, even before it starts.
-    expect(nextSongTitle(songs, [at(60000)], 0, 0)).toBe("Rollin'");
   });
 
-  it('keeps naming the next song after the last action and on a song without any', () => {
+  it('keeps naming the next song after the last action', () => {
     expect(nextSongTitle(songs, song1, 0, 120000)).toBe("Rollin'");
     expect(nextSongTitle(songs, song1, 0, 170000)).toBe("Rollin'");
-    expect(nextSongTitle(songs, [], 0, 0)).toBe("Rollin'");
   });
+
+  it('counts a cue and move at the final anchor as one upcoming time', () => {
+    const tied: TimelineEvent[] = [...song1, { ...at(120000), kind: 'move' }];
+    expect(nextSongTitle(songs, tied, 0, 59999)).toBeNull();
+    expect(nextSongTitle(songs, tied, 0, 60000)).toBe("Rollin'");
+    expect(nextSongTitle(songs, tied, 0, 120000)).toBe("Rollin'");
+  });
+
+  it.each([{ actions: [] }, { actions: [at(50001)] }])(
+    'uses the final fifth of a sparse song’s own duration',
+    ({ actions }: { actions: TimelineEvent[] }) => {
+      const short = {
+        ...activeTrack,
+        startOffsetMs: 50000,
+        track: { ...activeTrack.track, durationMs: 1001 },
+      };
+      const testSongs = { ...songs, tracks: [short, songs.tracks[1]!] };
+      expect(nextSongTitle(testSongs, actions, 0, 50000)).toBeNull();
+      expect(nextSongTitle(testSongs, actions, 0, 50800)).toBeNull();
+      expect(nextSongTitle(testSongs, actions, 0, 50801)).toBe("Rollin'");
+      const unknown = { ...short, track: { ...short.track, durationMs: null } };
+      expect(
+        nextSongTitle({ ...testSongs, tracks: [unknown, songs.tracks[1]!] }, actions, 0, 90000),
+      ).toBeNull();
+    },
+  );
 
   it('is null on the last song and for an empty class', () => {
     expect(nextSongTitle(songs, [], 1, 200000)).toBeNull();

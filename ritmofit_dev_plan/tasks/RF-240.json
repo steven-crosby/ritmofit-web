@@ -3,7 +3,7 @@
   "id": "RF-240",
   "title": "Live's Next song line: a tied final time, and songs with zero or one action",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -11,7 +11,7 @@
     "When a song's last time holds two actions (a cue and a move at the same anchor), 'Next song: <title>' shows while they are next, not only after they fire: nextSongTitle in apps/web/src/components/LiveMode.tsx counts actions ahead by anchor time, not by event index.",
     "On a song with no cues or moves, or with one, the line does not show from the song's first second as if the song were ending; the owner chooses the rule (for example, only in the song's last part, or only once an action has passed), and the tests that assert today's behaviour change with it."
   ],
-  "nextAction": "Implement the approved distinct-anchor and final-20%-of-known-duration rules on fix/rf-240-next-song-timing.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -19,8 +19,20 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/789#issuecomment-7112980270",
       "checkedOn": "2026-11-23",
       "summary": "#789's fresh-context final review at d6fdfda: no significant findings. Note 1: with cue@0, cue@60000 and move@60000, lastAtOrBefore takes the last of the equal run, so the count goes from 2 to 0 and the line first shows at 1:00. Note 2: a song with no actions counts 0 ahead, so the line shows for the whole song (a unit test asserts it)."
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/842",
+      "checkedOn": "2026-12-01",
+      "summary": "RF-240 implementation, tests and review."
+    },
+    {
+      "kind": "observation",
+      "ref": "apps/web/src/components/LiveMode.test.tsx",
+      "checkedOn": "2026-12-01",
+      "summary": "Owner approved the final 20% for zero or one action and omission for unknown durations. Three new regression cases failed on main and passed with the fix; all 180 LiveMode tests passed, covering tied anchors, track-relative fractional thresholds, sparse songs, empty classes and final tracks."
     }
   ],
-  "resolution": null,
+  "resolution": "Live shows the next song when the remaining actions share the final anchor. For songs with zero or one action it waits until 80% of a known playback duration; with unknown duration it omits the hint. Native parity is tracked by iOS RF-1240.",
   "followUps": []
 }
