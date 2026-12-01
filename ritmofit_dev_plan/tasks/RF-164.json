@@ -3,7 +3,7 @@
   "id": "RF-164",
   "title": "Music's remembered view yields to a just-connected or reconnect-needed service",
   "kind": "task",
-  "status": "backlog",
+  "status": "done",
   "priority": "P3",
   "parent": null,
   "dependsOn": [
@@ -14,7 +14,7 @@
     "A remembered service whose connection is expired or needs a reconnect stays selected and shows its Reconnect prompt, rather than falling back to another service; a service with no connection still falls back.",
     "Component tests cover both."
   ],
-  "nextAction": "From the RF-137 final review (#672). Feed consumeConnectionReturn's provider into MusicWorkspace and decide which connection states count as 'disconnected' for resolveMusicProvider. Agent-created: Backlog until the owner sets Ready.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -22,8 +22,26 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/672",
       "summary": "Final review of #672 on b9674b7 logged, not fixed: an OAuth return opens the remembered view rather than the just-connected service; an expired remembered service falls back like a disconnected one, hiding where Reconnect would show.",
       "checkedOn": "2026-10-31"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/835",
+      "summary": "Implementation, verification and reviews for Music service selection.",
+      "checkedOn": "2026-12-01"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "The successful return and both expiry cases failed on the base and passed on the candidate. The missing-account fallback and all 285 Dashboard and music-library tests passed. The production entry was 179.91 kB gzip against a 180 kB budget.",
+      "checkedOn": "2026-12-01"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/music-return.spec.ts",
+      "summary": "Chromium on the local Worker with fixture accounts at 390 and 1440 px kept the expired SoundCloud account selected when Music reopened, then selected SoundCloud after a simulated OAuth return from Manage connections while Spotify was selected. Both browser tests passed and captured both states.",
+      "checkedOn": "2026-12-01"
     }
   ],
-  "resolution": null,
+  "resolution": "Music consumes the successful redirect once, keeps reconnectable remembered accounts selected, and retains the connected-service fallback for a removed account.",
   "followUps": []
 }
