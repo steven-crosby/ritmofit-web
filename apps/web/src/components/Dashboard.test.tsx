@@ -1526,7 +1526,9 @@ describe('Dashboard class library states', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Live' }));
     expect(await screen.findByRole('heading', { name: 'Teach a class' })).toBeTruthy();
-    expect(screen.getByText('Press Preflight on the one you want.')).toBeTruthy();
+    expect(
+      screen.getByText(/every track has a length\. Press Preflight on the one you want\./),
+    ).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Account' }));
     expect(await screen.findByText('Personal workspace')).toBeTruthy();
