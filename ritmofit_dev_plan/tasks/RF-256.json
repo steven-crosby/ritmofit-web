@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-256",
+  "title": "Signed-out navigation and password reveal controls are accessible",
+  "kind": "task",
+  "status": "in_progress",
+  "priority": "P2",
+  "parent": "RF-142",
+  "dependsOn": [],
+  "acceptance": [
+    "The password reveal button is at least 44 by 44 CSS pixels on sign-in and both password reset fields.",
+    "The existing landing navigation links remain keyboard reachable in a CSS-only responsive layout below the desktop breakpoint.",
+    "Chromium verifies the controls at 320, 390, and 1440 CSS pixels."
+  ],
+  "nextAction": "Resume the owner-approved cloud builder on fix/rf-256-signed-out-accessibility. Apply the shared password target and CSS-only landing navigation changes, then run responsive Chromium checks.",
+  "blocker": null,
+  "evidence": [],
+  "resolution": null,
+  "followUps": []
+}
