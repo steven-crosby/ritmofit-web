@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-252 tasks. backlog: 72 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 163 · cancelled: 5.
+252 tasks. backlog: 71 · ready: 0 · in_progress: 1 · blocked: 2 · review: 10 · done: 163 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-207](tasks/RF-207.json) RF-195 final-review follow-ups: Back reshow clears page errors, one run-payload read on a failed /live restore, one Apple error read | P3 / task | — | Codex cloud is reproducing the three approved RF-195 follow-ups on fix/rf-207-navigation-recovery before implementation and independent review. | checked 2026-11-06 |
 
 ## Blocked / waiting
 
@@ -109,7 +109,6 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-202](tasks/RF-202.json) Music Songs search autoload: pacing, clock and test follow-ups from the RF-152 review | P3 / task | — | Logged from the fresh-context reviews of the RF-152 PR (2026-11-05 unattended Neo session). Agent-created: Backlog until the owner sets Ready. | checked 2026-11-05 |
 | [RF-204](tasks/RF-204.json) Live playback follow-ups from the #720 final reviews | P3 / task | — | Items 6-8 were settled by #738 (RF-188, deployed in 75f09a1). Items 1-5 remain; pick them up after the owner's iPhone Safari run on production, and the first item needs that device run (?playback-timing=1, a timeline re-cue within the same song). Agent-created: Backlog until the owner sets Ready. | checked 2026-11-05; checked 2026-11-06 |
 | [RF-206](tasks/RF-206.json) Live timeline follow-ups from the RF-188 review | P3 / task | parent RF-188 | Agent-created from the RF-188 reviews of #738: Backlog until the owner sets Ready. Item 2 was done in #738 round 3. Items 1, 3, 4 and 6-9 are web code or records; items 5, 10 and 13 wait on the owner real-iPhone feel pass on production (RF-188 deployed in 75f09a1, 2026-11-06). Items 14-20 come from the final review of d6cd310. | checked 2026-11-05; checked 2026-11-06 |
-| [RF-207](tasks/RF-207.json) RF-195 final-review follow-ups: Back reshow clears page errors, one run-payload read on a failed /live restore, one Apple error read | P3 / task | — | Agent-created from the final review of #728 (RF-195) at fe07411, non-blocking findings 3-5. Backlog until the owner sets Ready. Files: apps/web/src/components/Dashboard.tsx, apps/web/src/App.tsx. | checked 2026-11-06 |
 | [RF-213](tasks/RF-213.json) Docs that still say web-first agree with D26 | P3 / task | — | Logged from the /code-review high of #750 (Neo, 2026-11-07): non-blocking findings. Agent-created: Backlog until the owner sets Ready. | checked 2026-11-07 |
 | [RF-221](tasks/RF-221.json) Token refresh classification: follow-ups from the RF-218 final review | P3 / task | — | Non-blocking findings from the #767 final review (2026-11-13). The SoundCloud items come from the RF-218 agent's report to the conducting session, which is not on the PR: there is no prod-like SoundCloud route harness today, and SoundCloud's real token endpoint was not probed. Provider code and OpenAPI are owner-gated. Agent-created: Backlog until the owner sets Ready. | checked 2026-11-13 |
 | [RF-223](tasks/RF-223.json) Live preflight groups: follow-ups from the RF-136 final review and build | P3 / task | — | Non-blocking findings from the #768 final review and the RF-136 agent's suggested follow-ups (2026-11-13). The two owner decisions come first; the rest is cleanup. Playback and LiveMode paths are owner-gated. Agent-created: Backlog until the owner sets Ready. | checked 2026-11-13 |
