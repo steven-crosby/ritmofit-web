@@ -1,7 +1,12 @@
+import {
+  AppleConsentReloadRequired,
+  authorizeAppleSession,
+  finishAppleSignOut,
+} from './provider-session.js';
 import { useEffect, useRef, useState } from 'react';
 import type { Provider } from '@ritmofit/shared';
 import { connectAppleMusic, connectProvider, getAppleMusicConfig } from './api.js';
-import { prepareAppleMusic, type MusicKitInstance } from './musickit.js';
+import type { MusicKitInstance } from './musickit.js';
 import { providerLabel } from './providers.js';
 
 export type ConnectionStage = 'preparing' | 'ready' | 'authorizing' | 'saving' | 'redirecting';
@@ -10,6 +15,7 @@ export interface ConnectionOperation {
   stage: ConnectionStage;
   slow: boolean;
   error?: string;
+  reloadRequired?: boolean;
 }
 
 /** One operation for a surface, shared by its service cards or dialog rows. */
@@ -84,6 +90,8 @@ export function useProviderConnect({
           stage('preparing');
           const config = await getAppleMusicConfig(controller.signal);
           if (!isCurrent()) return;
+          const { prepareAppleMusic } = await import('./musickit.js');
+          if (!isCurrent()) return;
           const prepared = await prepareAppleMusic(config);
           if (!isCurrent()) return;
           instance.current = prepared;
@@ -97,12 +105,18 @@ export function useProviderConnect({
           // Consent opens from a fresh explicit tap, after SDK/network preparation.
           return;
         }
+        const cleanup = finishAppleSignOut(instance.current);
+        if (cleanup) {
+          await cleanup;
+          if (isCurrent()) setOperation({ provider, stage: 'ready', slow: false });
+          return;
+        }
         if (onPrepared?.(instance.current)) {
           setOperation(null);
           return;
         }
         stage('authorizing', 60_000);
-        const consent = instance.current.authorize();
+        const consent = authorizeAppleSession(instance.current);
         const token = await consent;
         if (!isCurrent()) return;
         if (!token) throw new Error('Apple Music authorization was cancelled.');
@@ -129,6 +143,7 @@ export function useProviderConnect({
           provider,
           stage: previous?.stage ?? 'preparing',
           slow: false,
+          reloadRequired: e instanceof AppleConsentReloadRequired,
           error: (e instanceof Error ? e.message.trim() : '') || 'Could not connect. Try again.',
         }));
       }

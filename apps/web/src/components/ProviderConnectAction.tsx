@@ -20,15 +20,20 @@ export function ProviderConnectAction({
     <div className="flex min-w-0 flex-col gap-2">
       <button
         type="button"
-        onClick={() => void flow.start(provider)}
+        onClick={() => {
+          if (own?.reloadRequired) window.location.reload();
+          else void flow.start(provider);
+        }}
         disabled={!!busy}
         className="min-h-11 min-w-0 max-w-full whitespace-normal break-words rounded-control border border-interactive/50 px-3 font-ui text-xs font-semibold text-interactive hover:bg-interactive/10 rf-focus-ring disabled:opacity-50"
       >
-        {ready
-          ? 'Authorize Apple Music'
-          : own && busy
-            ? `${providerLabel(provider)} · ${own.stage === 'authorizing' ? 'Waiting for authorization…' : own.stage === 'saving' ? 'Saving connection…' : own.stage === 'redirecting' ? 'Opening sign-in…' : 'Preparing connection…'}`
-            : label}
+        {own?.reloadRequired
+          ? 'Reload page'
+          : ready
+            ? 'Authorize Apple Music'
+            : own && busy
+              ? `${providerLabel(provider)} · ${own.stage === 'authorizing' ? 'Waiting for authorization…' : own.stage === 'saving' ? 'Saving connection…' : own.stage === 'redirecting' ? 'Opening sign-in…' : 'Preparing connection…'}`
+              : label}
       </button>
       {ready && (
         <p role="status" className="font-ui text-xs text-text-secondary">

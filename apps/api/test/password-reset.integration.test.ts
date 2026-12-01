@@ -46,6 +46,9 @@ describe('password reset flow (integration)', () => {
     });
     expect(reset.ok).toBe(true);
 
+    const oldSession = await call('/api/v1/auth/me', { headers: { cookie: user.cookie } });
+    expect(oldSession.status).toBe(401);
+
     // Old password must no longer authenticate.
     const oldSignIn = await postJson('/api/auth/sign-in/email', {
       email: user.email,

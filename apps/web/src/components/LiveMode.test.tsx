@@ -167,6 +167,7 @@ beforeEach(() => {
     .mockReset()
     .mockResolvedValue({
       isAuthorized: true,
+      unauthorize: vi.fn(async () => {}),
       authorize: vi.fn().mockResolvedValue('music-user-token'),
     } as unknown as Awaited<ReturnType<typeof prepareAppleMusic>>);
   vi.mocked(connectAppleMusic).mockReset().mockResolvedValue(undefined);
@@ -3919,6 +3920,7 @@ describe('Live browser authorization gate', () => {
     vi.mocked(listConnections).mockResolvedValue([soundcloudConnection, appleMusicConnection]);
     const instance = {
       isAuthorized: false,
+      unauthorize: vi.fn(async () => {}),
       authorize: vi.fn(async () => {
         instance.isAuthorized = true;
         return 'music-user-token';
