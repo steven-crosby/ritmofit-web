@@ -3,7 +3,7 @@
   "id": "RF-112",
   "title": "A stored row that fails the response schema returns a logged 500, not a silent 422",
   "kind": "task",
-  "status": "backlog",
+  "status": "in_progress",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -13,7 +13,7 @@
     "Output parsing tolerates the dormant Explore/profile values in AUD-015, or input validation rejects them, without hiding real drift.",
     "If durationMs gets a bound in packages/shared, OpenAPI is regenerated and iOS contract parity stays green; the PR names the contract change."
   ],
-  "nextAction": "Await owner Ready. Prefer after RF-109 so it reuses the sanitizer. AUD-012 (unpaginated GET /classes above 100) moved to RF-91. Files: apps/api/src/index.ts, packages/shared schemas. Owner-gated paths: the PR needs owner-approved.",
+  "nextAction": "Distinguish response schema failures from input errors, normalize the documented dormant profile values and verify both paths.",
   "blocker": null,
   "evidence": [
     {

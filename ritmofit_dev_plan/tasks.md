@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-253 tasks. backlog: 60 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 176 · cancelled: 5.
+253 tasks. backlog: 59 · ready: 0 · in_progress: 1 · blocked: 2 · review: 10 · done: 176 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-112](tasks/RF-112.json) A stored row that fails the response schema returns a logged 500, not a silent 422 | P3 / task | — | Distinguish response schema failures from input errors, normalize the documented dormant profile values and verify both paths. | recorded |
 
 ## Blocked / waiting
 
@@ -77,7 +77,6 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-102](tasks/RF-102.json) Owner approval binds only to a commit the owner actually saw | P3 / task | needs RF-98 | Owner decides whether to harden further (for example, bind to the reviewed SHA named in the approval) given per-PR merge permission is the backstop. | checked 2026-10-27 |
 | [RF-105](tasks/RF-105.json) CI gate steps stay robust and fast under failures and reopen | P3 / task | needs RF-98 | Pick the cheapest fixes first (reopen handling, clear message when gate inputs are missing), then caching. | checked 2026-10-27 |
 | [RF-111](tasks/RF-111.json) Opening, closing and duplicating in Music and Classes never acts on a stale or hidden request | P3 / task | — | Draft #811 is parked after the owner-authorized third fix round. Ask the owner whether to leave it parked, request another fix round, or explicitly accept the three known findings with a follow-up and approve the final PR head. Keep the existing 180 kB cap unless separately approved. A real Spotify sign-in from TrackPreview Reconnect back to the builder is still owed. | recorded; checked 2026-11-27 |
-| [RF-112](tasks/RF-112.json) A stored row that fails the response schema returns a logged 500, not a silent 422 | P3 / task | — | Await owner Ready. Prefer after RF-109 so it reuses the sanitizer. AUD-012 (unpaginated GET /classes above 100) moved to RF-91. Files: apps/api/src/index.ts, packages/shared schemas. Owner-gated paths: the PR needs owner-approved. | recorded |
 | [RF-114](tasks/RF-114.json) Parallel library loads never show Reconnect for a healthy provider | P3 / task | — | Investigate SoundCloud refresh-token reuse before any code. Files if confirmed: apps/api/src/lib/music/ token refresh. Owner-gated paths: the PR needs owner-approved. | recorded |
 | [RF-117](tasks/RF-117.json) Disposition the 2026-10-28 audit items that are not fix packets | P3 / plan | — | Owner reviews the proposed dispositions; this record authorizes no implementation. | recorded |
 | [RF-119](tasks/RF-119.json) Track inspector re-seeds untouched clip start and downbeat when the stored value changes | P3 / task | — | Confirm whether any surface besides the inspector can change clipStartMs or beatAnchorMs while the inspector is open; if one can, apply RF-90's value-based re-seed-and-omit rule (Dashboard.tsx TrackInspector, startAtFieldValue / startAtStoredMs, with the value-based rule from #650) to those two fields with a fail-first test. If none can, cancel with that finding. | checked 2026-10-28 |
