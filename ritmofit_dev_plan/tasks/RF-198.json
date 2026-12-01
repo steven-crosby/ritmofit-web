@@ -3,7 +3,7 @@
   "id": "RF-198",
   "title": "Phone text-field zoom rule: follow-ups from the RF-196 review",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -14,7 +14,7 @@
     "The index.css comment and RF-196 acceptance stop claiming every tablet is excluded: a touch window under 960x640 (iPadOS Stage Manager, a small Android tablet in landscape) still gets 16px fields, and the keyboard-shrink case only holds on browsers that resize the layout viewport.",
     "The e2e landscape step checks the page is in portrait (or uses pointer: coarse from the page) before rotating, so a touch project configured in landscape cannot skip the landscape branch; the must-match assertion moves into expectNoZoomingFields."
   ],
-  "nextAction": "Codex cloud, test/rf-198-phone-fields: exercise landscape sign-up, Music Songs search, and Create a class fields and reconcile the phone query and scope documentation.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -22,8 +22,20 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/issues/730",
       "summary": "Non-blocking findings from the two RF-196 pre-PR reviews, not fixed in that PR.",
       "checkedOn": "2026-11-05"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/smoke.spec.ts",
+      "summary": "The cloud builder typechecked the e2e suite and collected all 12 Playwright cases. The phone smoke asserts that the production query matches, checks visible form field sizes and records landscape screenshots. Actual iOS Safari focus zoom is outside the Chromium smoke.",
+      "checkedOn": "2026-12-01"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/832",
+      "summary": "The RF-198 web patch and hosted Chromium verification run are tracked in this PR.",
+      "checkedOn": "2026-12-01"
     }
   ],
-  "resolution": null,
+  "resolution": "Keep the viewport and pointer media rule. A WebKit-only rule would prevent the Chromium smoke from exercising the production rule. The smoke reads the rule from index.css and checks visible sign-up, Songs search and class-name fields in landscape. RF-196 now describes tablet and layout viewport behavior accurately.",
   "followUps": []
 }
