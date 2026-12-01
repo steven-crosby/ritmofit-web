@@ -3,7 +3,7 @@
   "id": "RF-110",
   "title": "deploy.sh --self-check fails when its git-guard or worktree assertions break",
   "kind": "task",
-  "status": "backlog",
+  "status": "in_progress",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -13,7 +13,7 @@
     "The sha~1 mutant is a permanent negative test in deploy-script.test.ts.",
     "deployment-runbook.md no longer says run_gates runs the same list as CI (AUD-020); it names what the deploy gate skips."
   ],
-  "nextAction": "Await owner Ready. Files: scripts/deploy.sh, apps/api/src/lib/deploy-script.test.ts, ritmofit_dev_plan/deployment-runbook.md. Owner-gated paths: the PR needs owner-approved.",
+  "nextAction": "Codex on fix/rf-110-deploy-self-check: reproduce the three git-guard mutants, make the self-check fail closed and verify the deployment runbook.",
   "blocker": null,
   "evidence": [
     {
