@@ -3,7 +3,7 @@
   "id": "RF-164",
   "title": "Music's remembered view yields to a just-connected or reconnect-needed service",
   "kind": "task",
-  "status": "backlog",
+  "status": "in_progress",
   "priority": "P3",
   "parent": null,
   "dependsOn": [
@@ -14,7 +14,7 @@
     "A remembered service whose connection is expired or needs a reconnect stays selected and shows its Reconnect prompt, rather than falling back to another service; a service with no connection still falls back.",
     "Component tests cover both."
   ],
-  "nextAction": "From the RF-137 final review (#672). Feed consumeConnectionReturn's provider into MusicWorkspace and decide which connection states count as 'disconnected' for resolveMusicProvider. Agent-created: Backlog until the owner sets Ready.",
+  "nextAction": "Implement and verify Music reconnect selection on fix/rf-164-music-reconnect.",
   "blocker": null,
   "evidence": [
     {

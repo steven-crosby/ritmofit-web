@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-253 tasks. backlog: 72 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 164 · cancelled: 5.
+253 tasks. backlog: 71 · ready: 0 · in_progress: 1 · blocked: 2 · review: 10 · done: 164 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-164](tasks/RF-164.json) Music's remembered view yields to a just-connected or reconnect-needed service | P3 / task | needs RF-137 | Implement and verify Music reconnect selection on fix/rf-164-music-reconnect. | checked 2026-10-31 |
 
 ## Blocked / waiting
 
@@ -96,7 +96,6 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-160](tasks/RF-160.json) Apple Music playback-failed banner appears at once and names the failing track | P3 / task | — | Parked under D27 (owner, 2026-11-12): Apple Music work is paused and Apple Music stays in the app; restart only if the owner reopens Apple Music. Before parking (backlog): From the #668 final review (items 1-2); both behaviors are already on main, not introduced by #668. The deferred reportPlaybackFailed in apps/web/src/lib/playback/apple-music-adapter.ts checks only !this.destroyed. Playback code is owner-gated. Agent-created: Backlog until the owner sets Ready. | checked 2026-10-31; checked 2026-11-12 |
 | [RF-161](tasks/RF-161.json) Apple Music adapter and Live timeline: #669 round-2 review follow-ups | P3 / task | needs RF-108 | Parked under D27 (owner, 2026-11-12): Apple Music work is paused and Apple Music stays in the app; restart only if the owner reopens Apple Music. Before parking (backlog): From the #669 round-2 final review (items 2-8). Start after RF-108 closes, so its owed device check runs on the code it reviewed. Playback code is owner-gated. Agent-created: Backlog until the owner sets Ready. | checked 2026-10-31; checked 2026-11-12 |
 | [RF-162](tasks/RF-162.json) OpenAPI describes provider routes as the server behaves: rate-limit 429s, empty likes cursor and long q | P3 / task | — | Spun out of RF-156 (iOS #52 final review, 2026-10-31; scope widened by the #674 review). Owner-gated whichever way it is fixed: apps/api/scripts/generate-openapi.ts is CI/infrastructure and apps/api/src/routes/providers.ts is provider code (scripts/owner-gate.mjs). Agent-created: Backlog until the owner sets Ready. | checked 2026-10-31 |
-| [RF-164](tasks/RF-164.json) Music's remembered view yields to a just-connected or reconnect-needed service | P3 / task | needs RF-137 | From the RF-137 final review (#672). Feed consumeConnectionReturn's provider into MusicWorkspace and decide which connection states count as 'disconnected' for resolveMusicProvider. Agent-created: Backlog until the owner sets Ready. | checked 2026-10-31 |
 | [RF-168](tasks/RF-168.json) Owner decides whether Live stops showing "No BPM set" on every cue | P3 / plan | — | Found in the conductor's adversarial check of the RF-131 tempo brief: decision 3 covers the Classes list only, but Live prints "No BPM set" on each cue (apps/web/src/components/LiveMode.tsx around line 1542, owner-gated). Not widened into decision 3 without the owner. Agent-created: Backlog until the owner sets Ready. | checked 2026-10-31 |
 | [RF-170](tasks/RF-170.json) Owner decides whether HIIT gets its own Classes library filter chip | P3 / plan | — | From the #678 final review (2026-10-31): HIIT classes can only be found under All. #678 kept the filter type separate (DisciplineFilter in ClassesHome.tsx) so cards cannot add chips silently. Agent-created: Backlog until the owner decides. The #678 cleanups (derive LIBRARY_TEMPLATES from SCAFFOLD_DISCIPLINES; type DisciplineFilter from ClassTemplate) go into the implementation record if the owner wants the chip, or a separate chore record otherwise. | checked 2026-10-31 |
 | [RF-171](tasks/RF-171.json) Plan-gap guidance reads as guidance on Classes and in the builder | P3 / task | needs RF-133 | From the RF-133 final review (#680). Files: apps/web/src/lib/library-shell.ts (readinessLabel), apps/web/src/lib/creation-next-step.ts, apps/web/src/lib/class-ordering.ts, apps/web/src/components/Dashboard.tsx (ClassHeaderCard Run live style), ClassReadinessSummary.tsx, ClassPlanBlocks.tsx. The label wording is a product call for the owner. Agent-created: Backlog until the owner sets Ready. | checked 2026-10-31 |
