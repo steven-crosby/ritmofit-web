@@ -386,6 +386,12 @@ describe('Music view memory (RF-137)', () => {
     expect(resolveMusicProvider('apple_music', [])).toBe('apple_music');
   });
 
+  it('keeps a remembered account that needs to reconnect ahead of a healthy service', () => {
+    expect(resolveMusicProvider('soundcloud', ['spotify'], ['spotify', 'soundcloud'])).toBe(
+      'soundcloud',
+    );
+  });
+
   it('falls back to the first connected service in order', () => {
     expect(resolveMusicProvider('apple_music', ['spotify'])).toBe('spotify');
     expect(resolveMusicProvider(null, ['apple_music', 'spotify'])).toBe('spotify');

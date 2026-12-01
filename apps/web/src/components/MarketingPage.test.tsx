@@ -23,8 +23,8 @@ describe('MarketingPage acquisition paths', () => {
   it('proves the creator loop with the landed Class Pulse contract', () => {
     render(<MarketingPage onSignIn={() => {}} onStartBuilding={() => {}} />);
 
-    expect(screen.getAllByRole('link', { name: 'Learn the workflow' })).toHaveLength(2);
-    for (const link of screen.getAllByRole('link', { name: 'Learn the workflow' })) {
+    expect(screen.getAllByRole('link', { name: 'See class shape' })).toHaveLength(2);
+    for (const link of screen.getAllByRole('link', { name: 'See class shape' })) {
       expect(link.getAttribute('href')).toBe('#class-shape');
     }
     expect(screen.getByRole('region', { name: 'Class Pulse' })).toBeTruthy();

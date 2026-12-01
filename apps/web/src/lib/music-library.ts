@@ -332,7 +332,7 @@ const MUSIC_VIEW_KEY = 'ritmofit:music-view:v1';
 const MUSIC_LIBRARY_KINDS: readonly MusicLibraryKind[] = ['playlists', 'songs', 'catalog'];
 
 /**
- * Which service Music opens on. A remembered service wins while it is connected,
+ * Which service Music opens on. A remembered service wins while its account exists (including expired accounts),
  * or when nothing is connected. Otherwise the first connected service in
  * `PROVIDER_ORDER`, so a first visit or a since-disconnected choice lands
  * somewhere useful instead of on an empty catalog.
@@ -340,8 +340,9 @@ const MUSIC_LIBRARY_KINDS: readonly MusicLibraryKind[] = ['playlists', 'songs', 
 export function resolveMusicProvider(
   remembered: Provider | null,
   connected: readonly Provider[],
+  accounts: readonly Provider[] = connected,
 ): Provider {
-  if (remembered && (connected.length === 0 || connected.includes(remembered))) return remembered;
+  if (remembered && (connected.length === 0 || accounts.includes(remembered))) return remembered;
   return PROVIDER_ORDER.find((provider) => connected.includes(provider)) ?? PROVIDER_ORDER[0]!;
 }
 
