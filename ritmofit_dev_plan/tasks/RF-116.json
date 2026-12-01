@@ -3,7 +3,7 @@
   "id": "RF-116",
   "title": "A password reset signs out old sessions, and Disconnect drops provider logins",
   "kind": "task",
-  "status": "backlog",
+  "status": "in_progress",
   "priority": "P1",
   "parent": null,
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "Explicit Sign out and Disconnect call the provider SDK disconnect or unauthorize (C-7, those actions only).",
     "A 401 during Live still leaves Live mounted; providers are not torn down on that 401 (owner decision recorded in the audit, 17a91a9)."
   ],
-  "nextAction": "Await owner Ready. Split out of RF-94 at intake. Owner-gated paths: the PR needs owner-approved.",
+  "nextAction": "Verify password-reset session invalidation and explicitly tear down provider sessions on Sign out and Disconnect.",
   "blocker": null,
   "evidence": [
     {

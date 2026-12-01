@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-253 tasks. backlog: 60 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 176 · cancelled: 5.
+253 tasks. backlog: 59 · ready: 0 · in_progress: 1 · blocked: 2 · review: 10 · done: 176 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-116](tasks/RF-116.json) A password reset signs out old sessions, and Disconnect drops provider logins | P1 / task | — | Verify password-reset session invalidation and explicitly tear down provider sessions on Sign out and Disconnect. | recorded; checked 2026-10-29 |
 
 ## Blocked / waiting
 
@@ -52,7 +52,6 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| [RF-116](tasks/RF-116.json) A password reset signs out old sessions, and Disconnect drops provider logins | P1 / task | — | Await owner Ready. Split out of RF-94 at intake. Owner-gated paths: the PR needs owner-approved. | recorded; checked 2026-10-29 |
 | [RF-126](tasks/RF-126.json) Device, provider and network matrix shows where Ritmo plays | P1 / verification | follow-ups RF-29, RF-125 | iPhone Safari Apple Music played on 2026-10-29; on 2026-10-30 (Worker 765c9424) the screen recordings show the playing state but audio was not confirmed by ear; network still not recorded, and quick track jumps hit a lock error (RF-108). Next: record the network kind on the next iPhone run, RF-125 home Wi-Fi authorization, and Mac Safari Apple Music, which now uses legacy FairPlay after RF-124 (review finding on #657). Fill other rows as owner checks happen on the MacBook, iPhone and Galaxy tablet. Windows and iPad have no test device yet. Research Spotify's official mobile-browser path before testing Spotify on phones and tablets. This task grants no implementation or deploy. | checked 2026-10-28; checked 2026-10-29; checked 2026-10-30 |
 | [RF-138](tasks/RF-138.json) Instructors can preview, select and add single tracks from Music playlists and Songs | P1 / task | — | Owner, 2026-10-31: preview is a secondary control and never the row tap; rows select. Songs ▶ preview is the child RF-172, which waits on RF-151; this playlist-detail work does not. Design pass first for playlist detail: what selection adds to (new class or an open class). Files: apps/web/src/components/Dashboard.tsx (playlist dialog), TrackPreview.tsx, PlaylistSongPicker.tsx. Check scripts/owner-gate.mjs for the files the PR actually touches; playback code under apps/web/src/lib/playback/ is gated. Either way the PR needs a real-browser preview check, which CI cannot prove. Surface: web. | checked 2026-10-29; checked 2026-10-31 |
 | [RF-140](tasks/RF-140.json) Account Security lets an instructor change her password, sign out other sessions and delete her account | P1 / task | needs RF-116 | Plan after RF-116 (password reset revokes old sessions), which shares the session code. Deletion is likely its own child record with schema and purge design. Files: apps/api auth routes and Better Auth config, apps/web Dashboard Account section. Owner-gated (auth): the PR needs owner-approved. Surface: both (auth API). | checked 2026-10-29 |
