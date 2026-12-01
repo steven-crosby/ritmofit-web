@@ -52,6 +52,8 @@ test('every gated class is caught', () => {
     'apps/web/src/lib/musickit.ts': 'provider / playback',
     '.github/workflows/ci.yml': 'CI / deploy / infrastructure',
     'scripts/deploy.sh': 'CI / deploy / infrastructure',
+    'scripts/release-status.mjs': 'CI / deploy / infrastructure',
+    'scripts/release-status.test.mjs': 'CI / deploy / infrastructure',
     'scripts/owner-gate.mjs': 'CI / deploy / infrastructure',
     'scripts/rf-trace.mjs': 'CI / deploy / infrastructure',
     'scripts/pr-gates.test.mjs': 'CI / deploy / infrastructure',

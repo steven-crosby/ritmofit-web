@@ -194,8 +194,11 @@ clean checkout deploys a commit that is not `origin/main`.
 there is no `npm ci` for it. Do not add an install step. The gate is
 `(cd ritmofit_design_system && npm run verify)`, and it runs with node only.
 
-The script runs the CI-equivalent gates (the same list as `.github/workflows/ci.yml`, including one
-web build), then builds the SPA again, then deploys. `pnpm --filter @ritmofit/api run deploy` is
+The deploy script's `run_gates` checks formatting, types, lint, design tokens, theme classes, unit
+and integration tests, the web build, OpenAPI drift, iOS contract parity, and the dependency audit.
+CI also runs the owner-gate, RF-trace, release-status and theme-class self-tests, task-system tests
+and board validation, PR trace enforcement, and the Playwright browser smoke. Those checks run
+outside `run_gates`. After the local gates, the deploy script builds the SPA again, then deploys. `pnpm --filter @ritmofit/api run deploy` is
 only `wrangler deploy` and does not build web or set a message. The shell script calls:
 
 ```bash
@@ -370,7 +373,9 @@ secret boolean is reported as `false` and does not by itself change that status.
 
 ## Rollback / recovery
 
-Both paths are verified available for these production resources.
+The [recorded recovery check](archive/REVIEW.md) listed retained Worker versions and retrieved
+the current D1 Time Travel bookmark. Both were read-only observations. The check did not execute
+a Worker rollback or a D1 restore.
 
 ### Worker code rollback
 
@@ -386,11 +391,11 @@ This re-publishes that version's code **and bindings**; it does **not** touch D1
 no deploy tag, so the newest `deploy/*` tag is then ahead of production (see
 [What is due](#what-is-due-pnpm-releasestatus)); record the rollback in HISTORY.
 
-**If the Neo can't roll back** (it is off, or its wrangler session is missing or expired). The
-owner does it: either from the Cloudflare dashboard's deployments view for the `ritmofit-api` Worker
-(roll back to the version named as rollback in `DEVELOPMENT_PLAN.md`'s Now block), or by running the
-commands above on a machine where the owner is signed in to Cloudflare. A conductor never signs in
-to Cloudflare to do it.
+Run production Wrangler commands on the MacBook Neo using the owner's own Wrangler session
+([machine rules, §1](two-machine-rules.md#1-machines-and-their-limits)). If the session has
+expired, the owner signs the Neo in again. If the Neo is off, hand recovery to the owner. Once
+the Neo is available, use the live `wrangler deployments list` output for the production Worker
+to select the last known-good Version ID before issuing the rollback command.
 
 ### D1 point-in-time restore (data recovery)
 
@@ -423,10 +428,10 @@ in the same message, and records the owner's words in HISTORY. Before asking, co
 `git rev-parse <newest deploy/* tag>^{commit}` equals `<sha>`, so the forward deploy re-ships only
 what the rollback took back.
 
-`<previous-version-id>` is the Version ID to roll back to. Use the line `scripts/deploy.sh` printed
-as `current Worker version (rollback target)` before the deploy, or a row from
-`wrangler deployments list`. `<sha>` is the commit to put back in front, deployed from a clean tree
-with `scripts/deploy.sh`. Do not run `wrangler deploy` yourself.
+Select `<previous-version-id>` from the production Worker's live `wrangler deployments list`
+before asking for rehearsal approval. The pre-deploy script output can help identify the row.
+`<sha>` is the commit to put back in front, deployed from a clean tree with `scripts/deploy.sh`.
+Do not run `wrangler deploy` yourself.
 
 Roll the Worker back:
 

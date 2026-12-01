@@ -64,6 +64,8 @@ export const GATES = [
     match: (p) =>
       p.startsWith('.github/') ||
       /^scripts\/(deploy|owner-gate|pr-gates|rf-trace|required-secrets|production-smoke)[^/]*$/.test(p) ||
+      p === 'scripts/release-status.mjs' ||
+      p === 'scripts/release-status.test.mjs' ||
       p === 'apps/api/wrangler.toml' ||
       p === 'apps/web/public/_headers' ||
       p === 'pnpm-workspace.yaml' ||
