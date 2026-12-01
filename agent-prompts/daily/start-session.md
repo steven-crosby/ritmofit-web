@@ -90,7 +90,7 @@ Pick one before deep reads; every mode still ends with **one** recommended next 
      owner's queue: take its highest-priority task that no open PR already claims (a Ready task is
      already the owner's confirmation; report which one you took). Reconcile live PRs and dated handoffs.
      Existing In progress work needs a deliberate resume/ownership reconciliation, not a second
-     concurrent claim; an open draft PR whose head moves the task to In progress is a claim. If no
+     concurrent claim; use the [PR claim check](../../ritmofit_dev_plan/tasks/README.md#checking-a-pr-claim) across all open PRs. If no
      task exists, propose creating one after approval; it starts in Backlog. Who may set Ready is
      defined once in `AGENTS.md` › "Working Agreement". Surface missing
      plans and acceptance evidence instead of inventing them. Numbering is not priority, and a
@@ -158,7 +158,9 @@ proposed scope, use it; do not ask again. Otherwise wait for the required scope 
    session/branch plus concrete restart action in `nextAction`. Preserve historical evidence limits.
    Record updates can use `pnpm tasks update RF-N patch.json` or direct JSON edits.
 4. Run `pnpm tasks:render` and `pnpm tasks:check`, commit, push the branch and open a **draft PR**
-   (`gh pr create --draft`) as the visible claim. Add the PR URL to the record's evidence (kind
+   (`gh pr create --draft`) as the visible claim. Before implementation, confirm the new PR
+   wins the [PR claim check](../../ritmofit_dev_plan/tasks/README.md#checking-a-pr-claim).
+   Add the PR URL to the record's evidence (kind
    `pr`) in the next commit; the task's final state lands in this same PR at close. RF-trace stays
    red on product changes until then; that is expected while the draft is in progress. Then execute the
    approved scope. Record material

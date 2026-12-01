@@ -59,7 +59,8 @@ runs stages 2–6 for one ticket; `CLAUDE.md` says how to run them. Other tools 
 2. **Build.** The builder runs `daily/start-session.md` in **Builder** mode with the RF record as
    its brief, branches `<type>/rf-<n>-<slug>` from current `origin/main`, records In progress,
    and opens the draft PR as the claim (in a batch, the issue's queue is the claim and the PR
-   opens at stage 6). It builds in small vertical slices with focused tests (`AGENTS.md` ›
+   opens at stage 6). Outside a batch the builder confirms its newly opened PR wins the
+   [PR claim check](../ritmofit_dev_plan/tasks/README.md#checking-a-pr-claim) before implementation. It builds in small vertical slices with focused tests (`AGENTS.md` ›
    "Engineering Rules"), runs the tests it touched, sets the task's final state on the branch
    (`two-machine-rules.md` › 6) and pushes. It hands the conductor the head SHA.
 3. **Verify.** The verifier checks out that exact head and runs the CI-equivalent gate in

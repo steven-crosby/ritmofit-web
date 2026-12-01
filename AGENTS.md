@@ -40,6 +40,8 @@ This is the canonical contributor and agent guide for Ritmo Studio. If another i
 with it, follow `AGENTS.md`, then repair the stale file. When an AI agent edits this file or adds a note
 to it, identify the agent and date in a short HTML comment.
 
+<!-- note (Codex, 2026-12-01): RF-103 confirms open PR claims before implementation. -->
+
 ## Workspace container (parent)
 
 This checkout usually lives inside a **non-git workspace container** (running `git` at that root
@@ -194,7 +196,10 @@ context; chat and tool memory are scratch.
   render/validate, then push the branch and open a **draft PR** at once so the claim is visible to
   other sessions (in a pre-approved batch the pre-approval issue's queue is the claim instead:
   `ritmofit_dev_plan/two-machine-rules.md` › 7.4); add that PR's URL to the record's evidence. The task reaches its final state (usually Done) inside the same
-  PR, and merging it is what publishes Done. Use a follow-up PR only for facts unknowable before
+  PR, and merging it is what publishes Done. Outside a pre-approved batch, follow the
+  [PR claim check](ritmofit_dev_plan/tasks/README.md#checking-a-pr-claim) before selecting a task
+  and again with your newly opened PR number before implementation. The earliest open claim
+  wins until it closes or merges, including while ready for review. Use a follow-up PR only for facts unknowable before
   merge, such as a deploy. At close, finish all task/evidence/handoff/docs edits,
   including authorized retirements, before final `pnpm tasks:render` and `pnpm tasks:check`.
   Repeat final validation after later file edits before publication; merged work needs checks on

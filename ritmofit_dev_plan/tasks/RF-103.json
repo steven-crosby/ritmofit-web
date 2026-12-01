@@ -3,7 +3,7 @@
   "id": "RF-103",
   "title": "Task claims stay visible from claim to merge",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P3",
   "parent": null,
   "dependsOn": [
@@ -13,7 +13,7 @@
     "Another session can tell a task is claimed from its claim until its PR merges or closes, including after the draft becomes ready with the task set to Done.",
     "Parallel agents told to take the top Ready task do not both start the same task."
   ],
-  "nextAction": "Codex on fix/rf-103-task-claims: implement durable PR claims and verify concurrent selection and release with fixtures.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -21,8 +21,26 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/643",
       "summary": "Final review #4 of #643 (finding 7): the claim definition requires a draft PR with the task In progress, which lapses once the task is finalized in the ready PR. Logged 2026-10-27.",
       "checkedOn": "2026-10-27"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/839",
+      "summary": "Codex claims and implements the owner-approved RF-103 scope in this PR.",
+      "checkedOn": "2026-12-01"
+    },
+    {
+      "kind": "test",
+      "ref": "scripts/task-claim.test.mjs",
+      "summary": "Fixture tests exercised draft promotion, final record state, closure, two builders observing the same empty preflight with both post-open orderings, exact branch RF IDs, paginated older claims and incomplete inventories.",
+      "checkedOn": "2026-12-01"
+    },
+    {
+      "kind": "observation",
+      "ref": "scripts/task-claim.mjs",
+      "summary": "Read-only GitHub PR metadata for the open web PRs retained RF-198/#832, RF-246/#833, RF-110/#834 and RF-164/#835 after promotion; the new draft #839 identified RF-103.",
+      "checkedOn": "2026-12-01"
     }
   ],
-  "resolution": null,
+  "resolution": "A work PR holds its primary RF claim until it closes or merges. Builders check the complete open-PR inventory before selection and after posting a claim-only draft. Only the lowest-numbered visible claimant can start implementation. Pre-approved batch queues retain their separate reservation.",
   "followUps": []
 }

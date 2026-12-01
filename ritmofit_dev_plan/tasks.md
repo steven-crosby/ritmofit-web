@@ -7,18 +7,18 @@ The repository owns this board. [Workflow and record format](tasks/README.md).
 **Status is not authorization.** A task, dependency, or green check never grants permission
 to commit, push, merge, deploy, send, delete, or access production data. **Ready** is the
 owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md ›
-"Delegation And Merge Policy". An open draft PR moving a task to In progress is its claim.
+"Delegation And Merge Policy". An open work PR holds its claim through review; pre-approved queues reserve their items.
 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-253 tasks. backlog: 71 · ready: 0 · in_progress: 1 · blocked: 2 · review: 10 · done: 164 · cancelled: 5.
+253 tasks. backlog: 71 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 165 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| [RF-103](tasks/RF-103.json) Task claims stay visible from claim to merge | P3 / task | needs RF-98 | Codex on fix/rf-103-task-claims: implement durable PR claims and verify concurrent selection and release with fixtures. | checked 2026-10-27 |
+| — | — | — | — | — |
 
 ## Blocked / waiting
 
@@ -183,6 +183,7 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-253](tasks/RF-253.json) RF pipeline: record how to plan a batch (candidates, plan sitting, sizing, order, issue, running, close-out) | P2 / documentation | needs RF-248 | agent-prompts/rf-pipeline.md › Planning a batch records the method from iOS batches #233 and #241, including the lessons from RF-1122's late ineligibility, RF-1182's plan departure, the 9-minute issue timing slip and the build-machine overlaps; § 7.3 now accepts a plan the owner confirmed in the issue. | checked 2026-11-25 |
 | [RF-256](tasks/RF-256.json) Signed-out navigation and password reveal controls are accessible | P2 / task | parent RF-142 | The shared reveal control has a 44 by 44 CSS-pixel minimum. Landing navigation wraps in keyboard order at narrow widths and the narrow header scrolls with the page. RF-142 retains its remaining scope. | checked 2026-11-30 |
 | [RF-100](tasks/RF-100.json) Label changes rerun only the PR gates, not the full CI job | P3 / task | needs RF-98; follow-ups RF-175, RF-176 | Label events run only owner-gate.yml, which writes the required `owner-gate` commit status; ci.yml writes no status and keys concurrency per PR, so a label edit no longer reruns or cancels CI and the required CI check fails only on real checks. The fail-closed issues #700 merged with under a one-time waiver were fixed in RF-176; remaining edge cases are in RF-175. | checked 2026-10-27; checked 2026-10-28; checked 2026-11-01; checked 2026-11-02 |
+| [RF-103](tasks/RF-103.json) Task claims stay visible from claim to merge | P3 / task | needs RF-98 | A work PR holds its primary RF claim until it closes or merges. Builders check the complete open-PR inventory before selection and after posting a claim-only draft. Only the lowest-numbered visible claimant can start implementation. Pre-approved batch queues retain their separate reservation. | checked 2026-10-27; checked 2026-12-01 |
 | [RF-104](tasks/RF-104.json) Parallel delegated agents run the e2e smoke without port collisions | P3 / task | needs RF-98 | The README documents concurrent pnpm e2e runs in separate worktrees, each with a distinct free E2E_PORT and its own build and local D1 state. Both overlapping Linux Cloud smoke suites passed. | checked 2026-10-27; checked 2026-10-28; checked 2026-11-29 |
 | [RF-106](tasks/RF-106.json) Audit repro scripts and docs in the 2026-10-28 audit package are portable and clean up after themselves | P3 / task | — | The three repro scripts are portable and clean up after themselves: badsha resolves its worktree argument to an absolute path and removes its sandbox on exit; the self-check mutation repro removes scripts/deploy.sh.mut and its temp dir through an EXIT trap (INT and TERM included); the CM-02 repro listens on an ephemeral port and closes the browser and server in a finally block. The lane brief, lane files, verification.md and e2e-env-patch.diff use &lt;repo&gt;, &lt;scratchpad&gt; and &lt;chromium-executable&gt; placeholders in place of /home/user, /tmp/claude-0 and /opt/pw-browsers paths, and MANIFEST.md byte counts match the edited files. Left as written: /tmp/wt-x in lanes/00-known-issues.md and the mktemp path in evidence/d1-tooling-deploy-badsha.txt, which are historical records of what ran and are outside the three path families the acceptance names. | checked 2026-10-28; checked 2026-11-26; checked 2026-11-27 |
 | [RF-113](tasks/RF-113.json) No API write can create overlapping free-mode tracks | P3 / task | — | Repaired the atomic PATCH /tracks/:id guard with a strict max(start) &lt; min(end) SQLite intersection so zero-width points inside positive placements remain valid, while preserving overlap rejection, explicit-null expansion protection, overrides, clips, and half-open adjacency. Public-route Worker/D1 coverage now persists both a positive-duration edit and explicit-null edit with an interior unknown sibling, and the validation message names overlap while retaining its compatibility substring. | recorded; checked 2026-11-29; checked 2026-11-28 |
