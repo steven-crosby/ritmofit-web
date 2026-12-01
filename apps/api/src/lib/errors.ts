@@ -4,6 +4,7 @@
  * Throwing keeps route handlers thin — no per-route error plumbing.
  */
 import { ProviderError, ProviderTokenError } from '@ritmofit/music';
+import type { ZodType } from 'zod';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 
 export class HttpError extends Error {
@@ -15,6 +16,17 @@ export class HttpError extends Error {
     this.status = status;
     this.code = code;
   }
+}
+
+class ResponseValidationError extends Error {}
+
+/** Response schemas validate server-owned data. Only request failures are client errors. */
+export function parseResponse<T>(schema: ZodType<T>, value: unknown): T {
+  const result = schema.safeParse(value);
+  if (!result.success) {
+    throw new ResponseValidationError('Response failed validation.', { cause: result.error });
+  }
+  return result.data;
 }
 
 /**
@@ -49,6 +61,7 @@ export function safeErrorSummary(err: unknown): string {
     const status = err.status;
     return Number.isInteger(status) && status >= 100 && status <= 599 ? `${name}: ${status}` : name;
   }
+  if (err instanceof ResponseValidationError) return 'ResponseValidationError';
   if (err instanceof ProviderError) return 'ProviderError';
   if (err instanceof TypeError) return 'TypeError';
   if (err instanceof Error) return 'Error';

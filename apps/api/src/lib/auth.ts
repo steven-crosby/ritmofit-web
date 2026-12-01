@@ -198,6 +198,7 @@ export function createAuth(env: Env) {
     user: { fields: { name: 'displayName', image: 'imageUrl' } },
     emailAndPassword: {
       enabled: true,
+      revokeSessionsOnPasswordReset: true,
       // B1 — password reset. Better Auth builds `url` (routes through its own
       // handler, then redirects to the SPA's /reset-password with the token).
       sendResetPassword: async ({ user, url }) => {

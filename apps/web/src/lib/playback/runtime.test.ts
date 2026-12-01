@@ -1373,6 +1373,7 @@ describe('real adapter boundary regression', () => {
     // A stop issued before play() settles does not stick. Late completion starts audio.
     const instance = {
       isAuthorized: true,
+      unauthorize: vi.fn(async () => {}),
       authorize: async () => 'music-user-token',
       setQueue: async () => {
         calls.push('setQueue');
