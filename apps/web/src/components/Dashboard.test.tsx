@@ -6259,6 +6259,46 @@ describe('Dashboard URLs (RF-129)', () => {
     expect(api.getRunPayload).toHaveBeenCalledExactlyOnceWith(ride.id);
   });
 
+  it('shows a newer Builder action error after a failed Live restore (RF-207)', async () => {
+    const ride = { ...makeClass('Sunset climb'), tags: ['tempo'] };
+    stubClass(ride);
+    vi.mocked(api.getRunPayload).mockRejectedValueOnce(new Error('Could not read run payload.'));
+    vi.mocked(api.removeClassTag).mockRejectedValueOnce(new Error('Could not remove the tag.'));
+    window.history.replaceState(null, '', `/classes/${ride.id}/live`);
+
+    renderDashboard();
+    expect(await screen.findByText('Could not read run payload.')).toBeTruthy();
+    fireEvent.click(screen.getByText('Class details'));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove tag tempo' }));
+
+    expect(await screen.findByText('Could not remove the tag.')).toBeTruthy();
+  });
+
+  it('keeps a delayed library failure out of Builder after the payload retry succeeds (RF-207)', async () => {
+    const ride = { ...makeClass('Sunset climb'), trackCount: 1 };
+    stubClass(ride);
+    const nextPage = deferred<ClassListPage>();
+    vi.mocked(api.listClasses)
+      .mockResolvedValueOnce({ items: [ride], nextCursor: 'page-2' })
+      .mockReturnValueOnce(nextPage.promise);
+    vi.mocked(api.listClassTracks).mockResolvedValue([makeClassTrack('ct-1', 0)]);
+    vi.mocked(api.getRunPayload)
+      .mockRejectedValueOnce(new Error('Could not read run payload.'))
+      .mockResolvedValue(runnable(ride));
+
+    renderDashboard();
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more classes' }));
+    browserGoesTo(`/classes/${ride.id}/live`);
+    expect(await screen.findByText('Could not read run payload.')).toBeTruthy();
+
+    await act(async () => nextPage.reject(new Error('Could not load more classes.')));
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    await waitFor(() => expect(screen.queryByText('Could not read run payload.')).toBeNull());
+    expect(screen.queryByText('Could not load more classes.')).toBeNull();
+    expect(isLiveActive()).toBe(false);
+  });
+
   it('keeps Live on Back, so an edge swipe mid-class does not end it', async () => {
     const ride = makeClass('Sunset climb');
     stubClass(ride);

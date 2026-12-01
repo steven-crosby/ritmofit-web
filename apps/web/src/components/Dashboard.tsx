@@ -328,6 +328,7 @@ export function Dashboard({
   );
   const [classes, setClasses] = useState<ClassListItem[]>([]);
   const [listStatus, setListStatus] = useState<ListStatus>('loading');
+  const [libraryError, setLibraryError] = useState<string | null>(null);
   const [nextClassCursor, setNextClassCursor] = useState<string | null>(null);
   const [loadingMoreClasses, setLoadingMoreClasses] = useState(false);
   // Server-side tag (theme) search. `activeTag` drives the UI; the ref lets the
@@ -421,10 +422,10 @@ export function Dashboard({
       setNextClassCursor(page.nextCursor);
       mergeKnownTags(ownedItems);
       setListStatus('ready');
-      setError(null);
+      setLibraryError(null);
     } catch (e) {
       setListStatus('error');
-      setError(errMessage(e));
+      setLibraryError(errMessage(e));
     }
   }, [mergeKnownTags, userId]);
 
@@ -442,7 +443,7 @@ export function Dashboard({
   const loadMoreClasses = useCallback(async () => {
     if (!nextClassCursor || loadingMoreClasses) return;
     setLoadingMoreClasses(true);
-    setError(null);
+    setLibraryError(null);
     try {
       const page = await listClasses(undefined, nextClassCursor, activeTagRef.current ?? undefined);
       const ownedItems = page.items.filter((cls) => cls.ownerUserId === userId);
@@ -453,7 +454,7 @@ export function Dashboard({
       setNextClassCursor(page.nextCursor);
       mergeKnownTags(ownedItems);
     } catch (e) {
-      setError(errMessage(e));
+      setLibraryError(errMessage(e));
     } finally {
       setLoadingMoreClasses(false);
     }
@@ -782,6 +783,7 @@ export function Dashboard({
       const stale = () => request !== restoreRequest.current;
       restoringRoute.current = true;
       setRouteProblem(null);
+      setError(null);
       setDestination('classes');
       try {
         let cls: ClassWithAccess;
@@ -1118,6 +1120,13 @@ export function Dashboard({
       </div>
     );
 
+  const showingLibrary =
+    destination === 'classes' && !selected && !routeProblem && !restoringRoute.current;
+  const pageError =
+    error ??
+    (destination === 'classes' && selected ? liveRestoreError : null) ??
+    (showingLibrary && (listStatus !== 'error' || classes.length > 0) ? libraryError : null);
+
   return (
     <main id="main-content" className="flex min-h-screen flex-col">
       {/* Persistent top bar — glass nav surface (design system 04/05): brand
@@ -1257,14 +1266,7 @@ export function Dashboard({
       </Suspense>
 
       <div className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6">
-        {destination === 'classes' && selected && liveRestoreError ? (
-          <p className="mb-4 font-ui text-sm text-state-danger">{liveRestoreError}</p>
-        ) : (
-          error &&
-          !(destination === 'classes' && listStatus === 'error' && classes.length === 0) && (
-            <p className="mb-4 font-ui text-sm text-state-danger">{error}</p>
-          )
-        )}
+        {pageError && <p className="mb-4 font-ui text-sm text-state-danger">{pageError}</p>}
         {refreshWarning && refreshWarning.owner === workspaceOwner && destination === 'classes' && (
           <section
             role="status"
@@ -1472,7 +1474,7 @@ export function Dashboard({
               <ClassesHome
                 classes={classes}
                 status={listStatus}
-                libraryError={error}
+                libraryError={libraryError}
                 activeTag={activeTag}
                 knownTags={knownTags}
                 hasMore={nextClassCursor !== null}

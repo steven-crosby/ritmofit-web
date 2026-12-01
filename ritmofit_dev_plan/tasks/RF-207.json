@@ -44,6 +44,12 @@
       "ref": "apps/web/src/components/Dashboard.test.tsx",
       "summary": "Round one reproduced and fixed early library shelf warmup and delayed library reads overwriting the original Live restore error. The focused tests exercise delayed list success and failure, delayed class lookup, and a successful explicit Builder retry clearing the notice.",
       "checkedOn": "2026-11-30"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "Round two reproduced and fixed the restore notice masking a later Builder action error, and a delayed library pagination error leaking into Builder after a successful payload retry. Library errors stay in Classes and later Builder action errors remain visible.",
+      "checkedOn": "2026-11-30"
     }
   ],
   "resolution": "Back and Forward clear stale page errors when reshowing the loaded class. Failed Live restore reuses the original detail-read error and stays in Builder. App retains the Apple callback error for the current sign-in visit after removing it from the URL.",
