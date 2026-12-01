@@ -3,7 +3,7 @@
  * `{ error: { code, message } }` envelope by the app's `onError` (conventions.md).
  * Throwing keeps route handlers thin — no per-route error plumbing.
  */
-import { ProviderError } from '@ritmofit/music';
+import { ProviderError, ProviderTokenError } from '@ritmofit/music';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 
 export class HttpError extends Error {
@@ -42,9 +42,14 @@ export function safeErrorSummary(err: unknown): string {
       /\b(SQLITE_(?:CONSTRAINT|ERROR|BUSY|LOCKED|READONLY|FULL|IOERR)|D1_ERROR)\b/.exec(cause);
     return category ? `QueryError: ${category[1]}` : 'QueryError';
   }
-  // Provider adapters construct these messages from checked response metadata.
-  if (err instanceof ProviderError) return `${err.name}: ${err.message}`;
-  if (err instanceof HttpError) return `HttpError: ${err.status} ${err.code}`;
+  // Provider messages and OAuth error strings may originate at the upstream.
+  // The callback already logs its validated provider; only the HTTP status is needed here.
+  if (err instanceof ProviderTokenError || err instanceof HttpError) {
+    const name = err instanceof ProviderTokenError ? 'ProviderTokenError' : 'HttpError';
+    const status = err.status;
+    return Number.isInteger(status) && status >= 100 && status <= 599 ? `${name}: ${status}` : name;
+  }
+  if (err instanceof ProviderError) return 'ProviderError';
   if (err instanceof TypeError) return 'TypeError';
   if (err instanceof Error) return 'Error';
   return 'Unknown error';

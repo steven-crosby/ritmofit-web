@@ -1,3 +1,4 @@
+import { ProviderError, ProviderTokenError } from '@ritmofit/music';
 import { describe, it, expect } from 'vitest';
 import { isUniqueViolation, safeErrorSummary } from './errors.js';
 
@@ -31,6 +32,13 @@ describe('safeErrorSummary', () => {
     expect(safeErrorSummary(err)).toBe('QueryError: D1_ERROR');
     err.cause = new Error('ciphertext-fixture');
     expect(safeErrorSummary(err)).toBe('QueryError');
+  });
+
+  it('drops upstream provider messages and reports only the token endpoint HTTP status', () => {
+    const err = new ProviderError('spotify', 'upstream response containing ciphertext-fixture');
+    expect(safeErrorSummary(err)).toBe('ProviderError');
+    const token = new ProviderTokenError('spotify', 'private label', 401, 'fixture_secret');
+    expect(safeErrorSummary(token)).toBe('ProviderTokenError: 401');
   });
 
   it('does not stringify unfamiliar thrown values or messages', () => {

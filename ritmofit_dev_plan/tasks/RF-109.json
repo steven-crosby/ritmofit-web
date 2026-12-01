@@ -43,7 +43,7 @@
     {
       "kind": "test",
       "ref": "apps/api/test/password-reset.integration.test.ts",
-      "summary": "Mounted password-reset, provider-callback and auth-profile suites passed all 20 checks. The synthetic failed reset write logged only the bounded database category and returned 500; invalid credentials retained 401 and INVALID_EMAIL_OR_PASSWORD. A failed OAuth persistence returned 302 and logged only the provider and category. Five error helper tests passed, including hidden query, ciphertext and nested-cause markers.",
+      "summary": "Mounted password-reset, provider-callback and auth-profile suites passed all 20 checks. The synthetic failed reset write logged only the bounded database category and returned 500; invalid credentials retained 401 and INVALID_EMAIL_OR_PASSWORD. A failed OAuth persistence returned 302 and logged only the provider and category. Six error helper tests passed, including hidden query, ciphertext, nested-cause and arbitrary provider-response markers.",
       "checkedOn": "2026-12-01"
     }
   ],
