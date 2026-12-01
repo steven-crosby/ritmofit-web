@@ -56,19 +56,11 @@ describe('CreateClassDialog', () => {
     fireEvent.change(screen.getByLabelText('Class title'), { target: { value: 'Saturday ride' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create class' }));
 
-    expect(
-      await screen.findByText(
-        /Pick a discipline — it names the movement language and the class clock\./,
-      ),
-    ).toBeTruthy();
+    expect(await screen.findByText(/Choose a discipline to create your class\./)).toBeTruthy();
     expect(api.createClass).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Cycle' }));
-    expect(
-      screen.queryByText(
-        /Pick a discipline — it names the movement language and the class clock\./,
-      ),
-    ).toBeNull();
+    expect(screen.queryByText(/Choose a discipline to create your class\./)).toBeNull();
   });
 
   it('creates a scaffold from discipline and duration', async () => {

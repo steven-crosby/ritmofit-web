@@ -8,7 +8,9 @@ test.use({ serviceWorkers: 'block' });
 async function signInWithLocalFixture(page: Page, email: string) {
   await page.goto('/');
   await page.locator('#marketing-signin-btn').click();
-  await page.getByRole('button', { name: /Need an (invited )?account\? Sign up/ }).click();
+  await page
+    .getByRole('button', { name: /^(Invited\? Create your account\.|Need an account\? Sign up)$/ })
+    .click();
   await page.getByLabel('Name').fill('Preview Recovery Tester');
   await page.getByLabel('Email').fill(email);
   await page.locator('#login-password').fill('e2e-pass-1234');
@@ -90,7 +92,7 @@ test('Songs preview recovers from Chromium cached module-map failure with one gu
 
   // A fresh Songs visit gets a fresh retry budget, but Chromium's rejected module-map
   // entry prevents another evaluation. Exhaust both delayed retries without wall-clock sleeps.
-  await page.getByRole('button', { name: 'Catalog', exact: true }).click();
+  await page.getByRole('button', { name: 'Search music', exact: true }).click();
   await page.getByRole('button', { name: 'Songs', exact: true }).click();
   await page.clock.runFor(2_000);
   await page.clock.runFor(2_000);

@@ -8,12 +8,13 @@ import { createAuth, withNativeSignOutOrigin } from './lib/auth.js';
 import { createDb } from './lib/db.js';
 import { drainPurgeQueue, createD1PurgeStore } from './lib/music/purge.js';
 import { pruneRateLimits } from './lib/rate-limit.js';
-import { HttpError } from './lib/errors.js';
+import { HttpError, safeErrorSummary } from './lib/errors.js';
 import {
   PROVIDER_QUOTA_EXCEEDED_CODE,
   PROVIDER_QUOTA_EXCEEDED_MESSAGE,
 } from './lib/music/provider-quota.js';
 import { healthHttpStatus, readHealth } from './lib/health.js';
+import { stripSessionCookies } from './middleware/auth.js';
 import { authRoutes } from './routes/auth.js';
 import { classRoutes } from './routes/classes.js';
 import { classTrackRoutes } from './routes/class-tracks.js';
@@ -35,6 +36,7 @@ import { playlistImportRoutes } from './routes/playlist-import.js';
 export type { Env } from './lib/types.js';
 
 const app = new Hono<AppEnv>();
+app.use(`/api/${API_VERSION}/*`, stripSessionCookies);
 
 // Baseline browser security headers on every Worker response (the API + health;
 // the SPA/static assets are served by the [assets] handler, which the Worker does
@@ -115,7 +117,7 @@ app.onError((err, c) => {
       422,
     );
   }
-  console.error('Unhandled error:', err);
+  console.error('Unhandled error:', safeErrorSummary(err));
   return c.json(
     { error: { code: 'INTERNAL_ERROR', message: 'An unexpected error occurred.' } },
     500,

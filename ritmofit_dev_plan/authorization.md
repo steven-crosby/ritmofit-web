@@ -13,10 +13,10 @@ Identity comes from the Better Auth session cookie (`requireSession`); this file
 runs after it. The REST surface never sets that cookie: `POST /api/v1/auth/session` extends a due
 session server-side, other routes resolve it with refresh disabled, and a 401 means signed out.
 Native clients keep their cookie unchanged with no client-side expiry; browsers refresh it through
-Better Auth's own `get-session` (RF-178). Better Auth refuses any cookie-bearing `POST` to `/api/auth/*` whose `Origin` (or
-`Referer`) is missing or not in `trustedOrigins`. That is CSRF defence for browsers, which attach
-cookies a cross-site page never sees. A native client holds its own cookie and can set any
-`Origin`, so the check neither protects nor restricts it.
+Better Auth's own `get-session` (RF-178). Better Auth refuses any cookie-bearing `POST` to
+`/api/auth/*` whose `Origin` (or `Referer`) is missing or not in `trustedOrigins`. That is CSRF
+defence for browsers, which attach cookies a cross-site page never sees. A native client holds
+its own cookie and can set any `Origin`, so the check neither protects nor restricts it.
 
 One narrow exception keeps native sign-out working (RF-177, `withNativeSignOutOrigin` in
 `lib/auth.ts`): a `POST /api/auth/sign-out` with no `Origin`, no `Referer`, no `Sec-Fetch-*` headers
