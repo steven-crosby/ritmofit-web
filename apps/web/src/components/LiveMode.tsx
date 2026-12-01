@@ -336,9 +336,8 @@ export function followingTrackEvents(
 }
 
 /**
- * The song after the live one, once the live song has at most its last cue or move
- * ahead (RF-130), so the Next row's "End of track" is not the only hint that the
- * song is ending. Null mid-song, on the class's last song, and for an empty class.
+ * Name the next song once only the final choreography anchor remains. With zero
+ * or one action, use the last fifth of the track’s known playback duration.
  */
 export function nextSongTitle(
   payload: RunPayload,
@@ -349,8 +348,16 @@ export function nextSongTitle(
   if (liveIndex < 0) return null;
   const nextEntry = payload.tracks[liveIndex + 1];
   if (!nextEntry) return null;
-  const ahead = events.length - 1 - lastAtOrBefore(events, elapsedMs);
-  return ahead <= 1 ? nextEntry.track.title : null;
+  if (events.length <= 1) {
+    const entry = payload.tracks[liveIndex]!;
+    const duration = entry.track.durationMs;
+    if (duration == null || duration <= 0) return null;
+    const trackElapsedMs = elapsedMs - (entry.startOffsetMs ?? 0);
+    return trackElapsedMs >= duration * 0.8 ? nextEntry.track.title : null;
+  }
+  const next = events[lastAtOrBefore(events, elapsedMs) + 1];
+  const last = events[events.length - 1]!;
+  return !next || next.atMs === last.atMs ? nextEntry.track.title : null;
 }
 
 /** All cues + moves of a track as class-absolute events, time-ordered. */
@@ -1778,6 +1785,14 @@ function CueByCue({
   const hold = teachingHoldAt(entry.cues, trackElapsedMs);
   const upcoming = upcomingTeachingCues(entry.cues, trackElapsedMs);
   const nextSong = nextSongTitle(payload, events, live.index, elapsedMs);
+  // The queue can look past an unchoreographed song. Attribute the cue only when
+  // it comes from beyond the immediate next song shown beneath the focal row.
+  const laterCueSong =
+    following && following.index > live.index + 1 && nextEvent === following.events[0]
+      ? payload.tracks[following.index]!.track.title
+      : null;
+  const nextText = nextEvent ? nextEvent.text : 'End of track';
+  const nextLabel = laterCueSong ? `${nextText} · ${laterCueSong}` : nextText;
   // "The drop" (design system 10 §5): the one big motion spend, rationed to All-Out
   // tracks. On each cue advance there, a plasma glow blooms behind the focal cue and
   // the cue text cross-fades in. Reduced motion degrades both to an instant swap (CSS).
@@ -1951,22 +1966,19 @@ function CueByCue({
         <div className="relative mt-4 flex min-w-0 shrink-0 items-start gap-3 border-t border-interactive/15 pt-3 sm:mt-6 sm:pt-4 [@media(max-height:480px)]:mt-1 [@media(max-height:480px)]:pt-1">
           <p className="shrink-0 rf-eyebrow text-text-tertiary">Next</p>
           <p className="min-w-0 flex-1 break-words font-display text-[clamp(1.25rem,2.5vw,1.875rem)] font-semibold text-text-secondary">
-            {nextEvent ? nextEvent.text : 'End of track'}
+            {nextLabel}
           </p>
           {nextEvent && (
             <span
               className="shrink-0 font-data text-[clamp(1.5rem,3vw,2.25rem)] leading-none text-text-secondary"
               style={{ fontSize: nextGapFont }}
-              aria-label="Time to next cue"
+              role="timer"
+              aria-label={laterCueSong ? `Time to next cue in ${laterCueSong}` : 'Time to next cue'}
             >
               {fmt(nextEvent.atMs - elapsedMs)}
             </span>
           )}
         </div>
-        {/* The song after this one, once this song has at most its last action
-            ahead (RF-130). Without it the Next row can only say "End of track", or
-            name a later song's cue without saying a new song starts. A label and
-            text, no colour or motion; the cue announcements stay as they are. */}
         {nextSong != null && (
           <p
             data-teaching="next-song"
@@ -2053,6 +2065,7 @@ function CueByCue({
           <FullGuidance
             currentEvent={currentEvent}
             nextEvent={nextEvent}
+            nextLabel={nextLabel}
             onFocusLost={onGuidanceFocusLost}
           />
         )}
@@ -2102,10 +2115,12 @@ function CueByCue({
 function FullGuidance({
   currentEvent,
   nextEvent,
+  nextLabel,
   onFocusLost,
 }: {
   currentEvent: TimelineEvent | null;
   nextEvent: TimelineEvent | null;
+  nextLabel: string;
   onFocusLost: () => void;
 }) {
   const detailsRef = useRef<HTMLDetailsElement>(null);
@@ -2139,7 +2154,7 @@ function FullGuidance({
             {nextEvent?.kind === 'move' ? 'Next move' : 'Next cue'}
           </p>
           <p className="mt-1 whitespace-pre-wrap break-words font-ui text-sm text-text-secondary">
-            {nextEvent?.text ?? 'End of track'}
+            {nextLabel}
           </p>
         </div>
       </div>

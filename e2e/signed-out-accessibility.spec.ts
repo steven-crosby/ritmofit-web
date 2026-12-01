@@ -4,7 +4,7 @@ const navLinks = [
   ['Product', '#product'],
   ['Method', '#method'],
   ['Live mode', '#studios'],
-  ['Learn the workflow', '#class-shape'],
+  ['See class shape', '#class-shape'],
 ] as const;
 
 async function expectPasswordReveal(page: Page, label: string) {
