@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-253 tasks. backlog: 72 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 164 · cancelled: 5.
+253 tasks. backlog: 71 · ready: 0 · in_progress: 1 · blocked: 2 · review: 10 · done: 164 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-109](tasks/RF-109.json) Worker logs carry no query parameters, tokens or emails on D1 failure | P3 / task | — | Codex implements safe database error logging on fix/rf-109-safe-error-logs, then verifies synthetic failures and auth compatibility. | recorded |
 
 ## Blocked / waiting
 
@@ -78,7 +78,6 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-102](tasks/RF-102.json) Owner approval binds only to a commit the owner actually saw | P3 / task | needs RF-98 | Owner decides whether to harden further (for example, bind to the reviewed SHA named in the approval) given per-PR merge permission is the backstop. | checked 2026-10-27 |
 | [RF-103](tasks/RF-103.json) Task claims stay visible from claim to merge | P3 / task | needs RF-98 | Design a claim signal that survives the draft-to-ready transition (for example, any open PR whose head changes the task record) and update start-session and delegate-task. | checked 2026-10-27 |
 | [RF-105](tasks/RF-105.json) CI gate steps stay robust and fast under failures and reopen | P3 / task | needs RF-98 | Pick the cheapest fixes first (reopen handling, clear message when gate inputs are missing), then caching. | checked 2026-10-27 |
-| [RF-109](tasks/RF-109.json) Worker logs carry no query parameters, tokens or emails on D1 failure | P3 / task | — | Await owner Ready. Files: apps/api/src/index.ts, lib/auth.ts, provider routes. Owner-gated paths: the PR needs owner-approved. | recorded |
 | [RF-110](tasks/RF-110.json) deploy.sh --self-check fails when its git-guard or worktree assertions break | P3 / task | — | Await owner Ready. Files: scripts/deploy.sh, apps/api/src/lib/deploy-script.test.ts, ritmofit_dev_plan/deployment-runbook.md. Owner-gated paths: the PR needs owner-approved. | recorded |
 | [RF-111](tasks/RF-111.json) Opening, closing and duplicating in Music and Classes never acts on a stale or hidden request | P3 / task | — | Draft #811 is parked after the owner-authorized third fix round. Ask the owner whether to leave it parked, request another fix round, or explicitly accept the three known findings with a follow-up and approve the final PR head. Keep the existing 180 kB cap unless separately approved. A real Spotify sign-in from TrackPreview Reconnect back to the builder is still owed. | recorded; checked 2026-11-27 |
 | [RF-112](tasks/RF-112.json) A stored row that fails the response schema returns a logged 500, not a silent 422 | P3 / task | — | Await owner Ready. Prefer after RF-109 so it reuses the sanitizer. AUD-012 (unpaginated GET /classes above 100) moved to RF-91. Files: apps/api/src/index.ts, packages/shared schemas. Owner-gated paths: the PR needs owner-approved. | recorded |

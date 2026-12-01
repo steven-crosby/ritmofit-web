@@ -3,7 +3,7 @@
   "id": "RF-109",
   "title": "Worker logs carry no query parameters, tokens or emails on D1 failure",
   "kind": "task",
-  "status": "backlog",
+  "status": "in_progress",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -13,7 +13,7 @@
     "Repro d2-quality-q01-reset-token-log reports tokenInLog=false for message and stack while the status stays 5xx; the unit repro shows no ciphertext sentinel; auth integration tests stay green.",
     "Hashed verification identifiers are optional and, if adopted, ship with a note that links already sent stop working."
   ],
-  "nextAction": "Await owner Ready. Files: apps/api/src/index.ts, lib/auth.ts, provider routes. Owner-gated paths: the PR needs owner-approved.",
+  "nextAction": "Codex implements safe database error logging on fix/rf-109-safe-error-logs, then verifies synthetic failures and auth compatibility.",
   "blocker": null,
   "evidence": [
     {
