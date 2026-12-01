@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-253 tasks. backlog: 72 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 164 · cancelled: 5.
+253 tasks. backlog: 71 · ready: 0 · in_progress: 1 · blocked: 2 · review: 10 · done: 164 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-198](tasks/RF-198.json) Phone text-field zoom rule: follow-ups from the RF-196 review | P3 / task | — | Codex cloud, test/rf-198-phone-fields: exercise landscape sign-up, Music Songs search, and Create a class fields and reconcile the phone query and scope documentation. | checked 2026-11-05 |
 
 ## Blocked / waiting
 
@@ -105,7 +105,6 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-179](tasks/RF-179.json) Deployment runbook fixes from #699 review: owner rollback path, rollback source, verification claim | P3 / documentation | — | Owner triages; fold into the next docs PR on the Air. | checked 2026-11-02 |
 | [RF-181](tasks/RF-181.json) Session middleware cleanups after RF-177/RF-178: refresh short-circuit, explicit cookie strip, per-cookie copies, gate mounts | P3 / task | — | Owner triages. Kept out of RF-183, which ships #703 and #705 as merged; these cleanups get their own PR. | checked 2026-11-02 |
 | [RF-194](tasks/RF-194.json) Tighten unattended-night mechanics left from RF-193's final review | P3 / documentation | — | Plan first; it changes agent rules (owner-gated). Logged from the RF-193 final review, not blocking. | checked 2026-11-04 |
-| [RF-198](tasks/RF-198.json) Phone text-field zoom rule: follow-ups from the RF-196 review | P3 / task | — | Logged from the fresh-context review of the RF-196 PR (2026-11-05 unattended Neo session). Agent-created: Backlog until the owner sets Ready. | checked 2026-11-05 |
 | [RF-202](tasks/RF-202.json) Music Songs search autoload: pacing, clock and test follow-ups from the RF-152 review | P3 / task | — | Logged from the fresh-context reviews of the RF-152 PR (2026-11-05 unattended Neo session). Agent-created: Backlog until the owner sets Ready. | checked 2026-11-05 |
 | [RF-204](tasks/RF-204.json) Live playback follow-ups from the #720 final reviews | P3 / task | — | Items 6-8 were settled by #738 (RF-188, deployed in 75f09a1). Items 1-5 remain; pick them up after the owner's iPhone Safari run on production, and the first item needs that device run (?playback-timing=1, a timeline re-cue within the same song). Agent-created: Backlog until the owner sets Ready. | checked 2026-11-05; checked 2026-11-06 |
 | [RF-206](tasks/RF-206.json) Live timeline follow-ups from the RF-188 review | P3 / task | parent RF-188 | Agent-created from the RF-188 reviews of #738: Backlog until the owner sets Ready. Item 2 was done in #738 round 3. Items 1, 3, 4 and 6-9 are web code or records; items 5, 10 and 13 wait on the owner real-iPhone feel pass on production (RF-188 deployed in 75f09a1, 2026-11-06). Items 14-20 come from the final review of d6cd310. | checked 2026-11-05; checked 2026-11-06 |
