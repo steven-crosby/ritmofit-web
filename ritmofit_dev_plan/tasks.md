@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-253 tasks. backlog: 72 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 164 · cancelled: 5.
+253 tasks. backlog: 71 · ready: 0 · in_progress: 1 · blocked: 2 · review: 10 · done: 164 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-179](tasks/RF-179.json) Deployment runbook fixes from #699 review: owner rollback path, rollback source, verification claim | P3 / documentation | — | Codex, docs/rf-179-rollback-runbook: reconcile the rollback instructions with the Neo credential rule and the recorded read-only checks. | checked 2026-11-02 |
 
 ## Blocked / waiting
 
@@ -102,7 +102,6 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-171](tasks/RF-171.json) Plan-gap guidance reads as guidance on Classes and in the builder | P3 / task | needs RF-133 | From the RF-133 final review (#680). Files: apps/web/src/lib/library-shell.ts (readinessLabel), apps/web/src/lib/creation-next-step.ts, apps/web/src/lib/class-ordering.ts, apps/web/src/components/Dashboard.tsx (ClassHeaderCard Run live style), ClassReadinessSummary.tsx, ClassPlanBlocks.tsx. The label wording is a product call for the owner. Agent-created: Backlog until the owner sets Ready. | checked 2026-10-31 |
 | [RF-174](tasks/RF-174.json) A stale class or cue edit cannot silently overwrite a newer one | P3 / task | — | Found on 2026-11-01 while setting iOS RF-1011's retry policy: the server applies class and cue PATCHes unconditionally, so an edit queued offline on iOS can silently overwrite a newer web edit when it replays. iOS holds edits older than 7 days for review as a stopgap. Contract change: land here first, then refresh the iOS snapshots and send the precondition from the iOS outbox. Agent-created: Backlog until the owner sets Ready. | checked 2026-11-01 |
 | [RF-175](tasks/RF-175.json) PR gate follow-ups from RF-100: robust self-check, base-branch gate scripts, closed-PR label runs | P3 / task | needs RF-100, RF-176 | Owner triages: decide whether the gate-script trust change is worth it for a guardrail that AGENTS.md already calls not a security boundary. | checked 2026-11-02 |
-| [RF-179](tasks/RF-179.json) Deployment runbook fixes from #699 review: owner rollback path, rollback source, verification claim | P3 / documentation | — | Owner triages; fold into the next docs PR on the Air. | checked 2026-11-02 |
 | [RF-181](tasks/RF-181.json) Session middleware cleanups after RF-177/RF-178: refresh short-circuit, explicit cookie strip, per-cookie copies, gate mounts | P3 / task | — | Owner triages. Kept out of RF-183, which ships #703 and #705 as merged; these cleanups get their own PR. | checked 2026-11-02 |
 | [RF-194](tasks/RF-194.json) Tighten unattended-night mechanics left from RF-193's final review | P3 / documentation | — | Plan first; it changes agent rules (owner-gated). Logged from the RF-193 final review, not blocking. | checked 2026-11-04 |
 | [RF-198](tasks/RF-198.json) Phone text-field zoom rule: follow-ups from the RF-196 review | P3 / task | — | Logged from the fresh-context review of the RF-196 PR (2026-11-05 unattended Neo session). Agent-created: Backlog until the owner sets Ready. | checked 2026-11-05 |

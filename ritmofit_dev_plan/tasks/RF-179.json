@@ -3,7 +3,7 @@
   "id": "RF-179",
   "title": "Deployment runbook fixes from #699 review: owner rollback path, rollback source, verification claim",
   "kind": "documentation",
-  "status": "backlog",
+  "status": "in_progress",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "The rollback Worker version is taken from `wrangler deployments list` (live), not from docs or HISTORY.",
     "The runbook's 'both paths verified' wording states only what was actually exercised."
   ],
-  "nextAction": "Owner triages; fold into the next docs PR on the Air.",
+  "nextAction": "Codex, docs/rf-179-rollback-runbook: reconcile the rollback instructions with the Neo credential rule and the recorded read-only checks.",
   "blocker": null,
   "evidence": [
     {
