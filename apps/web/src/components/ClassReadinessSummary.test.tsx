@@ -44,7 +44,7 @@ describe('ClassReadinessSummary', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('leads with the planning next step instead of Can run live', () => {
+  it('keeps a runnable class’s plan guidance and soft gaps visible together', () => {
     const readiness = classReadiness(
       payload(entry({ classTrackId: 'ct-9', track: { title: 'Solo', durationMs: 200000 } })),
     );
@@ -53,14 +53,18 @@ describe('ClassReadinessSummary', () => {
         readiness={readiness}
         canEdit
         planLead="4 blocks still need music"
+        onStartChoreography={() => {}}
         onSelectTrack={() => {}}
       />,
     );
     expect(screen.getByText('4 blocks still need music')).toBeTruthy();
     expect(screen.queryByText(/can run live/i)).toBeNull();
     expect(screen.queryByText(/what live needs from this class/i)).toBeNull();
-    expect(screen.queryByText(/no bpm set/i)).toBeNull();
-    expect(screen.getByLabelText('Class next step')).toBeTruthy();
+    expect(screen.getByText(/no bpm set/i)).toBeTruthy();
+    expect(screen.getByLabelText('Class readiness')).toBeTruthy();
+    expect(screen.getByText('Ready to run')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Write the first cue' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Fix music on Solo' })).toBeTruthy();
   });
 
   it('keeps the run blocker visible when a plan gap exists but the class cannot run (RF-133)', () => {

@@ -51,12 +51,14 @@ import {
   planBlockDetailLine,
   planBlockFit,
   planFitLabel,
-  planNextStep,
+  planGap,
+  type PlanGap,
   planTotalMs,
   syncHiitSequenceFocus,
   tracksForPlanBlock,
   unassignedClassTracks,
 } from '../lib/class-scaffold.js';
+import { canRunPayload } from '../lib/duration.js';
 import { formatDuration } from '../lib/class-summary.js';
 import { errMessage } from '../lib/errors.js';
 import { IntensityReadout } from './IntensityReadout.js';
@@ -147,7 +149,6 @@ export function ClassPlanBlocks({
   onPlanNextStep,
   onHasPlanBlocks,
   onPlanBlocks,
-  onPlanReady,
   onPlanFailed,
 }: {
   classId: string;
@@ -167,11 +168,9 @@ export function ClassPlanBlocks({
   onCloseMusic?: () => void;
   onSelectTrack: (classTrackId: string) => void;
   onTracksChanged: () => void;
-  onPlanNextStep?: (label: string | null) => void;
+  onPlanNextStep?: (gap: Pick<PlanGap, 'kind' | 'lead'> | null) => void;
   onHasPlanBlocks?: (hasBlocks: boolean) => void;
   onPlanBlocks?: (blocks: ClassPlanBlock[]) => void;
-  /** False until a plan-block fetch succeeds. A failed fetch does not publish []. */
-  onPlanReady?: (ready: boolean) => void;
   /** True while the latest plan-block fetch has failed, so the header can say why. */
   onPlanFailed?: (failed: boolean) => void;
 }) {
@@ -197,8 +196,6 @@ export function ClassPlanBlocks({
       )
     : tracks;
   const assignmentKey = tracks.map((track) => `${track.id}:${track.planBlockId ?? ''}`).join('|');
-  const onPlanReadyRef = useRef(onPlanReady);
-  onPlanReadyRef.current = onPlanReady;
   const onPlanFailedRef = useRef(onPlanFailed);
   onPlanFailedRef.current = onPlanFailed;
   const loadedClassRef = useRef(classId);
@@ -208,7 +205,6 @@ export function ClassPlanBlocks({
     if (loadedClassRef.current !== classId) {
       loadedClassRef.current = classId;
       setBlocks(null);
-      onPlanReadyRef.current?.(false);
     }
     setError(null);
     void (async () => {
@@ -216,13 +212,11 @@ export function ClassPlanBlocks({
         const rows = await listClassPlanBlocks(classId);
         if (!alive) return;
         setBlocks(Array.isArray(rows) ? rows : []);
-        onPlanReadyRef.current?.(true);
         onPlanFailedRef.current?.(false);
       } catch (e) {
         if (!alive) return;
         // Keep the last successful plan. Publishing [] would look like an empty class.
         setError(errMessage(e));
-        onPlanReadyRef.current?.(false);
         onPlanFailedRef.current?.(true);
       }
     })();
@@ -231,12 +225,18 @@ export function ClassPlanBlocks({
     };
   }, [classId, reloadKey, assignmentKey]);
 
+  const gap = blocks && planGap(blocks, visibleTracks, payload);
+  const gapKind = gap?.kind;
+  const gapLead = gap?.lead;
+  useEffect(() => {
+    onPlanNextStep?.(gapKind && gapLead ? { kind: gapKind, lead: gapLead } : null);
+  }, [gapKind, gapLead, onPlanNextStep]);
+
   useEffect(() => {
     if (blocks == null) return;
-    onPlanNextStep?.(planNextStep(blocks, visibleTracks, payload));
     onHasPlanBlocks?.(blocks.length > 0);
     onPlanBlocks?.(blocks);
-  }, [blocks, visibleTracks, payload, onPlanNextStep, onHasPlanBlocks, onPlanBlocks]);
+  }, [blocks, onHasPlanBlocks, onPlanBlocks]);
 
   useEffect(() => () => onPlanNextStep?.(null), [classId, onPlanNextStep]);
 
@@ -515,7 +515,7 @@ export function ClassPlanBlocks({
               setActionError(null);
               setAdding(true);
             }}
-            className="min-h-11 self-start rounded-control sm:rounded-pill rf-btn-primary px-4 font-ui text-sm font-semibold text-text-on-accent rf-focus-ring disabled:opacity-40"
+            className={`min-h-11 self-start rounded-control sm:rounded-pill px-4 font-ui text-sm font-semibold rf-focus-ring disabled:opacity-40 ${gapKind === 'over' && payload && canRunPayload(payload) ? 'border border-interactive/35 text-interactive' : 'rf-btn-primary text-text-on-accent'}`}
           >
             Add block
           </button>

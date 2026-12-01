@@ -119,7 +119,11 @@ describe('planGap labels (RF-134)', () => {
 
   it('names the exact gap in a short label next to the same lead', () => {
     expect(planGap(blocks, [track('00000000-0000-4000-8000-0000000000a3', null)], payload)).toEqual(
-      { lead: '1 song is not in a plan block', label: '1 song outside the plan' },
+      {
+        kind: 'unassigned',
+        lead: '1 song is not in a plan block',
+        label: '1 song outside the plan',
+      },
     );
     expect(
       planGap(
@@ -134,7 +138,7 @@ describe('planGap labels (RF-134)', () => {
     expect(planGap(blocks, [], payload)?.label).toBe('2 blocks empty');
     expect(
       planGap(blocks, [track('00000000-0000-4000-8000-0000000000a2', otherBlockId)], payload),
-    ).toEqual({ lead: 'Block 1 still needs music', label: '1 block empty' });
+    ).toEqual({ kind: 'empty', lead: 'Block 1 still needs music', label: '1 block empty' });
     expect(
       planGap(
         blocks,

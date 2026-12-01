@@ -3,7 +3,7 @@
   "id": "RF-171",
   "title": "Plan-gap guidance reads as guidance on Classes and in the builder",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P3",
   "parent": null,
   "dependsOn": [
@@ -16,7 +16,7 @@
     "creation-next-step.ts takes the refine ranks from class-ordering.ts instead of hard-coding them; ClassPlanBlocks drops the uncalled onPlanReady prop.",
     "Cleanups from the RF-134 final review (#683): planGap returns the gap kind so creation-next-step stops sniffing lead text for the action; one shared pluralization helper instead of class-scaffold's local count(); the Live queue live-region sentence is short, with the explanation moved out of the announcement."
   ],
-  "nextAction": "Build and verify runnable plan-gap guidance on fix/rf-171-ready-to-run.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -36,8 +36,14 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/683",
       "summary": "Final review of #683 on a76a278, logged, not blocking: action derived by sniffing lead text; duplicate count()/plural helpers; long aria-live sentence. Two canon gaps (the ledger exception, two missing labels) were fixed in #683.",
       "checkedOn": "2026-10-31"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/843",
+      "summary": "Owner approved Ready to run. Tests cover a runnable and untimed plan gap, over-time primary, visible soft gaps, typed plan actions and the queue announcement. The web build passed at 179.86 kB gzip.",
+      "checkedOn": "2026-12-01"
     }
   ],
-  "resolution": null,
+  "resolution": "Runnable class-plan gaps show Ready to run without a caution dot. Builder preserves the timeline guidance and emphasizes Run live for a runnable over-time plan. The Live queue announces a shorter readiness count.",
   "followUps": []
 }
