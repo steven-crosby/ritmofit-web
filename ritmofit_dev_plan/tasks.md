@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-253 tasks. backlog: 71 · ready: 0 · in_progress: 1 · blocked: 2 · review: 10 · done: 164 · cancelled: 5.
+253 tasks. backlog: 71 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 165 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| [RF-239](tasks/RF-239.json) Live's Next row does not name a cue from a song past an unchoreographed next song | untriaged / task | — | On fix/rf-239-next-cue-song, name the later song in Live's Next row and verify that its countdown still agrees with the choreography queue. | checked 2026-11-23 |
+| — | — | — | — | — |
 
 ## Blocked / waiting
 
@@ -291,6 +291,7 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-219](tasks/RF-219.json) Catalog search offers Try again only when a retry can help | untriaged / task | — | Built in batch #805 on branch fix/rf-219-search-retry-only-when-useful. In TrackSearch search mode a 429 PROVIDER_QUOTA_EXCEEDED keeps its API sentence (now in the caution colour) and no longer renders Try again; every other search failure keeps the generic sentence and Try again. The Music tab search in Dashboard.tsx now reads the error: quota and the Spotify allowlist (SPOTIFY_DEVELOPMENT_MODE) show the API sentence, quota in the caution colour with no Try again, the allowlist with Try again (its sentence ends "then retry", the same call RF-74 made for playlists); network, timeout and 5xx failures keep the generic sentence and Try again. The allowlist branch is defensive: GET /providers/:provider/search never emits SPOTIFY_DEVELOPMENT_MODE today (only the playlist and likes routes do), so no instructor reaches it until the search route starts to. Fix round 1 (conductor's review of a1c1d29): a start-class failure now clears the quota treatment a search left behind, so its error shows in the danger colour with Try again. Not done, and not in the acceptance: TrackSearch search mode still shows the generic sentence for the allowlist. No API, contract, schema or provider-code change; CI cannot show a real provider 429. | checked 2026-11-13; checked 2026-11-26 |
 | [RF-220](tasks/RF-220.json) Playlist error states share one classifier and one caution alert | untriaged / task | — | TrackSearch and Dashboard use the shared playlist error classifiers in music-library.ts and the same PlaylistCautionAlert for forbidden, quota and reauth states. Retryable errors retain Try again, and the Music playlist dialog offers Manage connections for reauth. The RF-74 tests use the real ApiError class. Optional reconnect-state persistence was outside the approved scope. | checked 2026-11-13; checked 2026-11-29 |
 | [RF-222](tasks/RF-222.json) Live Full List with the pinned music banner: a focused row is never hidden under it, and short phones keep a row in view | untriaged / task | — | Full List scroll targets account for row padding and measured recovery chrome. Hosted Chromium verified keyboard and programmatic reveal in both recovery states and a whole row at 390 × 480 after ordinary reveal. Axe scans and screenshots cover waiting and stopped states. Geometry at an arbitrary preserved pre-failure scroll offset was not claimed. | checked 2026-11-13; checked 2026-11-29 |
+| [RF-239](tasks/RF-239.json) Live's Next row does not name a cue from a song past an unchoreographed next song | untriaged / task | — | Live keeps its choreography lookahead. When a cue or move belongs to a song beyond the immediate next song, its label includes that song’s title in the focal row and Full guidance, and its countdown names the same song. | checked 2026-11-23; checked 2026-12-01 |
 | [RF-255](tasks/RF-255.json) Batch plans assign each RF ticket a build and verification environment | untriaged / documentation | — | The shared batch plan identifies the build and verifier environments per RF ticket, with Codex Cloud capability checks, Neo capacity, and explicit handoffs for split work. | checked 2026-11-28 |
 
 ## Cancelled
