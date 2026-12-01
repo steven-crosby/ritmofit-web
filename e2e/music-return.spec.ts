@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 
 test.use({ serviceWorkers: 'block' });
@@ -6,7 +7,7 @@ test('Music keeps an expired account and opens the reconnected service', async (
   const signup = await page.request.post('/api/auth/sign-up/email', {
     data: {
       name: 'Music return',
-      email: `e2e+${info.project.name}-music-return@example.test`,
+      email: `e2e+${info.project.name}-${randomUUID()}@example.test`,
       password: 'e2e-pass-1234',
     },
   });
