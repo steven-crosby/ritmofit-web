@@ -6,8 +6,8 @@ set -euo pipefail
 #
 #   scripts/deploy.sh              # clean tree whose HEAD is origin/main
 #   scripts/deploy.sh <sha>        # clean tree; HEAD may differ from origin/main
-#   scripts/deploy.sh --allow-batch [sha]  # owner said, in the session, to batch
-#   scripts/deploy.sh --accept-live <version-id> [sha]  # owner accepted the live Worker
+#   scripts/deploy.sh --allow-batch [sha]  # owner approved the batch in session; record in HISTORY
+#   scripts/deploy.sh --accept-live <version-id> [sha]  # owner accepted this version in session; record in HISTORY
 #   scripts/deploy.sh --self-check # local guards only; does not deploy
 #
 # A dirty tree always refuses, including when a sha is passed. The sha only
@@ -17,11 +17,12 @@ set -euo pipefail
 # refuses a range from the newest deploy/* tag to the commit that mixes a
 # deploy-alone change with other shipped changes, and prints the steps. It also
 # refuses when there is no deploy tag yet. --allow-batch lets these through;
-# pass it only when the owner said, in the session, to batch.
+# pass it only on the owner's word in this session and record that word in HISTORY.
 #
 # Before the gates, it refuses when production's live Worker is not the newest
 # tag's (a rollback, a secret change or a dashboard edit). Only
-# --accept-live <the live version id>, on the owner's word, lets that through;
+# --accept-live <the live version id>, on the owner's word in this session
+# recorded in HISTORY, lets that through;
 # --allow-batch does not.
 #
 # The script checks out a detached worktree under /tmp and builds there.
@@ -44,8 +45,6 @@ TAG_FAILED_EXIT=3
 DEPLOY_SINCE="none"
 DEPLOY_SINCE_WORKER="unknown"
 DEPLOY_BATCH=""
-# "allow" when --allow-batch was passed. It never clears the live version check.
-DEPLOY_ALLOW=""
 # The version id passed with --accept-live, and the tag-message line it adds.
 DEPLOY_ACCEPT_LIVE=""
 DEPLOY_LIVE_NOTE=""
@@ -579,6 +578,9 @@ check_live_version() {
       "at 100% (wrangler deployments status shows: ${live}). Nothing was built or uploaded." >&2
     return 1
   fi
+  if [[ -n "$DEPLOY_ACCEPT_LIVE" ]]; then
+    DEPLOY_LIVE_NOTE="live: accepted ${DEPLOY_ACCEPT_LIVE} (owner, in session)"
+  fi
   if [[ "$DEPLOY_SINCE" == "none" ]]; then
     return 0
   fi
@@ -593,7 +595,6 @@ check_live_version() {
   note="production runs ${live}, not ${DEPLOY_SINCE}'s Worker ${DEPLOY_SINCE_WORKER}"
   if [[ -n "$DEPLOY_ACCEPT_LIVE" ]]; then
     printf '%s\n' "live version check: ${note}; accepted with --accept-live ${DEPLOY_ACCEPT_LIVE}"
-    DEPLOY_LIVE_NOTE="live: accepted ${DEPLOY_ACCEPT_LIVE} (owner, in session)"
     return 0
   fi
   {
@@ -629,11 +630,12 @@ keep_and_tag_hint() {
 # The EXIT trap for a deploy. EXIT runs in the shell, so state is in globals.
 # --force drops the untracked install and build in the detached worktree.
 on_deploy_exit() {
-  local status=$?
+  trap '' TERM HUP INT
+  local status="$1"
   cd /
   if [[ "$status" -ne 0 && "$DEPLOY_UPLOADING" == "1" && "$DEPLOY_UPLOADED" == "0" ]]; then
     printf '%s\n' \
-      "wrangler deploy failed; run pnpm --filter @ritmofit/api exec wrangler deployments status." \
+      "wrangler deploy failed or was interrupted (exit ${status}); it may have uploaded. Run pnpm --filter @ritmofit/api exec wrangler deployments status." \
       "If a new version is at 100%, production changed without a tag. Follow the runbook." >&2
   fi
   if [[ "$status" -ne 0 && "$DEPLOY_UPLOADED" == "1" && "$DEPLOY_TAGGING" == "0" ]]; then
@@ -643,10 +645,10 @@ on_deploy_exit() {
   exit "$status"
 }
 
-# bash 3.2 runs no EXIT trap when SIGTERM or SIGHUP kills it, so turn those into
-# exits: the worktree is removed and an untagged upload is still reported.
+# On bash 3.2 a TERM/HUP can enter EXIT with the previous command's status.
+# Explicit 143/129 exits preserve the signal failure for the recovery hint.
 install_deploy_traps() {
-  trap on_deploy_exit EXIT
+  trap 'on_deploy_exit "$?"' EXIT
   trap 'exit 143' TERM
   trap 'exit 129' HUP
 }
@@ -1228,11 +1230,24 @@ EOF
   else
     fail "live version mismatch: $(cat "$live_out")"
   fi
-  if check_with "$live_tag" "$live_a" "" "$live_b" "${live_b} (100%)" >"$live_out" 2>&1 \
-    && grep -qx "NOTE=live: accepted ${live_b} (owner, in session)" "$live_out"; then
-    pass "--accept-live with the live version id passes and is recorded"
+  local since expected_worker
+  for expected_worker in "$live_a" "$live_b" unknown none; do
+    since="$live_tag"
+    if [[ "$expected_worker" == none ]]; then since=none; fi
+    if check_with "$since" "$expected_worker" "" "$live_b" "${live_b} (100%)" >"$live_out" 2>&1 \
+      && grep -qx "NOTE=live: accepted ${live_b} (owner, in session)" "$live_out"; then
+      pass "--accept-live with the live version id passes and is recorded (tag Worker: ${expected_worker})"
+    else
+      fail "--accept-live with the right id (tag Worker: ${expected_worker}): $(cat "$live_out")"
+    fi
+  done
+  local duplicate_status=0
+  # A parsing regression must never reach a real repository or deploy.
+  (cd / && bash "$SCRIPT_DIR/deploy.sh" --accept-live "$live_a" --accept-live "$live_b") >"$live_out" 2>&1 || duplicate_status=$?
+  if [[ "$duplicate_status" == 2 ]] && grep -q -- '--accept-live may be passed only once' "$live_out"; then
+    pass "repeated --accept-live is refused before any Git operation"
   else
-    fail "--accept-live with the right id: $(cat "$live_out")"
+    fail "repeated --accept-live (status ${duplicate_status}): $(cat "$live_out")"
   fi
   if check_with "$live_tag" "$live_a" "" "$live_a" "${live_b} (100%)" >"$live_out" 2>&1; then
     fail "--accept-live with a version that is not live should be refused"
@@ -1378,24 +1393,20 @@ EOF
   fi
 
   # The EXIT trap: an upload the script did not finish checking, a failed
-  # upload, and a SIGTERM after the upload (bash 3.2 runs no EXIT trap on it
-  # unless TERM is trapped).
-  local trap_upload=0 trap_before=0 trap_tagging=0 trap_failed=0 trap_term=0
+  # upload, and signals before and after the upload has been confirmed.
+  local trap_upload=0 trap_before=0 trap_tagging=0 trap_failed=0 trap_term=0 trap_hup=0
   local trap_out2 trap_out3 trap_out4 trap_out5
   trap_out2="$(mktemp)"
   trap_out3="$(mktemp)"
   trap_out4="$(mktemp)"
   trap_out5="$(mktemp)"
   run_exit_trap() {
-    # run_exit_trap <uploading> <uploaded> <tagging> <exit status | term>, in a subshell.
+    # run_exit_trap <uploading> <uploaded> <tagging> <exit status | TERM | HUP>.
     (DEPLOY_REPO="$gtmp" DEPLOY_WT="${gtmp}/no-such-worktree" DEPLOY_SHA="$g_tip" \
       DEPLOY_UPLOADING="$1" DEPLOY_UPLOADED="$2" DEPLOY_TAGGING="$3" DEPLOY_TAG_NAME="$gname2" \
       DEPLOY_TAG_MSG="$gmsg" && install_deploy_traps \
-      && if [[ "$4" == "term" ]]; then
-        sh -c 'kill -TERM $PPID'
-        # wait returns as soon as the trapped TERM arrives; sleep alone would not.
-        sleep 5 >/dev/null 2>&1 &
-        wait $!
+      && if [[ "$4" == "TERM" || "$4" == "HUP" ]]; then
+        sh -c 'kill -"$1" "$PPID"' sh "$4"
         exit 0
       else
         exit "$4"
@@ -1405,7 +1416,7 @@ EOF
   run_exit_trap 0 0 0 1 >"$trap_out2" 2>&1 || trap_before=$?
   run_exit_trap 1 1 1 3 >"$trap_out3" 2>&1 || trap_tagging=$?
   run_exit_trap 1 0 0 1 >"$trap_out4" 2>&1 || trap_failed=$?
-  run_exit_trap 1 1 0 term >"$trap_out5" 2>&1 || trap_term=$?
+  run_exit_trap 1 1 0 TERM >"$trap_out5" 2>&1 || trap_term=$?
   if [[ "$trap_upload" -eq 1 && "$trap_before" -eq 1 && "$trap_tagging" -eq 3 ]] \
     && grep -q "UPLOADED ${g_tip:0:7}, but the script stopped after the upload (a check failed or it was" "$gerr" \
     && grep -qF "git tag -a ${gname2} ${g_tip} -F ${gmsg} && git push --no-follow-tags origin refs/tags/${gname2}:refs/tags/${gname2}" "$gerr" \
@@ -1415,7 +1426,7 @@ EOF
   else
     fail "upload kept, check failed (${trap_upload}/${trap_before}/${trap_tagging}): $(cat "$gerr" "$trap_out2" "$trap_out3")"
   fi
-  if [[ "$trap_failed" -eq 1 ]] && grep -q "wrangler deploy failed; run" "$trap_out4" \
+  if [[ "$trap_failed" -eq 1 ]] && grep -qF "wrangler deploy failed or was interrupted (exit 1); it may have uploaded. Run pnpm --filter @ritmofit/api exec wrangler deployments status." "$trap_out4" \
     && grep -q "If a new version is at 100%, production changed without a tag" "$trap_out4" \
     && ! grep -q "UPLOADED" "$trap_out4"; then
     pass "a failed upload says to check wrangler deployments status"
@@ -1423,9 +1434,34 @@ EOF
     fail "failed upload (${trap_failed}): $(cat "$trap_out4")"
   fi
   if [[ "$trap_term" -eq 143 ]] && grep -q "UPLOADED ${g_tip:0:7}, but the script stopped" "$trap_out5"; then
-    pass "SIGTERM after the upload still runs the EXIT trap"
+    pass "SIGTERM after upload exits 143 so EXIT reports the untagged deploy"
   else
     fail "SIGTERM after the upload (${trap_term}): $(cat "$trap_out5")"
+  fi
+  run_exit_trap 1 0 0 HUP >"$trap_out5" 2>&1 || trap_hup=$?
+  if [[ "$trap_hup" == 129 ]] && grep -qF "wrangler deploy failed or was interrupted (exit 129); it may have uploaded." "$trap_out5"; then
+    pass "SIGHUP during upload exits 129 so EXIT reports the uncertain upload"
+  else
+    fail "SIGHUP during upload (${trap_hup}): $(cat "$trap_out5")"
+  fi
+  # Interrupt the recovery hint itself, then check the actual fixture worktree was removed.
+  local cleanup_status=0 cleanup_wt
+  cleanup_wt="$(mktemp -d)"
+  git -C "$gtmp" worktree add --quiet --detach "$cleanup_wt" "$g_tip"
+  (
+    keep_and_tag_hint() {
+      sh -c 'kill -TERM "$PPID"'
+      printf '%s\n' "finished recovery hint"
+    }
+    DEPLOY_REPO="$gtmp" DEPLOY_WT="$cleanup_wt" DEPLOY_UPLOADED=1 DEPLOY_TAGGING=0
+    install_deploy_traps
+    exit 129
+  ) >"$trap_out5" 2>&1 || cleanup_status=$?
+  if [[ "$cleanup_status" == 129 && ! -d "$cleanup_wt" ]] && grep -qx 'finished recovery hint' "$trap_out5"; then
+    pass "a second signal preserves the recovery hint, worktree cleanup and original exit"
+  else
+    fail "signal during cleanup (status ${cleanup_status}): $(cat "$trap_out5")"
+    git -C "$gtmp" worktree remove --force "$cleanup_wt" || true
   fi
   rm -f "$trap_out2" "$trap_out3" "$trap_out4" "$trap_out5"
   rm -rf "$gtmp" "$gorigin"
@@ -1464,6 +1500,10 @@ main() {
         allow_batch="allow"
         ;;
       --accept-live)
+        if [[ -n "$accept_live" ]]; then
+          printf '%s\n' "--accept-live may be passed only once" >&2
+          exit 2
+        fi
         if [[ $# -eq 0 || ! "$1" =~ $uuid_re ]]; then
           printf '%s\n' "--accept-live needs the live Worker version id (a lowercase UUID)" >&2
           usage >&2
@@ -1501,7 +1541,6 @@ main() {
 
   nvmrc="$(git show "${sha}:.nvmrc")"
   assert_node_major "$nvmrc" "$(node -v)"
-  DEPLOY_ALLOW="$allow_batch"
   DEPLOY_ACCEPT_LIVE="$accept_live"
   deploy_guard "$sha" "$allow_batch"
   deploy_tree "$sha"

@@ -41,7 +41,10 @@ describe('scripts/deploy.sh guards', () => {
       'failed tag creation prints the message and exits 3',
       'a stop after the upload prints how to tag a kept deploy',
       'a failed upload says to check wrangler deployments status',
-      'SIGTERM after the upload still runs the EXIT trap',
+      'SIGTERM after upload exits 143 so EXIT reports the untagged deploy',
+      'SIGHUP during upload exits 129 so EXIT reports the uncertain upload',
+      'a second signal preserves the recovery hint, worktree cleanup and original exit',
+      'repeated --accept-live is refused before any Git operation',
     ]) {
       expect(output).toContain(`self-check ok: ${check}`);
     }

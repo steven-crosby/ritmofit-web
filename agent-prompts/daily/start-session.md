@@ -61,13 +61,13 @@ Pick one before deep reads; every mode still ends with **one** recommended next 
    (force-updated), names the newest `deploy/*` tag (production's record: `scripts/deploy.sh` tags
    each deploy), and lists every `origin/main` commit since with its PR, whether it ships and its
    owner-gate classes. Only when it reports no deploy tag, list the commits since the newest
-   `HISTORY.md` deploy entry instead. For each code commit, find its PR (GitHub's commit → pull-request lookup; a squash
-   subject may omit `(#N)`). A merge is recorded when an RF record's evidence cites that PR (CI's
-   RF-trace step requires this for product changes), or HISTORY or a handoff names it. Surface the
-   rest. Report `release:status`'s verdict as `main` vs production: "deploy due" with its steps
-   (each `scripts/deploy.sh <sha>`, a deploy-alone change on its own) or "nothing to ship", and any
-   warning that the newest tag is only local. A commit with no associated PR is a direct push:
-   report it, do not fix it.
+   `HISTORY.md` deploy entry instead. For each code commit, find its PR (GitHub's commit →
+   pull-request lookup; a squash subject may omit `(#N)`). A merge is recorded when an RF record's
+   evidence cites that PR (CI's RF-trace step requires this for product changes), or HISTORY or a
+   handoff names it. Surface the rest. Report `release:status`'s verdict as `main` vs production:
+   "deploy due" with its steps (each `scripts/deploy.sh <sha>`, a deploy-alone change on its own)
+   or "nothing to ship", and any warning that the newest tag is only local. A commit with no
+   associated PR is a direct push: report it, do not fix it.
 6. **RF orientation — every mode, including Lane and Deploy-only.** Read
    `ritmofit_dev_plan/tasks/README.md`, then run `pnpm tasks:check` and inspect the board and relevant
    `ritmofit_dev_plan/tasks/RF-*.json` records. The records are canonical; the board is generated.
