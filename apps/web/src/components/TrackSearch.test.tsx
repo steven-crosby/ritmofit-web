@@ -1625,6 +1625,103 @@ describe('TrackSearch playlist song picker', () => {
     expect(api.importTrack).toHaveBeenCalledWith('apple_music', 'p-15');
   });
 
+  it.each(['lost', 'confirmed'])(
+    'waits for an in-flight URL commit across mounts when the response is %s',
+    async (response) => {
+      const late = deferred<Awaited<ReturnType<typeof api.importClassTracks>>>();
+      const receiptKey = `ritmo-url-import:c1:${url}`;
+      const onAdded = vi.fn();
+      vi.mocked(api.importPlaylist).mockResolvedValue(preview(1));
+      vi.mocked(api.importClassTracks).mockReturnValueOnce(late.promise);
+      const first = render(<TrackSearch classId="c1" onAdded={onAdded} />);
+      pasteUrl();
+      await waitFor(() => expect(api.importClassTracks).toHaveBeenCalledTimes(1));
+      const original = vi.mocked(api.importClassTracks).mock.calls[0]![1];
+      const receipt = sessionStorage.getItem(receiptKey);
+      expect(receipt).toContain(original.operationId);
+
+      first.unmount();
+      render(<TrackSearch classId="c1" onAdded={onAdded} />);
+      pasteUrl();
+      await act(async () => {});
+      expect(api.importClassTracks).toHaveBeenCalledTimes(1);
+      expect(sessionStorage.getItem(receiptKey)).toBe(receipt);
+
+      if (response === 'lost') late.reject(new Error('Connection interrupted.'));
+      else late.resolve([ADDED_CLASS_TRACK]);
+      await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(1));
+      if (response === 'lost') {
+        expect(api.importClassTracks).toHaveBeenCalledTimes(2);
+        expect(vi.mocked(api.importClassTracks).mock.calls[1]?.[1]).toEqual(original);
+      } else {
+        expect(api.importClassTracks).toHaveBeenCalledTimes(1);
+      }
+      expect(api.importPlaylist).toHaveBeenCalledTimes(1);
+      expect(sessionStorage.getItem(receiptKey)).toBeNull();
+
+      // A deliberate import after completion gets a new receipt and occurrence.
+      pasteUrl();
+      await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(2));
+      const fresh = vi.mocked(api.importClassTracks).mock.lastCall![1];
+      expect(fresh.operationId).not.toBe(original.operationId);
+      expect(fresh.placements[0]?.id).not.toBe(original.placements[0]?.id);
+      expect(api.importPlaylist).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('lets an instructor exclude a permanent 404 after confirming the pending write', async () => {
+    const firstPreview = preview(2);
+    vi.mocked(api.importPlaylist)
+      .mockResolvedValueOnce(firstPreview)
+      .mockResolvedValueOnce(preview(3));
+    vi.mocked(api.importTrack).mockImplementation(async (_provider, id) => {
+      if (id === 'p-1') throw new api.ApiError('No such track at the provider.', 'NOT_FOUND', 404);
+      return { ...IMPORTED_TRACK, id };
+    });
+    let rows: Awaited<ReturnType<typeof api.listClassTracks>> = [];
+    vi.mocked(api.listClassTracks).mockImplementation(async () => rows);
+    vi.mocked(api.importClassTracks)
+      .mockImplementationOnce(async (_class, body) => {
+        rows = body.placements.map((placement) => ({ ...ADDED_CLASS_TRACK, ...placement }));
+        throw new Error('Connection interrupted.');
+      })
+      .mockImplementation(async (_class, body) => {
+        for (const placement of body.placements) {
+          if (!rows.some((row) => row.id === placement.id))
+            rows = [...rows, { ...ADDED_CLASS_TRACK, ...placement, position: rows.length }];
+        }
+        return rows;
+      });
+    render(<TrackSearch classId="c1" onAdded={() => {}} />);
+    pasteUrl();
+    expect((await screen.findByRole('alert')).textContent).toBe('Connection interrupted.');
+    expect(screen.queryByRole('button', { name: 'Preview playlist again' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Import', exact: true }));
+    const review = await screen.findByRole('button', { name: 'Preview playlist again' });
+    expect(screen.getByRole('alert').textContent).toContain('No such track at the provider.');
+    const [first, replay] = vi.mocked(api.importClassTracks).mock.calls;
+    expect(replay?.[1]).toEqual(first?.[1]);
+    expect(api.importPlaylist).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(api.importTrack).mock.calls.map(([, id]) => id)).toEqual([
+      'p-0',
+      'p-1',
+      'p-1',
+    ]);
+
+    fireEvent.click(review);
+    const picker = await screen.findByRole('dialog', { name: 'Choose songs' });
+    const boxes = within(picker).getAllByRole<HTMLInputElement>('checkbox');
+    expect(boxes.map((box) => box.checked)).toEqual([false, true, true]);
+    fireEvent.click(boxes[1]!);
+    fireEvent.click(within(picker).getByRole('button', { name: 'Import 1 songs' }));
+    await waitFor(() =>
+      expect(screen.getByLabelText<HTMLInputElement>('Playlist URL').value).toBe(''),
+    );
+    expect(rows.map((row) => row.trackId)).toEqual(['p-0', 'p-2']);
+    expect(api.importTrack).toHaveBeenLastCalledWith('apple_music', 'p-2');
+  });
+
   it('opens 100 plain rows in under 2 seconds and does not commit until confirm', async () => {
     vi.mocked(api.importPlaylist).mockResolvedValue(preview(100));
     render(<TrackSearch classId="c1" onAdded={() => {}} />);

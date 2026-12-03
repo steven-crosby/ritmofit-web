@@ -8,9 +8,10 @@
   "parent": "RF-115",
   "dependsOn": [],
   "acceptance": [
-    "Retrying the same URL import after a lost response reuses its existing ordered-import receipt and does not add committed occurrences twice.",
+    "Retrying the same URL import after a lost response reuses its existing ordered-import receipt and does not add committed occurrences twice, including when the picker is reopened before the previous attempt settles.",
     "Partial failures, including a 429, display an explicit error and retry only unresolved occurrences.",
-    "A new intentional import can add duplicate occurrences where the instructor authored them."
+    "A new intentional import can add duplicate occurrences where the instructor authored them.",
+    "After a permanent provider 404, the instructor can open a fresh preview and change the selection once any uncertain commit has been reconciled."
   ],
   "nextAction": null,
   "blocker": null,
@@ -24,22 +25,22 @@
     {
       "kind": "test",
       "ref": "e2e/playlist-url-retry.spec.ts",
-      "summary": "Desktop 1440 and emulated phone 390 Chromium fixtures passed against a fresh local Worker and D1. A lost response replayed the exact request without adding class tracks, and a new confirmed import added a distinct repeat occurrence. A partial 429 exposed the missing song and retried only that song.",
+      "summary": "Before fix round 1 at 5b1387b4, desktop 1440 and emulated phone 390 Chromium fixtures passed against a fresh local Worker and D1. A lost response replayed the exact request without adding class tracks, and a new confirmed import added a distinct repeat occurrence. A partial 429 exposed the missing song and retried only that song. The conductor owns the browser rerun on the revised candidate.",
       "checkedOn": "2026-12-03"
     },
     {
       "kind": "test",
       "ref": "apps/web/src/components/TrackSearch.test.tsx",
-      "summary": "A URL import resumed its confirmed subset after the picker was remounted without requesting a new provider preview.",
+      "summary": "Fix round 1 passed all 153 focused TrackSearch and ordered-import tests, including picker remounts with late confirmed and lost responses, exact receipt replay, and fresh selection after reconciling a pending commit with a permanent provider 404.",
       "checkedOn": "2026-12-03"
     },
     {
       "kind": "test",
       "ref": "apps/api/test/ordered-class-import.integration.test.ts",
-      "summary": "The ordered-import, song-block and URL-preview integration suites passed 37 tests with a mounted Worker and migrated local D1.",
+      "summary": "Before fix round 1 at 5b1387b4, the ordered-import, song-block and URL-preview integration suites passed 37 tests with a mounted Worker and migrated local D1.",
       "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": "URL imports retain the selected occurrences and replay the exact pending receipt after an uncertain response. Partial failures show the unresolved count and provider error. Retrying appends only outstanding song blocks to the current arrangement. Completing an import clears the session so a new import can intentionally add repeat occurrences.",
+  "resolution": "URL imports serialize attempts for each class and URL across picker mounts. Retrying an uncertain response replays the exact pending receipt, and a retry of a partial provider failure appends only unresolved selections. Once the commit is reconciled, Preview playlist again lets the instructor choose a fresh selection, with previously added songs unchecked. Completing an import clears the session so a later deliberate import can add repeat occurrences.",
   "followUps": []
 }

@@ -18,6 +18,7 @@ import {
   preserveImportArrangement,
   pendingOrderedImports,
   runOrderedImport,
+  URL_IMPORT_PREFIX,
   type OrderedImportSession,
 } from '../lib/ordered-import.js';
 import {
@@ -73,6 +74,7 @@ const candidateKey = sourceCandidateKey;
 type Mode = 'search' | 'likes' | 'saved_playlists' | 'playlist';
 
 const EMPTY_PROVIDER_TRACK_KEYS: ReadonlySet<string> = new Set();
+const urlImportAttempts = new Map<string, Promise<boolean>>();
 
 /** Class membership key. Duplicate checks use songs already on the run payload. */
 export function providerTrackKey(provider: string, providerTrackId: string): string {
@@ -282,11 +284,12 @@ export function TrackSearch({
   const playlistUrlRevision = useRef(0);
   const urlImportBusy = useRef(false);
   const [importingPlaylist, setImportingPlaylist] = useState(false);
-  const urlImportSessions = useRef(new Map<string, OrderedImportSession>());
+  const [reviewKey, setReviewKey] = useState<string>();
   const [urlPreview, setUrlPreview] = useState<{
     url: string;
     generation: number;
     preview: PlaylistPreviewResponse;
+    committed?: Set<string>;
   } | null>(null);
   const [savedSongPicker, setSavedSongPicker] = useState(false);
   const [savedPlaylists, setSavedPlaylists] = useState<ProviderPlaylistSummary[] | null>(null);
@@ -748,7 +751,7 @@ export function TrackSearch({
     }
   };
 
-  const urlImportKey = (url: string) => `ritmo-url-import:${classId}:${url}`;
+  const urlImportKey = (url: string) => `${URL_IMPORT_PREFIX}${classId}:${url}`;
 
   const createUrlImport = (url: string, occurrences: PlaylistPreviewOccurrence[]) => {
     const candidates = occurrences.map((occurrence) => ({
@@ -760,12 +763,16 @@ export function TrackSearch({
       albumArtUrl: null,
       durationMs: occurrence.durationMs,
     }));
-    return createOrderedImport(candidates, urlImportKey(url));
+    return { ...createOrderedImport(candidates), storageKey: urlImportKey(url) };
   };
 
   const runUrlImport = async (
     url: string,
-    prepare: (isCurrent: () => boolean) => Promise<OrderedImportSession | undefined>,
+    prepare: (
+      isCurrent: () => boolean,
+      saved: OrderedImportSession | null,
+    ) => Promise<OrderedImportSession | undefined>,
+    fresh = false,
   ) => {
     if (urlImportBusy.current) return;
     urlImportBusy.current = true;
@@ -775,31 +782,49 @@ export function TrackSearch({
     const storageKey = urlImportKey(url);
     setImportingPlaylist(true);
     setUrlPreview(null);
+    setReviewKey(undefined);
     setError(null);
     setPlaylistErrorCode(undefined);
     try {
-      const session =
-        urlImportSessions.current.get(storageKey) ??
-        restoreOrderedImport(storageKey) ??
-        (await prepare(isCurrent));
-      if (!session || !isCurrent()) return;
-      urlImportSessions.current.set(storageKey, session);
-      const before = session.entries.filter((entry) => entry.added).length;
-      const outcome = await runOrderedImport(classId, session, undefined, null, {
-        source: 'url',
-      });
-      if (!outcome.error) {
-        urlImportSessions.current.delete(storageKey);
-        clearOrderedImport(storageKey);
+      // A dismissed picker can still own this receipt. Read it only after the
+      // previous attempt has finished writing or clearing it.
+      let finished = false;
+      let previous = urlImportAttempts.get(storageKey);
+      while (previous && isCurrent()) {
+        finished = await previous.catch(() => false);
+        if (finished) break;
+        previous = urlImportAttempts.get(storageKey);
       }
       if (!isCurrent()) return;
-      if (outcome.error) setError(outcome.error);
-      // The field stays editable while checking. Clear only the submitted draft.
-      else if (revision === playlistUrlRevision.current) setPlaylistUrl('');
-      if (!outcome.error || session.entries.filter((entry) => entry.added).length > before)
+      if (!finished) {
+        const attempt = (async () => {
+          const saved = restoreOrderedImport(storageKey);
+          const session =
+            saved && (!fresh || saved.pending) ? saved : await prepare(isCurrent, saved);
+          if (!session || !isCurrent()) return false;
+          const before = session.entries.filter((entry) => entry.added).length;
+          const { error, reviewable } = await runOrderedImport(classId, session, undefined, null, {
+            source: 'url',
+          });
+          if (!error) clearOrderedImport(storageKey);
+          else if (isCurrent()) {
+            setError(error);
+            if (reviewable) setReviewKey(storageKey);
+            if (session.entries.filter((entry) => entry.added).length > before) onAdded();
+          }
+          return !error;
+        })().finally(() => urlImportAttempts.delete(storageKey));
+        urlImportAttempts.set(storageKey, attempt);
+        finished = await attempt;
+      }
+      if (finished && isCurrent()) {
+        // The field stays editable while checking. Clear only the submitted draft.
+        if (revision === playlistUrlRevision.current) setPlaylistUrl('');
         onAdded();
+      }
     } catch (e) {
       if (!isCurrent()) return;
+      if (fresh && !restoreOrderedImport(storageKey)?.pending) setReviewKey(storageKey);
       if (e instanceof ApiError && (e.code === 'PROVIDER_TIMEOUT' || e.status === 504)) {
         setError('The playlist took too long to load. Try again.');
       } else {
@@ -812,7 +837,7 @@ export function TrackSearch({
     }
   };
 
-  const importList = async () => {
+  const importList = async (fresh = false) => {
     const url = playlistUrl.trim();
     if (!url || urlImportBusy.current) return;
     // A Spotify playlist id with the wrong shape never reaches the provider.
@@ -827,24 +852,38 @@ export function TrackSearch({
     }
     const generation = playlistGeneration.current;
     const revision = playlistUrlRevision.current;
-    await runUrlImport(url, async (isCurrent) => {
-      const preview = await importPlaylist(classId, url);
-      if (
-        mounted.current &&
-        preview.occurrences.some((occurrence) => occurrence.provider === 'spotify')
-      ) {
-        reloadSpotifyConnectionSnapshot();
-      }
-      if (!isCurrent()) return;
-      const hasDuplicate = preview.occurrences.some((occurrence) =>
-        trackAlreadyInClass(occurrence.provider, occurrence.providerTrackId),
-      );
-      if (preview.occurrences.length > PLAYLIST_SONG_BLOCK_CAP || hasDuplicate) {
-        if (revision === playlistUrlRevision.current) setUrlPreview({ url, generation, preview });
-        return;
-      }
-      return createUrlImport(url, preview.occurrences);
-    });
+    await runUrlImport(
+      url,
+      async (isCurrent, saved) => {
+        const preview = await importPlaylist(classId, url);
+        if (
+          mounted.current &&
+          preview.occurrences.some((occurrence) => occurrence.provider === 'spotify')
+        ) {
+          reloadSpotifyConnectionSnapshot();
+        }
+        if (!isCurrent()) return;
+        const hasDuplicate = preview.occurrences.some((occurrence) =>
+          trackAlreadyInClass(occurrence.provider, occurrence.providerTrackId),
+        );
+        if (fresh || preview.occurrences.length > PLAYLIST_SONG_BLOCK_CAP || hasDuplicate) {
+          const committed = fresh
+            ? new Set(
+                saved?.entries
+                  .filter((entry) => entry.added)
+                  .map((entry) => candidateKey(entry.candidate)),
+              )
+            : undefined;
+          if (revision === playlistUrlRevision.current) {
+            setUrlPreview({ url, generation, preview, committed });
+            if (fresh) setReviewKey(urlImportKey(url));
+          }
+          return;
+        }
+        return createUrlImport(url, preview.occurrences);
+      },
+      fresh,
+    );
   };
 
   const confirmUrlPreview = async (ids: string[]) => {
@@ -853,7 +892,7 @@ export function TrackSearch({
     const chosen = preview.occurrences.filter((occurrence) =>
       ids.includes(`${occurrence.providerTrackId}:${occurrence.index}`),
     );
-    await runUrlImport(url, async () => createUrlImport(url, chosen));
+    await runUrlImport(url, async () => createUrlImport(url, chosen), !!urlPreview.committed);
   };
 
   // Screen-reader summary of the browse outcome — see browseAnnouncement.
@@ -1276,6 +1315,7 @@ export function TrackSearch({
             onChange={(e) => {
               playlistUrlRevision.current++;
               setUrlPreview(null);
+              setReviewKey(undefined);
               const next = e.target.value;
               setPlaylistUrl(next);
               // The chip is a hint for connection copy. Import still posts the
@@ -1286,7 +1326,7 @@ export function TrackSearch({
           />
           <button
             type="button"
-            onClick={importList}
+            onClick={() => void importList()}
             disabled={importingPlaylist || !playlistUrl.trim()}
             className="min-h-11 rounded-pill rf-btn-primary px-3 font-ui text-sm font-semibold text-text-on-accent disabled:opacity-40"
           >
@@ -1294,6 +1334,17 @@ export function TrackSearch({
           </button>
         </div>
       )}
+      {mode === 'playlist' &&
+        reviewKey === urlImportKey(playlistUrl.trim()) &&
+        !importingPlaylist && (
+          <button
+            type="button"
+            onClick={() => void importList(true)}
+            className="min-h-11 self-start rounded-pill border border-interactive/30 px-3 font-ui text-xs text-text-secondary rf-focus-ring"
+          >
+            Preview playlist again
+          </button>
+        )}
 
       {/* Saved-playlists renders its own contextual error (index load vs drill-in),
           so suppress the generic alert there to avoid a duplicate announcement. */}
@@ -1548,7 +1599,10 @@ export function TrackSearch({
             title: occurrence.title.trim() || `Song ${occurrence.index + 1}`,
             artist: occurrence.artist.trim() || 'Unknown artist',
             durationMs: occurrence.durationMs,
-            alreadyInClass: trackAlreadyInClass(occurrence.provider, occurrence.providerTrackId),
+            alreadyInClass:
+              urlPreview.committed?.has(
+                providerTrackKey(occurrence.provider, occurrence.providerTrackId),
+              ) || trackAlreadyInClass(occurrence.provider, occurrence.providerTrackId),
           }))}
           onCancel={() => setUrlPreview(null)}
           onConfirm={(ids) => void confirmUrlPreview(ids)}

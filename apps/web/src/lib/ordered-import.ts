@@ -24,8 +24,14 @@ export interface OrderedImportSession {
   keepCurrentOrder?: boolean;
   sourcePlaylist?: ProviderPlaylistSummary;
 }
+
+export const URL_IMPORT_PREFIX = 'ritmo-url-import:';
+const urlImportFallbacks = new Map<string, OrderedImportSession>();
+
 /** Restore the saved intent without needing the provider to return its playlist. */
 export function restoreOrderedImport(storageKey: string): OrderedImportSession | null {
+  const fallback = urlImportFallbacks.get(storageKey);
+  if (fallback) return fallback;
   try {
     const saved = JSON.parse(
       sessionStorage.getItem(storageKey) ?? 'null',
@@ -62,33 +68,18 @@ export function createOrderedImport(
   candidates: TrackSearchResult[],
   storageKey?: string,
 ): OrderedImportSession {
-  if (storageKey) {
-    try {
-      const saved = restoreOrderedImport(storageKey);
-      const valid =
-        saved &&
-        Array.isArray(saved.entries) &&
-        saved.entries.every(
-          (e) => typeof e.id === 'string' && typeof e.added === 'boolean' && e.candidate,
-        );
-      const matches =
-        valid &&
-        saved.entries.length === candidates.length &&
-        saved.entries.every(
-          (e, i) =>
-            e.candidate.provider === candidates[i]!.provider &&
-            e.candidate.providerTrackId === candidates[i]!.providerTrackId,
-        );
-      if (
-        valid &&
-        (matches || saved.pending || (saved.started && saved.entries.some((e) => !e.added)))
-      ) {
-        // Finish the original intent before accepting a changed provider order.
-        // The caller displays this retained source snapshot, never mismatched rows.
-        return { ...saved, storageKey, sourceChanged: !matches };
-      }
-    } catch {
-      /* Storage can be unavailable or contain an obsolete session. */
+  const saved = storageKey ? restoreOrderedImport(storageKey) : null;
+  if (saved) {
+    const matches =
+      saved.entries.length === candidates.length &&
+      saved.entries.every(
+        (e, i) =>
+          e.candidate.provider === candidates[i]!.provider &&
+          e.candidate.providerTrackId === candidates[i]!.providerTrackId,
+      );
+    if (matches || saved.pending || (saved.started && saved.entries.some((e) => !e.added))) {
+      // Preserve the original selection and order if the source changed mid-import.
+      return { ...saved, sourceChanged: !matches };
     }
   }
   return {
@@ -98,6 +89,7 @@ export function createOrderedImport(
 }
 
 export function clearOrderedImport(storageKey: string) {
+  urlImportFallbacks.delete(storageKey);
   try {
     sessionStorage.removeItem(storageKey);
   } catch {
@@ -109,8 +101,10 @@ function persist(session: OrderedImportSession) {
   if (!session.storageKey) return;
   try {
     sessionStorage.setItem(session.storageKey, JSON.stringify(session));
+    urlImportFallbacks.delete(session.storageKey);
   } catch {
-    /* In-memory retries remain available. */
+    if (session.storageKey.startsWith(URL_IMPORT_PREFIX))
+      urlImportFallbacks.set(session.storageKey, session);
   }
 }
 
@@ -278,7 +272,10 @@ export async function runOrderedImport(
       const rateLimit = failures.find((error) => error instanceof ApiError && error.status === 429);
       const missed =
         wanted.length === 1 ? '1 song' : `${failures.length} of ${wanted.length} songs`;
-      return { error: `Couldn’t import ${missed}. ${errMessage(rateLimit ?? failures[0])}` };
+      return {
+        error: `Couldn’t import ${missed}. ${errMessage(rateLimit ?? failures[0])}`,
+        reviewable: true,
+      };
     }
     return { error: null };
   } catch (error) {
