@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-259",
+  "title": "Remove duplicate Classes navigation and align accessible names",
+  "kind": "task",
+  "status": "in_progress",
+  "priority": "P2",
+  "parent": "RF-142",
+  "dependsOn": [],
+  "acceptance": [
+    "Jump back in and Recents do not show duplicate rows. Preserve the four-item cap and QA-title filtering for Jump back in.",
+    "Every changed Classes control's accessible name includes its visible label.",
+    "Keyboard checks prove changed Classes navigation at desktop and phone widths."
+  ],
+  "nextAction": "December 3 Codex batch, fix/rf-259-classes-navigation-accessibility. Start an isolated builder in the qualified ritmofit-web Cloud environment from this draft branch. Scope: apps/web/src/components/ClassesHome*.tsx, apps/web/src/lib/library-shell*.ts, and a dedicated Classes browser spec if needed. Exclude Dashboard.tsx, shared browser specs, Music and Account. Leave the Classes document title pending if it needs Dashboard.tsx.",
+  "blocker": null,
+  "evidence": [],
+  "resolution": null,
+  "followUps": []
+}
