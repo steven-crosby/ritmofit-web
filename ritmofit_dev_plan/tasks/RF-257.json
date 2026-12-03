@@ -122,6 +122,12 @@
       "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
       "summary": "192 matcher and resolver tests and 28 Worker/D1 tests passed, plus 932 conflict and separator combinations. Exact-head review reproductions for Alice versus Bob, FestivalMixHD, a missing dash space and a Japanese karaoke label all require confirmation and create distinct imports. All additional feature names require independent artist evidence across comma, plus and ampersand; ordinary unambiguous single credits and remasters remain cosmetic.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
+      "summary": "214 matcher and resolver tests, 32 mounted Worker/D1 tests and 996 additional compact-year and performer-evidence combinations passed. Uncorroborated multiword credits such as Guest カラオケ and Edith Piaf require confirmation; the full performer name in the artist field supports genuine credits. Import keeps uncertain recordings distinct and repeated import of the same provider ID reuses that separate row. An anchored 2011Remastered or Remastered2011 label is cosmetic.",
+      "checkedOn": "2026-12-03"
     }
   ],
   "resolution": "Recording matching retains version labels during import and catalog lookup. Ambiguous web results require confirmation on the searched track, checked against its recording snapshot. SoundCloud aliases resolve to the existing stored ref.",

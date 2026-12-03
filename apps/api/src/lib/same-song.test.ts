@@ -34,15 +34,19 @@ describe('normalizeForMatch', () => {
     'Levels (Remastered) — featuring Guest',
     'Levels (feat.Guest)',
     'Levels (feat. P!nk)',
-    'Levels (feat. A$AP Rocky)',
-    'Levels (feat. AC/DC)',
     'Levels (feat. Guest [2011 Remaster])',
-    'Levels [ft. Guest (feat. Another Guest) [2011 Remaster Version]]',
     'Levels [feat. 宇多田ヒカル (ft. Guest [Remastered])]',
     'Levels (feat. U2 [2011 Remaster])',
     'Levels (feat. Clive)',
     'Levels (feat. Olive)',
     'Levels [2011 Remaster Version]',
+    'Levels [2011Remastered]',
+    'Levels [Remastered2011]',
+    'Levels [2011DigitalRemasteredVersion]',
+    'Levels [DigitallyRemastered2011Version]',
+    'Levels - DigitalRemasterVersion2011',
+    'Levels [feat. M.I.A.]',
+
     'Levels (2011 Remaster.)',
     'Levels [Digitally Remastered!]',
     'Levels [2011 – Remaster…]',
@@ -261,6 +265,26 @@ describe('findSameSongMatch', () => {
     ).toBeNull();
   });
 
+  it.each([
+    'A$AP Rocky',
+    'AC/DC',
+    'Edith Piaf',
+    '李 小龍',
+    'Guest カラオケ',
+    'Guest クラブミックス',
+    'Guest-カラオケ',
+    'Guest_カラオケ',
+    'Guest/カラオケ',
+    'Guest!カラオケ',
+  ])('requires separate metadata to treat %s as one featured performer', (name) => {
+    const title = `Levels (feat. ${name})`;
+    expect(findSameSongMatch(candidate({ title }), [track()])).toBeNull();
+    expect(findSameSongMatch(candidate(), [track({ title })])).toBeNull();
+    expect(findSameSongMatch(candidate({ title, artist: `Avicii feat. ${name}` }), [track()])).toBe(
+      't1',
+    );
+  });
+
   it('avoids picking a library track when several are equally strong', () => {
     const a = track({ id: 'a' });
     const b = track({ id: 'b' });
@@ -300,6 +324,12 @@ describe('findSameSongMatch', () => {
     'Levels (feat. Guest, Radio-Cut)',
     'Levels (feat. Guest; 12-inch Mix)',
     'Levels - 2011 Remaster! Club Mix',
+    'Levels [2011RemasteredInstrumental]',
+    'Levels [2011RemasteredVersion2012]',
+    'Levels [Remastered20112012]',
+    'Levels [11Remaster]',
+    'Levels [Remast2011ered]',
+
     'Levels - feat. Guest (Instrumental)',
     'Levels - feat. Guest (Club Mix)',
     'Levels (feat. Guest / Club Mix)',

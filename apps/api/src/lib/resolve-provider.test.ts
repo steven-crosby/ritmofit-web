@@ -61,6 +61,8 @@ describe('resolveTrackProvider', () => {
     'Levels — feat. Guest & Festival Mix',
     'Levels (feat. Guest & FestivalMixHD)',
     'Levels (feat. Guest & カラオケ)',
+    'Levels (feat. Guest カラオケ)',
+    'Levels (feat. Guest クラブミックス)',
     'Levels (feat. Guest, 12 Inch)',
     'Levels (feat. Guest & Little Mix)',
     'Levels (Instrumental)',
@@ -103,6 +105,8 @@ describe('resolveTrackProvider', () => {
     'Levels (feat. Jay-Z)',
     'Levels [Remastered]',
     'Levels (2011 Remaster.)',
+    'Levels [2011Remastered]',
+    'Levels [Remastered2011]',
   ])('uses %s as a cosmetic match only when a literal recording is unavailable', async (title) => {
     const credit = candidate('soundcloud', { title, providerTrackId: 'sc-credit' });
     const exact = candidate('soundcloud');

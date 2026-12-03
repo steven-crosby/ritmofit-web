@@ -451,6 +451,8 @@ describe('SoundCloud provider identity migration (integration)', () => {
   it.each([
     ['Levels (feat. Guest, Instrumental2024)', 'Levels (feat. Guest [2011 Remaster])'],
     ['Levels — feat. Guest /12-inch Mix', 'Levels (2011 Remaster.)'],
+    ['Levels (feat. Guest カラオケ)', 'Levels [2011Remastered]'],
+    ['Levels (feat. Guest クラブミックス)', 'Levels [Remastered2011]'],
     ['Levels (feat. Guest Extended Club 12-inch Mix)', 'Levels (feat. P!nk)'],
   ])('imports %s separately and reuses the original for %s', async (variantTitle, creditTitle) => {
     const db = createDb(env);
@@ -510,6 +512,8 @@ describe('SoundCloud provider identity migration (integration)', () => {
     ['Levels', 'Avicii', 'Levels (feat. Guest & FestivalMixHD)', 'Avicii'],
     ['Levels [Club Mix]', 'Avicii', 'Levels —feat. Club Mix', 'Avicii'],
     ['Levels', 'Avicii', 'Levels (feat. Guest & カラオケ)', 'Avicii'],
+    ['Levels', 'Avicii', 'Levels (feat. Guest カラオケ)', 'Avicii'],
+    ['Levels', 'Avicii', 'Levels (feat. Guest クラブミックス)', 'Avicii'],
   ])(
     'leaves %s untouched when resolving or importing %s from the other catalog',
     async (title, artist, otherTitle, otherArtist) => {
@@ -527,6 +531,9 @@ describe('SoundCloud provider identity migration (integration)', () => {
       const imported = await importTrackFromCandidate(db, user.userId, other);
       expect(imported.created).toBe(true);
       expect(imported.track.id).not.toBe(track.id);
+      const replay = await importTrackFromCandidate(db, user.userId, other);
+      expect(replay.created).toBe(false);
+      expect(replay.track.id).toBe(imported.track.id);
     },
   );
 

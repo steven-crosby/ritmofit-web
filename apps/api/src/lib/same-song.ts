@@ -39,7 +39,7 @@ export const DURATION_TOLERANCE_MS = 4000;
 
 const MATCH_PUNCTUATION = /[^\p{L}\p{M}\p{N}]+/gu;
 const REMASTER_ANNOTATION =
-  /^(?:\d{4}\s+)?(?:digital(?:ly)?\s+)?remaster(?:ed)?(?:\s+version)?(?:\s+\d{4})?$/;
+  /^(?:\d{4}\s*)?(?:digital(?:ly)?\s*)?remaster(?:ed)?(?:\s*\d{4})?(?:\s*version)?(?:\s*\d{4})?$/;
 const FEATURE_PREFIX = /^(?:featuring|feat|ft)(?:\.\s*|\s+)/u;
 // These terms describe the recording even when a provider joins a year or other
 // text to the word. A name that also describes a recording needs separate
@@ -149,7 +149,11 @@ function isMatchAnnotation(
   // Match the full sequence of words: terminal punctuation or a separator in
   // "2011 – Remaster." is cosmetic, but "2011 Remaster – Club Mix" is not.
   const annotationWords = text.replace(MATCH_PUNCTUATION, ' ').trim();
-  if (REMASTER_ANNOTATION.test(annotationWords)) return true;
+  if (
+    REMASTER_ANNOTATION.test(annotationWords) &&
+    (annotationWords.match(/\d{4}/g)?.length ?? 0) <= 1
+  )
+    return true;
   const prefix = FEATURE_PREFIX.exec(text);
   if (!prefix) return false;
   const credit = text.slice(prefix[0].length);
@@ -174,11 +178,13 @@ function isArtistName(
   if (!artist) return false;
   if (creditedArtists?.has(artist)) return true;
   if (extra) return false;
-  // A single explicitly introduced, ordinary performer name is cosmetic.
-  // Treat compound recording terms and physical formats as ambiguous even
-  // when a catalog runs their words together or separates them with dots.
-  if (artist.includes('/') && !/^\p{L}{1,3}\/\p{L}{1,3}$/u.test(artist)) return false;
-  if (!/^[\p{L}\p{M}\p{N}\s.!?$*'’_/@-]+$/u.test(artist)) return false;
+  // An uncorroborated feature can lose its label only for a single lexical
+  // name. Word separators can introduce arbitrary localized version words.
+  // Permit a plain token, a joined initial (Jay-Z, P!nk), or dotted initials.
+  const singleToken = /^[\p{L}][\p{L}\p{M}\p{N}]*$/u;
+  const joinedInitial =
+    /^(?:\p{L}[-'’!$]\p{L}[\p{L}\p{M}\p{N}]*|\p{L}[\p{L}\p{M}\p{N}]*[-'’!$]\p{L}|(?:\p{L}\.){2,}\p{L}\.?)$/u;
+  if (!singleToken.test(artist) && !joinedInitial.test(artist)) return false;
   const words = artist.replace(/[^\p{L}\p{M}]+/gu, ' ').trim();
   const compact = words.replace(/ /g, '');
   return (

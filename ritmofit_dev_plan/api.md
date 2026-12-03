@@ -168,18 +168,20 @@ update/delete/attach are **owner-only** (a simple ownership check, *not* `requir
 
 Among duration-compatible recordings, an exact title and artist take precedence over matches
 that require removing a featured credit or remaster label. Multiple distinct references at
-the best matching level require confirmation. Ordinary single featured credits and
-remasters may differ across catalogs. When both recordings identify featured performers,
-conflicting performer lists prevent automatic matching, even with matching lead artists
-and compatible durations.
+the best matching level require confirmation. An explicitly introduced single-token
+performer and an anchored remaster label may differ across catalogs. The optional
+four-digit remaster year can appear before or after the label with or without a space.
+When both recordings identify featured performers, conflicting performer lists prevent
+automatic matching, even with matching lead artists and compatible durations.
 
-A title can use the same syntax for a performer and a production label. Each additional
-name joined by a comma, plus or ampersand, as well as an ambiguous label such as “Festival
-Mix” or “12 Inch”, needs corroboration from a complete performer name in that recording's
+A title can use the same syntax for a performer and a production label. A multiword
+name, each additional name joined by a comma, plus or ampersand, and an ambiguous
+label such as “Festival Mix” or “12 Inch” need corroboration from a complete performer name in that recording's
 separate artist field for a cosmetic match. A substring, title capitalization, or spelling
 cannot supply that evidence. An unresolved credit stays distinct from a recording version
 label regardless of dash spacing. Without sufficient evidence, the resolver offers
-candidates for confirmation and import keeps the recordings separate.
+candidates for confirmation and import keeps the recordings separate. Reimporting that
+provider ID then returns the existing separate track.
 
 A resolution with candidates includes `recording` with the exact track `title`, `artist`, and
 nullable `durationMs` used for the search. Send it back unchanged with the chosen reference to
