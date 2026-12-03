@@ -48,22 +48,22 @@
     {
       "kind": "test",
       "ref": "apps/api/src/lib/same-song.test.ts",
-      "summary": "The authorized extra round passed all 60 matcher and resolver cases, including compact ClubMix and RadioEdit qualifiers and safe featured artist names.",
+      "summary": "The authorized extra round passed all 71 matcher and resolver cases, including compact qualifiers separated by adjacent punctuation, stacked and dotted qualifiers, and safe featured artist names.",
       "checkedOn": "2026-12-03"
     },
     {
       "kind": "test",
       "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
-      "summary": "All 20 Worker/D1 cases passed, including stale metadata during lookup and after ambiguous results, guarded success, guarded aliases, and legacy duplicate conflicts.",
+      "summary": "All 20 Worker/D1 cases passed, including empty results and a recordingChanged flag for stale lookup, 409 for stale guarded confirmation, guarded success and aliases, and legacy duplicate conflicts.",
       "checkedOn": "2026-12-03"
     },
     {
       "kind": "test",
       "ref": "apps/web/src/components/TrackPreview.test.tsx",
-      "summary": "All 25 preview tests passed, including echoing the server recording, using the stored provider reference, and retrying stale or unverified searches.",
+      "summary": "All 26 preview tests passed, including returning the searched recording, using the stored provider reference, and retrying stale or unverified searches.",
       "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": "The resolver distinguishes recording variants, requires explicit confirmation for ambiguous results, and handles numeric and URN SoundCloud aliases. Web confirmation uses the searched recording metadata as an atomic attach precondition and displays a retry when the recording changes.",
+  "resolution": "The resolver distinguishes recording variants, requires explicit confirmation for ambiguous results, and handles numeric and URN SoundCloud aliases. Web confirmation uses searched metadata as an atomic attach precondition. A recording edit during search discards candidates and gives web users a retry, while legacy clients retain the empty-result response.",
   "followUps": []
 }

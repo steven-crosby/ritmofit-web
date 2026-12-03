@@ -251,9 +251,11 @@ describe('SoundCloud provider identity migration (integration)', () => {
       const response = await resolveWithCatalog(user, track.id, [candidate()], () =>
         db.update(tracks).set(changes).where(eq(tracks.id, track.id)),
       );
-      expect(response.status).toBe(409);
-      expect(await response.json()).toMatchObject({
-        error: { message: 'The track changed. Search again to find a match.' },
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({
+        resolved: false,
+        candidates: [],
+        recordingChanged: true,
       });
       const current = await authed(user.cookie)(`/api/v1/tracks/${track.id}`);
       expect(await current.json()).toMatchObject({ ...changes, providerIds: track.providerIds });
@@ -273,7 +275,12 @@ describe('SoundCloud provider identity migration (integration)', () => {
       [candidate(), candidate({ providerTrackId: 'soundcloud:tracks:4243' })],
       () => db.update(tracks).set({ title: 'Levels (Live)' }).where(eq(tracks.id, track.id)),
     );
-    expect(resolution.status).toBe(409);
+    expect(resolution.status).toBe(200);
+    expect(await resolution.json()).toEqual({
+      resolved: false,
+      candidates: [],
+      recordingChanged: true,
+    });
     const current = await authed(user.cookie)(`/api/v1/tracks/${track.id}`);
     expect(await current.json()).toMatchObject({ providerIds: track.providerIds });
   });

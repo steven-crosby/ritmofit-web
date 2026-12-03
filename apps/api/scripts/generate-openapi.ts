@@ -683,10 +683,10 @@ const doc = {
         responses: {
           '200': jsonResp(
             'ResolveProviderResult',
-            'A strong match was attached, or candidates to confirm against the searched recording',
+            'A strong match was attached, candidates were found, or the search ended without a match',
           ),
           '404': { description: 'Not found' },
-          '409': { description: 'Recording changed during search or a provider ID conflicts' },
+          '409': { description: 'A provider ID conflicts' },
         },
       },
     },

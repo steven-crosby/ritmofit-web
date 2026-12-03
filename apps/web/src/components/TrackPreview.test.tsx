@@ -330,6 +330,26 @@ const searchedRecording = {
 };
 
 describe('TrackPreview candidate confirmation', () => {
+  it('offers another search if the recording changed during the catalog request', async () => {
+    vi.mocked(api.listConnections).mockResolvedValue([
+      spotifyConnection('user-library-read streaming'),
+    ]);
+    vi.mocked(api.resolveTrackProvider).mockResolvedValue({
+      resolved: false,
+      candidates: [],
+      recordingChanged: true,
+    });
+
+    render(<TrackPreview entry={noRefEntry} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Find on Spotify/i }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'The track changed. Search again to find a match.',
+    );
+    expect(screen.getByRole('button', { name: /Find on Spotify/i })).toBeTruthy();
+    expect(api.attachTrackProviderId).not.toHaveBeenCalled();
+  });
+
   it('confirms with the recording returned by the search and uses the stored provider ID', async () => {
     vi.mocked(api.listConnections).mockResolvedValue([
       spotifyConnection('user-library-read streaming'),

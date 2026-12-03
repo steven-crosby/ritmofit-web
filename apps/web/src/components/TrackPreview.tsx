@@ -482,6 +482,8 @@ function ResolveProviderAction({
               providerUri: p.providerUri,
             })),
           );
+        } else if (result.recordingChanged) {
+          setState({ kind: 'error', message: 'The track changed. Search again to find a match.' });
         } else if (result.candidates.length > 0) {
           if (result.recording) {
             setState({

@@ -128,6 +128,10 @@ export const resolveProviderResultSchema = z.discriminatedUnion('resolved', [
     resolved: z.literal(false),
     candidates: z.array(trackSearchResultSchema),
     recording: recordingSnapshotSchema.optional(),
+    recordingChanged: z
+      .literal(true)
+      .describe('The track metadata changed during search. Candidates were discarded.')
+      .optional(),
   }),
 ]);
 export type ResolveProviderResult = z.infer<typeof resolveProviderResultSchema>;

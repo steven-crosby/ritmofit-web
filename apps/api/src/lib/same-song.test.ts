@@ -35,6 +35,8 @@ describe('normalizeForMatch', () => {
     'Levels [ft. Guest & Another Guest] (Remastered)',
     'Levels (Remastered) — featuring Guest',
     'Levels (feat. Mixwell & The Editors)',
+    'Levels [ft. Mixwell,The Editors]',
+    'Levels (featuring M.I.A. + DJ Stereohead)',
   ])('drops safe featured credits and remasters from %s', (title) => {
     expect(normalizeForMatch(title)).toBe('levels');
   });
@@ -148,6 +150,15 @@ describe('findSameSongMatch', () => {
     'Levels — feat. Guest | A.Cappella',
     'Levels (feat. Guest, Club_Mix)',
     'Levels (feat. Guest, ClubMix)',
+    'Levels (feat. Guest,ClubMix)',
+    'Levels (feat. Guest+ClubMix)',
+    'Levels [ft. Guest:ClubMix]',
+    'Levels [ft. Guest—ClubMix]',
+    'Levels [ft. Guest,R.a.d.i.o.E.d.i.t]',
+    'Levels (feat. Guest, ExtendedClubMix)',
+    'Levels (feat. Guest, LiveVersion)',
+    'Levels (feat. Guest, AcousticMix)',
+    'Levels (feat. Guest, InstrumentalVersion)',
     'Levels [ft. Guest + RadioEdit]',
     'Levels [ft. Guest+Radio_Edit]',
     'Levels - featuring Guest—Club–Mix',

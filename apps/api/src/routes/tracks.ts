@@ -295,7 +295,11 @@ trackRoutes.post('/tracks/:id/resolve-provider', async (c) => {
   const current = await requireOwnedTrack(db, me, trackId);
   const { title, artist, durationMs } = matchable;
   if (current.title !== title || current.artist !== artist || current.durationMs !== durationMs) {
-    throw recordingChanged();
+    return c.json({
+      resolved: false,
+      candidates: [],
+      recordingChanged: true,
+    } satisfies ResolveProviderResult);
   }
   const candidates = outcome.kind === 'candidates' ? outcome.candidates : [];
   return c.json({

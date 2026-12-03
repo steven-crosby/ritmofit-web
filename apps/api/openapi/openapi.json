@@ -1602,7 +1602,7 @@
         },
         "responses": {
           "200": {
-            "description": "A strong match was attached, or candidates to confirm against the searched recording",
+            "description": "A strong match was attached, candidates were found, or the search ended without a match",
             "content": {
               "application/json": {
                 "schema": {
@@ -1615,7 +1615,7 @@
             "description": "Not found"
           },
           "409": {
-            "description": "Recording changed during search or a provider ID conflicts"
+            "description": "A provider ID conflicts"
           }
         }
       }
@@ -7097,6 +7097,11 @@
                   "durationMs"
                 ],
                 "additionalProperties": false
+              },
+              "recordingChanged": {
+                "type": "boolean",
+                "const": true,
+                "description": "The track metadata changed during search. Candidates were discarded."
               }
             },
             "required": [

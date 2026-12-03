@@ -171,9 +171,11 @@ nullable `durationMs` used for the search. Send it back unchanged with the chose
 `POST /tracks/:id/provider-ids`. With this precondition, the server attaches only while those
 fields still match and the track has no different link from that provider. If the chosen
 reference is already linked to this track, the response returns the stored link, including its
-original ID spelling and URI. A recording changed during search, a stale confirmation, or a
-different link added before confirmation returns `409`. Search again after a conflict. Direct
-attachments without `recording` still return `409` for an already registered provider reference.
+original ID spelling and URI. If the recording changes during search, resolution returns `200`
+with an empty candidate list and `recordingChanged: true`. If the recording changes or a
+different link is added before confirmation, confirmation returns `409`. Search again when
+the recording changes or confirmation returns a conflict. Direct attachments without
+`recording` still return `409` for an already registered provider reference.
 
 > `POST /classes/:id/tracks` may inline-create a track (per its body); the inline-create sets
 > `owner_user_id` = caller and uses the **same** shared Zod shape as `POST /tracks`. Referencing an
