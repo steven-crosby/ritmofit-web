@@ -1,11 +1,74 @@
-import { env } from 'cloudflare:test';
+import { createExecutionContext, env, waitOnExecutionContext } from 'cloudflare:test';
 import { and, eq } from 'drizzle-orm';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import type { TrackSearchResult } from '@ritmofit/shared';
 import { trackProviderIds, tracks } from '../src/db/schema.js';
+import worker from '../src/index.js';
 import { createDb } from '../src/lib/db.js';
-import { importTrackFromCandidate } from '../src/lib/track-import.js';
+import { attachProviderId, importTrackFromCandidate } from '../src/lib/track-import.js';
 import { makeMatchKey } from '../src/lib/same-song.js';
-import { signUpUser, verifyUserEmail, type TestUser } from './helpers.js';
+import { authed, signUpUser, verifyUserEmail, type TestUser } from './helpers.js';
+
+function candidate(over: Partial<TrackSearchResult> = {}): TrackSearchResult {
+  return {
+    provider: 'soundcloud',
+    providerTrackId: 'soundcloud:tracks:4242',
+    providerUri: null,
+    title: 'Levels',
+    artist: 'Avicii',
+    albumArtUrl: null,
+    durationMs: 203_000,
+    ...over,
+  };
+}
+
+function postTrackRequest(user: TestUser, trackId: string, action: string, body: unknown) {
+  return authed(user.cookie)(`/api/v1/tracks/${trackId}/${action}`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+async function resolveWithCatalog(user: TestUser, trackId: string, results: TrackSearchResult[]) {
+  const catalog = results.map((result) => ({
+    urn: result.providerTrackId,
+    title: result.title,
+    duration: result.durationMs,
+    user: { username: result.artist },
+  }));
+  // Stub every outbound request while exercising the real adapter and mounted route.
+  const fetchFixture = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = new URL(input.toString());
+    if (url.href === 'https://secure.soundcloud.com/oauth/token') {
+      return Response.json({ access_token: 'fixture-token' });
+    }
+    if (url.origin === 'https://api.soundcloud.com' && url.pathname === '/tracks') {
+      return Response.json({ collection: catalog });
+    }
+    throw new Error(`Unexpected fixture request to ${url.origin}${url.pathname}`);
+  });
+  const ctx = createExecutionContext();
+  try {
+    const response = await worker.fetch(
+      new Request(`https://test.ritmofit.studio/api/v1/tracks/${trackId}/resolve-provider`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: user.cookie },
+        body: JSON.stringify({ providers: ['soundcloud'] }),
+      }),
+      {
+        ...env,
+        MOCK_PROVIDERS: undefined,
+        SOUNDCLOUD_CLIENT_ID: 'fixture-app',
+        SOUNDCLOUD_CLIENT_SECRET: 'fixture-secret',
+      },
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+    return response;
+  } finally {
+    fetchFixture.mockRestore();
+  }
+}
 
 describe('SoundCloud provider identity migration (integration)', () => {
   let user: TestUser;
@@ -83,5 +146,157 @@ describe('SoundCloud provider identity migration (integration)', () => {
 
     expect(ownerTracks).toEqual([{ id: trackId }]);
     expect(soundCloudRefs).toEqual([{ providerTrackId: '12345' }]);
+  });
+
+  it('rejects overlaps with a legacy alias on another track through both attach routes', async () => {
+    const db = createDb(env);
+    const legacy = await importTrackFromCandidate(
+      db,
+      user.userId,
+      candidate({ providerTrackId: '4242', title: 'Alias Song A' }),
+    );
+    const { track: other } = await importTrackFromCandidate(
+      db,
+      user.userId,
+      candidate({ provider: 'spotify', providerTrackId: 'sp-levels' }),
+    );
+    const urn = candidate();
+    const automatic = await resolveWithCatalog(user, other.id, [urn]);
+    expect(automatic.status).toBe(409);
+    const manual = await postTrackRequest(user, other.id, 'provider-ids', urn);
+    expect(manual.status).toBe(409);
+
+    const retry = await importTrackFromCandidate(db, user.userId, urn);
+    expect(retry.track.id).toBe(legacy.track.id);
+    const unchanged = await authed(user.cookie)(`/api/v1/tracks/${other.id}`);
+    expect(await unchanged.json()).toMatchObject({ providerIds: [{ provider: 'spotify' }] });
+  });
+
+  it.each([
+    ['4242', 'soundcloud:tracks:4242'],
+    ['soundcloud:tracks:4242', '4242'],
+  ])('returns the original %s row when %s is attached to the same track', async (stored, alias) => {
+    const db = createDb(env);
+    const ref = candidate({
+      providerTrackId: stored,
+      providerUri: 'https://soundcloud.com/original',
+    });
+    const { track } = await importTrackFromCandidate(db, user.userId, ref);
+    const response = await postTrackRequest(
+      user,
+      track.id,
+      'provider-ids',
+      candidate({ providerTrackId: alias, providerUri: 'https://soundcloud.com/replacement' }),
+    );
+    expect(response.status).toBe(201);
+    expect(await response.json()).toEqual(track.providerIds[0]);
+    const again = await attachProviderId(
+      db,
+      user.userId,
+      track.id,
+      candidate({ providerTrackId: alias }),
+    );
+    expect(again?.providerIds).toEqual(track.providerIds);
+  });
+
+  it('keeps an ambiguous resolution read-only until one ref is explicitly confirmed', async () => {
+    const db = createDb(env);
+    const { track } = await importTrackFromCandidate(
+      db,
+      user.userId,
+      candidate({ provider: 'spotify', providerTrackId: 'sp-levels' }),
+    );
+    const first = candidate();
+    const second = candidate({ providerTrackId: 'soundcloud:tracks:4243' });
+    const resolution = await resolveWithCatalog(user, track.id, [first, second]);
+    expect(resolution.status).toBe(200);
+    expect(await resolution.json()).toEqual({ resolved: false, candidates: [first, second] });
+    const before = await authed(user.cookie)(`/api/v1/tracks/${track.id}`);
+    expect(await before.json()).toEqual(track);
+
+    const confirmed = await postTrackRequest(user, track.id, 'provider-ids', second);
+    expect(confirmed.status).toBe(201);
+    const after = await authed(user.cookie)(`/api/v1/tracks/${track.id}`);
+    expect(await after.json()).toMatchObject({
+      providerIds: expect.arrayContaining([
+        expect.objectContaining({
+          providerTrackId: second.providerTrackId,
+        }),
+      ]),
+    });
+  });
+
+  it('cannot split numeric and URN spellings across simultaneous attaches', async () => {
+    const db = createDb(env);
+    const { track: a } = await importTrackFromCandidate(
+      db,
+      user.userId,
+      candidate({ provider: 'spotify', providerTrackId: 'sp-a', title: 'Track A' }),
+    );
+    const { track: b } = await importTrackFromCandidate(
+      db,
+      user.userId,
+      candidate({ provider: 'spotify', providerTrackId: 'sp-b', title: 'Track B' }),
+    );
+    const responses = await Promise.all([
+      postTrackRequest(user, a.id, 'provider-ids', candidate()),
+      postTrackRequest(user, b.id, 'provider-ids', candidate({ providerTrackId: '4242' })),
+    ]);
+    expect(responses.map(({ status }) => status).sort()).toEqual([201, 409]);
+  });
+
+  it('rolls back a new import if a concurrent attach registered the alternate spelling', async () => {
+    const db = createDb(env);
+    const { track } = await importTrackFromCandidate(
+      db,
+      user.userId,
+      candidate({ provider: 'spotify', providerTrackId: 'sp-a', title: 'Track A' }),
+    );
+    const batch = db.batch.bind(db);
+    vi.spyOn(db, 'batch').mockImplementationOnce(async (queries) => {
+      await attachProviderId(db, user.userId, track.id, candidate({ providerTrackId: '4242' }));
+      return batch(queries);
+    });
+
+    await expect(importTrackFromCandidate(db, user.userId, candidate())).rejects.toMatchObject({
+      status: 409,
+    });
+    expect((await importTrackFromCandidate(db, user.userId, candidate())).track.id).toBe(track.id);
+    const owned = await db
+      .select({ id: tracks.id })
+      .from(tracks)
+      .where(eq(tracks.ownerUserId, user.userId));
+    expect(owned).toEqual([{ id: track.id }]);
+  });
+
+  it('reads pre-change indexed keys and rechecks the actual historical recording before matching', async () => {
+    const db = createDb(env);
+    const { track: legacyVariant } = await importTrackFromCandidate(
+      db,
+      user.userId,
+      candidate({ provider: 'spotify', providerTrackId: 'sp-live', title: 'Levels (Live)' }),
+    );
+    const { track: legacyExact } = await importTrackFromCandidate(
+      db,
+      user.userId,
+      candidate({ provider: 'spotify', providerTrackId: 'sp-jp', title: '東京 Love' }),
+    );
+    await db.batch([
+      db
+        .update(tracks)
+        .set({ matchKey: 'levels\u0000avicii' })
+        .where(eq(tracks.id, legacyVariant.id)),
+      db.update(tracks).set({ matchKey: 'love\u0000avicii' }).where(eq(tracks.id, legacyExact.id)),
+    ]);
+
+    const plain = await importTrackFromCandidate(db, user.userId, candidate());
+    expect(plain.created).toBe(true);
+    const exact = await importTrackFromCandidate(
+      db,
+      user.userId,
+      candidate({ providerTrackId: 'soundcloud:tracks:4243', title: '東京 Love (Remastered)' }),
+    );
+    expect(exact.created).toBe(false);
+    expect(exact.track.id).toBe(legacyExact.id);
   });
 });

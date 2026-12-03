@@ -10,6 +10,7 @@
  * performs the attach; this only decides *what* to attach or offer.
  */
 import type { Provider, TrackSearchResult } from '@ritmofit/shared';
+import { providerTrackIdAliases } from '@ritmofit/music';
 import { findSameSongMatch, type MatchableTrack } from './same-song.js';
 
 /** Search a provider's catalog. Injected so the algorithm stays testable. */
@@ -28,10 +29,10 @@ export type ResolveOutcome =
 
 /**
  * For each requested provider the track does NOT already carry, search its
- * catalog and return the first *strong* same-song match (the conservative
- * `findSameSongMatch` bar: normalized title+artist + duration tolerance) to
- * auto-attach. If none matches strongly, collect up to
- * `MAX_CANDIDATES_PER_PROVIDER` per provider for the caller to confirm. A
+ * catalog in preference order. Auto-attach a unique strong match (normalized
+ * recording title, artist, and duration tolerance). If there are several
+ * strong matches on the preferred provider, offer them for confirmation.
+ * Return up to `MAX_CANDIDATES_PER_PROVIDER` per provider for the picker. A
  * provider whose search throws (unconfigured / unreachable) is skipped, never
  * fatal — resolution is best-effort across providers.
  */
@@ -42,8 +43,9 @@ export async function resolveTrackProvider(
 ): Promise<ResolveOutcome> {
   const have = new Set(track.providers);
   const candidates: TrackSearchResult[] = [];
+  let needsConfirmation = false;
 
-  for (const provider of providers) {
+  for (const provider of new Set(providers)) {
     if (have.has(provider)) continue; // never re-attach a provider the track has
     let results: TrackSearchResult[];
     try {
@@ -52,10 +54,25 @@ export async function resolveTrackProvider(
       continue;
     }
     const own = results.filter((r) => r.provider === provider);
-    const match = own.find((r) => findSameSongMatch(r, [track]) === track.id);
-    if (match) return { kind: 'match', provider, candidate: match };
-    candidates.push(...own.slice(0, MAX_CANDIDATES_PER_PROVIDER));
+    const strong = uniqueRefs(own.filter((r) => findSameSongMatch(r, [track]) === track.id));
+    if (!needsConfirmation && strong.length === 1) {
+      return { kind: 'match', provider, candidate: strong[0]! };
+    }
+    needsConfirmation ||= strong.length > 1;
+    const ranked = uniqueRefs([...strong, ...own]);
+    candidates.push(...ranked.slice(0, MAX_CANDIDATES_PER_PROVIDER));
   }
 
   return { kind: 'candidates', candidates };
+}
+
+/** A provider can return the same ref more than once, including either SoundCloud spelling. */
+function uniqueRefs(results: TrackSearchResult[]): TrackSearchResult[] {
+  const seen = new Set<string>();
+  return results.filter(({ provider, providerTrackId }) => {
+    const aliases = providerTrackIdAliases(provider, providerTrackId);
+    if (aliases.some((id) => seen.has(id))) return false;
+    for (const id of aliases) seen.add(id);
+    return true;
+  });
 }

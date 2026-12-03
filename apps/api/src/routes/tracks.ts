@@ -20,14 +20,14 @@ import {
 import type { AppEnv } from '../lib/types.js';
 import { requireSession } from '../middleware/auth.js';
 import { createDb } from '../lib/db.js';
-import { HttpError, isUniqueViolation } from '../lib/errors.js';
+import { HttpError } from '../lib/errors.js';
 import { serializeTrack, serializeTrackProviderId } from '../lib/serialize.js';
 import { buildPatch } from '../lib/patch.js';
 import { lookupAndApplyBpm } from '../lib/music/bpm-lookup.js';
 import { getMusicProvider } from '../lib/music/registry.js';
 import { makeMatchKey, type MatchableTrack } from '../lib/same-song.js';
 import { resolveTrackProvider } from '../lib/resolve-provider.js';
-import { attachProviderId } from '../lib/track-import.js';
+import { attachProviderId, registerTrackProviderId } from '../lib/track-import.js';
 import { classTrackMoves, classTracks, cues, tracks, trackProviderIds } from '../db/schema.js';
 import type { Db } from '../lib/db.js';
 
@@ -227,7 +227,7 @@ trackRoutes.post('/tracks/:id/bpm-lookup', async (c) => {
   return c.json({ ...serializeTrack(row!), bpmApplied: result.applied });
 });
 
-/** POST /tracks/:id/provider-ids — attach a provider id (owner only). 409 on duplicate. */
+/** POST /tracks/:id/provider-ids — attach a provider id (owner only). */
 trackRoutes.post('/tracks/:id/provider-ids', async (c) => {
   const db = createDb(c.env);
   const trackId = c.req.param('id');
@@ -235,31 +235,14 @@ trackRoutes.post('/tracks/:id/provider-ids', async (c) => {
   await requireOwnedTrack(db, me, trackId);
   const body = createTrackProviderIdSchema.parse(await c.req.json());
 
-  const now = Date.now();
-  const row = {
-    id: crypto.randomUUID(),
-    trackId,
-    ownerUserId: me, // == the track's owner (requireOwnedTrack enforced it)
-    provider: body.provider,
-    providerTrackId: body.providerTrackId,
-    providerUri: body.providerUri ?? null,
-    createdAt: now,
-    updatedAt: now,
-  };
-  try {
-    await db.insert(trackProviderIds).values(row);
-  } catch (err) {
-    if (isUniqueViolation(err)) {
-      throw new HttpError(409, 'CONFLICT', 'That provider id is already registered.');
-    }
-    throw err;
-  }
+  const row = await registerTrackProviderId(db, me, trackId, body, 'manual');
+  if (!row) throw new HttpError(404, 'NOT_FOUND', 'Not found.');
   return c.json(serializeTrackProviderId(row), 201);
 });
 
 /**
  * POST /tracks/:id/resolve-provider — cross-provider resolution. Search each
- * requested playable provider the track lacks for the same song; attach a strong
+ * requested playable provider the track lacks for the same song; attach a unique strong
  * same-song match (normalized title+artist + duration tolerance) automatically,
  * else return the candidates so the caller can confirm one. Owner only. Lets a
  * track added from a provider Ritmo can't play in-app (e.g. Spotify) gain a

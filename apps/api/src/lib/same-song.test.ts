@@ -30,12 +30,24 @@ describe('normalizeForMatch', () => {
   it('drops parenthetical and bracket noise', () => {
     expect(normalizeForMatch('Song (feat. Drake) [Remastered]')).toBe('song');
   });
-  it('drops a remaster/remix version tail', () => {
+  it('drops only a standalone remaster annotation after a dash', () => {
     expect(normalizeForMatch('Dreams - 2004 Remaster')).toBe('dreams');
-    expect(normalizeForMatch('Title - Club Remix')).toBe('title');
+    expect(normalizeForMatch('A - B - 2004 Remaster')).toBe('a b');
+    expect(normalizeForMatch('Dreams - Live Remastered')).toBe('dreams live remastered');
   });
   it('equates feat. spellings', () => {
     expect(normalizeForMatch('A ft Drake')).toBe(normalizeForMatch('A featuring Drake'));
+    expect(normalizeForMatch('曲 (feat. 宇多田ヒカル)')).toBe('曲');
+  });
+  it('keeps feat and ft inside words', () => {
+    expect(normalizeForMatch('Left Behind')).toBe('left behind');
+    expect(normalizeForMatch('Defeated')).toBe('defeated');
+  });
+  it('keeps the characters and marks that distinguish non-Latin names', () => {
+    expect(normalizeForMatch('東京 Love')).toBe('東京 love');
+    expect(normalizeForMatch('大阪 Love')).toBe('大阪 love');
+    expect(normalizeForMatch('パリ')).toBe('パリ');
+    expect(normalizeForMatch('हिन्दी')).toBe('हिन्दी');
   });
 });
 
@@ -62,7 +74,7 @@ describe('findSameSongMatch', () => {
   });
 
   it('matches across cosmetic title/artist differences', () => {
-    const t = track({ title: 'Levels (Radio Edit)', artist: 'AVICII' });
+    const t = track({ title: 'Levels (Remastered)', artist: 'AVICII' });
     expect(findSameSongMatch(candidate(), [t])).toBe('t1');
   });
 
@@ -104,9 +116,29 @@ describe('findSameSongMatch', () => {
     expect(findSameSongMatch(candidate({ title: '(((' }), [track()])).toBeNull();
   });
 
-  it('picks the first matching track', () => {
+  it('avoids picking a library track when several are equally strong', () => {
     const a = track({ id: 'a' });
     const b = track({ id: 'b' });
-    expect(findSameSongMatch(candidate(), [a, b])).toBe('a');
+    expect(findSameSongMatch(candidate(), [a, b])).toBeNull();
+  });
+
+  it.each([
+    'Levels (Instrumental)',
+    'Levels (Live)',
+    'Levels (Acoustic)',
+    'Levels [Karaoke Version]',
+    'Levels - Acoustic Version',
+    'Levels - Live Edit',
+    'Levels - Club Mix',
+    'Levels (Radio Edit)',
+  ])('distinguishes %s from the original recording', (title) => {
+    expect(normalizeForMatch(title)).not.toBe(normalizeForMatch('Levels'));
+    expect(findSameSongMatch(candidate({ title }), [track()])).toBeNull();
+  });
+
+  it('does not merge mixed-script titles with the same Latin words', () => {
+    expect(
+      findSameSongMatch(candidate({ title: '大阪 Love' }), [track({ title: '東京 Love' })]),
+    ).toBeNull();
   });
 });

@@ -14,9 +14,14 @@
  *  3. Otherwise create a fresh owner-scoped track (manual BPM — never a
  *     provider-sourced BPM, per the music rules) plus its provider id.
  */
-import type { TrackSearchResult, TrackWithProviderIds, Provider } from '@ritmofit/shared';
+import type {
+  CreateTrackProviderId,
+  TrackSearchResult,
+  TrackWithProviderIds,
+  Provider,
+} from '@ritmofit/shared';
 import { providerTrackIdAliases } from '@ritmofit/music';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, notExists, sql } from 'drizzle-orm';
 import type { Db } from './db.js';
 import { HttpError, isUniqueViolation } from './errors.js';
 import { serializeTrack, serializeTrackProviderId } from './serialize.js';
@@ -50,36 +55,83 @@ export async function attachProviderId(
   db: Db,
   ownerUserId: string,
   trackId: string,
-  candidate: TrackSearchResult,
+  candidate: CreateTrackProviderId,
 ): Promise<TrackWithProviderIds | null> {
+  const attached = await registerTrackProviderId(db, ownerUserId, trackId, candidate);
+  return attached && loadTrackWithProviders(db, trackId);
+}
+
+/** Write the confirmed or matched ref to an owned track. Alias and ownership
+ * checks are part of the INSERT so simultaneous attaches can't split one ID.
+ */
+export async function registerTrackProviderId(
+  db: Db,
+  ownerUserId: string,
+  trackId: string,
+  candidate: CreateTrackProviderId,
+  mode: 'automatic' | 'manual' = 'automatic',
+) {
+  const { provider, providerTrackId, providerUri = null } = candidate;
+  const aliases = providerTrackIdAliases(provider, providerTrackId);
+  const equivalentRefs = selectProviderRefs(db, ownerUserId, provider, aliases);
+  const existingProvider = db
+    .select({ id: trackProviderIds.id })
+    .from(trackProviderIds)
+    .where(and(eq(trackProviderIds.trackId, trackId), eq(trackProviderIds.provider, provider)));
+  const ownedTrack = and(eq(tracks.id, trackId), eq(tracks.ownerUserId, ownerUserId));
   const now = Date.now();
-  try {
-    await db.insert(trackProviderIds).values({
-      id: crypto.randomUUID(),
-      trackId,
-      ownerUserId,
-      provider: candidate.provider,
-      providerTrackId: candidate.providerTrackId,
-      providerUri: candidate.providerUri,
-      createdAt: now,
-      updatedAt: now,
-    });
-  } catch (err) {
-    if (isUniqueViolation(err)) {
-      // Raced with another import of the same ref — it's already attached somewhere.
-      throw new HttpError(409, 'CONFLICT', 'That provider track is already in a library.');
-    }
-    // The matched track may have been deleted between match and insert (FK fail) —
-    // signal the caller to create a fresh track instead of surfacing a 500.
-    const stillExists = await db
-      .select({ id: tracks.id })
-      .from(tracks)
-      .where(eq(tracks.id, trackId))
-      .get();
-    if (!stillExists) return null;
-    throw err;
+  const [inserted] = await db
+    .insert(trackProviderIds)
+    .select(
+      db
+        .select({
+          id: sql<string>`${crypto.randomUUID()}`.as('id'),
+          trackId: tracks.id,
+          ownerUserId: tracks.ownerUserId,
+          provider: sql<Provider>`${provider}`.as('provider'),
+          providerTrackId: sql<string>`${providerTrackId}`.as('provider_track_id'),
+          providerUri: sql<string | null>`${providerUri}`.as('provider_uri'),
+          createdAt: sql<number>`${now}`.as('created_at'),
+          updatedAt: sql<number>`${now}`.as('updated_at'),
+        })
+        .from(tracks)
+        .where(
+          and(
+            ownedTrack,
+            notExists(equivalentRefs),
+            mode === 'automatic' ? notExists(existingProvider) : undefined,
+          ),
+        ),
+    )
+    .returning();
+  if (inserted) return inserted;
+
+  const track = await db.select({ id: tracks.id }).from(tracks).where(ownedTrack).get();
+  if (!track) return null;
+
+  const refs = await equivalentRefs.all();
+  // Historical libraries can already have both spellings. If either spelling
+  // belongs to another track, reject even if the other already exists here.
+  const canReuseRef = mode === 'automatic' || aliases.length > 1;
+  if (canReuseRef && refs.length > 0 && refs.every((ref) => ref.trackId === trackId)) {
+    return refs.find((ref) => ref.providerTrackId === providerTrackId) ?? refs[0]!;
   }
-  return loadTrackWithProviders(db, trackId);
+  throw new HttpError(409, 'CONFLICT', 'That provider id is already registered.');
+}
+
+function providerRefFilter(ownerUserId: string, provider: Provider, aliases: string[]) {
+  return and(
+    eq(trackProviderIds.ownerUserId, ownerUserId),
+    eq(trackProviderIds.provider, provider),
+    inArray(trackProviderIds.providerTrackId, aliases),
+  );
+}
+
+function selectProviderRefs(db: Db, ownerUserId: string, provider: Provider, aliases: string[]) {
+  return db
+    .select()
+    .from(trackProviderIds)
+    .where(providerRefFilter(ownerUserId, provider, aliases));
 }
 
 /**
@@ -148,10 +200,25 @@ async function createNewTrack(
     updatedAt: now,
   };
 
+  // If an equivalent ref was written after the import lookup, use its ID in
+  // the attempted insert. The unique constraint then rolls back the entire
+  // batch just as it does for a concurrent insert of the literal spelling.
+  const aliases = providerTrackIdAliases(candidate.provider, candidate.providerTrackId);
+  const existingAlias = db
+    .select({ id: trackProviderIds.providerTrackId })
+    .from(trackProviderIds)
+    .where(providerRefFilter(ownerUserId, candidate.provider, aliases))
+    .limit(1);
   try {
     await db.batch([
       db.insert(tracks).values(trackRow),
-      db.insert(trackProviderIds).values(providerRow),
+      db.insert(trackProviderIds).values({
+        ...providerRow,
+        providerTrackId:
+          aliases.length > 1
+            ? sql`coalesce((${existingAlias}), ${providerRow.providerTrackId})`
+            : providerRow.providerTrackId,
+      }),
     ]);
   } catch (err) {
     if (isUniqueViolation(err)) {
@@ -177,20 +244,12 @@ export async function importTrackFromCandidate(
     candidate.provider,
     candidate.providerTrackId,
   );
-  const existingRefs = await db
-    .select({
-      trackId: trackProviderIds.trackId,
-      providerTrackId: trackProviderIds.providerTrackId,
-    })
-    .from(trackProviderIds)
-    .where(
-      and(
-        eq(trackProviderIds.ownerUserId, ownerUserId),
-        eq(trackProviderIds.provider, candidate.provider),
-        inArray(trackProviderIds.providerTrackId, equivalentProviderTrackIds),
-      ),
-    )
-    .all();
+  const existingRefs = await selectProviderRefs(
+    db,
+    ownerUserId,
+    candidate.provider,
+    equivalentProviderTrackIds,
+  ).all();
   // Prefer the literal incoming ref if historical data somehow contains both
   // forms; the alias is compatibility for pre-URN rows, not a replacement.
   const existingRef =

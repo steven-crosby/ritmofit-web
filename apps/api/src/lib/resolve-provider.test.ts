@@ -57,6 +57,52 @@ describe('resolveTrackProvider', () => {
     expect(outcome).toEqual({ kind: 'candidates', candidates: [weak] });
   });
 
+  it.each(['Levels (Instrumental)', 'Levels (Live)', 'Levels [Karaoke]', 'Levels - Club Mix'])(
+    'prefers the exact recording over %s even when the variant ranks first',
+    async (title) => {
+      const variant = candidate('soundcloud', {
+        providerTrackId: 'sc-variant',
+        title,
+        durationMs: 202_000,
+      });
+      const exact = candidate('soundcloud');
+      expect(
+        await resolveTrackProvider(track, ['soundcloud'], searchFrom({ soundcloud: [variant] })),
+      ).toEqual({ kind: 'candidates', candidates: [variant] });
+      expect(
+        await resolveTrackProvider(
+          track,
+          ['soundcloud'],
+          searchFrom({ soundcloud: [variant, exact] }),
+        ),
+      ).toEqual({ kind: 'match', provider: 'soundcloud', candidate: exact });
+    },
+  );
+
+  it('requires confirmation when two distinct refs strongly match', async () => {
+    const variant = candidate('soundcloud', { providerTrackId: 'sc-live', title: 'Levels (Live)' });
+    const exact = candidate('soundcloud');
+    const another = candidate('soundcloud', { providerTrackId: 'sc-another' });
+    const apple = candidate('apple_music');
+    const outcome = await resolveTrackProvider(
+      track,
+      ['soundcloud', 'apple_music'],
+      searchFrom({ soundcloud: [variant, exact, another], apple_music: [apple] }),
+    );
+    expect(outcome).toEqual({ kind: 'candidates', candidates: [exact, another, variant, apple] });
+  });
+
+  it('counts numeric and URN SoundCloud aliases as one recording', async () => {
+    const urn = candidate('soundcloud', { providerTrackId: 'soundcloud:tracks:42' });
+    const legacy = candidate('soundcloud', { providerTrackId: '42' });
+    const outcome = await resolveTrackProvider(
+      track,
+      ['soundcloud'],
+      searchFrom({ soundcloud: [urn, legacy] }),
+    );
+    expect(outcome).toEqual({ kind: 'match', provider: 'soundcloud', candidate: urn });
+  });
+
   it('never searches a provider the track already carries', async () => {
     const searched: Provider[] = [];
     const outcome = await resolveTrackProvider(track, ['spotify', 'soundcloud'], (provider) => {
