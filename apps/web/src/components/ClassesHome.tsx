@@ -53,6 +53,7 @@ type ClassesHomeProps = {
   knownTags: string[];
   hasMore: boolean;
   loadingMore: boolean;
+  copyBusy?: boolean;
   onOpen: (cls: ClassListItem) => void;
   onPreview: (cls: ClassListItem) => void;
   onDuplicate: (cls: ClassListItem) => Promise<void>;
@@ -154,6 +155,7 @@ function LibraryShell({
   knownTags,
   hasMore,
   loadingMore,
+  copyBusy,
   onOpen,
   onPreview,
   onDuplicate,
@@ -170,6 +172,7 @@ function LibraryShell({
   knownTags: string[];
   hasMore: boolean;
   loadingMore: boolean;
+  copyBusy?: boolean;
   onOpen: (cls: ClassListItem) => void;
   onPreview: (cls: ClassListItem) => void;
   onDuplicate: (cls: ClassListItem) => Promise<void>;
@@ -194,6 +197,7 @@ function LibraryShell({
   const [query, setQuery] = useState('');
   const [pendingDelete, setPendingDelete] = useState<ClassListItem | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [copyError, setCopyError] = useState<{ id: string; message: string } | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [discipline, setDiscipline] = useState<DisciplineFilter>('all');
   const [details, setDetails] = useState<Record<string, ClassDetailState>>({});
@@ -266,11 +270,24 @@ function LibraryShell({
     if (activeTag) onSelectTag(null);
   };
 
+  const revealFocus = (target: HTMLElement, alignToTop = false) => {
+    const { top, height } = target.getBoundingClientRect();
+    if (!height) return;
+    const toolbar = classesToolbarRef.current;
+    const classesHeight =
+      toolbar && !toolbar.contains(target) && getComputedStyle(toolbar).position === 'sticky'
+        ? toolbar.getBoundingClientRect().height
+        : 0;
+    const offset = top - (pinnedAppHeight.current + classesHeight + 8);
+    if (alignToTop || offset < 0) window.scrollBy(0, offset);
+  };
+
   useLayoutEffect(() => {
     const shell = shellRef.current;
     const appToolbar = shell?.closest('main')?.querySelector<HTMLElement>('.rf-topbar');
     const classesToolbar = classesToolbarRef.current;
     if (!shell || !appToolbar || !classesToolbar) return;
+    let previousOffset = -1;
     const updateOffset = () => {
       const appHeight = appToolbar.getBoundingClientRect().height;
       const classesHeight = classesToolbar.getBoundingClientRect().height;
@@ -279,9 +296,21 @@ function LibraryShell({
       const pin = (appHeight + classesHeight) * 2 <= window.innerHeight;
       appToolbar.style.position = pin ? '' : 'static';
       classesToolbar.style.position = pin ? '' : 'static';
+      const oldAppHeight = pinnedAppHeight.current;
       pinnedAppHeight.current = pin ? appHeight : 0;
       shell.style.setProperty('--classes-app-toolbar-height', `${pinnedAppHeight.current}px`);
       shell.style.setProperty('--classes-toolbar-height', `${pin ? classesHeight : 0}px`);
+      const offset = pin ? appHeight + classesHeight : 0;
+      const active = document.activeElement;
+      if (
+        (offset !== previousOffset || oldAppHeight !== pinnedAppHeight.current) &&
+        keyboardNavigation.current &&
+        active instanceof HTMLElement &&
+        shell.contains(active)
+      ) {
+        revealFocus(active);
+      }
+      previousOffset = offset;
     };
     const stop = observeViewportLayout(updateOffset, appToolbar, classesToolbar);
     return () => {
@@ -306,18 +335,6 @@ function LibraryShell({
       document.removeEventListener('pointerdown', onPointer, true);
     };
   }, []);
-
-  const revealFocus = (target: HTMLElement, alignToTop = false) => {
-    const { top, height } = target.getBoundingClientRect();
-    if (!height) return;
-    const toolbar = classesToolbarRef.current;
-    const classesHeight =
-      toolbar && !toolbar.contains(target) && getComputedStyle(toolbar).position === 'sticky'
-        ? toolbar.getBoundingClientRect().height
-        : 0;
-    const offset = top - (pinnedAppHeight.current + classesHeight + 8);
-    if (alignToTop || offset < 0) window.scrollBy(0, offset);
-  };
 
   const focusRecents = () => {
     const heading = recentsHeadingRef.current;
@@ -368,6 +385,7 @@ function LibraryShell({
       key={cls.id}
       cls={cls}
       featured={featured}
+      copyError={copyError?.id === cls.id ? copyError.message : null}
       detail={details[cls.id]}
       plan={plans[cls.id]}
       onOpen={onOpen}
@@ -377,7 +395,18 @@ function LibraryShell({
         menus={rowMenus}
         detailStatus={details[cls.id]?.status}
         onPreview={onPreview}
-        onDuplicate={onDuplicate}
+        copyBusy={copyBusy}
+        onDuplicate={async () => {
+          setCopyError(null);
+          try {
+            await onDuplicate(cls);
+          } catch (e) {
+            setCopyError({
+              id: cls.id,
+              message: `Could not duplicate ${cls.title}. ${errMessage(e)}`,
+            });
+          }
+        }}
         onAskDelete={() => {
           setDeleteError(null);
           setPendingDelete(cls);
@@ -766,6 +795,7 @@ function ClassRow({
   plan,
   onOpen,
   children,
+  copyError,
 }: {
   cls: ClassListItem;
   featured: boolean;
@@ -773,6 +803,7 @@ function ClassRow({
   plan: CreationPlanContext | null | undefined;
   onOpen: (cls: ClassListItem) => void;
   children: ReactNode;
+  copyError: string | null;
 }) {
   const step = creationNextStep(cls, detail, plan);
   const mark = readinessMark(step);
@@ -820,6 +851,11 @@ function ClassRow({
         </span>
         {children}
       </div>
+      {copyError && (
+        <p className="font-ui text-sm text-state-danger" role="alert">
+          {copyError}
+        </p>
+      )}
     </li>
   );
 }
@@ -830,6 +866,7 @@ function RowMenu({
   detailStatus,
   onPreview,
   onDuplicate,
+  copyBusy,
   onAskDelete,
   onRetryDetails,
 }: {
@@ -837,7 +874,8 @@ function RowMenu({
   menus: MenuState;
   detailStatus: ClassDetailState['status'] | undefined;
   onPreview: (cls: ClassListItem) => void;
-  onDuplicate: (cls: ClassListItem) => Promise<void>;
+  onDuplicate: () => Promise<void>;
+  copyBusy?: boolean;
   onAskDelete: () => void;
   onRetryDetails: () => void;
 }) {
@@ -880,7 +918,8 @@ function RowMenu({
             <>
               <button
                 type="button"
-                onClick={() => choose(() => void onDuplicate(cls))}
+                aria-disabled={copyBusy}
+                onClick={copyBusy ? undefined : () => choose(() => void onDuplicate())}
                 id={`class-duplicate-${cls.id}`}
                 aria-label={`Duplicate — ${cls.title}`}
                 className="rf-focus-ring"

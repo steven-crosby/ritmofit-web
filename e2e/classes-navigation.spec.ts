@@ -301,6 +301,27 @@ test('Classes shows each class once and opens classes and templates by keyboard'
       await expectTabOutOfRowMenu(page, firstMenu, jump);
     });
   }
+  await page.goto('/');
+  await page.setViewportSize({ width: 390, height: 180 });
+  const middle = recents.getByRole('button', { name: 'More actions — Older ride 10' });
+  await middle.focus();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(middle).toBeFocused();
+  await middle.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 60));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expectBelowToolbars(middle, appToolbar(page), classesToolbar(page));
+  await page.keyboard.press('Enter');
+  await expect(middle).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 390, height: 180 });
+  await middle.click();
+  await middle.click();
+  await middle.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 60));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect
+    .poll(() => middle.evaluate((el) => Math.round(el.getBoundingClientRect().top)))
+    .toBe(60);
 });
 
 test('short Classes viewports keep Create actions reachable with keyboard and pointer', async ({
@@ -850,4 +871,183 @@ test('focus follows an open action across shelves without reopening a dismissed 
   await search.fill('');
   await expect(search).toBeFocused();
   await expect(recents.getByRole('button', button)).toHaveAttribute('aria-expanded', 'false');
+});
+
+async function seedActionLibrary(page: Page) {
+  await expect(
+    await page.request.post('/api/auth/sign-up/email', {
+      data: {
+        name: 'Library actions tester',
+        email: `e2e+row-actions-${randomUUID()}@example.test`,
+        password: 'e2e-pass-1234',
+      },
+    }),
+  ).toBeOK();
+  const ids = new Map<string, string>();
+  for (const title of ['Alpha', 'Beta', 'Delta', 'Gamma', 'Zebra']) {
+    const response = await page.request.post('/api/v1/classes', {
+      data: { title, template: 'cycle', mode: 'empty' },
+    });
+    await expect(response).toBeOK();
+    ids.set(title, (await response.json()).id);
+  }
+  await page.goto('/');
+  return ids;
+}
+
+test('opening classes from either shelf owns Builder focus through loading and retry', async ({
+  page,
+}) => {
+  const ids = await seedActionLibrary(page);
+  const title = 'Alpha';
+  const tracks = `**/api/v1/classes/${ids.get(title)}/tracks`;
+  let release!: () => void;
+  let reads = 0;
+  await page.route(tracks, async (route) => {
+    const attempt = ++reads;
+    await new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    if (attempt === 1) await route.fulfill({ status: 503 });
+    else await route.continue();
+  });
+  const open = page
+    .getByRole('region', { name: 'Jump back in' })
+    .getByRole('button', { name: /^Alpha Cycle/ });
+  await open.focus();
+  await page.keyboard.press('Enter');
+  const back = page.getByRole('button', { name: 'Back to Classes', exact: true });
+  await expect.poll(() => reads).toBe(1);
+  await expect(back).toBeFocused();
+  release();
+  const retry = page.getByRole('button', { name: 'Retry', exact: true });
+  await expect(retry).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => reads).toBe(2);
+  await expect(back).toBeFocused();
+  release();
+  const heading = page.getByRole('heading', { name: title, exact: true });
+  await expect(heading).toBeFocused();
+  await expectBelowToolbars(heading, appToolbar(page));
+  await back.click();
+
+  const zebra = page
+    .getByRole('region', { name: 'Recents' })
+    .getByRole('button', { name: /^Zebra Cycle/ });
+  await zebra.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Zebra', exact: true })).toBeFocused();
+  await back.click();
+
+  await open.focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => reads).toBe(3);
+  await expect(back).toBeFocused();
+  const music = page.getByRole('navigation').getByRole('button', { name: 'Music' });
+  await music.focus();
+  release();
+  await expect(heading).toBeVisible();
+  await expect(music).toBeFocused();
+  await back.click();
+  await open.focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => reads).toBe(4);
+  await music.focus();
+  await page.keyboard.press('Enter');
+  release();
+  await expect(page.getByRole('heading', { name: 'Your library' })).toBeVisible();
+  await expect(music).toBeFocused();
+});
+
+test('Duplicate reports failure on either shelf and leaves later navigation alone', async ({
+  page,
+  browserName,
+}) => {
+  const ids = await seedActionLibrary(page);
+  const tabKey = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+  const pageErrors: string[] = [];
+  const recordCopyError = (e: Error) => pageErrors.push(e.message);
+  page.on('pageerror', recordCopyError);
+  let count = 0;
+  let release!: () => void;
+  for (const [title, shelf] of [
+    ['Alpha', 'Jump back in'],
+    ['Zebra', 'Recents'],
+  ] as const) {
+    const scope = page.getByRole('region', { name: shelf });
+    const trigger = scope.getByRole('button', { name: `More actions — ${title}` });
+    const duplicate = scope.getByRole('button', { name: `Duplicate — ${title}` });
+    const path = `**/api/v1/classes/${ids.get(title)}/copy`;
+    await page.route(path, async (route) => {
+      count++;
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await route.fulfill({
+        status: 503,
+        json: { error: { message: 'Could not save this copy' } },
+      });
+    });
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    await tabTo(page, duplicate, tabKey);
+    await page.keyboard.press('Enter');
+    await expect(trigger).toBeFocused();
+    await expect.poll(() => count).toBe(title === 'Alpha' ? 1 : 2);
+    await page.keyboard.press('Enter');
+    await tabTo(page, duplicate, tabKey);
+    await expect(duplicate).toBeDisabled();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+    release();
+    await expect(scope.getByRole('alert')).toContainText(`Could not duplicate ${title}`);
+    await expect(scope.getByRole('alert')).toContainText('Could not save this copy');
+    await expect(trigger).toBeFocused();
+    await page.unroute(path);
+  }
+  expect(pageErrors).toEqual([]);
+  page.off('pageerror', recordCopyError);
+  const path = `**/api/v1/classes/${ids.get('Zebra')}/copy`;
+  await page.route(path, async (route) => {
+    count++;
+    await new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await route.continue();
+  });
+  const trigger = page.getByRole('button', { name: 'More actions — Zebra' });
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  await tabTo(page, page.getByRole('button', { name: 'Duplicate — Zebra' }), tabKey);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => count).toBe(3);
+  const nav = page.getByRole('navigation');
+  const music = nav.getByRole('button', { name: 'Music' });
+  await music.focus();
+  await page.keyboard.press('Enter');
+  const response = page.waitForResponse((res) => res.url().endsWith('/copy'));
+  release();
+  expect((await response).ok()).toBe(true);
+  await expect(page.getByRole('heading', { name: 'Your library' })).toBeVisible();
+  await expect(music).toBeFocused();
+  await nav.getByRole('button', { name: 'Classes', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^Copy of Zebra Cycle/ })).toBeVisible();
+
+  await page.unroute(path);
+  await expect(
+    await page.request.post(`/api/v1/classes/${ids.get('Zebra')}/tags`, {
+      data: { tag: 'warmup' },
+    }),
+  ).toBeOK();
+  await page.reload();
+  await page.getByRole('button', { name: '#warmup', exact: true }).click();
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  await tabTo(page, page.getByRole('button', { name: 'Duplicate — Zebra' }), tabKey);
+  const copied = page.waitForResponse((res) => res.url().endsWith('/copy'));
+  await page.keyboard.press('Enter');
+  const id = (await (await copied).json()).id;
+  await expect(page).toHaveURL(new RegExp(`/classes/${id}$`));
+  await expect(page.getByRole('heading', { name: 'Copy of Zebra', exact: true })).toBeFocused();
 });

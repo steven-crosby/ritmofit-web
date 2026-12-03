@@ -128,8 +128,14 @@
       "ref": "e2e/classes-navigation.spec.ts",
       "summary": "At 390 × 128 the prior sticky toolbar covered the focused Music heading’s center. Music now measures the toolbar and heading when either changes size. The toolbar scrolls normally at 390 × 128 and wrapped 640 × 128, and remains sticky at 390 × 180 and regular desktop and phone sizes. The browser verifies focus, toolbar clearance, center hit testing, full heading visibility and live resizing.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "The owner approved Builder entry focus and accessible Duplicate failures from both shelves. Against a8a4b567, phone Chromium lost focus on opening Builder, left Duplicate enabled during a delayed copy, and covered a focused Recents action when sticky toolbars returned. Desktop and phone checks now cover loading, focused Retry after HTTP 503, successful Builder entry, deliberate focus or navigation while loading, scoped copy errors, guarded requests, late copy completion on Music, tagged copy success, and resize after keyboard or pointer input.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": "Classes keeps each class in one shelf, preserves the Jump back in cap and QA filter, and includes visible text in control names. Toolbars scroll with the page when space is short. Keyboard and pointer menu actions work through mixed input and class deletion. When a library update removes the focused control, the resulting shelf, loading or recovery view receives focus. Surviving controls retain focus.",
+  "resolution": "Classes keeps each class in one shelf, preserves the Jump back in cap and QA filter, and includes visible text in control names. Toolbars scroll with the page when space is short. Keyboard and pointer menu actions work through mixed input and class deletion. When a library update removes the focused control, the resulting shelf, loading or recovery view receives focus. Surviving controls retain focus. Opening a class transfers focus to the visible Builder loading control, recovery action or loaded title while respecting later navigation. Failed copies report an inline alert and keep the library usable.",
   "followUps": []
 }

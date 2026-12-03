@@ -161,6 +161,10 @@
     box-shadow: 0 2px 8px color-mix(in srgb, var(--rf-color-primitive-copper-500) 40%, transparent);
   }
 
+  main:has([data-builder-entry]:focus-visible) > .rf-topbar {
+    position: static;
+  }
+
   .rf-destination-nav {
     @apply flex w-full items-center gap-2 overflow-x-auto pb-1 sm:w-auto sm:flex-1 sm:flex-wrap sm:justify-end sm:overflow-visible sm:pb-0;
   }

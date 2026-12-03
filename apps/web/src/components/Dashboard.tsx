@@ -174,7 +174,7 @@ import { IntensitySegmentedControl } from './IntensitySegmentedControl.js';
 import { ClassReadinessSummary } from './ClassReadinessSummary.js';
 import { TrackSearch, providerTrackKeysFromRun } from './TrackSearch.js';
 import { PlaylistCautionAlert } from './PlaylistCautionAlert.js';
-import { CreateClassDialog, type CreateClassMode } from './CreateClassDialog.js';
+import type { CreateClassMode } from './CreateClassDialog.js';
 import { ClassPlanBlocks, planBlockOptionLabel, type PlanBlockTarget } from './ClassPlanBlocks.js';
 import { SourceList, sourceCandidateKey } from './SourceList.js';
 import { orderPicks, songPickKey, songPickScope, useSongPicks } from '../lib/song-picks.js';
@@ -185,6 +185,7 @@ import {
 import { OnboardingVideoDialog } from './OnboardingVideoDialog.js';
 import { DestructiveErrorIcon } from './DestructiveErrorIcon.js';
 import { observeViewportLayout } from '../lib/viewport-layout.js';
+import { BuilderWorkspace } from './BuilderWorkspace.js';
 import { ClassesHome } from './ClassesHome.js';
 import { LibraryOrganizeControls, TagFilter } from './LibraryOrganize.js';
 import { LoadingSkeleton, RecoveryState, RETRY_BUTTON_CLASS, StatusLabel } from './SharedState.js';
@@ -204,6 +205,9 @@ const liveWorkspaceChunk = lazyWithReloadAndPreload(() =>
   import('./LiveWorkspace.js').then((m) => ({ default: m.LiveWorkspace })),
 );
 const LiveWorkspace = liveWorkspaceChunk.Component;
+const CreateClassDialog = lazyWithReload(() =>
+  import('./CreateClassDialog.js').then((m) => ({ default: m.CreateClassDialog })),
+);
 const ConnectionsDialog = lazyWithReload(() =>
   import('./ConnectionsDialog.js').then((m) => ({ default: m.ConnectionsDialog })),
 );
@@ -367,6 +371,16 @@ export function Dashboard({
   const refreshRetryRef = useRef<HTMLButtonElement>(null);
   const restoreRefreshFocus = useRef(false);
   const workspaceRef = useRef<HTMLDivElement>(null);
+  const builderEntry = useRef<string | null>(null);
+  const libraryRef = useRef<ClassesHome>(null);
+  const copyRequest = useRef<object | null>(null);
+  const [copyBusy, setCopyBusy] = useState(false);
+  useLayoutEffect(() => {
+    setCopyBusy(false);
+    return () => {
+      copyRequest.current = null;
+    };
+  }, [userId]);
   const [live, setLive] = useState<RunPayload | null>(null);
   useEffect(() => setLiveActive(live != null), [live]);
   useEffect(() => () => setLiveActive(false), []);
@@ -422,20 +436,26 @@ export function Dashboard({
     });
   }, []);
 
-  const refreshClasses = useCallback(async () => {
-    try {
-      const page = await listClasses(undefined, undefined, activeTagRef.current ?? undefined);
+  const applyClassPage = useCallback(
+    (page: Awaited<ReturnType<typeof listClasses>>) => {
       const ownedItems = page.items.filter((cls) => cls.ownerUserId === userId);
       setClasses(ownedItems);
       setNextClassCursor(page.nextCursor);
       mergeKnownTags(ownedItems);
       setListStatus('ready');
       setError(null);
+    },
+    [mergeKnownTags, userId],
+  );
+
+  const refreshClasses = useCallback(async () => {
+    try {
+      applyClassPage(await listClasses(undefined, undefined, activeTagRef.current ?? undefined));
     } catch (e) {
       setListStatus('error');
       setError(errMessage(e));
     }
-  }, [mergeKnownTags, userId]);
+  }, [applyClassPage]);
 
   // Switch the server-side tag filter (null clears it) and reload from page 1.
   const applyTagFilter = useCallback(
@@ -655,6 +675,61 @@ export function Dashboard({
     },
     [loadDetail, noteClassOpened],
   );
+
+  const openFromLibrary = (cls: ClassWithAccess) => {
+    builderEntry.current = cls.id;
+    return openClass(cls);
+  };
+
+  const duplicateFromLibrary = async (cls: ClassListItem) => {
+    if (copyRequest.current) return;
+    const request = {};
+    copyRequest.current = request;
+    setCopyBusy(true);
+    const origin = libraryRef.current;
+    const tag = activeTagRef.current;
+    const ownsAction = () =>
+      origin !== null &&
+      copyRequest.current === request &&
+      libraryRef.current === origin &&
+      activeTagRef.current === tag &&
+      document.activeElement?.id === `class-actions-${cls.id}`;
+    try {
+      const copy = await copyClass(cls.id);
+      if (copyRequest.current !== request) return;
+      // The copy carries the owner's source tracks. Keep its card even if the
+      // instructor left this library while the write was in flight.
+      if (!activeTagRef.current || copy.tags.includes(activeTagRef.current)) {
+        setClasses((items) => [
+          { ...cls, ...copy, accessLevel: 'owner' },
+          ...items.filter((item) => item.id !== copy.id),
+        ]);
+      }
+      if (!ownsAction()) return;
+      if (tag) {
+        // Keep the active filter and its opener until the first unfiltered page
+        // is ready. A later navigation owns its own list and focus.
+        try {
+          const page = await listClasses();
+          if (!ownsAction()) return;
+          activeTagRef.current = null;
+          setActiveTag(null);
+          applyClassPage(page);
+        } catch (e) {
+          if (!ownsAction()) return;
+          setError(`Copy saved. Could not refresh the library: ${errMessage(e)}`);
+        }
+      }
+      await openFromLibrary({ ...copy, accessLevel: 'owner' });
+    } catch (error) {
+      if (copyRequest.current === request) throw error;
+    } finally {
+      if (copyRequest.current === request) {
+        copyRequest.current = null;
+        setCopyBusy(false);
+      }
+    }
+  };
 
   // Leave the full-focus builder for the Classes library. Bump the live and
   // detail generations so a response still in flight cannot reopen this class.
@@ -1417,9 +1492,10 @@ export function Dashboard({
             ) : selected ? (
               /* Full-focus builder: the class and its inspector. The Classes library
               stays on its own page, reached by the back link. */
-              <div
-                ref={workspaceRef}
-                className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start"
+              <BuilderWorkspace
+                workspace={workspaceRef}
+                requested={builderEntry}
+                classId={selected.id}
               >
                 {detail.classId === selected.id && detail.status === 'ready' ? (
                   <ClassWorkspace
@@ -1468,6 +1544,7 @@ export function Dashboard({
                         <button
                           type="button"
                           className={RETRY_BUTTON_CLASS}
+                          data-builder-entry=""
                           onClick={() => void loadDetail(selected.id)}
                         >
                           Retry
@@ -1476,14 +1553,16 @@ export function Dashboard({
                     />
                   </section>
                 ) : (
-                  <section className="flex min-w-0 flex-col gap-4">
-                    <BackToClassesButton onClick={closeBuilder} />
+                  <section key="loading" className="flex min-w-0 flex-col gap-4">
+                    <BackToClassesButton entry onClick={closeBuilder} />
                     <LoadingSkeleton label="Loading class" shape="card" />
                   </section>
                 )}
-              </div>
+              </BuilderWorkspace>
             ) : (
               <ClassesHome
+                ref={libraryRef}
+                copyBusy={copyBusy}
                 classes={classes}
                 status={listStatus}
                 libraryError={error}
@@ -1491,14 +1570,9 @@ export function Dashboard({
                 knownTags={knownTags}
                 hasMore={nextClassCursor !== null}
                 loadingMore={loadingMoreClasses}
-                onOpen={openClass}
+                onOpen={openFromLibrary}
                 onPreview={(cls) => setCardPreview(cls)}
-                onDuplicate={async (cls) => {
-                  const copy = await copyClass(cls.id);
-                  await applyTagFilter(null);
-                  await refreshClasses();
-                  await openClass({ ...copy, accessLevel: 'owner' });
-                }}
+                onDuplicate={duplicateFromLibrary}
                 onDelete={async (cls) => {
                   await deleteClass(cls.id);
                   handleClassDeleted(cls.id);
@@ -1634,11 +1708,12 @@ class LiveChunkBoundary extends Component<{ children: ReactNode }, { failed: boo
 }
 
 /** Leaves the full-focus builder for the Classes library. */
-function BackToClassesButton({ onClick }: { onClick: () => void }) {
+function BackToClassesButton({ onClick, entry }: { onClick: () => void; entry?: boolean }) {
   return (
     <button
       type="button"
       onClick={onClick}
+      data-builder-entry={entry ? '' : undefined}
       className="min-h-11 self-start rounded-control px-1 font-ui text-sm font-semibold text-interactive hover:text-interactive-hover rf-focus-ring"
     >
       <span aria-hidden="true">← </span>
@@ -5445,7 +5520,11 @@ export function ClassHeaderCard({
             )}
           </div>
           <div className="min-w-0 max-w-full">
-            <h2 className="truncate font-display text-xl font-semibold text-text-primary">
+            <h2
+              data-builder-entry=""
+              tabIndex={-1}
+              className="truncate font-display text-xl font-semibold text-text-primary rf-focus-ring"
+            >
               {cls.title}
             </h2>
             {templateLabel && (
