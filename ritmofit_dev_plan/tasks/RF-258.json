@@ -16,7 +16,9 @@
     "The song picker uses current class membership across successive dismissed writes and allows selecting a deliberately deleted song again.",
     "SoundCloud numeric IDs and their equivalent track URNs identify the same class membership for preview, confirmation, and the final write guard.",
     "A partial retry updates Builder when a committed placement replaces a deleted one without changing the count. A write that finishes after dismissal updates the same class if it was reopened.",
-    "The Builder music picker loads when browser policy blocks access to session storage."
+    "The Builder music picker loads when browser policy blocks access to session storage.",
+    "If a write commits but the response is lost after dismissal, the reopened Builder refreshes and retry replays the original operation.",
+    "Authentication and access failures before receipt lookup leave an uncertain operation available for exact retry. Reconciliation never recreates a placement deliberately deleted after the original write."
   ],
   "nextAction": null,
   "blocker": null,
@@ -116,8 +118,20 @@
       "ref": "apps/web/src/components/Dashboard.test.tsx",
       "summary": "An isolated rerun passed five Live and history cases, including a test that exceeded five seconds during the crowded initial run. The production build passed at 174.07 kB gzip against the 180 kB startup budget.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/lib/ordered-import.test.ts",
+      "summary": "All 188 focused Neo cases passed. A URL commit whose response was lost replays the original request after 401, 403, or 404. If a placement was deliberately deleted before access returned, authenticated replay leaves the placement deleted. SoundCloud duplicate confirmation approves only the existing placement shown in the picker.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/ordered-class-import.integration.test.ts",
+      "summary": "All 14 mounted Worker and D1 cases passed on the Neo. A second editor attached a legacy SoundCloud numeric reference after the ordered-import handler had read class membership. The transaction refused the equivalent URN, preserved the original placements, and left no receipt. Explicitly confirming the existing placement allowed the duplicate and replay returned the same receipt.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": "The Builder uses equivalent SoundCloud IDs for duplicate checks, refreshes when a retry changes placements, and reconciles a late import with the current presentation of the same class. The picker loads when session storage is inaccessible.",
+  "resolution": "The Builder uses equivalent SoundCloud IDs for duplicate checks, including references attached during the write. It refreshes the current class after partial or delayed imports and retains uncertain receipts through reauthentication. The picker loads when session storage is inaccessible.",
   "followUps": []
 }

@@ -148,6 +148,46 @@ describe('ordered import orchestration', () => {
     expect(api.importClassTracks).toHaveBeenCalledTimes(2);
     expect(resumed.entries.every((e) => e.added)).toBe(true);
   });
+  it.each([401, 403, 404])(
+    'preserves an ambiguous URL receipt when replay is denied with %i before lookup',
+    async (status: number) => {
+      const storageKey = 'ritmo-url-import:class:playlist';
+      const options = { source: 'url' } as const;
+      const original = createOrderedImport([candidate('A')], storageKey);
+      const server = vi.mocked(api.importClassTracks).getMockImplementation()!;
+      let receipt: ClassTrack[];
+      vi.mocked(api.importClassTracks)
+        .mockImplementationOnce(async (id: string, request: ImportClassTracks) => {
+          receipt = await server(id, request);
+          throw new api.ApiError('response lost', 'NETWORK_ERROR', 0);
+        })
+        .mockRejectedValueOnce(new api.ApiError('access denied', 'DENIED', status))
+        .mockImplementationOnce(async () => receipt);
+
+      expect((await runOrderedImport('class', original, undefined, null, options)).error).toBe(
+        'response lost',
+      );
+      const exact = structuredClone(original.pending!);
+      const denied = createOrderedImport([candidate('A')], storageKey);
+      expect((await runOrderedImport('class', denied, undefined, null, options)).error).toBe(
+        'access denied',
+      );
+      expect(denied.pending).toEqual(exact);
+      expect(rows).toHaveLength(1);
+
+      rows = []; // Another session intentionally deletes the placement before reauthentication.
+      const resumed = createOrderedImport([candidate('A')], storageKey);
+      expect((await runOrderedImport('class', resumed, undefined, null, options)).error).toBeNull();
+      expect(rows).toEqual([]);
+      expect(
+        vi
+          .mocked(api.importClassTracks)
+          .mock.calls.map(([, request]: Parameters<typeof api.importClassTracks>) => request),
+      ).toEqual([exact, exact, exact]);
+      expect(api.importTrack).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it('refreshes the snapshot after a definitive conflict while retaining occurrence IDs', async () => {
     vi.mocked(api.importClassTracks).mockRejectedValueOnce(
       new api.ApiError('changed', 'CONFLICT', 409),

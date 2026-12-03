@@ -346,50 +346,73 @@ test('refreshes Builder after a partial retry replaces a removed placement', asy
   expect(saved[0]?.id).not.toBe(initial[0]?.id);
 });
 
-test('refreshes the same class after reopening it while a URL placement is in flight', async ({
-  page,
-}, testInfo) => {
-  await openClassPlaylistImport(page, `e2e+${testInfo.project.name}-url-reopen-write@example.test`);
-  await mockPreview(page, [firstSong], []);
-  let markStarted!: () => void;
-  const started = new Promise<void>((resolve) => {
-    markStarted = resolve;
-  });
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route(orderedCommitPath, async (route) => {
-    markStarted();
-    await held;
-    await route.continue();
-  });
-  const row = page.getByRole('button', {
-    name: /^Reorder Wake Me Up, position 1 of/,
-    includeHidden: true,
-  });
-  const input = page.getByLabel('Playlist URL');
+for (const acknowledgement of ['received', 'lost'] as const) {
+  test(`refreshes the reopened class after a URL placement with acknowledgement ${acknowledgement}`, async ({
+    page,
+  }, testInfo) => {
+    await openClassPlaylistImport(
+      page,
+      `e2e+${testInfo.project.name}-url-reopen-${acknowledgement}@example.test`,
+    );
+    await mockPreview(page, [firstSong], []);
+    let markStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve;
+    });
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const requests: (string | null)[] = [];
+    await page.route(orderedCommitPath, async (route) => {
+      requests.push(route.request().postData());
+      if (requests.length !== 1) {
+        await route.continue();
+        return;
+      }
+      markStarted();
+      await held;
+      const response = await route.fetch({ maxRetries: 0 });
+      await expect(response).toBeOK();
+      if (acknowledgement === 'lost') await route.abort('failed');
+      else await route.fulfill({ response });
+    });
+    const row = page.getByRole('button', {
+      name: /^Reorder Wake Me Up, position 1 of/,
+      includeHidden: true,
+    });
+    const input = page.getByLabel('Playlist URL');
 
-  try {
-    await input.fill(playlistUrl);
-    await page.getByRole('button', { name: 'Import', exact: true }).click();
-    await started;
-    await page.getByRole('button', { name: 'Back to Classes' }).click();
-    await expect(input).toHaveCount(0);
-    await page
-      .getByRole('button', { name: new RegExp(title) })
-      .first()
-      .click();
-    await expect(page.getByRole('button', { name: 'Music search' })).toBeVisible();
-    await expect(row).toHaveCount(0);
-    expect(await classTracks(page)).toEqual([]);
-  } finally {
-    release();
-  }
+    try {
+      await input.fill(playlistUrl);
+      await page.getByRole('button', { name: 'Import', exact: true }).click();
+      await started;
+      await page.getByRole('button', { name: 'Back to Classes' }).click();
+      await expect(input).toHaveCount(0);
+      await page
+        .getByRole('button', { name: new RegExp(title) })
+        .first()
+        .click();
+      await expect(page.getByRole('button', { name: 'Music search' })).toBeVisible();
+      await expect(row).toHaveCount(0);
+      expect(await classTracks(page)).toEqual([]);
+    } finally {
+      release();
+    }
 
-  await expect(row).toHaveCount(1);
-  expect(await classTracks(page)).toHaveLength(1);
-});
+    await expect(row).toHaveCount(1);
+    const saved = await classTracks(page);
+    expect(saved).toHaveLength(1);
+    if (acknowledgement === 'lost') {
+      await page.getByRole('button', { name: 'Add a playlist', exact: true }).click();
+      await input.fill(playlistUrl);
+      await page.getByRole('button', { name: 'Import', exact: true }).click();
+      await expect(input).toHaveValue('');
+      expect(requests).toEqual([requests[0], requests[0]]);
+      expect(await classTracks(page)).toEqual(saved);
+    }
+  });
+}
 
 test('opens the cold Builder music picker when the session storage getter throws', async ({
   page,

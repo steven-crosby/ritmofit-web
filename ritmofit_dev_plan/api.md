@@ -379,6 +379,13 @@ body with the same operation ID, or a stale class snapshot, returns 409. After a
 definitive conflict, refresh the class and use a fresh operation ID with the same
 occurrence IDs. Foreign library tracks or blocks retain hidden-resource 404 behavior.
 
+For a SoundCloud occurrence in a `songBlocks` import, the URL client can include
+`duplicateGuard` on its placement. The guard carries the source `soundcloudTrackId`
+and `allowedPlacementIds` for occurrences already confirmed by the instructor or
+written by the same import. The transaction compares equivalent legacy numeric and
+URN references on existing class placements and returns 409 for any unconfirmed
+match. A stored receipt still returns its original result on exact replay.
+
 Sequential offsets are derived from effective durations. Free timelines preserve
 existing authored offsets: new placements append or fit available gaps, and an
 import that would overlap or reorder existing free placements returns 409. No Live
@@ -394,4 +401,6 @@ confirmation replays the exact request without resolving more provider songs. Ca
 completion is reconciled against current class placement IDs. If an instructor changed
 the arrangement during a partial import, the explicit "Add remaining songs at end"
 action preserves existing order, notes, and cues instead of restoring playlist order.
-Storage loss or closing the browser tab is outside this recovery guarantee.
+For pasted links, retry appends only unresolved songs in source order after the
+current class placements. Storage loss or closing the browser tab is outside this
+recovery guarantee.

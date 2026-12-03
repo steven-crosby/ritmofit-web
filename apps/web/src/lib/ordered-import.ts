@@ -237,7 +237,7 @@ export async function runOrderedImport(
   const songBlocks = options.songBlocks || fromUrl;
   session.started = true;
   persist(session);
-  const commitPending = async () => {
+  const commitPending = async (replaying = false) => {
     const pending = session.pending!;
     persist(session);
     try {
@@ -249,16 +249,18 @@ export async function runOrderedImport(
       session.pending = undefined;
       persist(session);
     } catch (error) {
-      // A definitive validation/access/conflict response means no write landed.
-      // Network errors and 5xx remain ambiguous and must replay the exact body.
-      if (error instanceof ApiError && error.status >= 400 && error.status < 500)
-        session.pending = undefined;
+      // Auth and access checks run before the receipt lookup. A rejected replay
+      // cannot confirm what happened to the original write.
+      if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
+        const blockedBeforeReceipt = replaying && [401, 403, 404].includes(error.status);
+        if (!blockedBeforeReceipt) session.pending = undefined;
+      }
       persist(session);
       throw error;
     }
   };
   try {
-    if (session.pending) await commitPending();
+    if (session.pending) await commitPending(true);
     if (options.confirmOnly) {
       await reconcileOrderedImport(classId, session);
       return { error: null };
@@ -298,9 +300,21 @@ export async function runOrderedImport(
     }
     // Song-block commits are one request: the cap is 15 placements, and a
     // planBlockId on the same body is rejected. Other commits keep 100-chunks.
+    const ownedPlacementIds = new Set(session.entries.map((entry) => entry.id));
     const placements = wanted
-      .filter((e) => e.trackId)
-      .map((e) => ({ id: e.id, trackId: e.trackId! }));
+      .filter((entry) => entry.trackId)
+      .map((entry): ImportClassTracks['placements'][number] => {
+        const { id, trackId, candidate, confirmedPlacementIds } = entry;
+        if (!fromUrl || candidate.provider !== 'soundcloud') return { id, trackId: trackId! };
+        return {
+          id,
+          trackId: trackId!,
+          duplicateGuard: {
+            soundcloudTrackId: candidate.providerTrackId,
+            allowedPlacementIds: [...ownedPlacementIds, ...(confirmedPlacementIds ?? [])],
+          },
+        };
+      });
     const chunkSize = songBlocks ? Math.max(placements.length, 1) : 100;
     for (let i = 0; i < placements.length; i += chunkSize) {
       const chunk = placements.slice(i, i + chunkSize);
@@ -308,8 +322,7 @@ export async function runOrderedImport(
       if (fromUrl) {
         // Compare resolved library IDs against the exact placement snapshot guarded
         // by expectedTracks. A URL receipt owns its own source repetitions only.
-        const own = new Set(session.entries.map((entry) => entry.id));
-        const foreign = current.filter((row) => !own.has(row.id));
+        const foreign = current.filter((row) => !ownedPlacementIds.has(row.id));
         const identities = foreign.length
           ? providerPlacements((await getRunPayload(classId)).tracks)
           : new Map<string, string[]>();

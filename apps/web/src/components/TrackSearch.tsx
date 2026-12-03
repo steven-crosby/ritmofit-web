@@ -809,7 +809,9 @@ export function TrackSearch({
           );
           if (isCurrent()) {
             if (error && placementsChanged) onAdded();
-          } else if (!error || placementsChanged) {
+          } else if (!error || placementsChanged || session.pending) {
+            // The write may have landed even when its response was lost. Refresh
+            // the Builder without clearing the receipt needed for an exact replay.
             onDetachedCommit?.();
           }
           if (membershipChanged && isCurrent() && revision === playlistUrlRevision.current) {

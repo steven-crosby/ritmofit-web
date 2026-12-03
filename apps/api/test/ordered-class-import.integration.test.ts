@@ -3,7 +3,7 @@ import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:
 import worker from '../src/index.js';
 import type { ClassTrack, ImportClassTracks } from '@ritmofit/shared';
 import { commitOrderedClassImport } from '../src/lib/ordered-class-import.js';
-import { authed, signUpUser, type TestUser } from './helpers.js';
+import { authed, signUpUser, verifyUserEmail, type TestUser } from './helpers.js';
 
 describe('ordered class import (mounted Worker + migrated D1)', () => {
   let owner: TestUser;
@@ -186,6 +186,118 @@ describe('ordered class import (mounted Worker + migrated D1)', () => {
         .bind(request.operationId)
         .first(),
     ).toBeNull();
+  });
+
+  it('guards against a SoundCloud alias attached to an existing placement during the transaction race', async () => {
+    const id = await newClass();
+    await verifyUserEmail(stranger.userId);
+    const editor = authed(stranger.cookie);
+    expect(
+      (
+        await api('/api/v1/shares', {
+          method: 'POST',
+          body: JSON.stringify({
+            resourceId: id,
+            targetUserId: stranger.userId,
+            permission: 'edit',
+          }),
+        })
+      ).status,
+    ).toBe(201);
+    const track = await editor('/api/v1/tracks', {
+      method: 'POST',
+      body: JSON.stringify({ title: 'Existing editor track', artist: 'QA', durationMs: 60000 }),
+    });
+    expect(track.status).toBe(201);
+    const { id: foreignTrackId } = (await track.json()) as { id: string };
+    expect(
+      (
+        await editor(`/api/v1/classes/${id}/tracks`, {
+          method: 'POST',
+          body: JSON.stringify({ trackId: foreignTrackId }),
+        })
+      ).status,
+    ).toBe(201);
+    expect(
+      (
+        await api(`/api/v1/tracks/${a}/provider-ids`, {
+          method: 'POST',
+          body: JSON.stringify({
+            provider: 'soundcloud',
+            providerTrackId: 'soundcloud:tracks:12345',
+          }),
+        })
+      ).status,
+    ).toBe(201);
+
+    const existing = await list(id);
+    const request = { ...body(existing, [crypto.randomUUID()], [a]), songBlocks: true as const };
+    request.placements[0]!.duplicateGuard = {
+      soundcloudTrackId: 'soundcloud:tracks:12345',
+      allowedPlacementIds: [],
+    };
+    let attached = false;
+    const database = new Proxy(env.DB, {
+      get(target, key) {
+        if (key === 'batch')
+          return async (statements: D1PreparedStatement[]) => {
+            if (!attached) {
+              const response = await editor(`/api/v1/tracks/${foreignTrackId}/provider-ids`, {
+                method: 'POST',
+                body: JSON.stringify({ provider: 'soundcloud', providerTrackId: '12345' }),
+              });
+              expect(response.status).toBe(201);
+              attached = true;
+            }
+            return target.batch(statements);
+          };
+        const value = Reflect.get(target, key);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+    const ctx = createExecutionContext();
+    const response = await worker.fetch(
+      new Request(`https://test.ritmofit.studio/api/v1/classes/${id}/tracks/import`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          cookie: owner.cookie,
+          'cf-connecting-ip': '203.0.113.10',
+        },
+        body: JSON.stringify(request),
+      }),
+      { ...env, DB: database },
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+    expect(attached).toBe(true);
+    expect(response.status).toBe(409);
+    expect(await list(id)).toEqual(existing);
+    expect(
+      await env.DB.prepare('SELECT id FROM class_track_import_operations WHERE id = ?')
+        .bind(request.operationId)
+        .first(),
+    ).toBeNull();
+
+    const confirmed = {
+      ...request,
+      operationId: crypto.randomUUID(),
+      placements: request.placements.map((placement) => ({
+        ...placement,
+        duplicateGuard: {
+          soundcloudTrackId: 'soundcloud:tracks:12345',
+          allowedPlacementIds: [existing[0]!.id],
+        },
+      })),
+    };
+    const success = await commit(id, confirmed);
+    expect(success.status).toBe(201);
+    const returned = await success.json();
+    expect((await list(id)).map((row) => row.trackId)).toEqual([foreignTrackId, a]);
+    const replay = await commit(id, confirmed);
+    expect(replay.status).toBe(201);
+    expect(await replay.json()).toEqual(returned);
+    expect((await list(id)).map((row) => row.trackId)).toEqual([foreignTrackId, a]);
   });
 
   it('rolls back the receipt and all rows when a placement ID belongs to another class', async () => {

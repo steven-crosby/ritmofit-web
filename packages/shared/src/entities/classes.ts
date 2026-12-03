@@ -264,7 +264,18 @@ export const importClassTracksSchema = z
     operationId: uuidSchema,
     expectedTracks: z.array(classTrackSchema.pick({ id: true, position: true, updatedAt: true })),
     placements: z
-      .array(z.object({ id: uuidSchema, trackId: uuidSchema }))
+      .array(
+        z.object({
+          id: uuidSchema,
+          trackId: uuidSchema,
+          duplicateGuard: z
+            .object({
+              soundcloudTrackId: z.string().min(1),
+              allowedPlacementIds: z.array(uuidSchema),
+            })
+            .optional(),
+        }),
+      )
       .min(1)
       .max(100),
     orderedIds: z.array(uuidSchema),
@@ -272,7 +283,16 @@ export const importClassTracksSchema = z
     songBlocks: z.literal(true).optional(),
   })
   .superRefine((value, ctx) => {
-    if (!value.songBlocks) return;
+    if (!value.songBlocks) {
+      if (value.placements.some((placement) => placement.duplicateGuard)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['placements'],
+          message: 'duplicateGuard requires songBlocks.',
+        });
+      }
+      return;
+    }
     if (value.planBlockId) {
       ctx.addIssue({
         code: 'custom',

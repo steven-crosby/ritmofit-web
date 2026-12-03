@@ -1,4 +1,5 @@
 import { eq, inArray } from 'drizzle-orm';
+import { providerTrackIdAliases } from '@ritmofit/music';
 import {
   PLAYLIST_SONG_BLOCK_CAP,
   playlistSongBlockDraft,
@@ -134,6 +135,16 @@ const blockSnapshot = `SELECT json_group_array(json_array(id, position))
 const librarySnapshot = `SELECT json_group_array(json_array(id, owner_user_id, duration_ms, updated_at))
   FROM (SELECT id, owner_user_id, duration_ms, updated_at FROM tracks
     WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id)`;
+
+// An attached provider reference can change membership without changing a placement.
+const noUnconfirmedSoundCloudMatch = `NOT EXISTS (
+  SELECT 1
+  FROM json_each(?) AS checks
+  JOIN class_tracks AS placement ON placement.class_id = ?
+  JOIN track_provider_ids AS ref ON ref.track_id = placement.track_id AND ref.provider = 'soundcloud'
+  WHERE ref.provider_track_id IN (SELECT value FROM json_each(checks.value, '$.aliases'))
+    AND placement.id NOT IN (SELECT value FROM json_each(checks.value, '$.allowedPlacementIds'))
+)`;
 
 /** Commit resolved occurrences atomically. Receipts survive response loss; retry
  * with the same operation/body is a read, including after later instructor edits.
@@ -392,6 +403,16 @@ export async function commitOrderedClassImport(
         isFree: cls.timelineMode === 'free',
         now,
       });
+  const duplicateChecks = newPlacements.flatMap(({ duplicateGuard }) =>
+    duplicateGuard
+      ? [
+          {
+            aliases: providerTrackIdAliases('soundcloud', duplicateGuard.soundcloudTrackId),
+            allowedPlacementIds: duplicateGuard.allowedPlacementIds,
+          },
+        ]
+      : [],
+  );
   const token = crypto.randomUUID();
   const guard =
     'EXISTS (SELECT 1 FROM class_track_import_operations WHERE id = ? AND writer_token = ?)';
@@ -400,7 +421,8 @@ export async function commitOrderedClassImport(
       `INSERT INTO class_track_import_operations
       (id, class_id, request_hash, writer_token, snapshot_valid, result_json, created_at)
       VALUES (?, ?, ?, ?, (${layoutSnapshot}) = ? AND (${blockSnapshot}) = ?
-        AND (${librarySnapshot}) = ? AND (SELECT timeline_mode FROM classes WHERE id = ?) = ?, ?, ?)
+        AND (${librarySnapshot}) = ? AND (SELECT timeline_mode FROM classes WHERE id = ?) = ?
+        ${duplicateChecks.length ? `AND ${noUnconfirmedSoundCloudMatch}` : ''}, ?, ?)
       ON CONFLICT(id) DO NOTHING`,
     ).bind(
       body.operationId,
@@ -415,6 +437,7 @@ export async function commitOrderedClassImport(
       expectedLibrary,
       classId,
       cls.timelineMode,
+      ...(duplicateChecks.length ? [JSON.stringify(duplicateChecks), classId] : []),
       JSON.stringify(result),
       now,
     ),
