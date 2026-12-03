@@ -137,7 +137,19 @@ export class ClassesHome extends Component<ClassesHomeProps> {
       );
     }
 
-    return <LibraryShell {...this.props} />;
+    return (
+      <>
+        {status === 'error' && (
+          <div className="mb-4 font-ui text-sm text-state-danger">
+            <p role="alert">{libraryError}</p>
+            <button type="button" className={RETRY_BUTTON_CLASS} onClick={onRetry}>
+              Retry library
+            </button>
+          </div>
+        )}
+        <LibraryShell {...this.props} />
+      </>
+    );
   }
 
   render() {

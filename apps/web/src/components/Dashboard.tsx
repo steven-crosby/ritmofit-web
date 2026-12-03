@@ -376,7 +376,7 @@ export function Dashboard({
   );
   const [classes, setClasses] = useState<ClassListItem[]>([]);
   const [listStatus, setListStatus] = useState<ListStatus>('loading');
-  const [nextClassCursor, setNextClassCursor] = useState<string | null>(null);
+  const [hasMoreClasses, setHasMoreClasses] = useState(false);
   const [loadingMoreClasses, setLoadingMoreClasses] = useState(false);
   // Server-side tag (theme) search. `activeTag` drives the UI; the ref lets the
   // memoized loaders read the current filter without re-creating on every change.
@@ -385,7 +385,7 @@ export function Dashboard({
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const activeTagRef = useRef<string | null>(null);
   // A first-page read started before a copy was saved may contain an older list.
-  const listRequest = useRef(0);
+  const listRequest = useRef<{ cursor: string | null; tag?: string }>({ cursor: null });
   const copyRevision = useRef(0);
   const [knownTags, setKnownTags] = useState<string[]>([]);
   const [selected, setSelected] = useState<ClassWithAccess | null>(null);
@@ -417,7 +417,7 @@ export function Dashboard({
     setCopyBusy(false);
     return () => {
       copyRequest.current = null;
-      listRequest.current++;
+      listRequest.current = { cursor: null };
     };
   }, [userId]);
   const [live, setLive] = useState<RunPayload | null>(null);
@@ -479,40 +479,52 @@ export function Dashboard({
     });
   }, []);
 
-  const applyClassPage = useCallback(
-    (page: Awaited<ReturnType<typeof listClasses>>) => {
-      const ownedItems = page.items.filter((cls) => cls.ownerUserId === userId);
-      setClasses(ownedItems);
-      setNextClassCursor(page.nextCursor);
-      mergeKnownTags(ownedItems);
-      setListStatus('ready');
+  const loadClassPage = useCallback(
+    async (append = false) => {
+      if (!append) {
+        listRequest.current = { cursor: null, tag: activeTagRef.current ?? undefined };
+        setHasMoreClasses(false);
+      }
+      const request = listRequest.current;
+      const cursor = request.cursor;
+      if (append && !cursor) return;
+      // Consume the cursor synchronously. Only this request can publish its
+      // successor or return it for retry after a pagination failure.
+      request.cursor = null;
+      setLoadingMoreClasses(append);
       setError(null);
+      try {
+        while (request === listRequest.current) {
+          const revision = copyRevision.current;
+          const page = await listClasses(undefined, cursor ?? undefined, request.tag);
+          if (request !== listRequest.current) return;
+          if (!append && revision !== copyRevision.current) continue;
+          const items = page.items.filter((cls) => cls.ownerUserId === userId);
+          if (append) {
+            setClasses((current) => {
+              const seen = new Set(current.map((cls) => cls.id));
+              return [...current, ...items.filter((cls) => !seen.has(cls.id))];
+            });
+          } else {
+            setClasses(items);
+          }
+          request.cursor = page.nextCursor;
+          setHasMoreClasses(!!page.nextCursor);
+          mergeKnownTags(items);
+          setListStatus('ready');
+          return;
+        }
+      } catch (e) {
+        if (request !== listRequest.current) return;
+        request.cursor = cursor;
+        if (!append) setListStatus('error');
+        setError(errMessage(e));
+      } finally {
+        if (request === listRequest.current) setLoadingMoreClasses(false);
+      }
     },
     [mergeKnownTags, userId],
   );
-
-  const refreshClasses = useCallback(async () => {
-    const request = ++listRequest.current;
-    setLoadingMoreClasses(false);
-    const tag = activeTagRef.current ?? undefined;
-    try {
-      // If a copy committed during this read, fetch the real first page again
-      // so both the items and pagination cursor reflect that write.
-      while (request === listRequest.current) {
-        const revision = copyRevision.current;
-        const page = await listClasses(undefined, undefined, tag);
-        if (request !== listRequest.current) return;
-        if (revision === copyRevision.current) {
-          applyClassPage(page);
-          return;
-        }
-      }
-    } catch (e) {
-      if (request !== listRequest.current) return;
-      setListStatus('error');
-      setError(errMessage(e));
-    }
-  }, [applyClassPage]);
 
   // Switch the server-side tag filter (null clears it) and reload from page 1.
   const applyTagFilter = useCallback(
@@ -520,36 +532,14 @@ export function Dashboard({
       activeTagRef.current = tag;
       setActiveTag(tag);
       setListStatus('loading');
-      await refreshClasses();
+      await loadClassPage();
     },
-    [refreshClasses],
+    [loadClassPage],
   );
 
-  const loadMoreClasses = useCallback(async () => {
-    if (!nextClassCursor || loadingMoreClasses) return;
-    const request = listRequest.current;
-    setLoadingMoreClasses(true);
-    setError(null);
-    try {
-      const page = await listClasses(undefined, nextClassCursor, activeTagRef.current ?? undefined);
-      if (request !== listRequest.current) return;
-      const ownedItems = page.items.filter((cls) => cls.ownerUserId === userId);
-      setClasses((current) => {
-        const seen = new Set(current.map((cls) => cls.id));
-        return [...current, ...ownedItems.filter((cls) => !seen.has(cls.id))];
-      });
-      setNextClassCursor(page.nextCursor);
-      mergeKnownTags(ownedItems);
-    } catch (e) {
-      if (request === listRequest.current) setError(errMessage(e));
-    } finally {
-      if (request === listRequest.current) setLoadingMoreClasses(false);
-    }
-  }, [loadingMoreClasses, nextClassCursor, mergeKnownTags, userId]);
-
   useEffect(() => {
-    void refreshClasses();
-  }, [refreshClasses]);
+    void loadClassPage();
+  }, [loadClassPage]);
 
   useEffect(() => {
     if (consumeOnboardingVideoPending()) setOnboardingVideoOpen(true);
@@ -769,7 +759,7 @@ export function Dashboard({
       // The copy is already saved. Open it now and let the normal filter
       // refresh own the library, including any later delete or filter change.
       if (tag) void applyTagFilter(null);
-      await openFromLibrary({ ...copy, accessLevel: 'owner' });
+      void openFromLibrary({ ...copy, accessLevel: 'owner' });
     } catch (error) {
       if (copyRequest.current === request) throw error;
     } finally {
@@ -1106,9 +1096,9 @@ export function Dashboard({
       if (ownsPresentation || ownsSuspension)
         dispatchDetail({ type: 'reset', requestId: ++detailRequestId.current });
       setClasses((prev) => prev.filter((c) => c.id !== classId));
-      void refreshClasses();
+      void loadClassPage();
     },
-    [refreshClasses],
+    [loadClassPage],
   );
 
   const importCollectionTracks = useCallback(
@@ -1421,10 +1411,9 @@ export function Dashboard({
       )}
 
       <div className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6">
-        {error &&
-          !(destination === 'classes' && listStatus === 'error' && classes.length === 0) && (
-            <p className="mb-4 font-ui text-sm text-state-danger">{error}</p>
-          )}
+        {error && !(libraryActive && listStatus === 'error') && (
+          <p className="mb-4 font-ui text-sm text-state-danger">{error}</p>
+        )}
         {refreshWarning && refreshWarning.owner === workspaceOwner && destination === 'classes' && (
           <section
             role="status"
@@ -1637,7 +1626,7 @@ export function Dashboard({
                 libraryError={error}
                 activeTag={activeTag}
                 knownTags={knownTags}
-                hasMore={nextClassCursor !== null}
+                hasMore={hasMoreClasses}
                 loadingMore={loadingMoreClasses}
                 onOpen={openFromLibrary}
                 onPreview={(cls) => setCardPreview(cls)}
@@ -1650,9 +1639,9 @@ export function Dashboard({
                 onClearTag={() => void applyTagFilter(null)}
                 onRetry={() => {
                   setListStatus('loading');
-                  void refreshClasses();
+                  void loadClassPage();
                 }}
-                onLoadMore={loadMoreClasses}
+                onLoadMore={() => loadClassPage(true)}
                 onStartClass={focusClassCreator}
                 onStartTemplate={(template) => focusClassCreator('scaffold', template)}
                 onImportPlaylist={() => {
@@ -1684,7 +1673,7 @@ export function Dashboard({
                   status={listStatus}
                   onRetry={() => {
                     setListStatus('loading');
-                    void refreshClasses();
+                    void loadClassPage();
                   }}
                   onRunClass={runClass}
                   onOpenClass={async (cls) => {

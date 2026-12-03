@@ -1278,3 +1278,152 @@ test('a delayed Duplicate refresh cannot restore a subsequently deleted class', 
   await expect(page.getByRole('button', { name: /^Copy of Alpha Cycle/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Zebra Cycle/ })).toBeVisible();
 });
+
+test('a replacement first page owns its cursor through tag clearing, failure and retry', async ({
+  page,
+}) => {
+  await expect(
+    await page.request.post('/api/auth/sign-up/email', {
+      data: {
+        name: 'Cursor tester',
+        email: `e2e+cursor-${randomUUID()}@example.test`,
+        password: 'e2e-pass-1234',
+      },
+    }),
+  ).toBeOK();
+  const titles: string[] = [];
+  async function add(title: string, tagged: boolean) {
+    titles.push(title);
+    const created = await page.request.post('/api/v1/classes', {
+      data: { title, mode: 'empty', template: 'cycle' },
+    });
+    await expect(created).toBeOK();
+    if (tagged) {
+      const { id } = await created.json();
+      await expect(
+        await page.request.post('/api/v1/classes/' + id + '/tags', { data: { tag: 'warmup' } }),
+      ).toBeOK();
+    }
+  }
+  for (let i = 0; i < 31; i++) await add('Tagged ride ' + i, true);
+  await page.goto('/');
+  await page.getByRole('button', { name: '#warmup' }).click();
+  for (let i = 0; i < 30; i++) await add('Newer ride ' + i, false);
+
+  let releaseOld!: () => void;
+  let releaseFirst!: () => void;
+  let firstPages = 0;
+  let nextPages = 0;
+  await page.route('**/api/v1/classes?limit=*', async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.has('tag') && params.has('cursor')) {
+      const snapshot = await route.fetch();
+      await new Promise<void>((resolve) => {
+        releaseOld = resolve;
+      });
+      return route.fulfill({ response: snapshot });
+    }
+    if (params.has('cursor')) {
+      nextPages++;
+      return route.continue();
+    }
+    const attempt = ++firstPages;
+    await new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    if (attempt === 1)
+      return route.fulfill({ status: 503, json: { error: { message: 'First page unavailable' } } });
+    return route.continue();
+  });
+  const more = page.getByRole('button', { name: 'Load more classes' });
+  await more.click();
+  await expect.poll(() => typeof releaseOld).toBe('function');
+  await page.getByRole('button', { name: 'More actions — Tagged ride 30', exact: true }).click();
+  await page.getByRole('button', { name: 'Duplicate — Tagged ride 30', exact: true }).click();
+  titles.push('Copy of Tagged ride 30');
+  await expect(
+    page.getByRole('heading', { name: 'Copy of Tagged ride 30', exact: true }),
+  ).toBeFocused();
+  await page.getByRole('button', { name: 'Back to Classes', exact: true }).click();
+  await expect(more).toHaveCount(0);
+  const stale = page.waitForResponse(
+    (res) => res.url().includes('cursor=') && res.url().includes('tag=warmup'),
+  );
+  releaseOld();
+  await stale;
+  await expect(more).toHaveCount(0);
+  expect(nextPages).toBe(0);
+  releaseFirst();
+  const retry = page.getByRole('button', { name: 'Retry library' });
+  await expect(retry).toBeVisible();
+  await retry.focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => firstPages).toBe(2);
+  await expect(more).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Recents', exact: true })).toBeFocused();
+  releaseFirst();
+  const rows = page.locator('[data-class-open]');
+  await expect(rows).toHaveCount(30);
+  await more.click();
+  await expect(rows).toHaveCount(60);
+  await more.click();
+  await expect(rows).toHaveCount(62);
+  await expect(more).toHaveCount(0);
+  expect(nextPages).toBe(2);
+  for (const title of titles)
+    await expect(
+      page.getByRole('button', { name: title + ' ' + CYCLE_METADATA, exact: true }),
+    ).toHaveCount(1);
+});
+
+test('Duplicate can run again after leaving a saved copy whose Builder is still loading', async ({
+  page,
+}) => {
+  const ids = await seedActionLibrary(page);
+  let firstCopyId = '';
+  let release!: () => void;
+  await page.route('**/api/v1/classes/' + ids.get('Alpha') + '/copy', async (route) => {
+    const response = await route.fetch();
+    firstCopyId = (await response.json()).id;
+    await route.fulfill({ response });
+  });
+  await page.route('**/api/v1/classes/*/tracks', async (route) => {
+    if (
+      !firstCopyId ||
+      !route
+        .request()
+        .url()
+        .endsWith('/' + firstCopyId + '/tracks')
+    )
+      return route.continue();
+    await new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await route.continue();
+  });
+  let betaWrites = 0;
+  await page.route('**/api/v1/classes/' + ids.get('Beta') + '/copy', async (route) => {
+    if (++betaWrites === 1)
+      return route.fulfill({ status: 503, json: { error: { message: 'Please retry' } } });
+    await route.continue();
+  });
+  async function duplicate(title: string) {
+    await page.getByRole('button', { name: 'More actions — ' + title, exact: true }).click();
+    const copy = page.getByRole('button', { name: 'Duplicate — ' + title, exact: true });
+    await expect(copy).toBeEnabled();
+    await copy.click();
+  }
+  await duplicate('Alpha');
+  await expect.poll(() => typeof release).toBe('function');
+  await page.getByRole('button', { name: 'Back to Classes', exact: true }).click();
+  await duplicate('Beta');
+  await expect(page.getByRole('alert')).toContainText('Please retry');
+  await duplicate('Beta');
+  const next = page.getByRole('heading', { name: 'Copy of Beta', exact: true });
+  await expect(next).toBeFocused();
+  const stale = page.waitForResponse((res) => res.url().endsWith('/' + firstCopyId + '/tracks'));
+  release();
+  await stale;
+  await expect(next).toBeFocused();
+  expect(betaWrites).toBe(2);
+});
