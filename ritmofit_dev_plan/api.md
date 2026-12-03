@@ -176,14 +176,14 @@ When both recordings identify featured performers, conflicting performer lists p
 automatic matching, even with matching lead artists and compatible durations. When the
 artist fields list the same complete lineup, either title can credit only a subset of it.
 
-A title can use the same syntax for a performer and a production label. If only one
-title has a standalone feature credit, even a single word such as “RadioCut” must
-appear as a complete performer name in a separate artist lineup. A multiword name,
-each additional name joined by a comma, plus or ampersand, and labels such as
-“Festival Mix” or “12 Inch” need corroboration from that recording's artist field.
-Substrings and title capitalization do not supply that evidence. Equivalent
-brackets and feature markers can preserve the full credit in both titles. An unresolved
-credit stays distinct from a recording version label regardless of dash spacing.
+A title can use the same syntax for a performer and a production label. A feature
+name that appears in only one title needs explicit corroboration in an artist field
+before it can be treated as cosmetic. This applies to every omitted name, even a
+single word such as “RadioCut” followed by a separately supported guest. A fragment
+of a billed act name or an unrelated artist annotation does not count. Equivalent
+feature markers and enclosures can preserve the full credit in both titles, including
+when one title also carries an anchored remaster label. An unresolved credit stays
+distinct from a recording version label regardless of dash spacing.
 Without sufficient evidence, the resolver offers candidates for confirmation and
 import keeps the recordings separate. Reimporting that provider ID returns the
 existing separate track.

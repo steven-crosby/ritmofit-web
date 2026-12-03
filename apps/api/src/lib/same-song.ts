@@ -67,14 +67,23 @@ export function normalizeForMatch(raw: string): string {
 }
 
 function normalizedParts(raw: string, creditedArtists?: ReadonlySet<string>) {
-  const folded = foldText(raw);
   const performers = new Set<string>();
-  const standalonePerformers = new Set<string>();
-  const cosmetic = (label: string) =>
-    isMatchAnnotation(label, performers, standalonePerformers, creditedArtists);
+  const cosmetic = (label: string) => isMatchAnnotation(label, performers, creditedArtists);
+  let remaining = stripAnnotations(foldText(raw), cosmetic);
+  // A provider may omit either space around a dash, or place a feature credit
+  // directly after the title. Only remove a feature marker with its parsed
+  // credit; an unrecognized clause cannot match a version label by punctuation.
+  const marker = /(?<![\p{L}\p{M}\p{N}])(?:featuring|feat|ft)(?:\.\s*|\s+)/u.exec(remaining);
+  const unresolvedCredit = marker !== null && !cosmetic(remaining.slice(marker.index));
+  if (marker && !unresolvedCredit) remaining = remaining.slice(0, marker.index);
+  const key = remaining.replace(MATCH_PUNCTUATION, ' ').trim().replace(/\s+/g, ' ');
+  return { key, performers, unresolvedCredit };
+}
+
+function stripAnnotations(text: string, cosmetic: (label: string) => boolean): string {
   // Work from the innermost balanced pair out. A retained variant keeps its
   // delimiters and prevents an enclosing feature credit from swallowing it.
-  let withoutCredits = folded;
+  let withoutCredits = text;
   let before: string;
   do {
     before = withoutCredits;
@@ -102,14 +111,7 @@ function normalizedParts(raw: string, creditedArtists?: ReadonlySet<string>) {
     if (!suffix) break;
     remaining = remaining.slice(0, suffix.index).trimEnd();
   }
-  // A provider may omit either space around a dash, or place a feature credit
-  // directly after the title. Only remove a feature marker with its parsed
-  // credit; an unrecognized clause cannot match a version label by punctuation.
-  const marker = /(?<![\p{L}\p{M}\p{N}])(?:featuring|feat|ft)(?:\.\s*|\s+)/u.exec(remaining);
-  const unresolvedCredit = marker !== null && !cosmetic(remaining.slice(marker.index));
-  if (marker && !unresolvedCredit) remaining = remaining.slice(0, marker.index);
-  const key = remaining.replace(MATCH_PUNCTUATION, ' ').trim().replace(/\s+/g, ' ');
-  return { key, performers, standalonePerformers, unresolvedCredit };
+  return remaining;
 }
 
 function foldText(text: string): string {
@@ -142,14 +144,8 @@ function artistNames(artistField: string): Set<string> {
   );
 }
 
-function normalizedArtist(artistField: string, credits: Set<string>) {
-  // Bare "A feat. B" and "A (feat. B)" both explicitly credit B. Preserve
-  // joint artist billing such as "A & B" for the artist-identity comparison.
-  const grouped = artistField.replace(
-    /\s+((?:featuring|feat|ft)(?:\.\s*|\s+)[^()[\]]+)$/iu,
-    ' ($1)',
-  );
-  return normalizedParts(grouped, credits);
+function groupTrailingFeature(text: string): string {
+  return text.replace(/\s+((?:featuring|feat|ft)(?:\.\s*|\s+)[^()[\]]+)$/iu, ' ($1)');
 }
 
 function isRemasterAnnotation(text: string): boolean {
@@ -160,7 +156,6 @@ function isRemasterAnnotation(text: string): boolean {
 function isMatchAnnotation(
   text: string,
   performers: Set<string>,
-  standalonePerformers: Set<string>,
   creditedArtists?: ReadonlySet<string>,
 ): boolean {
   if (isRemasterAnnotation(text)) return true;
@@ -176,10 +171,7 @@ function isMatchAnnotation(
   // Any supplementary clause can be a production label. Do not infer an
   // artist from punctuation, word count, casing, script, or choice of joiner.
   const safe = names.every((name, index) => isArtistName(name, index > 0, creditedArtists));
-  if (safe) {
-    for (const name of names) performers.add(name);
-    if (names.length === 1) standalonePerformers.add(names[0]!);
-  }
+  if (safe) for (const name of names) performers.add(name);
   return safe;
 }
 
@@ -256,22 +248,29 @@ function knownPerformersAgree(a: Set<string>, b: Set<string>): boolean {
   return !a.size || !b.size || (a.size === b.size && [...a].every((name) => b.has(name)));
 }
 
-/** Preserve the full credit while folding equivalent bracket and marker spellings. */
-function bracketedFeatureSpelling(title: string): string {
-  return title.replace(ANNOTATION_GROUP, (group, parens?: string, brackets?: string) => {
-    const label = (parens ?? brackets ?? '').trim();
-    return FEATURE_PREFIX.test(label) ? `(feat. ${label.replace(FEATURE_PREFIX, '')})` : group;
-  });
+function literal(value: string): string {
+  return value.normalize('NFC').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+/** Keep ambiguous credits verbatim while accepting equivalent feature syntax and safe remasters. */
+function titleWithCredits(title: string): string {
+  const grouped = groupTrailingFeature(stripAnnotations(literal(title), isRemasterAnnotation));
+  const canonical = grouped.replace(
+    ANNOTATION_GROUP,
+    (group, parens?: string, brackets?: string) => {
+      const label = (parens ?? brackets ?? '').trim();
+      return FEATURE_PREFIX.test(label) ? `(feat. ${label.replace(FEATURE_PREFIX, '')})` : group;
+    },
+  );
+  return literal(canonical);
 }
 
 function identity(recording: Recording) {
   const credits = artistNames(recording.artist);
-  const titleSpelling = bracketedFeatureSpelling(recording.title);
-  const title = normalizedParts(titleSpelling, credits);
-  const artist = normalizedArtist(recording.artist, credits);
+  const title = normalizedParts(recording.title, credits);
+  const artist = normalizedParts(groupTrailingFeature(recording.artist), credits);
   return {
     title,
-    titleSpelling,
     artist,
     credits,
     performers: new Set([...title.performers, ...artist.performers]),
@@ -282,18 +281,20 @@ function identity(recording: Recording) {
  * reconciles those title lists only when every named performer is in it. */
 function matchingPerformerCredits(a: ReturnType<typeof identity>, b: ReturnType<typeof identity>) {
   if (!knownPerformersAgree(a.artist.performers, b.artist.performers)) return false;
-  // A bare artist name can be the lead credit. Require a catalog lineup
-  // that independently names the feature if we would remove it from a title.
+  // Punctuation in a billed act name cannot prove that one part of the name
+  // is a separate performer. A name omitted by either title needs an explicit
+  // credit in an artist field, even when another name in the clause is supported.
   for (const [credited, other] of [
     [a, b],
     [b, a],
   ] as const) {
-    if (other.title.performers.size > 0) continue;
-    for (const name of credited.title.standalonePerformers) {
-      const supported = [credited, other].some(
-        ({ credits }) => credits.size > 1 && credits.has(name),
-      );
-      if (!supported) return false;
+    for (const name of credited.title.performers) {
+      if (
+        !other.title.performers.has(name) &&
+        !credited.artist.performers.has(name) &&
+        !other.artist.performers.has(name)
+      )
+        return false;
     }
   }
   const sharedLineup =
@@ -322,8 +323,6 @@ export function bestRecordingMatches<T extends Recording>(
   const compatible = candidates.filter((c) =>
     durationsCompatible(c.durationMs, recording.durationMs),
   );
-  const literal = (value: string) =>
-    value.normalize('NFC').trim().toLowerCase().replace(/\s+/g, ' ');
   const exactTitle = literal(recording.title);
   const exactArtist = literal(recording.artist);
   const exact = compatible.filter(
@@ -332,20 +331,17 @@ export function bestRecordingMatches<T extends Recording>(
   if (exact.length) return exact;
   return compatible.filter((c) => {
     const other = identity(c);
-    if (
-      (source.title.unresolvedCredit || other.title.unresolvedCredit) &&
-      literal(other.titleSpelling) !== literal(source.titleSpelling)
-    )
-      return false;
+    const sameTitle =
+      source.title.unresolvedCredit || other.title.unresolvedCredit
+        ? titleWithCredits(c.title) === titleWithCredits(recording.title)
+        : other.title.key === source.title.key;
     if (
       (source.artist.unresolvedCredit || other.artist.unresolvedCredit) &&
       literal(c.artist) !== exactArtist
     )
       return false;
     return (
-      other.title.key === source.title.key &&
-      other.artist.key === source.artist.key &&
-      matchingPerformerCredits(source, other)
+      sameTitle && other.artist.key === source.artist.key && matchingPerformerCredits(source, other)
     );
   });
 }

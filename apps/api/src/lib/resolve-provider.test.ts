@@ -140,7 +140,10 @@ describe('resolveTrackProvider', () => {
     async (name) => {
       const title = `Levels (feat. Guest & ${name})`;
       const result = candidate('soundcloud', { title });
-      const confirmed = candidate('soundcloud', { title, artist: `Avicii (feat. ${name})` });
+      const confirmed = candidate('soundcloud', {
+        title,
+        artist: `Avicii (feat. Guest & ${name})`,
+      });
       expect(
         await resolveTrackProvider(track, ['soundcloud'], searchFrom({ soundcloud: [result] })),
       ).toEqual({ kind: 'candidates', candidates: [result] });
@@ -153,7 +156,7 @@ describe('resolveTrackProvider', () => {
   it('uses separate performer metadata for an otherwise ambiguous single-word credit in a list', async () => {
     const title = 'Levels (feat. Jay-Z, Beyoncé) [2011 Remaster]';
     const plain = candidate('soundcloud', { title });
-    const credited = candidate('soundcloud', { title, artist: 'Avicii feat. Beyoncé' });
+    const credited = candidate('soundcloud', { title, artist: 'Avicii feat. Jay-Z & Beyoncé' });
     const resolve = (row: TrackSearchResult) =>
       resolveTrackProvider(track, ['soundcloud'], searchFrom({ soundcloud: [row] }));
     expect(await resolve(plain)).toEqual({ kind: 'candidates', candidates: [plain] });

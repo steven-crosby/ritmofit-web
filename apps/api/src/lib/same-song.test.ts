@@ -164,7 +164,9 @@ describe('findSameSongMatch', () => {
       const title = `Levels (feat. Guest & ${name})`;
       expect(findSameSongMatch(candidate({ title }), [track()])).toBeNull();
       expect(
-        findSameSongMatch(candidate({ title, artist: `Avicii (feat. ${name})` }), [track()]),
+        findSameSongMatch(candidate({ title, artist: `Avicii (feat. Guest & ${name})` }), [
+          track(),
+        ]),
       ).toBe('t1');
       expect(findSameSongMatch(candidate({ title }), [track({ title })])).toBe('t1');
       const similarArtist = `Avicii & ${name} Orchestra`;
@@ -196,7 +198,7 @@ describe('findSameSongMatch', () => {
       const title = `Levels (feat. Jay-Z, ${name}) [2011 Remaster]`;
       expect(findSameSongMatch(candidate({ title }), [track()])).toBeNull();
       expect(
-        findSameSongMatch(candidate({ title, artist: `Avicii feat. ${name}` }), [track()]),
+        findSameSongMatch(candidate({ title, artist: `Avicii feat. Jay-Z & ${name}` }), [track()]),
       ).toBe('t1');
     },
   );
@@ -247,6 +249,31 @@ describe('findSameSongMatch', () => {
     },
   );
 
+  it.each([
+    ['Levels (feat. RadioCut & Alice)', 'Avicii feat. Alice', 'Avicii'],
+    ['Levels [ft. カラオケ, Alice]', 'Avicii feat. Alice', 'Avicii'],
+    ['Levels feat. Fire', 'Earth, Wind & Fire', 'Earth, Wind & Fire'],
+  ])(
+    'requires independent artist evidence for every omitted credit in %s',
+    (title, artist, originalArtist) => {
+      expect(
+        findSameSongMatch(candidate({ title, artist }), [track({ artist: originalArtist })]),
+      ).toBeNull();
+      expect(
+        findSameSongMatch(candidate({ artist: originalArtist }), [track({ title, artist })]),
+      ).toBeNull();
+    },
+  );
+
+  it.each(['Levels [ft. Lady Gaga] (2011 Remaster)', 'Levels featuring Lady Gaga'])(
+    'retains a credit when the other title spells it as %s',
+    (title) => {
+      expect(
+        findSameSongMatch(candidate({ title }), [track({ title: 'Levels (feat. Lady Gaga)' })]),
+      ).toBe('t1');
+    },
+  );
+
   it('requires support for each standalone credit before dropping stacked credits', () => {
     const title = 'Levels (feat. Guest) [feat. RadioCut]';
     expect(
@@ -269,7 +296,9 @@ describe('findSameSongMatch', () => {
     const title = `Levels (feat. Guest ${sep} FestivalMixHD)`;
     expect(findSameSongMatch(candidate({ title }), [track()])).toBeNull();
     expect(
-      findSameSongMatch(candidate({ title, artist: 'Avicii (feat. FestivalMixHD)' }), [track()]),
+      findSameSongMatch(candidate({ title, artist: 'Avicii (feat. Guest & FestivalMixHD)' }), [
+        track(),
+      ]),
     ).toBe('t1');
   });
 
