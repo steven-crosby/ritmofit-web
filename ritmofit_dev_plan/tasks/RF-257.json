@@ -86,6 +86,12 @@
       "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
       "summary": "20 Worker/D1 cases passed after grouping the competing alias and recording-eligibility reads into one D1 snapshot.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
+      "summary": "97 matcher and resolver cases and 21 Worker/D1 cases passed. Numbered instrumental variants stay distinct during lookup and import. Nested safe featured and remaster credits reuse the existing recording, while nested variants remain distinct.",
+      "checkedOn": "2026-12-03"
     }
   ],
   "resolution": "Recording matching retains version labels during import and catalog lookup. Ambiguous web results require confirmation on the searched track, checked against its recording snapshot. SoundCloud aliases resolve to the existing stored ref.",

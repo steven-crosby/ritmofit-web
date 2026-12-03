@@ -67,6 +67,8 @@ describe('resolveTrackProvider', () => {
     'Levels (feat. Guest,ClubMixRadioEdit)',
     'Levels (feat. Guest, ExtendedClubMixRemastered)',
     'Levels (feat. Guest, VIPClubMix)',
+    'Levels (feat. Guest, Instrumental2024)',
+    'Levels (feat. Guest [Instrumental2024])',
   ])('prefers the exact recording over %s even when the variant ranks first', async (title) => {
     const variant = candidate('soundcloud', {
       providerTrackId: 'sc-variant',

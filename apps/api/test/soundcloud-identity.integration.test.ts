@@ -448,6 +448,32 @@ describe('SoundCloud provider identity migration (integration)', () => {
     },
   );
 
+  it('reuses a nested cosmetic credit but imports a numbered instrumental separately', async () => {
+    const db = createDb(env);
+    const { track } = await importTrackFromCandidate(
+      db,
+      user.userId,
+      candidate({ provider: 'spotify', providerTrackId: 'sp-original' }),
+    );
+    const instrumental = await importTrackFromCandidate(
+      db,
+      user.userId,
+      candidate({
+        providerTrackId: 'sc-instrumental',
+        title: 'Levels (feat. Guest, Instrumental2024)',
+      }),
+    );
+    expect(instrumental.created).toBe(true);
+    expect(instrumental.track.id).not.toBe(track.id);
+    const cosmetic = await importTrackFromCandidate(
+      db,
+      user.userId,
+      candidate({ providerTrackId: 'sc-remaster', title: 'Levels (feat. Guest [2011 Remaster])' }),
+    );
+    expect(cosmetic.created).toBe(false);
+    expect(cosmetic.track.id).toBe(track.id);
+  });
+
   it('rechecks the actual recording on tracks with historical song keys', async () => {
     const db = createDb(env);
     const { track: legacyVariant } = await importTrackFromCandidate(

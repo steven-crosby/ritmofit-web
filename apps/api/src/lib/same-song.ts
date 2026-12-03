@@ -72,11 +72,20 @@ export function normalizeForMatch(raw: string): string {
     .replace(/(\p{Script=Latin})\p{M}+/gu, '$1')
     .toLowerCase()
     .normalize('NFC');
-  const withoutCredits = folded.replace(
-    /\(([^()]*)\)|\[([^\][]*)\]/g,
-    (group, parens?: string, brackets?: string) =>
-      isMatchAnnotation((parens ?? brackets ?? '').trim()) ? ' ' : group,
-  );
+  // Work from the innermost balanced pair out. A retained variant keeps its
+  // delimiters and prevents an enclosing feature credit from swallowing it.
+  let withoutCredits = folded;
+  let before: string;
+  do {
+    before = withoutCredits;
+    withoutCredits = before.replace(
+      /\(([^()[\]]*)\)|\[([^()[\]]*)\]/g,
+      (group, parens?: string, brackets?: string) => {
+        const label = (parens ?? brackets ?? '').trim();
+        return !label || isMatchAnnotation(label) ? ' ' : group;
+      },
+    );
+  } while (withoutCredits !== before);
   // Strip only consecutive cosmetic suffixes; preserve title segments and
   // variant labels to the left (e.g. "A - B - Live - 2004 Remaster").
   const segments = withoutCredits.trim().split(/\s[-–—]\s/);
@@ -95,8 +104,11 @@ function isMatchAnnotation(text: string): boolean {
   if (REMASTER_ANNOTATION.test(text)) return true;
   const credit = FEATURE_CREDIT.exec(text)?.[1];
   if (!credit || /\s[-–—]\s/.test(credit)) return false;
-  const words = credit.replace(MATCH_PUNCTUATION, ' ');
-  const compactWords = credit.replace(/[._-]+/g, '').replace(MATCH_PUNCTUATION, ' ');
+  // A catalog year or take number does not belong to the qualifier word.
+  // Fold numbers to separators here only; "Song 2" and "Song 3" stay distinct.
+  const labelWords = credit.replace(/\p{N}+/gu, ' ');
+  const words = labelWords.replace(MATCH_PUNCTUATION, ' ');
+  const compactWords = labelWords.replace(/[._-]+/g, '').replace(MATCH_PUNCTUATION, ' ');
   return (
     !RECORDING_QUALIFIER.test(words) &&
     !RECORDING_QUALIFIER.test(compactWords) &&
