@@ -59,6 +59,8 @@ describe('resolveTrackProvider', () => {
 
   it.each([
     'Levels — feat. Guest & Festival Mix',
+    'Levels (feat. Guest & FestivalMixHD)',
+    'Levels (feat. Guest & カラオケ)',
     'Levels (feat. Guest, 12 Inch)',
     'Levels (feat. Guest & Little Mix)',
     'Levels (Instrumental)',
@@ -98,7 +100,7 @@ describe('resolveTrackProvider', () => {
 
   it.each([
     'Levels (feat. P!nk)',
-    'Levels (feat. Guest, Jay-Z)',
+    'Levels (feat. Jay-Z)',
     'Levels [Remastered]',
     'Levels (2011 Remaster.)',
   ])('uses %s as a cosmetic match only when a literal recording is unavailable', async (title) => {
@@ -150,6 +152,29 @@ describe('resolveTrackProvider', () => {
       provider: 'soundcloud',
       candidate: credited,
     });
+  });
+
+  it('requires confirmation for conflicting featured performers, even when the lead artist and duration agree', async () => {
+    const original = { ...track, title: 'Levels (feat. Alice)', artist: 'Avicii feat. Alice' };
+    const different = candidate('soundcloud', {
+      title: 'Levels (feat. Bob)',
+      artist: 'Avicii feat. Bob',
+    });
+    const same = candidate('soundcloud', {
+      title: 'Levels [ft. Alice]',
+      artist: 'Avicii feat. Alice',
+      providerTrackId: 'other',
+    });
+    expect(
+      await resolveTrackProvider(original, ['soundcloud'], searchFrom({ soundcloud: [different] })),
+    ).toEqual({ kind: 'candidates', candidates: [different] });
+    expect(
+      await resolveTrackProvider(
+        original,
+        ['soundcloud'],
+        searchFrom({ soundcloud: [different, same] }),
+      ),
+    ).toEqual({ kind: 'match', provider: 'soundcloud', candidate: same });
   });
 
   it('requires confirmation when two distinct refs strongly match', async () => {

@@ -451,7 +451,7 @@ describe('SoundCloud provider identity migration (integration)', () => {
   it.each([
     ['Levels (feat. Guest, Instrumental2024)', 'Levels (feat. Guest [2011 Remaster])'],
     ['Levels — feat. Guest /12-inch Mix', 'Levels (2011 Remaster.)'],
-    ['Levels (feat. Guest Extended Club 12-inch Mix)', 'Levels (feat. Guest & P!nk)'],
+    ['Levels (feat. Guest Extended Club 12-inch Mix)', 'Levels (feat. P!nk)'],
   ])('imports %s separately and reuses the original for %s', async (variantTitle, creditTitle) => {
     const db = createDb(env);
     const { track } = await importTrackFromCandidate(
@@ -504,6 +504,31 @@ describe('SoundCloud provider identity migration (integration)', () => {
     expect(credited.created).toBe(false);
     expect(credited.track.id).toBe(original.track.id);
   });
+
+  it.each([
+    ['Levels (feat. Alice)', 'Avicii feat. Alice', 'Levels (feat. Bob)', 'Avicii feat. Bob'],
+    ['Levels', 'Avicii', 'Levels (feat. Guest & FestivalMixHD)', 'Avicii'],
+    ['Levels [Club Mix]', 'Avicii', 'Levels —feat. Club Mix', 'Avicii'],
+    ['Levels', 'Avicii', 'Levels (feat. Guest & カラオケ)', 'Avicii'],
+  ])(
+    'leaves %s untouched when resolving or importing %s from the other catalog',
+    async (title, artist, otherTitle, otherArtist) => {
+      const db = createDb(env);
+      const { track } = await importTrackFromCandidate(
+        db,
+        user.userId,
+        candidate({ provider: 'spotify', providerTrackId: 'sp-original', title, artist }),
+      );
+      const other = candidate({ title: otherTitle, artist: otherArtist });
+      const response = await resolveWithCatalog(user, track.id, [other]);
+      expect(await response.json()).toMatchObject({ resolved: false, candidates: [other] });
+      const before = await authed(user.cookie)(`/api/v1/tracks/${track.id}`);
+      expect(await before.json()).toEqual(track);
+      const imported = await importTrackFromCandidate(db, user.userId, other);
+      expect(imported.created).toBe(true);
+      expect(imported.track.id).not.toBe(track.id);
+    },
+  );
 
   it('rechecks the actual recording on tracks with historical song keys', async () => {
     const db = createDb(env);

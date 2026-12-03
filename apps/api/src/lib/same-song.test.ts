@@ -31,31 +31,22 @@ describe('normalizeForMatch', () => {
     expect(normalizeForMatch('Song (feat. Drake) [Remastered]')).toBe('song');
   });
   it.each([
-    'Levels (feat. Guest, Another Guest) [2004 Remaster]',
-    'Levels [ft. Guest & Another Guest] (Remastered)',
     'Levels (Remastered) — featuring Guest',
-    'Levels (feat. Mixwell & The Editors)',
-    'Levels [ft. Mixwell,The Editors]',
-    'Levels (featuring M.I.A. + DJ Stereohead)',
     'Levels (feat.Guest)',
     'Levels (feat. P!nk)',
-    'Levels (feat. Guest, Jay-Z)',
-    'Levels (feat. Guest, P!nk)',
-    'Levels (feat. will.i.am & P!nk)',
     'Levels (feat. A$AP Rocky)',
     'Levels (feat. AC/DC)',
-    'Levels (feat. Guest, ft. P!nk)',
     'Levels (feat. Guest [2011 Remaster])',
     'Levels [ft. Guest (feat. Another Guest) [2011 Remaster Version]]',
     'Levels [feat. 宇多田ヒカル (ft. Guest [Remastered])]',
     'Levels (feat. U2 [2011 Remaster])',
-    'Levels (feat. Clive & Olive)',
+    'Levels (feat. Clive)',
+    'Levels (feat. Olive)',
     'Levels [2011 Remaster Version]',
     'Levels (2011 Remaster.)',
     'Levels [Digitally Remastered!]',
     'Levels [2011 – Remaster…]',
     'Levels - Remastered Version 2011.',
-    'Levels [feat. T-Pain & AC/DC (2011 Remaster.)]',
     'Levels - feat.Guest - Digitally Remastered Version 2011',
   ])('drops safe featured credits and remasters from %s', (title) => {
     expect(normalizeForMatch(title)).toBe('levels');
@@ -197,6 +188,78 @@ describe('findSameSongMatch', () => {
       ).toBe('t1');
     },
   );
+
+  it.each([
+    ['Levels (feat. Alice)', 'Avicii feat. Alice', 'Levels (feat. Bob)', 'Avicii feat. Bob'],
+    ['Levels (feat. Alice)', 'Avicii', 'Levels ft. Bob', 'Avicii'],
+    ['Levels', 'Avicii feat. Alice', 'Levels', 'Avicii ft. Bob'],
+    ['Levels (feat. Alice)', 'Avicii', 'Levels', 'Avicii feat. Bob'],
+    ['Levels [feat. Alice]', 'Avicii feat. Bob', 'Levels [feat. Bob]', 'Avicii feat. Alice'],
+    ['Levels (feat. Alice)', 'Avicii ft. Alice', 'Levels (feat. Alice)', 'Avicii ft. Alice & Bob'],
+  ])(
+    'keeps incompatible credits for %s by %s and %s by %s separate',
+    (title, artist, incomingTitle, incomingArtist) => {
+      expect(
+        findSameSongMatch(candidate({ title: incomingTitle, artist: incomingArtist }), [
+          track({ title, artist }),
+        ]),
+      ).toBeNull();
+    },
+  );
+
+  it('matches equivalent performer sets across field placement, case, and featured-credit spelling', () => {
+    expect(
+      findSameSongMatch(candidate({ title: 'Levels [ft. ALICE]', artist: 'Avicii' }), [
+        track({ title: 'Levels', artist: 'Avicii (feat. Alice)' }),
+      ]),
+    ).toBe('t1');
+  });
+
+  it.each(['&', '+', ','])('keeps supplementary opaque clauses separate with %s', (sep) => {
+    const title = `Levels (feat. Guest ${sep} FestivalMixHD)`;
+    expect(findSameSongMatch(candidate({ title }), [track()])).toBeNull();
+    expect(
+      findSameSongMatch(candidate({ title, artist: 'Avicii (feat. FestivalMixHD)' }), [track()]),
+    ).toBe('t1');
+  });
+
+  it.each([
+    'Levels —feat. Festival Mix',
+    'Levels—feat. Festival Mix',
+    'Levels— feat. Festival Mix',
+    'Levels feat. Festival Mix',
+  ])('keeps an unresolved credit marker in %s distinct from a version annotation', (title) => {
+    expect(
+      findSameSongMatch(candidate({ title }), [track({ title: 'Levels (Festival Mix)' })]),
+    ).toBeNull();
+  });
+
+  it.each([
+    ['Levels (feat. Guest, Another Guest) [2004 Remaster]', 'Guest & Another Guest'],
+    ['Levels [ft. Guest & Another Guest] (Remastered)', 'Guest & Another Guest'],
+    ['Levels (feat. Mixwell & The Editors)', 'Mixwell & The Editors'],
+    ['Levels [ft. Mixwell,The Editors]', 'Mixwell & The Editors'],
+    ['Levels (featuring M.I.A. + DJ Stereohead)', 'M.I.A. & DJ Stereohead'],
+    ['Levels (feat. Guest, Jay-Z)', 'Guest & Jay-Z'],
+    ['Levels (feat. Guest, P!nk)', 'Guest & P!nk'],
+    ['Levels (feat. will.i.am & P!nk)', 'will.i.am & P!nk'],
+    ['Levels (feat. Guest, ft. P!nk)', 'Guest & P!nk'],
+    ['Levels [feat. T-Pain & AC/DC (2011 Remaster.)]', 'T-Pain & AC/DC'],
+    ['Levels (feat. Clive & Olive)', 'Clive & Olive'],
+  ])('corroborates the additional performers in %s through the artist field', (title, names) => {
+    expect(findSameSongMatch(candidate({ title }), [track()])).toBeNull();
+    expect(
+      findSameSongMatch(candidate({ title, artist: `Avicii (feat. ${names})` }), [track()]),
+    ).toBe('t1');
+  });
+
+  it('keeps unresolved artist metadata literal independently of a matching song title', () => {
+    expect(
+      findSameSongMatch(candidate({ artist: 'DJ —feat. Festival Mix' }), [
+        track({ artist: 'DJ feat. / Festival Mix' }),
+      ]),
+    ).toBeNull();
+  });
 
   it('avoids picking a library track when several are equally strong', () => {
     const a = track({ id: 'a' });

@@ -46,8 +46,6 @@ const FEATURE_PREFIX = /^(?:featuring|feat|ft)(?:\.\s*|\s+)/u;
 // artist metadata before it can be treated as a cosmetic credit.
 const RECORDING_TERM =
   /instrumental|karaoke|acoustic|a ?capp?ella|remaster|remix|bootleg|\b(?:live|mono|stereo|demo|cover|session|rework|reprise|edit|version|cut|extended|dub)\b|sped ?up|slowed(?: ?down| ?reverb)?/;
-const MIX_LABEL =
-  /(?:album|club|dance|dub|extended|original|radio|studio|vip|vocal)(?:edit|mix|version)|(?:mix|edit)(?:clean|dub|edit|extended|live|mix|radio|version)/;
 
 /**
  * The existing song key groups cosmetic and version labels into the same
@@ -69,6 +67,8 @@ export function normalizeForMatch(raw: string): string {
 
 function normalizedParts(raw: string, creditedArtists?: ReadonlySet<string>) {
   const folded = foldText(raw);
+  const performers = new Set<string>();
+  const cosmetic = (label: string) => isMatchAnnotation(label, performers, creditedArtists);
   // Work from the innermost balanced pair out. A retained variant keeps its
   // delimiters and prevents an enclosing feature credit from swallowing it.
   let withoutCredits = folded;
@@ -79,31 +79,25 @@ function normalizedParts(raw: string, creditedArtists?: ReadonlySet<string>) {
       /\(([^()[\]]*)\)|\[([^()[\]]*)\]/g,
       (group, parens?: string, brackets?: string) => {
         const label = (parens ?? brackets ?? '').trim();
-        return !label || isMatchAnnotation(label, creditedArtists) ? ' ' : group;
+        return !label || cosmetic(label) ? ' ' : group;
       },
     );
   } while (withoutCredits !== before);
   // Strip only consecutive cosmetic suffixes; preserve title segments and
   // variant labels to the left (e.g. "A - B - Live - 2004 Remaster").
   const segments = withoutCredits.trim().split(/\s[-–—]\s/);
-  while (
-    segments.length > 1 &&
-    isMatchAnnotation(segments[segments.length - 1]!.trim(), creditedArtists)
-  ) {
+  while (segments.length > 1 && cosmetic(segments[segments.length - 1]!.trim())) {
     segments.pop();
   }
-  const remaining = segments.join(' - ');
-  const key = remaining
-    .replace(/(?<![\p{L}\p{M}\p{N}])(?:featuring|feat|ft)\.?(?=\s+[\p{L}\p{N}])/gu, ' ')
-    .replace(MATCH_PUNCTUATION, ' ')
-    .trim()
-    .replace(/\s+/g, ' ');
-  // An unresolved feature clause cannot gain confidence just because its
-  // punctuation and "feat." disappear from the presentation key.
-  const unresolvedCredit = /(?:^|[([]|\s[-–—]\s)\s*(?:featuring|feat|ft)(?:\.\s*|\s+)/u.test(
-    remaining,
-  );
-  return { key, unresolvedCredit };
+  let remaining = segments.join(' - ');
+  // A provider may omit either space around a dash, or place a feature credit
+  // directly after the title. Only remove a feature marker with its parsed
+  // credit; an unrecognized clause cannot match a version label by punctuation.
+  const marker = /(?<![\p{L}\p{M}\p{N}])(?:featuring|feat|ft)(?:\.\s*|\s+)/u.exec(remaining);
+  const unresolvedCredit = marker !== null && !cosmetic(remaining.slice(marker.index));
+  if (marker && !unresolvedCredit) remaining = remaining.slice(0, marker.index);
+  const key = remaining.replace(MATCH_PUNCTUATION, ' ').trim().replace(/\s+/g, ' ');
+  return { key, performers, unresolvedCredit };
 }
 
 function foldText(text: string): string {
@@ -137,17 +131,21 @@ function artistNames(artistField: string): Set<string> {
   );
 }
 
-function normalizedArtist(artistField: string, credits: Set<string>): string {
+function normalizedArtist(artistField: string, credits: Set<string>) {
   // Bare "A feat. B" and "A (feat. B)" both explicitly credit B. Preserve
   // joint artist billing such as "A & B" for the artist-identity comparison.
   const grouped = artistField.replace(
     /\s+((?:featuring|feat|ft)(?:\.\s*|\s+)[^()[\]]+)$/iu,
     ' ($1)',
   );
-  return normalizedParts(grouped, credits).key;
+  return normalizedParts(grouped, credits);
 }
 
-function isMatchAnnotation(text: string, creditedArtists?: ReadonlySet<string>): boolean {
+function isMatchAnnotation(
+  text: string,
+  performers: Set<string>,
+  creditedArtists?: ReadonlySet<string>,
+): boolean {
   // Match the full sequence of words: terminal punctuation or a separator in
   // "2011 – Remaster." is cosmetic, but "2011 Remaster – Club Mix" is not.
   const annotationWords = text.replace(MATCH_PUNCTUATION, ' ').trim();
@@ -158,23 +156,14 @@ function isMatchAnnotation(text: string, creditedArtists?: ReadonlySet<string>):
   // These delimiters introduce another clause even if only one side has
   // whitespace. Handle tight hyphenated and abbreviated names below.
   if (/[()[\];:|–—\\]|\s[-/]|[-/]\s/.test(credit)) return false;
-  return credit.split(/[,+]/).every((clause, index) => {
-    const introduced = FEATURE_PREFIX.test(clause.trim());
-    const named = clause.trim().replace(FEATURE_PREFIX, '');
-    // Comma or plus may introduce a compact, unsegmented version label.
-    // A delimited name (Jay-Z, M.I.A., P!nk) has separate word evidence.
-    if (
-      index > 0 &&
-      !introduced &&
-      !creditedArtists?.has(named) &&
-      !/[\s&]/u.test(named) &&
-      !/^\p{L}+(?:[-'’!.]\p{L}+)+\.?$/u.test(named)
-    )
-      return false;
-    return named
-      .split('&')
-      .every((artist, n) => isArtistName(artist.trim(), index > 0 || n > 0, creditedArtists));
-  });
+  const names = credit
+    .split(/[,+&]/)
+    .map((clause) => clause.trim().replace(FEATURE_PREFIX, '').replace(/\s+/g, ' '));
+  // Any supplementary clause can be a production label. Do not infer an
+  // artist from punctuation, word count, casing, script, or choice of joiner.
+  const safe = names.every((name, index) => isArtistName(name, index > 0, creditedArtists));
+  if (safe) for (const name of names) performers.add(name);
+  return safe;
 }
 
 function isArtistName(
@@ -182,25 +171,23 @@ function isArtistName(
   extra: boolean,
   creditedArtists?: ReadonlySet<string>,
 ): boolean {
-  // A tight slash can be part of an abbreviated name like AC/DC. An
-  // unintroduced phrase on the other side of a slash is not a reliable credit.
-  if (artist.includes('/') && !/^[\p{L}]{1,3}\/[\p{L}]{1,3}$/u.test(artist)) return false;
+  if (!artist) return false;
+  if (creditedArtists?.has(artist)) return true;
+  if (extra) return false;
+  // A single explicitly introduced, ordinary performer name is cosmetic.
+  // Treat compound recording terms and physical formats as ambiguous even
+  // when a catalog runs their words together or separates them with dots.
+  if (artist.includes('/') && !/^\p{L}{1,3}\/\p{L}{1,3}$/u.test(artist)) return false;
   if (!/^[\p{L}\p{M}\p{N}\s.!?$*'’_/@-]+$/u.test(artist)) return false;
   const words = artist.replace(/[^\p{L}\p{M}]+/gu, ' ').trim();
   const compact = words.replace(/ /g, '');
-  if (!words) return false;
-  // "Festival Mix" and "Little Mix" have the same shape. Position, casing
-  // and an explicit "feat." do not establish which meaning a catalog uses.
-  const numberLedWord = /(?<![\p{L}\p{M}\p{N}])\p{N}/u.test(artist);
-  const couldDescribeRecording =
-    numberLedWord ||
-    /\bmix\b/.test(words) ||
-    (extra && /^(?:live|demo|mono|stereo)/.test(words)) ||
-    /\p{L}(?:mix|edit|version)\b/u.test(words) ||
-    RECORDING_TERM.test(words) ||
-    RECORDING_TERM.test(compact) ||
-    MIX_LABEL.test(compact);
-  return !couldDescribeRecording || creditedArtists?.has(artist.replace(/\s+/g, ' ')) === true;
+  return (
+    words.length > 0 &&
+    !/(?<![\p{L}\p{M}\p{N}])\p{N}/u.test(artist) &&
+    !/mix|edit|version/.test(compact) &&
+    !RECORDING_TERM.test(words) &&
+    !RECORDING_TERM.test(compact)
+  );
 }
 
 function normalizeSongKeyPart(raw: string): string {
@@ -246,16 +233,25 @@ export function findSameSongMatch(
 
 type Recording = Pick<MatchCandidate, 'title' | 'artist' | 'durationMs'>;
 
+function knownPerformersAgree(a: Set<string>, b: Set<string>): boolean {
+  return !a.size || !b.size || (a.size === b.size && [...a].every((name) => b.has(name)));
+}
+
+function identity(recording: Recording) {
+  const credits = artistNames(recording.artist);
+  const title = normalizedParts(recording.title, credits);
+  const artist = normalizedArtist(recording.artist, credits);
+  return { title, artist, performers: new Set([...title.performers, ...artist.performers]) };
+}
+
 /** Prefer unchanged recording text over a cosmetic credit or remaster. Within
  * either tier every duration-compatible candidate is equally strong. */
 export function bestRecordingMatches<T extends Recording>(
   recording: Recording,
   candidates: T[],
 ): T[] {
-  const credits = artistNames(recording.artist);
-  const title = normalizedParts(recording.title, credits);
-  const artist = normalizedArtist(recording.artist, credits);
-  if (!title.key || !artist) return [];
+  const source = identity(recording);
+  if (!source.title.key || !source.artist.key) return [];
   const compatible = candidates.filter((c) =>
     durationsCompatible(c.durationMs, recording.durationMs),
   );
@@ -268,10 +264,23 @@ export function bestRecordingMatches<T extends Recording>(
   );
   if (exact.length) return exact;
   return compatible.filter((c) => {
-    const otherCredits = artistNames(c.artist);
-    const otherTitle = normalizedParts(c.title, otherCredits);
-    if ((title.unresolvedCredit || otherTitle.unresolvedCredit) && literal(c.title) !== exactTitle)
+    const other = identity(c);
+    if (
+      (source.title.unresolvedCredit || other.title.unresolvedCredit) &&
+      literal(c.title) !== exactTitle
+    )
       return false;
-    return otherTitle.key === title.key && normalizedArtist(c.artist, otherCredits) === artist;
+    if (
+      (source.artist.unresolvedCredit || other.artist.unresolvedCredit) &&
+      literal(c.artist) !== exactArtist
+    )
+      return false;
+    return (
+      other.title.key === source.title.key &&
+      other.artist.key === source.artist.key &&
+      knownPerformersAgree(source.title.performers, other.title.performers) &&
+      knownPerformersAgree(source.artist.performers, other.artist.performers) &&
+      knownPerformersAgree(source.performers, other.performers)
+    );
   });
 }
