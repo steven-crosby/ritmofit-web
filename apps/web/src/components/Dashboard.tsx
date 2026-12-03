@@ -412,15 +412,6 @@ export function Dashboard({
   const libraryRef = useRef<ClassesHome>(null);
   const copyRequest = useRef<object | null>(null);
   const [copyBusy, setCopyBusy] = useState(false);
-  useLayoutEffect(() => {
-    account.active = true;
-    setCopyBusy(false);
-    return () => {
-      copyRequest.current = null;
-      account.active = false;
-      listRequest.current = { cursor: null };
-    };
-  }, [account]);
   const [live, setLive] = useState<RunPayload | null>(null);
   useEffect(() => setLiveActive(live != null), [live]);
   useEffect(() => () => setLiveActive(false), []);
@@ -447,6 +438,16 @@ export function Dashboard({
     playlists: ProviderPlaylistSummary[];
     playlistId: string;
   } | null>(null);
+  useLayoutEffect(() => {
+    account.active = true;
+    setCopyBusy(false);
+    setPlaylistBrowse(null);
+    return () => {
+      copyRequest.current = null;
+      account.active = false;
+      listRequest.current = { cursor: null };
+    };
+  }, [account]);
   const [onboardingVideoOpen, setOnboardingVideoOpen] = useState(false);
   const [oauthResult, setOauthResult] = useState<{ connected?: string; error?: string } | null>(
     null,
@@ -471,6 +472,7 @@ export function Dashboard({
 
   const loadClassPage = useCallback(
     async (append = false) => {
+      if (!account.active) return;
       if (!append) {
         listRequest.current = { cursor: null, tag: activeTagRef.current ?? undefined };
         setHasMoreClasses(false);
@@ -521,12 +523,13 @@ export function Dashboard({
   // Switch the server-side tag filter (null clears it) and reload from page 1.
   const applyTagFilter = useCallback(
     async (tag: string | null) => {
+      if (!account.active) return;
       activeTagRef.current = tag;
       setActiveTag(tag);
       setListStatus('loading');
       await loadClassPage();
     },
-    [loadClassPage],
+    [account, loadClassPage],
   );
 
   useEffect(() => {
@@ -718,6 +721,14 @@ export function Dashboard({
     },
     [loadDetail, noteClassOpened],
   );
+
+  const refreshAfterTrackChange = () => {
+    if (!account.active || !workspaceOwner) return;
+    // The write can outlive this workspace, so invalidate older library reads
+    // before the presentation-owned detail refresh has a chance to settle.
+    account.revision++;
+    void loadDetail(workspaceOwner.classId, { silent: true, owner: workspaceOwner });
+  };
 
   const openFromLibrary = (cls: ClassWithAccess, preferAddMusic = false) => {
     builderEntry.current = { classId: cls.id, preferAddMusic };
@@ -1102,10 +1113,19 @@ export function Dashboard({
         confirmOnly,
         songBlocks,
       });
-      setError(result.error);
+      if (account.active) setError(result.error);
       return session.entries.filter((e) => !e.added).map((e) => e.candidate);
     },
-    [],
+    [account],
+  );
+
+  const createClassForMusicImport = useCallback(
+    async (title: string, template: ClassTemplate) => {
+      const cls = await createClass({ title, template });
+      await applyTagFilter(null);
+      return cls;
+    },
+    [applyTagFilter],
   );
 
   /** Keep source occurrences through partial resolution and ambiguous commits. */
@@ -1122,8 +1142,8 @@ export function Dashboard({
           'No tracks found in this playlist. Choose another playlist to start a class.',
         );
       }
-      const cls = await createClass({ title: playlistName, template });
-      await applyTagFilter(null);
+      const cls = await createClassForMusicImport(playlistName, template);
+      if (!account.active) return;
       const session = createOrderedImport(
         tracks,
         `ritmo-import:${cls.id}:class:${provider}:${playlistId}`,
@@ -1138,6 +1158,7 @@ export function Dashboard({
         coverImageUrl: null,
       };
       const failed = await importCollectionTracks(cls.id, session, false, true);
+      if (!account.active) return;
       setImportResult({
         classId: cls.id,
         classTitle: cls.title,
@@ -1152,7 +1173,7 @@ export function Dashboard({
       setDestination('classes');
       await openClass({ ...cls, accessLevel: 'owner' });
     },
-    [applyTagFilter, importCollectionTracks, openClass],
+    [account, createClassForMusicImport, importCollectionTracks, openClass],
   );
 
   /**
@@ -1168,10 +1189,11 @@ export function Dashboard({
       template: ClassTemplate,
       songBlocks = false,
     ) => {
-      const cls = await createClass({ title, template });
-      await applyTagFilter(null);
+      const cls = await createClassForMusicImport(title, template);
+      if (!account.active) return;
       const session = createOrderedImport(tracks);
       const failed = await importCollectionTracks(cls.id, session, false, songBlocks);
+      if (!account.active) return;
       setImportResult({
         classId: cls.id,
         classTitle: cls.title,
@@ -1184,7 +1206,7 @@ export function Dashboard({
       setDestination('classes');
       await openClass({ ...cls, accessLevel: 'owner' });
     },
-    [applyTagFilter, importCollectionTracks, openClass],
+    [account, createClassForMusicImport, importCollectionTracks, openClass],
   );
 
   const retryFailedImport = useCallback(async () => {
@@ -1550,20 +1572,9 @@ export function Dashboard({
                     tracks={detail.tracks}
                     payload={detail.payload}
                     onError={setError}
-                    onTrackChanged={() =>
-                      void loadDetail(selected.id, { silent: true, owner: workspaceOwner })
-                    }
-                    onTrackAdded={() =>
-                      void loadDetail(selected.id, { silent: true, owner: workspaceOwner })
-                    }
+                    onTrackChanged={refreshAfterTrackChange}
                     onChoreographyChanged={() =>
                       loadDetail(selected.id, { silent: true, owner: workspaceOwner })
-                    }
-                    onReordered={() =>
-                      void loadDetail(selected.id, { silent: true, owner: workspaceOwner })
-                    }
-                    onTrackRemoved={() =>
-                      void loadDetail(selected.id, { silent: true, owner: workspaceOwner })
                     }
                     onRun={() => runClass(selected.id)}
                     onClassUpdated={applyClassUpdate}
@@ -4663,10 +4674,7 @@ function ClassWorkspace({
   payload,
   onError,
   onTrackChanged,
-  onTrackAdded,
   onChoreographyChanged,
-  onReordered,
-  onTrackRemoved,
   onRun,
   onClassUpdated,
   onClassDeleted,
@@ -4680,17 +4688,10 @@ function ClassWorkspace({
   tracks: ClassTrack[];
   payload: RunPayload | null;
   onError: (msg: string | null) => void;
+  /** Refresh after track changes without unmounting the list or inspector. */
   onTrackChanged: () => void;
-  onTrackAdded: (classTrackId: string) => void;
   /** Silent refresh after cue/move mutations so inspector focus stays in place. */
   onChoreographyChanged: () => Promise<RunPayload | null | undefined>;
-  /** Refresh after a reorder without the loading mask, so the track list stays
-   *  mounted (grip focus + the reorder announcement survive). */
-  onReordered: () => void;
-  /** Refresh after a track removal without the loading mask — same reason as
-   *  `onReordered`: the workspace must stay mounted so focus can return to the
-   *  nearest remaining track's row instead of falling to <body>. */
-  onTrackRemoved: () => void;
   onRun: () => void;
   onClassUpdated: (cls: Class) => void;
   onClassDeleted: (classId: string) => void;
@@ -4920,18 +4921,15 @@ function ClassWorkspace({
   };
   const handleMusicAdded = (id?: string) => {
     if (assigningPlanBlock) {
-      if (id) onTrackAdded(id);
-      else onTrackChanged();
+      onTrackChanged();
       continuePlanAfterAdd();
       return;
     }
     if (id) {
       setSelectedTrackId(id);
       setPendingRowFocus(id);
-      onTrackAdded(id);
-    } else {
-      onTrackChanged();
     }
+    onTrackChanged();
     revealAssignedBlock(assigningPlanBlockId);
   };
   const revealAssignedBlock = (blockId: string | null) => {
@@ -5209,7 +5207,7 @@ function ClassWorkspace({
                 canReorder={canEdit && !isFree}
                 selectedTrackId={selectedTrackId}
                 onSelect={(id) => setSelectedTrackId((cur) => (cur === id ? null : id))}
-                onReordered={onReordered}
+                onReordered={onTrackChanged}
               />
             ) : (
               <ol className="flex flex-col gap-2">
@@ -5263,10 +5261,8 @@ function ClassWorkspace({
                   setPendingRowFocus(focusAnchorAfterRemoving(selectedTrackId));
                 }
                 setSelectedTrackId(null);
-                // Silent refresh (not onTrackChanged) so the workspace stays mounted
-                // and the focus-restoration effect above can run — a non-silent reload
-                // would swap in the "Loading class…" mask and drop focus to <body>.
-                onTrackRemoved();
+                // Keep the workspace mounted so focus can return to a surviving row.
+                onTrackChanged();
               }}
               onOpenSongsByMove={onOpenSongsByMove}
             />

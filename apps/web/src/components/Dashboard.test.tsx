@@ -1195,6 +1195,62 @@ describe('Dashboard class library states', () => {
     expect(api.importClassTracks).toHaveBeenCalledTimes(2);
   });
 
+  it('ignores a previous account’s delayed class creation from a Music playlist', async () => {
+    const current = makeClass('Current ride', 'owner', 'another');
+    const creation = deferred<Awaited<ReturnType<typeof api.createClass>>>();
+    const loading = deferred<ClassListPage>();
+    vi.mocked(api.listClasses)
+      .mockResolvedValueOnce(page([]))
+      .mockReturnValueOnce(loading.promise)
+      .mockResolvedValue(page([current]));
+    vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection()]);
+    vi.mocked(api.listPlaylists).mockResolvedValue([
+      {
+        provider: 'spotify',
+        playlistId: 'late',
+        providerUri: null,
+        name: 'Late playlist',
+        ownerName: null,
+        trackCount: 1,
+        coverImageUrl: null,
+      },
+    ]);
+    vi.mocked(api.listPlaylistTracks).mockResolvedValue([
+      {
+        provider: 'spotify',
+        providerTrackId: 'song',
+        providerUri: null,
+        title: 'Track',
+        artist: 'Instructor',
+        durationMs: 180_000,
+        albumArtUrl: null,
+      },
+    ]);
+    vi.mocked(api.createClass).mockReturnValueOnce(creation.promise);
+    vi.mocked(api.importTrack).mockResolvedValue({ id: 'imported' } as Awaited<
+      ReturnType<typeof api.importTrack>
+    >);
+    vi.mocked(api.listClassTracks).mockResolvedValue([]);
+    vi.mocked(api.getRunPayload).mockRejectedValue(new Error('no payload'));
+
+    const view = renderDashboard();
+    fireEvent.click(screen.getByRole('button', { name: 'Music' }));
+    await openSavedPlaylist('Spotify', 'Late playlist');
+    fireEvent.click(await screen.findByRole('button', { name: 'Start class from Late playlist' }));
+    await waitFor(() => expect(api.createClass).toHaveBeenCalledTimes(1));
+    view.rerender(<Dashboard userId="another" userName="Other" />);
+    await waitFor(() => expect(api.listClasses).toHaveBeenCalledTimes(2));
+
+    await act(async () => creation.resolve(makeClass('Late playlist')));
+    await act(async () => loading.resolve(page([current])));
+
+    expect(api.listClasses).toHaveBeenCalledTimes(2);
+    expect(api.importTrack).not.toHaveBeenCalled();
+    expect(screen.queryByRole('region', { name: 'Class builder' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Classes' }));
+    expect(screen.getByRole('button', { name: classRowName('Current ride') })).toBeTruthy();
+  });
+
   it('describes a response-lost Music playlist import as unconfirmed and confirms its exact operation', async () => {
     const tracks = ['One', 'Two'].map((title) => ({
       provider: 'apple_music' as const,
@@ -3376,6 +3432,48 @@ describe('Dashboard class detail', () => {
       await screen.findByRole('button', { name: 'Stale card Cycle · 2 tracks · 7:00' }),
     ).toBeTruthy();
     expect(screen.queryByRole('navigation', { name: 'Class chooser' })).toBeNull();
+  });
+
+  it('keeps a saved track in the Classes card when Builder closes before its refresh', async () => {
+    const source = makeClass('Original ride');
+    const copy = { ...makeClass('Copy of Original ride'), lastOpenedAt: 5_000 };
+    const fresh = { ...copy, trackCount: 1, totalDurationMs: 180_000 };
+    const first = deferred<ClassListPage>();
+    const stale = deferred<ClassListPage>();
+    const detail = deferred<ClassTrack[]>();
+    const track = { ...makeClassTrack('added-track', 0), classId: copy.id };
+    vi.mocked(api.copyClass).mockResolvedValue(copy);
+    vi.mocked(api.markClassOpened).mockResolvedValue(copy);
+    vi.mocked(api.addTrack).mockResolvedValue(track);
+    vi.mocked(api.listClassTracks).mockResolvedValueOnce([]).mockReturnValueOnce(detail.promise);
+    vi.mocked(api.getRunPayload).mockRejectedValue(new Error('no payload'));
+    vi.mocked(api.listClasses)
+      .mockResolvedValueOnce(page([source]))
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(stale.promise)
+      .mockResolvedValue(page([source, fresh]));
+    renderDashboard();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions — Original ride' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicate — Original ride' }));
+    await screen.findByRole('heading', { name: copy.title });
+    await act(async () => first.resolve(page([source, copy])));
+    await waitFor(() => expect(api.listClasses).toHaveBeenCalledTimes(3));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Manual track' }));
+    fireEvent.change(await screen.findByLabelText('Track title'), {
+      target: { value: 'New song' },
+    });
+    fireEvent.change(screen.getByLabelText('Track artist'), { target: { value: 'Instructor' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add track' }));
+    await waitFor(() => expect(api.listClassTracks).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+    await act(async () => stale.resolve(page([source, copy])));
+
+    const name = 'Copy of Original ride Cycle · 1 track · 3:00';
+    expect(await screen.findByRole('button', { name })).toBeTruthy();
+    await act(async () => detail.resolve([track]));
+    expect(screen.getByRole('button', { name })).toBeTruthy();
   });
 
   it('submits manually added track durations as parsed minutes and seconds', async () => {

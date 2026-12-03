@@ -13,8 +13,8 @@
     "Keyboard checks prove changed Classes navigation at desktop and phone widths.",
     "A Builder rename stays saved in the Classes list when a page read began before the rename.",
     "An empty class opens with focus on Add a playlist when Builder retains focus. If the instructor tabs to Music while details load, the Builder leaves focus on Music.",
-    "Builder card aggregates survive a delayed library page after adding a track to a duplicate.",
-    "A prior account’s delayed Delete completion leaves the current account’s library request intact.",
+    "Builder card aggregates survive a delayed library page after adding a track to a duplicate, including when Builder closes before details refresh.",
+    "A previous account’s delayed Delete or Music class creation leaves the current account’s library request intact.",
     "A delayed scaffold plan preserves focus moved to Music and ordinary template creation focuses its first Choose music action."
   ],
   "nextAction": null,
@@ -216,6 +216,12 @@
       "kind": "test",
       "ref": "e2e/classes-navigation.spec.ts",
       "summary": "The track-add and delayed scaffold regressions both failed on d73fbb28 at 1440 and 390 pixels. The Neo build with the fixes passed all 20 focused Chromium cases across both widths, including the earlier rename and empty-class focus cases, regular Builder landing, delayed open timestamps, and replacement-page cursor recovery. The entry used 179,996 of 180,000 gzip bytes. Typechecking, lint and formatting passed.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "On 4bd55226 the copy card displayed zero after an acknowledged track save while its detail read was still pending. A delayed Music playlist class creation from the old account also replaced the receiving account’s pending page. Both focused regressions passed with the fix. Seven related cases passed for card aggregates, account ownership, Music import retries and Builder transitions. The Neo web build and typecheck passed with 179,975 of 180,000 gzip bytes. Targeted lint and formatting passed.",
       "checkedOn": "2026-12-03"
     }
   ],
