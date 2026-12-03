@@ -2880,7 +2880,9 @@ function MusicWorkspace({
             ref={(heading) => {
               if (heading && focusHeading.current) {
                 focusHeading.current = false;
-                heading.focus();
+                heading.focus({ preventScroll: true });
+                // Enter below the sticky navigation even in a short, zoomed viewport.
+                heading.scrollIntoView?.({ block: 'end' });
               }
             }}
             tabIndex={-1}

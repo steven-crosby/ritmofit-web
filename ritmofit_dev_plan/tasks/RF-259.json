@@ -116,6 +116,12 @@
       "ref": "e2e/classes-navigation.spec.ts",
       "summary": "A delayed second page displaced the class whose Rehearsal action held focus. The previous menu disappeared. The class now retains its open action through the shelf move, can open Rehearsal with Enter and restores focus on dismissal. Component coverage exercises moves in both directions and a user who leaves the menu. Create → Import a playlist focuses the Music library heading, and entering Music from the main navigation preserves its own focus.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "At 390 × 180 and scrollY 155, importing a playlist on the Neo previously focused a heading hidden at y=4.5–40.5 behind the toolbar ending at y=111. After the fix, the entire focused heading occupied y=143.5–179.5 and a center hit test returned the heading. The test also checks the regular desktop and phone viewports and ordinary Music navigation.",
+      "checkedOn": "2026-12-03"
     }
   ],
   "resolution": "Classes keeps each class in one shelf, preserves the Jump back in cap and QA filter, and includes visible text in control names. Toolbars scroll with the page when space is short. Keyboard and pointer menu actions work through mixed input and class deletion. When a library update removes the focused control, the resulting shelf, loading or recovery view receives focus. Surviving controls retain focus.",

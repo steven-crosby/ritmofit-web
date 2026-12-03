@@ -378,16 +378,30 @@ test('short Classes viewports keep Create actions reachable with keyboard and po
   await page.keyboard.press('Escape');
   await expect(actions).toBeFocused();
 
-  await page.setViewportSize(originalViewport);
-  await create.focus();
-  await page.keyboard.press('Enter');
-  await tabTo(page, importer, tabKey);
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Your library' })).toBeFocused();
   const nav = page.getByRole('navigation');
   const music = nav.getByRole('button', { name: 'Music', exact: true });
-  await nav.getByRole('button', { name: 'Classes', exact: true }).focus();
-  await page.keyboard.press('Enter');
+  const heading = page.getByRole('heading', { name: 'Your library' });
+  for (const viewport of [{ width: 390, height: 180 }, originalViewport]) {
+    await page.setViewportSize(viewport);
+    await create.focus();
+    await page.keyboard.press('Enter');
+    await tabTo(page, importer, tabKey);
+    if (viewport.height === 180) {
+      await page.evaluate(() => window.scrollTo(0, 155));
+      await expectBelowToolbars(importer, appToolbar(page));
+      await expect
+        .poll(() => importer.evaluate((el) => el.getBoundingClientRect().bottom))
+        .toBeLessThanOrEqual(180);
+    }
+    await page.keyboard.press('Enter');
+    await expect(heading).toBeFocused();
+    await expectBelowToolbars(heading, appToolbar(page));
+    await expect
+      .poll(() => heading.evaluate((el) => el.getBoundingClientRect().bottom))
+      .toBeLessThanOrEqual(viewport.height);
+    await nav.getByRole('button', { name: 'Classes', exact: true }).focus();
+    await page.keyboard.press('Enter');
+  }
   await music.focus();
   await page.keyboard.press('Enter');
   await expect(music).toBeFocused();
