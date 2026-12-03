@@ -16,6 +16,8 @@ import {
   restoreOrderedImport,
   reconcileOrderedImport,
   preserveImportArrangement,
+  providerTrackKey,
+  providerTrackKeysFromRun,
   pendingOrderedImports,
   runOrderedImport,
   URL_IMPORT_PREFIX,
@@ -33,6 +35,7 @@ import {
 } from '@ritmofit/shared';
 import {
   addTrack,
+  getRunPayload,
   importPlaylist,
   listPlaylistTracks,
   listPlaylists,
@@ -75,28 +78,6 @@ type Mode = 'search' | 'likes' | 'saved_playlists' | 'playlist';
 
 const EMPTY_PROVIDER_TRACK_KEYS: ReadonlySet<string> = new Set();
 const urlImportAttempts = new Map<string, Promise<boolean>>();
-
-/** Class membership key. Duplicate checks use songs already on the run payload. */
-export function providerTrackKey(provider: string, providerTrackId: string): string {
-  return `${provider}:${providerTrackId}`;
-}
-
-export function providerTrackKeysFromRun(
-  tracks:
-    | readonly {
-        providerRefs?: readonly { provider: string; providerTrackId: string }[];
-      }[]
-    | null
-    | undefined,
-): ReadonlySet<string> {
-  const keys = new Set<string>();
-  for (const entry of tracks ?? []) {
-    for (const ref of entry.providerRefs ?? []) {
-      keys.add(providerTrackKey(ref.provider, ref.providerTrackId));
-    }
-  }
-  return keys;
-}
 
 /**
  * A concise, screen-reader-only summary of the current browse outcome — mirrored
@@ -223,6 +204,7 @@ export function TrackSearch({
   requestedMode = null,
   requestedModeKey = 0,
   existingProviderTrackKeys = EMPTY_PROVIDER_TRACK_KEYS,
+  pickerRef,
 }: {
   classId: string;
   planBlockId?: string | null;
@@ -247,6 +229,7 @@ export function TrackSearch({
    * Empty when playback details are unavailable — no extra fetch.
    */
   existingProviderTrackKeys?: ReadonlySet<string>;
+  pickerRef?: (panel: HTMLDivElement | null) => void;
 }) {
   const [provider, setProvider] = useState<Provider>(DEFAULT_PROVIDER);
   const [mode, setMode] = useState<Mode>(requestedMode && !planBlockId ? requestedMode : 'search');
@@ -289,7 +272,8 @@ export function TrackSearch({
     url: string;
     generation: number;
     preview: PlaylistPreviewResponse;
-    committed?: Set<string>;
+    membership: ReadonlySet<string>;
+    replaceSelection: boolean;
   } | null>(null);
   const [savedSongPicker, setSavedSongPicker] = useState(false);
   const [savedPlaylists, setSavedPlaylists] = useState<ProviderPlaylistSummary[] | null>(null);
@@ -820,7 +804,7 @@ export function TrackSearch({
         finished = await attempt;
       }
       if (finished && isCurrent()) {
-        // Keep a late success for explicit selection while membership may be stale.
+        // Keep a dismissed completion until the same URL can be reviewed again.
         if (attempt) clearOrderedImport(storageKey);
         // The field stays editable while checking. Clear only the submitted draft.
         if (revision === playlistUrlRevision.current) setPlaylistUrl('');
@@ -868,20 +852,21 @@ export function TrackSearch({
           reloadSpotifyConnectionSnapshot();
         }
         if (!isCurrent()) return;
+        // A receipt records the write, and the Builder may still be refreshing.
+        // Use the Worker's current placements for both selection and row labels.
+        const membership = providerTrackKeysFromRun((await getRunPayload(classId)).tracks);
+        if (!isCurrent()) return;
         const hasDuplicate = preview.occurrences.some((occurrence) =>
-          trackAlreadyInClass(occurrence.provider, occurrence.providerTrackId),
+          membership.has(providerTrackKey(occurrence.provider, occurrence.providerTrackId)),
         );
-        const review = fresh || saved?.completed;
-        if (review || preview.occurrences.length > PLAYLIST_SONG_BLOCK_CAP || hasDuplicate) {
-          const committed = review
-            ? new Set(
-                saved?.entries
-                  .filter((entry) => entry.added)
-                  .map((entry) => candidateKey(entry.candidate)),
-              )
-            : undefined;
+        if (
+          fresh ||
+          saved?.completed ||
+          preview.occurrences.length > PLAYLIST_SONG_BLOCK_CAP ||
+          hasDuplicate
+        ) {
           if (revision === playlistUrlRevision.current) {
-            setUrlPreview({ url, generation, preview, committed });
+            setUrlPreview({ url, generation, preview, membership, replaceSelection: fresh });
             if (fresh) setReviewKey(urlImportKey(url));
           }
           return;
@@ -898,7 +883,7 @@ export function TrackSearch({
     const chosen = preview.occurrences.filter((occurrence) =>
       ids.includes(`${occurrence.providerTrackId}:${occurrence.index}`),
     );
-    await runUrlImport(url, async () => createUrlImport(url, chosen), !!urlPreview.committed);
+    await runUrlImport(url, async () => createUrlImport(url, chosen), urlPreview.replaceSelection);
   };
 
   // Screen-reader summary of the browse outcome — see browseAnnouncement.
@@ -999,7 +984,7 @@ export function TrackSearch({
       : null;
 
   return (
-    <div className="flex flex-col gap-2 border-t border-interactive/20 pt-4">
+    <div ref={pickerRef} className="flex flex-col gap-2 border-t border-interactive/20 pt-4">
       <p className="font-ui text-xs uppercase tracking-wide text-text-tertiary">Add a track</p>
 
       {/* Provider picker — SoundCloud first; cyan is the only "interactive" color. */}
@@ -1605,10 +1590,9 @@ export function TrackSearch({
             title: occurrence.title.trim() || `Song ${occurrence.index + 1}`,
             artist: occurrence.artist.trim() || 'Unknown artist',
             durationMs: occurrence.durationMs,
-            alreadyInClass:
-              urlPreview.committed?.has(
-                providerTrackKey(occurrence.provider, occurrence.providerTrackId),
-              ) || trackAlreadyInClass(occurrence.provider, occurrence.providerTrackId),
+            alreadyInClass: urlPreview.membership.has(
+              providerTrackKey(occurrence.provider, occurrence.providerTrackId),
+            ),
           }))}
           onCancel={() => setUrlPreview(null)}
           onConfirm={(ids) => void confirmUrlPreview(ids)}

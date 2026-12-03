@@ -3220,7 +3220,7 @@ describe('Dashboard class detail', () => {
 
     const region = await screen.findByRole('region', { name: /Add music to Sunset climb/ });
     expect(
-      within(region).getByRole('button', { name: 'Import Playlist URL', pressed: true }),
+      await within(region).findByRole('button', { name: 'Import Playlist URL', pressed: true }),
     ).toBeTruthy();
     expect(screen.getAllByRole('button', { name: 'Add a playlist' })).toHaveLength(1);
   });
@@ -5068,7 +5068,7 @@ describe('Dashboard plan-first next step', () => {
     const picker = await within(destCard as HTMLElement).findByRole('region', {
       name: /Choose music for Block 1 · Arrive/,
     });
-    expect(within(picker).getByLabelText('Track destination').textContent).toMatch(
+    expect((await within(picker).findByLabelText('Track destination')).textContent).toMatch(
       /Block 1 · Arrive/,
     );
     expect(scrollIntoView).toHaveBeenCalled();
@@ -5099,7 +5099,7 @@ describe('Dashboard plan-first next step', () => {
     fireEvent.click(open);
     const region = await screen.findByRole('region', { name: /Add music to Plan ride/ });
     expect(
-      within(region).getByRole('button', { name: 'Import Playlist URL', pressed: true }),
+      await within(region).findByRole('button', { name: 'Import Playlist URL', pressed: true }),
     ).toBeTruthy();
     expect(within(region).getByLabelText('Playlist URL')).toBeTruthy();
     expect(within(region).getByRole('button', { name: 'Search' })).toBeTruthy();
@@ -5218,7 +5218,7 @@ describe('Dashboard plan-first next step', () => {
     const picker = await screen.findByRole('region', {
       name: /Choose music for Block 1 · Cadence climb/,
     });
-    expect(within(picker).getByLabelText('Track destination').textContent).toMatch(
+    expect((await within(picker).findByLabelText('Track destination')).textContent).toMatch(
       /Block 1 · Cadence climb/,
     );
   });
@@ -5296,7 +5296,9 @@ describe('Dashboard plan-first next step', () => {
     const picker = await within(destCard as HTMLElement).findByRole('region', {
       name: /Choose music for Block 2 · Climb/,
     });
-    fireEvent.change(within(picker).getByRole('searchbox'), { target: { value: 'instinct' } });
+    const search = await within(picker).findByRole('searchbox');
+    expect(document.activeElement).toBe(search);
+    fireEvent.change(search, { target: { value: 'instinct' } });
     fireEvent.click(await within(picker).findByRole('button', { name: 'Add Instinct by Artist' }));
 
     await waitFor(() => expect(api.addTrack).toHaveBeenCalled());

@@ -7,6 +7,28 @@ import type {
 import { ApiError, importClassTracks, importTrack, listClassTracks } from './api.js';
 import { errMessage } from './errors.js';
 
+/** Class membership key for provider references from the run payload. */
+export function providerTrackKey(provider: string, providerTrackId: string): string {
+  return `${provider}:${providerTrackId}`;
+}
+
+export function providerTrackKeysFromRun(
+  tracks:
+    | readonly {
+        providerRefs?: readonly { provider: string; providerTrackId: string }[];
+      }[]
+    | null
+    | undefined,
+): ReadonlySet<string> {
+  const keys = new Set<string>();
+  for (const entry of tracks ?? []) {
+    for (const ref of entry.providerRefs ?? []) {
+      keys.add(providerTrackKey(ref.provider, ref.providerTrackId));
+    }
+  }
+  return keys;
+}
+
 export interface ImportOccurrence {
   id: string;
   candidate: TrackSearchResult;

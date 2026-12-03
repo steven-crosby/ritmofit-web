@@ -6,6 +6,7 @@ const firstSong = { providerTrackId: 'am-wakeme', title: 'Wake Me Up', artist: '
 const secondSong = { providerTrackId: 'am-clarity', title: 'Clarity', artist: 'Zedd' };
 const trackImportPath = '**/api/v1/providers/track-import';
 const orderedCommitPath = '**/api/v1/classes/*/tracks/import';
+const runPayloadPath = '**/api/v1/classes/*/run-payload';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -30,6 +31,7 @@ async function openClassPlaylistImport(page: Page, email: string) {
   await page.getByRole('button', { name: 'Create empty class' }).click();
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
   await page.getByRole('button', { name: 'Music search' }).click();
+  await expect(page.getByRole('button', { name: 'SoundCloud', exact: true })).toBeFocused();
   await page.getByRole('button', { name: 'Import Playlist URL' }).click();
 }
 
@@ -87,20 +89,41 @@ test('replays a lost ordered-import receipt, then permits a fresh duplicate occu
   expect(initial[0]?.trackId).toBe(initial[2]?.trackId);
   expect(initial[0]?.id).not.toBe(initial[2]?.id);
 
-  await submit.click();
-  await expect(input).toHaveValue('');
-  expect(commits).toHaveLength(2);
-  expect(commits[1]).toBe(commits[0]);
-  expect(previewRequests).toEqual([playlistUrl]);
-  expect(await classTracks(page)).toEqual(initial);
-
-  await expect(
-    page.getByRole('button', { name: /^Reorder Wake Me Up, position 1 of/ }),
-  ).toBeVisible();
-  await input.fill(playlistUrl);
-  await submit.click();
+  // Hold the Builder's class refresh after the replay. The next URL submit
+  // must check membership directly even while the displayed class is stale.
+  let releaseRefresh!: () => void;
+  const refreshHeld = new Promise<void>((resolve) => {
+    releaseRefresh = resolve;
+  });
+  await page.route(
+    runPayloadPath,
+    async (route) => {
+      await refreshHeld;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  const refresh = page.waitForRequest((request) => request.url().endsWith('/run-payload'));
   const picker = page.getByRole('dialog', { name: 'Choose songs' });
-  await expect(picker.getByRole('checkbox').first()).not.toBeChecked();
+  try {
+    await submit.click();
+    await expect(input).toHaveValue('');
+    await refresh;
+    expect(commits).toHaveLength(2);
+    expect(commits[1]).toBe(commits[0]);
+    expect(previewRequests).toEqual([playlistUrl]);
+    expect(await classTracks(page)).toEqual(initial);
+
+    await input.fill(playlistUrl);
+    await submit.click();
+    await expect(picker.getByRole('checkbox').first()).not.toBeChecked();
+    await expect(
+      page.getByRole('button', { name: /^Reorder Wake Me Up, position 1 of/, includeHidden: true }),
+    ).toHaveCount(0);
+    expect(commits).toHaveLength(2);
+  } finally {
+    releaseRefresh();
+  }
   await picker.getByRole('checkbox').first().check();
   await picker.getByRole('button', { name: 'Import 1 song' }).click();
   await expect(input).toHaveValue('');
@@ -159,4 +182,91 @@ test('shows a partial 429 and retries only the unresolved song', async ({ page }
   expect(final).toHaveLength(3);
   expect(final.slice(0, 2)).toEqual(initial);
   expect(final[2]?.trackId).not.toBe(initial[0]?.trackId);
+});
+
+test('keeps both dismissed writes in current membership and unmarks a deleted placement', async ({
+  page,
+}, testInfo) => {
+  await openClassPlaylistImport(page, `e2e+${testInfo.project.name}-url-dismiss@example.test`);
+  const previewRequests: string[] = [];
+  await mockPreview(page, [firstSong], previewRequests);
+  const input = page.getByLabel('Playlist URL');
+  const submit = page.getByRole('button', { name: 'Import', exact: true });
+  const picker = page.getByRole('dialog', { name: 'Choose songs' });
+
+  async function commitWhileClosing(submitImport: () => Promise<void>) {
+    let dismiss!: () => void;
+    const dismissed = new Promise<void>((resolve) => {
+      dismiss = resolve;
+    });
+    await page.route(
+      orderedCommitPath,
+      async (route) => {
+        const response = await route.fetch({ maxRetries: 0 });
+        await expect(response).toBeOK();
+        await dismissed;
+        await route.fulfill({ response });
+      },
+      { times: 1 },
+    );
+    const response = page.waitForResponse((result) => result.url().endsWith('/tracks/import'));
+    try {
+      await submitImport();
+      await page.getByRole('button', { name: 'Close music' }).click();
+      await expect(input).toHaveCount(0);
+    } finally {
+      dismiss();
+    }
+    expect((await response).ok()).toBe(true);
+    const classId = new URL(page.url()).pathname.split('/').at(-1);
+    await page.waitForFunction((key) => {
+      const receipt = sessionStorage.getItem(key);
+      return receipt && JSON.parse(receipt).completed === true;
+    }, `ritmo-url-import:${classId}:${playlistUrl}`);
+  }
+
+  async function reopenAndSubmit() {
+    await page.getByRole('button', { name: 'Music search' }).click();
+    await page.getByRole('button', { name: 'Import Playlist URL' }).click();
+    await input.fill(playlistUrl);
+    await submit.click();
+  }
+
+  await input.fill(playlistUrl);
+  await commitWhileClosing(() => submit.click());
+  expect(await classTracks(page)).toHaveLength(1);
+  await page.unroute('**/api/v1/classes/*/import-playlist');
+  await mockPreview(page, [firstSong, secondSong], previewRequests);
+
+  await reopenAndSubmit();
+  await expect(
+    picker.getByRole('checkbox', { name: /Wake Me Up, already in class/ }),
+  ).not.toBeChecked();
+  await expect(picker.getByRole('checkbox', { name: /Clarity$/ })).toBeChecked();
+  await commitWhileClosing(() => picker.getByRole('button', { name: 'Import 1 song' }).click());
+  const afterSecond = await classTracks(page);
+  expect(afterSecond).toHaveLength(2);
+
+  await reopenAndSubmit();
+  await expect(
+    picker.getByRole('checkbox', { name: /Wake Me Up, already in class/ }),
+  ).not.toBeChecked();
+  await expect(
+    picker.getByRole('checkbox', { name: /Clarity, already in class/ }),
+  ).not.toBeChecked();
+  const remove = await page.request.delete(`/api/v1/class-tracks/${afterSecond[1]!.id}`);
+  await expect(remove).toBeOK();
+  const remaining = await classTracks(page);
+  expect(remaining.map((track) => track.id)).toEqual([afterSecond[0]?.id]);
+  await picker.getByRole('button', { name: 'Cancel' }).click();
+  await submit.click();
+  await expect(
+    picker.getByRole('checkbox', { name: /Wake Me Up, already in class/ }),
+  ).not.toBeChecked();
+  await expect(picker.getByRole('checkbox', { name: /Clarity$/ })).toBeChecked();
+  expect(await classTracks(page)).toEqual(remaining);
+  await page.screenshot({
+    path: `.state/shots/${testInfo.project.name}-playlist-url-current-membership.png`,
+    fullPage: true,
+  });
 });

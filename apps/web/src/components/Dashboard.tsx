@@ -74,6 +74,7 @@ import {
 import {
   createOrderedImport,
   preserveImportArrangement,
+  providerTrackKeysFromRun,
   runOrderedImport,
   type OrderedImportSession,
 } from '../lib/ordered-import.js';
@@ -172,7 +173,6 @@ import { loadSongRowPreview, preloadSongRowPreview } from './song-row-preview-lo
 import { IntensityReadout } from './IntensityReadout.js';
 import { IntensitySegmentedControl } from './IntensitySegmentedControl.js';
 import { ClassReadinessSummary } from './ClassReadinessSummary.js';
-import { TrackSearch, providerTrackKeysFromRun } from './TrackSearch.js';
 import { PlaylistCautionAlert } from './PlaylistCautionAlert.js';
 import { CreateClassDialog, type CreateClassMode } from './CreateClassDialog.js';
 import { ClassPlanBlocks, planBlockOptionLabel, type PlanBlockTarget } from './ClassPlanBlocks.js';
@@ -202,6 +202,9 @@ const liveWorkspaceChunk = lazyWithReloadAndPreload(() =>
   import('./LiveWorkspace.js').then((m) => ({ default: m.LiveWorkspace })),
 );
 const LiveWorkspace = liveWorkspaceChunk.Component;
+const TrackSearch = lazyWithReload(() =>
+  import('./TrackSearch.js').then((m) => ({ default: m.TrackSearch })),
+);
 const ConnectionsDialog = lazyWithReload(() =>
   import('./ConnectionsDialog.js').then((m) => ({ default: m.ConnectionsDialog })),
 );
@@ -4719,19 +4722,7 @@ function ClassWorkspace({
   };
 
   useLayoutEffect(() => {
-    if (!sourceOpen) return;
-    const target = trackSourceRef.current?.querySelector<HTMLElement>(
-      'input:not([type="hidden"]), button, summary',
-    );
-    if (assigningPlanBlock) {
-      // The job is adding a song. Search is the work; dest is already named.
-      const search =
-        trackSourceRef.current?.querySelector<HTMLInputElement>('input[type="search"]');
-      (search ?? target)?.focus({ preventScroll: true });
-      revealPlanDest(assigningPlanBlock.id);
-      return;
-    }
-    target?.focus();
+    if (sourceOpen && assigningPlanBlock) revealPlanDest(assigningPlanBlock.id);
   }, [sourceOpen, assigningPlanBlock]);
 
   const focusPickerSearch = (blockId?: string) => {
@@ -6775,6 +6766,16 @@ function BuilderMusicPicker({
   requestedModeKey?: number;
   existingProviderTrackKeys: ReadonlySet<string>;
 }) {
+  const focusSearch = assigningPlanBlock != null;
+  const focusPicker = useCallback(
+    (panel: HTMLDivElement | null) => {
+      if (!panel || panel.parentElement?.contains(document.activeElement)) return;
+      const search = focusSearch ? panel.querySelector<HTMLElement>('input[type="search"]') : null;
+      (search ?? panel.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true });
+    },
+    [focusSearch],
+  );
+
   return (
     <section
       id={sourcePanelId}
@@ -6787,17 +6788,26 @@ function BuilderMusicPicker({
       }
       className="rounded-card border border-border-subtle bg-bg-sunken p-3 outline-none rf-focus-ring"
     >
-      <TrackSearch
-        classId={classId}
-        planBlockId={assigningPlanBlock?.id ?? null}
-        destinationLabel={assigningPlanBlock ? planBlockOptionLabel(assigningPlanBlock) : null}
-        onOpenConnections={onOpenConnections}
-        connectionRevision={connectionRevision}
-        onAdded={onAdded}
-        requestedMode={assigningPlanBlock ? null : requestedMode}
-        requestedModeKey={requestedModeKey}
-        existingProviderTrackKeys={existingProviderTrackKeys}
-      />
+      <Suspense
+        fallback={
+          <p role="status" className="font-ui text-sm text-text-secondary">
+            Loading music search…
+          </p>
+        }
+      >
+        <TrackSearch
+          pickerRef={focusPicker}
+          classId={classId}
+          planBlockId={assigningPlanBlock?.id ?? null}
+          destinationLabel={assigningPlanBlock ? planBlockOptionLabel(assigningPlanBlock) : null}
+          onOpenConnections={onOpenConnections}
+          connectionRevision={connectionRevision}
+          onAdded={onAdded}
+          requestedMode={assigningPlanBlock ? null : requestedMode}
+          requestedModeKey={requestedModeKey}
+          existingProviderTrackKeys={existingProviderTrackKeys}
+        />
+      </Suspense>
       {/* Manual entry stays available but de-emphasized (search/import is the
           primary path; 09). For a track a provider can't return, or no creds. */}
       <details ref={manualEntryRef} className="mt-3 border-t border-border-subtle pt-3">

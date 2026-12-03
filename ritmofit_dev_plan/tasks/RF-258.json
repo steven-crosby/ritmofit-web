@@ -9,12 +9,13 @@
   "dependsOn": [],
   "acceptance": [
     "Retrying the same URL import after a lost response reuses its existing ordered-import receipt and does not add committed occurrences twice, including when the picker is reopened before the previous attempt settles.",
-    "If a URL import succeeds after the picker closes, submitting that URL after settlement requires explicit selection and leaves committed songs unchecked while class membership is stale.",
+    "Submitting a completed URL after an acknowledgement or a dismissed picker opens explicit selection when a song remains in the class, even before the Builder refreshes.",
     "Partial failures, including a 429, display an explicit error and retry only unresolved occurrences.",
     "A new intentional import can add duplicate occurrences where the instructor authored them.",
-    "After a permanent provider 404, the instructor can open a fresh preview and change the selection once any uncertain commit has been reconciled."
+    "After a permanent provider 404, the instructor can open a fresh preview and change the selection once any uncertain commit has been reconciled.",
+    "The song picker uses current class membership across successive dismissed writes and allows selecting a deliberately deleted song again."
   ],
-  "nextAction": "The two RF pipeline fix rounds completed. Keep PR #850 in draft until continuation is authorized. Preserve acknowledged receipt history until current membership is confirmed, including across more than one dismissed picker. Add regressions for immediate resubmission before refresh and two successive late successes, and reconcile retained placements when the instructor deletes them, then rerun focused and full checks.",
+  "nextAction": "Run fresh independent verification and correctness and acceptance reviews on the repaired PR #850 head, then use the normal head-specific merge approval process.",
   "blocker": null,
   "evidence": [
     {
@@ -51,6 +52,18 @@
       "kind": "observation",
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/850",
       "summary": "Fresh reviews of be41d09b reproduced an automatic duplicate while class refresh is pending, loss of earlier completion history after successive dismissed imports, and retained receipts marking a deleted placement as still present. These remain open after the second fix round.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/playlist-url-retry.spec.ts",
+      "summary": "The owner-authorized continuation passed all six Chromium cases with one worker at 1440 and 390 against a fresh local Worker and D1. An exact lost-response replay leaves placements unchanged; resubmission while the Builder refresh is held requires selection; two dismissed writes leave both songs unchecked; deleting one makes it selectable again. Partial 429 retries only the unresolved song. Cold-opening music search focuses the provider control at both widths.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "apps/web/src/components/Dashboard.tsx",
+      "summary": "Loading Builder music search on demand reduced the startup entry from 179.79 kB gzip to 172.89 kB in the production web build, measured by the 180 kB startup budget check.",
       "checkedOn": "2026-12-03"
     }
   ],
