@@ -18,12 +18,38 @@ async function tabTo(page: Page, target: Locator) {
   await expect(target).toBeFocused();
 }
 
+async function expectRecentsJump(page: Page) {
+  await tabTo(page, page.getByRole('button', { name: 'Go to Recents' }));
+  await page.keyboard.press('Enter');
+  const recentsHeading = page.getByRole('heading', { name: 'Recents' });
+  await expect(recentsHeading).toBeFocused();
+  await expect(recentsHeading).toBeInViewport();
+  const appToolbar = page.locator('header').filter({
+    has: page.getByRole('button', { name: 'Classes', exact: true }),
+  });
+  const classesToolbar = page.locator('header').filter({
+    has: page.getByRole('heading', { name: 'Your Classes' }),
+  });
+  const toolbarBottom = async (toolbar: Locator) =>
+    toolbar.evaluate((element) => element.getBoundingClientRect().bottom);
+  await expect
+    .poll(async () => {
+      const headingTop = await recentsHeading.evaluate(
+        (element) => element.getBoundingClientRect().top,
+      );
+      return (
+        headingTop - Math.max(await toolbarBottom(appToolbar), await toolbarBottom(classesToolbar))
+      );
+    })
+    .toBeGreaterThanOrEqual(0);
+}
+
 test('Classes shows each class once and opens classes and templates by keyboard', async ({
   page,
 }, info) => {
   const signup = await page.request.post('/api/auth/sign-up/email', {
     data: {
-      name: 'Classes navigation',
+      name: 'Alexandria Marie Catherine Parker Robinson, Rhythm Fitness Lead Instructor',
       email: `e2e+classes-${randomUUID()}@example.test`,
       password: 'e2e-pass-1234',
     },
@@ -95,29 +121,7 @@ test('Classes shows each class once and opens classes and templates by keyboard'
   await expect(page.getByRole('heading', { name: 'First ride', exact: true })).toBeVisible();
 
   await page.goto('/');
-  await tabTo(page, next);
-  await page.keyboard.press('Enter');
-  const recentsHeading = recents.getByRole('heading', { name: 'Recents' });
-  await expect(recentsHeading).toBeFocused();
-  await expect(recentsHeading).toBeInViewport();
-  const appToolbar = page.locator('header').filter({
-    has: page.getByRole('button', { name: 'Classes', exact: true }),
-  });
-  const classesToolbar = page.locator('header').filter({
-    has: page.getByRole('heading', { name: 'Your Classes' }),
-  });
-  const toolbarBottom = async (toolbar: Locator) =>
-    toolbar.evaluate((element) => element.getBoundingClientRect().bottom);
-  await expect
-    .poll(async () => {
-      const headingTop = await recentsHeading.evaluate(
-        (element) => element.getBoundingClientRect().top,
-      );
-      return (
-        headingTop - Math.max(await toolbarBottom(appToolbar), await toolbarBottom(classesToolbar))
-      );
-    })
-    .toBeGreaterThanOrEqual(0);
+  await expectRecentsJump(page);
 
   await page.keyboard.press('Tab');
   await expect(recents.getByRole('button', { name: 'All', exact: true })).toBeFocused();
@@ -131,4 +135,21 @@ test('Classes shows each class once and opens classes and templates by keyboard'
   await expect(result).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new RegExp(`/classes/${ids.get('Fifth ride')}$`));
+
+  if (info.project.name === 'desktop-1440') {
+    await test.step('640px with a wrapped app toolbar', async () => {
+      await page.setViewportSize({ width: 640, height: 844 });
+      await page.goto('/');
+      await expect(recents.getByRole('listitem')).toHaveCount(2 + OLDER_TITLES.length);
+      const appToolbar = page.locator('header').filter({
+        has: page.getByRole('button', { name: 'Classes', exact: true }),
+      });
+      // Establish the wrapped layout that exceeded the previous 76px offset.
+      await expect
+        .poll(() => appToolbar.evaluate((toolbar) => toolbar.getBoundingClientRect().height))
+        .toBeGreaterThan(76);
+      await expectRecentsJump(page);
+      await page.screenshot({ path: '.state/shots/640-rf-259-recents-focus.png' });
+    });
+  }
 });

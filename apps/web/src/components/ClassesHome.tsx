@@ -167,6 +167,7 @@ function LibraryShell({
 }) {
   const searchId = useId();
   const recentsHeadingRef = useRef<HTMLHeadingElement>(null);
+  const classesToolbarRef = useRef<HTMLElement>(null);
   const cancelDeleteRef = useRef<HTMLButtonElement>(null);
   const deleteMenuButtonRef = useRef<HTMLButtonElement | null>(null);
   const restoreDeleteFocusRef = useRef(false);
@@ -229,12 +230,13 @@ function LibraryShell({
       discipline === 'all' || activeTag
         ? classes
         : classes.filter((cls) => cls.template === discipline);
-    const matched = organizeClasses(byDiscipline, { query, sort: 'recently_updated' });
-    const visible = recentClasses(matched);
+    const visible = recentClasses(
+      organizeClasses(byDiscipline, { query, sort: 'recently_updated' }),
+    );
     const filtering = discipline !== 'all' || activeTag !== null || query.trim() !== '';
     const jumpBack = filtering ? [] : jumpBackInClasses(visible);
-    const jumpBackIds = new Set(jumpBack.map((cls) => cls.id));
-    return { jumpBack, recents: visible.filter((cls) => !jumpBackIds.has(cls.id)) };
+    const recents = visible.filter(({ id }) => !jumpBack.some((cls) => cls.id === id));
+    return { jumpBack, recents };
   }, [activeTag, classes, discipline, query]);
   const tagChips = [...new Set(activeTag ? [activeTag, ...knownTags] : knownTags)];
 
@@ -245,8 +247,16 @@ function LibraryShell({
 
   const focusRecents = () => {
     const heading = recentsHeadingRef.current;
-    heading?.scrollIntoView({ block: 'start' });
-    heading?.focus({ preventScroll: true });
+    if (!heading) return;
+    // The app toolbar can wrap when the instructor name or viewport changes.
+    const appToolbar = heading.closest('main')?.querySelector<HTMLElement>('.rf-topbar');
+    const toolbarHeight = Math.max(
+      appToolbar?.offsetHeight ?? 0,
+      classesToolbarRef.current?.offsetHeight ?? 0,
+    );
+    heading.style.scrollMarginTop = `${toolbarHeight + 8}px`;
+    heading.scrollIntoView?.({ block: 'start' });
+    heading.focus({ preventScroll: true });
   };
 
   const closeDelete = () => {
@@ -310,7 +320,10 @@ function LibraryShell({
       data-library-shell=""
       className="flex flex-col gap-8 lg:grid lg:grid-cols-[minmax(17.5rem,22rem)_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-y-6"
     >
-      <header className="sticky top-0 z-20 flex items-center justify-between gap-3 bg-bg-base py-2 lg:static lg:col-start-1 lg:row-start-1">
+      <header
+        ref={classesToolbarRef}
+        className="sticky top-0 z-20 flex items-center justify-between gap-3 bg-bg-base py-2 lg:static lg:col-start-1 lg:row-start-1"
+      >
         <h2 className="font-display text-xl font-semibold text-text-primary">Your Classes</h2>
         <CreateMenu onStartClass={onStartClass} onImportPlaylist={onImportPlaylist} />
       </header>
@@ -377,7 +390,7 @@ function LibraryShell({
           ref={recentsHeadingRef}
           id="class-recents-heading"
           tabIndex={-1}
-          className="rounded-control font-display text-lg font-semibold text-text-primary rf-anchor-offset rf-focus-ring"
+          className="rounded-control font-display text-lg font-semibold text-text-primary rf-focus-ring"
         >
           Recents
         </h2>
