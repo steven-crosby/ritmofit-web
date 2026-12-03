@@ -98,6 +98,29 @@ async function expectRehearsalReturn(page: Page, menu: Locator, title: string) {
   await expectBelowToolbars(menu, appToolbar(page), classesToolbar(page));
 }
 
+async function expectTabOutOfRowMenu(page: Page, firstMenu: Locator, shelf: Locator) {
+  await expect(firstMenu).toBeFocused();
+  await page.keyboard.press('Enter');
+  for (const action of ['Rehearsal view', 'Duplicate', 'Delete']) {
+    await page.keyboard.press('Tab');
+    await expect(shelf.getByRole('button', { name: `${action} — First ride` })).toBeFocused();
+  }
+  await page.keyboard.press('Tab');
+  await expect(classButton(shelf, 'Second ride')).toBeFocused();
+  await expect(firstMenu).toHaveAttribute('aria-expanded', 'false');
+  await page.keyboard.press('Tab');
+  const nextMenu = shelf.getByRole('button', { name: 'More actions — Second ride' });
+  await expect(nextMenu).toBeFocused();
+  await expectBelowToolbars(nextMenu, appToolbar(page), classesToolbar(page));
+  await nextMenu.click();
+  await expect(nextMenu).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Escape');
+  await expect(nextMenu).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(firstMenu).toBeFocused();
+}
+
 test('Classes shows each class once and opens classes and templates by keyboard', async ({
   page,
 }, info) => {
@@ -164,6 +187,7 @@ test('Classes shows each class once and opens classes and templates by keyboard'
   await page.keyboard.press('Tab');
   await expect(first).toBeFocused();
   await expectRehearsalReturn(page, firstMenu, 'First ride');
+  await expectTabOutOfRowMenu(page, firstMenu, jump);
   await page.keyboard.press('Shift+Tab');
   await expect(first).toBeFocused();
   await page.keyboard.press('Enter');
@@ -196,6 +220,7 @@ test('Classes shows each class once and opens classes and templates by keyboard'
       await page.screenshot({ path: '.state/shots/640-rf-259-recents-focus.png' });
       await page.goto('/');
       await expectRehearsalReturn(page, firstMenu, 'First ride');
+      await expectTabOutOfRowMenu(page, firstMenu, jump);
     });
   }
 });
