@@ -3,7 +3,7 @@
   "id": "RF-259",
   "title": "Remove duplicate Classes navigation and align accessible names",
   "kind": "task",
-  "status": "done",
+  "status": "review",
   "priority": "P2",
   "parent": "RF-142",
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "Every changed Classes control's accessible name includes its visible label.",
     "Keyboard checks prove changed Classes navigation at desktop and phone widths."
   ],
-  "nextAction": null,
+  "nextAction": "Await the owner’s scope decision on two reproduced defects. A delayed library response can revert a saved rename in the Classes row. After empty-class creation, delayed Builder details can move keyboard focus from Music to Add a playlist. Keep PR #851 open pending that decision.",
   "blocker": null,
   "evidence": [
     {
@@ -164,8 +164,14 @@
       "ref": "e2e/classes-navigation.spec.ts",
       "summary": "A copy uses server track count and duration when another session changed the source and the instructor moved focus to Search. Keyboard Retry after a partial Builder read carries focus through loading to the recovered class title. Both regressions were reproduced on the preceding head.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/commit/76d731575d7e166b11978d3c0dd42c5d27774c8d",
+      "summary": "Independent Vitest reproductions at 76d73157 showed that a replacement Classes page can overwrite the displayed title after a successful Builder rename and that empty-class creation can move focus to Add a playlist after the instructor tabs to Music during loading.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": "Classes keeps each class in one shelf, preserves the Jump back in cap and QA filter, and includes visible text in control names. Toolbars scroll with the page when space is short. Keyboard and pointer menu actions work through mixed input and class deletion. When a library update removes the focused control, the resulting shelf, loading or recovery view receives focus. Surviving controls retain focus. Opening a class transfers focus to the visible Builder loading control, recovery action or loaded title while respecting later navigation. Failed copies report an inline alert and keep the library usable.",
+  "resolution": null,
   "followUps": []
 }
