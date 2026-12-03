@@ -134,6 +134,12 @@
       "ref": "e2e/classes-navigation.spec.ts",
       "summary": "The owner approved Builder entry focus and accessible Duplicate failures from both shelves. Against a8a4b567, phone Chromium lost focus on opening Builder, left Duplicate enabled during a delayed copy, and covered a focused Recents action when sticky toolbars returned. Desktop and phone checks now cover loading, focused Retry after HTTP 503, successful Builder entry, deliberate focus or navigation while loading, scoped copy errors, guarded requests, late copy completion on Music, tagged copy success, and resize after keyboard or pointer input.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "With a blocked browser storage getter, the earlier eager Create form saved a class and the first lazy version failed to open. Tests now create and read back a class with storage blocked, cancel a cold Create form before navigating, open Builder with the keyboard from Rehearsal, return to the original class with Back while Builder is loading, and keep a committed copy visible after an older tag response arrives. On macOS WebKit at 390 × 256, history restoration had moved the focused row below the viewport after Back. The browser now verifies its center is reachable after navigation. Loader tests cover denied storage lookup, reads, writes and removal while preserving import results.",
+      "checkedOn": "2026-12-03"
     }
   ],
   "resolution": "Classes keeps each class in one shelf, preserves the Jump back in cap and QA filter, and includes visible text in control names. Toolbars scroll with the page when space is short. Keyboard and pointer menu actions work through mixed input and class deletion. When a library update removes the focused control, the resulting shelf, loading or recovery view receives focus. Surviving controls retain focus. Opening a class transfers focus to the visible Builder loading control, recovery action or loaded title while respecting later navigation. Failed copies report an inline alert and keep the library usable.",

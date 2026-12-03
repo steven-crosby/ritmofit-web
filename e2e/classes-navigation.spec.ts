@@ -897,6 +897,7 @@ async function seedActionLibrary(page: Page) {
 
 test('opening classes from either shelf owns Builder focus through loading and retry', async ({
   page,
+  browserName,
 }) => {
   const ids = await seedActionLibrary(page);
   const title = 'Alpha';
@@ -939,6 +940,24 @@ test('opening classes from either shelf owns Builder focus through loading and r
   await expect(page.getByRole('heading', { name: 'Zebra', exact: true })).toBeFocused();
   await back.click();
 
+  const rehearsalTrigger = page.getByRole('button', { name: 'More actions — Zebra' });
+  await rehearsalTrigger.focus();
+  await page.keyboard.press('Enter');
+  const rehearsal = page.getByRole('button', { name: 'Rehearsal view — Zebra' });
+  await tabTo(page, rehearsal, browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+  await expect(rehearsal).toBeEnabled();
+  await page.keyboard.press('Enter');
+  const summary = page.getByRole('dialog', { name: 'Class Summary' });
+  await expect(summary.getByRole('button', { name: 'Open in Builder' })).toBeVisible();
+  await tabTo(
+    page,
+    summary.getByRole('button', { name: 'Open in Builder' }),
+    browserName === 'webkit' ? 'Alt+Tab' : 'Tab',
+  );
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Zebra', exact: true })).toBeFocused();
+  await back.click();
+
   await open.focus();
   await page.keyboard.press('Enter');
   await expect.poll(() => reads).toBe(3);
@@ -957,6 +976,29 @@ test('opening classes from either shelf owns Builder focus through loading and r
   release();
   await expect(page.getByRole('heading', { name: 'Your library' })).toBeVisible();
   await expect(music).toBeFocused();
+});
+
+test('Back to Classes returns keyboard focus while Builder is still loading', async ({ page }) => {
+  const ids = await seedActionLibrary(page);
+  let release!: () => void;
+  await page.route('**/api/v1/classes/' + ids.get('Alpha') + '/tracks', async (route) => {
+    await new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await route.continue();
+  });
+  const alpha = page.getByRole('button', { name: /^Alpha Cycle/ });
+  await alpha.focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => typeof release).toBe('function');
+  const back = page.getByRole('button', { name: 'Back to Classes', exact: true });
+  await expect(back).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(alpha).toBeFocused();
+  await expectBelowToolbars(alpha, appToolbar(page), classesToolbar(page));
+  release();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(alpha).toBeFocused();
 });
 
 test('Duplicate reports failure on either shelf and leaves later navigation alone', async ({
@@ -1050,4 +1092,105 @@ test('Duplicate reports failure on either shelf and leaves later navigation alon
   const id = (await (await copied).json()).id;
   await expect(page).toHaveURL(new RegExp(`/classes/${id}$`));
   await expect(page.getByRole('heading', { name: 'Copy of Zebra', exact: true })).toBeFocused();
+});
+
+test('New class works when the browser blocks session storage', async ({ page }) => {
+  await seedActionLibrary(page);
+  const create = page.getByRole('button', { name: 'Create', exact: true });
+  await expect(create).toBeVisible();
+  await page.evaluate(() =>
+    Object.defineProperty(window, 'sessionStorage', {
+      get() {
+        throw new DOMException('Storage blocked', 'SecurityError');
+      },
+    }),
+  );
+  await create.click();
+  await page.getByRole('button', { name: 'New class', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Create a class' });
+  await dialog.getByPlaceholder('Saturday ride').fill('Storage-free ride');
+  await dialog.getByRole('button', { name: 'Cycle', exact: true }).click();
+  const created = page.waitForResponse(
+    (res) => res.url().endsWith('/api/v1/classes') && res.request().method() === 'POST',
+  );
+  await dialog.getByRole('button', { name: 'Create empty class' }).click();
+  const response = await created;
+  expect(response.ok()).toBe(true);
+  const { id } = await response.json();
+  const saved = await page.request.get('/api/v1/classes/' + id);
+  expect(await saved.json()).toMatchObject({ title: 'Storage-free ride' });
+});
+
+test('leaving a loading Create form cancels the pending dialog', async ({ page }) => {
+  await seedActionLibrary(page);
+  let release!: () => void;
+  await page.route('**/assets/CreateClassDialog-*.js', async (route) => {
+    await new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await route.continue();
+  });
+  const create = page.getByRole('button', { name: 'Create', exact: true });
+  await create.click();
+  await page.getByRole('button', { name: 'New class', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Create a class' });
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(create).toBeFocused();
+  const music = page.getByRole('navigation').getByRole('button', { name: 'Music' });
+  await music.focus();
+  await page.keyboard.press('Enter');
+  const fetched = page.waitForResponse(/\/assets\/CreateClassDialog-/);
+  release();
+  await fetched;
+  await expect(page.getByRole('heading', { name: 'Your library' })).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await expect(music).toBeFocused();
+});
+
+test('a stale filtered page cannot erase a copy saved while changing tags', async ({ page }) => {
+  const ids = await seedActionLibrary(page);
+  const id = ids.get('Alpha');
+  await expect(
+    await page.request.post('/api/v1/classes/' + id + '/tags', { data: { tag: 'warmup' } }),
+  ).toBeOK();
+  await page.reload();
+  const tag = page.getByRole('button', { name: '#warmup' });
+  await expect(tag).toBeVisible();
+
+  let releaseCopy!: () => void;
+  let releasePage!: () => void;
+  let snapshotHeld = false;
+  let reads = 0;
+  await page.route('**/api/v1/classes/' + id + '/copy', async (route) => {
+    await new Promise<void>((resolve) => {
+      releaseCopy = resolve;
+    });
+    await route.continue();
+  });
+  await page.route('**/api/v1/classes?*tag=warmup*', async (route) => {
+    reads++;
+    if (reads > 1) return route.continue();
+    const response = await route.fetch();
+    snapshotHeld = true;
+    await new Promise<void>((resolve) => {
+      releasePage = resolve;
+    });
+    await route.fulfill({ response });
+  });
+  await page.getByRole('button', { name: 'More actions — Alpha' }).click();
+  await page.getByRole('button', { name: 'Duplicate — Alpha' }).click();
+  await expect.poll(() => typeof releaseCopy).toBe('function');
+  await tag.click();
+  await expect.poll(() => snapshotHeld).toBe(true);
+  const saved = page.waitForResponse((res) => res.url().endsWith('/copy'));
+  releaseCopy();
+  expect((await saved).ok()).toBe(true);
+  const copy = page.getByRole('button', { name: /^Copy of Alpha Cycle/ });
+  await expect(copy).toBeVisible();
+  releasePage();
+  await expect.poll(() => reads).toBe(2);
+  await expect(copy).toBeVisible();
+  await expect(tag).toHaveAttribute('aria-pressed', 'true');
+  await expect(page).toHaveURL(/\/$/);
 });

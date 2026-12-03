@@ -162,7 +162,8 @@ import {
   type MusicLibraryKind,
   type MusicView,
 } from '../lib/music-library.js';
-import { Dialog } from './Dialog.js';
+import { flushSync } from 'react-dom';
+import { DIALOG_FOCUS_FALLBACK_ATTR, Dialog } from './Dialog.js';
 import { ErrorBoundary } from './ErrorBoundary.js';
 import { ClassPulse } from './ClassPulse.js';
 import { TimelineStrip } from './TimelineStrip.js';
@@ -349,6 +350,9 @@ export function Dashboard({
   // pills persist even while a filter narrows the list to one tag.
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const activeTagRef = useRef<string | null>(null);
+  // A first-page read started before a copy was saved may contain an older list.
+  const listRequest = useRef(0);
+  const copyRevision = useRef(0);
   const [knownTags, setKnownTags] = useState<string[]>([]);
   const [selected, setSelected] = useState<ClassWithAccess | null>(null);
   const [newEmptyClassId, setNewEmptyClassId] = useState<string | null>(null);
@@ -379,6 +383,7 @@ export function Dashboard({
     setCopyBusy(false);
     return () => {
       copyRequest.current = null;
+      listRequest.current++;
     };
   }, [userId]);
   const [live, setLive] = useState<RunPayload | null>(null);
@@ -417,7 +422,11 @@ export function Dashboard({
 
   const [createDialogMode, setCreateDialogMode] = useState<CreateClassMode | null>(null);
   const [createDiscipline, setCreateDiscipline] = useState<ScaffoldDiscipline | null>(null);
-  const createDialogOpen = createDialogMode != null;
+  const libraryActive = destination === 'classes' && !selected && !live;
+  const closeCreator = () => setCreateDialogMode(null);
+  useLayoutEffect(() => {
+    if (!libraryActive) setCreateDialogMode(null);
+  }, [libraryActive]);
   const focusClassCreator = useCallback(
     (mode: CreateClassMode = 'scaffold', discipline: ScaffoldDiscipline | null = null) => {
       setCreateDiscipline(discipline);
@@ -449,9 +458,22 @@ export function Dashboard({
   );
 
   const refreshClasses = useCallback(async () => {
+    const request = ++listRequest.current;
+    const tag = activeTagRef.current ?? undefined;
     try {
-      applyClassPage(await listClasses(undefined, undefined, activeTagRef.current ?? undefined));
+      // If a copy committed during this read, fetch the real first page again
+      // so both the items and pagination cursor reflect that write.
+      while (request === listRequest.current) {
+        const revision = copyRevision.current;
+        const page = await listClasses(undefined, undefined, tag);
+        if (request !== listRequest.current) return;
+        if (revision === copyRevision.current) {
+          applyClassPage(page);
+          return;
+        }
+      }
     } catch (e) {
+      if (request !== listRequest.current) return;
       setListStatus('error');
       setError(errMessage(e));
     }
@@ -697,6 +719,7 @@ export function Dashboard({
     try {
       const copy = await copyClass(cls.id);
       if (copyRequest.current !== request) return;
+      copyRevision.current++;
       // The copy carries the owner's source tracks. Keep its card even if the
       // instructor left this library while the write was in flight.
       if (!activeTagRef.current || copy.tags.includes(activeTagRef.current)) {
@@ -712,6 +735,7 @@ export function Dashboard({
         try {
           const page = await listClasses();
           if (!ownsAction()) return;
+          listRequest.current++;
           activeTagRef.current = null;
           setActiveTag(null);
           applyClassPage(page);
@@ -734,11 +758,21 @@ export function Dashboard({
   // Leave the full-focus builder for the Classes library. Bump the live and
   // detail generations so a response still in flight cannot reopen this class.
   const closeBuilder = useCallback(() => {
+    const classId = detailWorkspace.current?.classId;
     liveRequestId.current += 1;
     detailWorkspace.current = null;
-    setRefreshWarning(null);
-    setSelected(null);
-    dispatchDetail({ type: 'reset', requestId: ++detailRequestId.current });
+    flushSync(() => {
+      setRefreshWarning(null);
+      setSelected(null);
+      dispatchDetail({ type: 'reset', requestId: ++detailRequestId.current });
+    });
+    if (classId && document.activeElement === document.body) {
+      const row =
+        document.getElementById(`class-open-${classId}`) ??
+        document.querySelector<HTMLElement>(`[${DIALOG_FOCUS_FALLBACK_ATTR}]`);
+      row?.focus();
+      row?.scrollIntoView?.({ block: 'center' });
+    }
   }, []);
 
   // A provider OAuth round-trip returns the browser to "/?connected=…" or
@@ -960,6 +994,14 @@ export function Dashboard({
     // Our own Back landed. State may have moved on meanwhile (Back to Classes, then
     // another class at once), so let the writer bring the path up to date.
     if (takeSelfPop()) {
+      // A history traversal can restore the old scroll position after Back has
+      // focused its row. Let the browser finish before revealing it again.
+      const row = document.activeElement;
+      if (pathname === '/' && row?.matches('[data-class-open]')) {
+        requestAnimationFrame(() => {
+          if (document.activeElement === row) row.scrollIntoView?.({ block: 'center' });
+        });
+      }
       settleRestore();
       return;
     }
@@ -1309,22 +1351,6 @@ export function Dashboard({
             }}
           />
         )}
-        {createDialogOpen && (
-          <CreateClassDialog
-            mode={createDialogMode ?? 'scaffold'}
-            discipline={createDiscipline}
-            onClose={() => {
-              setCreateDialogMode(null);
-              setCreateDiscipline(null);
-            }}
-            onError={setError}
-            onCreated={async (cls) => {
-              if (cls.scaffoldRecipeId == null) setNewEmptyClassId(cls.id);
-              await applyTagFilter(null);
-              await openClass({ ...cls, accessLevel: 'owner' });
-            }}
-          />
-        )}
         {playlistBrowse && (
           <PlaylistBrowserDialog
             provider={playlistBrowse.provider}
@@ -1344,12 +1370,43 @@ export function Dashboard({
             onClose={() => setCardPreview(null)}
             onOpenInBuilder={() => {
               const cls = cardPreview;
-              setCardPreview(null);
-              void openClass(cls);
+              // Release the modal's inert background and restore its row before
+              // Builder takes focus away from the library.
+              flushSync(() => setCardPreview(null));
+              void openFromLibrary(cls);
             }}
           />
         )}
       </Suspense>
+
+      {libraryActive && createDialogMode && (
+        <Suspense
+          fallback={
+            <Dialog
+              label="Create a class"
+              onClose={closeCreator}
+              panelClassName="rounded-panel bg-bg-raised p-4"
+            >
+              <p role="status">Loading class form…</p>
+              <button type="button" className="min-h-11 px-2 rf-focus-ring" onClick={closeCreator}>
+                Cancel
+              </button>
+            </Dialog>
+          }
+        >
+          <CreateClassDialog
+            mode={createDialogMode}
+            discipline={createDiscipline}
+            onClose={closeCreator}
+            onError={setError}
+            onCreated={async (cls) => {
+              if (cls.scaffoldRecipeId == null) setNewEmptyClassId(cls.id);
+              await applyTagFilter(null);
+              await openClass({ ...cls, accessLevel: 'owner' });
+            }}
+          />
+        </Suspense>
+      )}
 
       <div className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6">
         {error &&
