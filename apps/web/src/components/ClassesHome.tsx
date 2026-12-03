@@ -767,7 +767,6 @@ function ClassRow({
   const step = creationNextStep(cls, detail, plan);
   const mark = readinessMark(step);
   const readinessId = `${cls.id}-readiness`;
-  const payload = detail?.status === 'ready' ? detail.payload : null;
 
   return (
     <li
@@ -810,8 +809,7 @@ function ClassRow({
         </span>
         <RowMenu
           cls={cls}
-          canPreview={payload != null}
-          failed={detail?.status === 'error'}
+          detailStatus={detail?.status}
           onPreview={onPreview}
           onDuplicate={onDuplicate}
           onAskDelete={() => onAskDelete(cls)}
@@ -824,22 +822,28 @@ function ClassRow({
 
 function RowMenu({
   cls,
-  canPreview,
-  failed,
+  detailStatus,
   onPreview,
   onDuplicate,
   onAskDelete,
   onRetryDetails,
 }: {
   cls: ClassListItem;
-  canPreview: boolean;
-  failed: boolean;
+  detailStatus: ClassDetailState['status'] | undefined;
   onPreview: (cls: ClassListItem) => void;
   onDuplicate: (cls: ClassListItem) => Promise<void>;
   onAskDelete: () => void;
   onRetryDetails: () => void;
 }) {
   const { open, toggle, choose, menuProps, triggerRef } = useClassActionsMenu();
+
+  const detailAction = detailStatus === 'error' ? 'Retry details' : 'Rehearsal view';
+  const activateDetail =
+    detailStatus === 'error'
+      ? onRetryDetails
+      : detailStatus === 'ready'
+        ? () => onPreview(cls)
+        : undefined;
 
   return (
     <div {...menuProps} className="relative">
@@ -849,22 +853,21 @@ function RowMenu({
         aria-expanded={open}
         aria-label={`More actions — ${cls.title}`}
         onClick={toggle}
-        className="flex min-h-11 min-w-11 items-center justify-center rounded-control font-ui text-lg text-text-tertiary hover:text-text-primary rf-focus-ring"
+        className="rf-classes-row-trigger rf-focus-ring"
       >
         <span aria-hidden="true">⋯</span>
       </button>
       {open && (
         <div className="rf-classes-row-menu">
-          {canPreview && (
-            <button
-              type="button"
-              onClick={() => choose(() => onPreview(cls))}
-              aria-label={`Rehearsal view — ${cls.title}`}
-              className="rf-focus-ring"
-            >
-              Rehearsal view
-            </button>
-          )}
+          <button
+            type="button"
+            aria-disabled={!activateDetail}
+            onClick={activateDetail && (() => choose(activateDetail))}
+            aria-label={`${detailAction} — ${cls.title}`}
+            className="rf-focus-ring"
+          >
+            {detailAction}
+          </button>
           {cls.accessLevel === 'owner' && (
             <button
               type="button"
@@ -884,16 +887,6 @@ function RowMenu({
             >
               <DeleteIcon />
               Delete
-            </button>
-          )}
-          {failed && (
-            <button
-              type="button"
-              onClick={() => choose(onRetryDetails)}
-              aria-label={`Retry details — ${cls.title}`}
-              className="rf-focus-ring"
-            >
-              Retry details
             </button>
           )}
         </div>

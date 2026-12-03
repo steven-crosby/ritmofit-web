@@ -362,10 +362,10 @@ test('short Classes viewports keep Create actions reachable with keyboard and po
   await page.unroute(detailsURL);
   await actions.focus();
   await page.keyboard.press('Enter');
-  for (const name of ['Duplicate', 'Delete', 'Retry details']) {
-    await page.keyboard.press(tabKey);
-    await expect(page.getByRole('button', { name: `${name} — Short viewport ride` })).toBeFocused();
-  }
+  await page.keyboard.press(tabKey);
+  await expect(
+    page.getByRole('button', { name: 'Retry details — Short viewport ride' }),
+  ).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByText('Unavailable', { exact: true })).toHaveCount(0);
   await expect(actions).toBeFocused();
@@ -557,4 +557,96 @@ test('a failed refresh after deleting the last class focuses library recovery', 
   await page.keyboard.press('Enter');
   await expect(page.getByText('There are no classes yet.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Recents' })).toBeFocused();
+});
+
+test('a focused row detail action survives Load more and a failed or successful refresh', async ({
+  page,
+  browserName,
+}, info) => {
+  await expect(
+    await page.request.post('/api/auth/sign-up/email', {
+      data: {
+        name: 'Page tester',
+        email: `e2e+class-page-menu-${randomUUID()}@example.test`,
+        password: 'e2e-pass-1234',
+      },
+    }),
+  ).toBeOK();
+  for (let i = 0; i < 30; i++) {
+    await expect(
+      await page.request.post('/api/v1/classes', {
+        data: { title: `Older ${i}`, mode: 'empty', template: 'cycle' },
+      }),
+    ).toBeOK();
+  }
+  const ride = await page.request.post('/api/v1/classes', {
+    data: { title: 'Featured ride', mode: 'empty', template: 'cycle' },
+  });
+  await expect(ride).toBeOK();
+  const { id }: { id: string } = await ride.json();
+  await expect(await page.request.post(`/api/v1/classes/${id}/opened`)).toBeOK();
+  let releasePage!: () => void;
+  const nextPage = new Promise<void>((resolve) => {
+    releasePage = resolve;
+  });
+  await page.route('**/api/v1/classes?*cursor=*', async (route) => {
+    await nextPage;
+    await route.continue();
+  });
+  let reload = false;
+  let releaseDetails!: () => void;
+  const refreshedDetails = new Promise<void>((resolve) => {
+    releaseDetails = resolve;
+  });
+  const failDetails = info.project.name === 'phone-390';
+  await page.route(`**/api/v1/classes/${id}/run-payload`, async (route) => {
+    if (reload) {
+      reload = false;
+      await refreshedDetails;
+      if (failDetails) {
+        await route.fulfill({ status: 503 });
+        return;
+      }
+    }
+    await route.continue();
+  });
+
+  await page.goto('/');
+  const row = page
+    .getByRole('region', { name: 'Jump back in' })
+    .getByRole('listitem')
+    .filter({ hasText: 'Featured ride' });
+  await expect(row.getByText('No tracks', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Load more classes' }).click();
+  const menu = row.getByRole('button', { name: 'More actions — Featured ride' });
+  await menu.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+  const rehearsal = row.getByRole('button', { name: 'Rehearsal view — Featured ride' });
+  await expect(rehearsal).toBeFocused();
+  reload = true;
+  releasePage();
+  await expect(row.getByText('Checking', { exact: true })).toBeVisible();
+  await expect(rehearsal).toBeFocused();
+  await expect(rehearsal).toBeDisabled();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  releaseDetails();
+  if (failDetails) {
+    const retry = row.getByRole('button', { name: 'Retry details — Featured ride' });
+    await expect(retry).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(menu).toBeFocused();
+    await expect(row.getByText('No tracks', { exact: true })).toBeVisible();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+  }
+  await expect(rehearsal).toBeEnabled();
+  await expect(rehearsal).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(
+    page.getByRole('dialog').getByRole('heading', { name: 'Featured ride' }),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeFocused();
 });

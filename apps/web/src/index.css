@@ -192,6 +192,14 @@
     @apply flex w-full items-center text-text-secondary hover:bg-bg-sunken hover:text-text-primary;
   }
 
+  .rf-classes-row-trigger {
+    @apply flex min-h-11 min-w-11 items-center justify-center rounded-control font-ui text-lg text-text-tertiary hover:text-text-primary;
+  }
+
+  .rf-classes-row-menu > button[aria-disabled='true'] {
+    @apply opacity-40;
+  }
+
   .rf-classes-row-menu > .rf-classes-danger {
     @apply gap-1.5 text-state-danger hover:bg-state-danger/10 hover:text-state-danger;
   }
