@@ -3,7 +3,7 @@
   "id": "RF-258",
   "title": "Retry URL imports without duplicating committed tracks",
   "kind": "task",
-  "status": "done",
+  "status": "review",
   "priority": "P2",
   "parent": "RF-115",
   "dependsOn": [],
@@ -22,7 +22,7 @@
     "An exact retry still gets its receipt if the original operation commits while the retry is reading. A receipt saved by a Worker without duplicateGuard can be replayed with the same placement request and optional guard.",
     "If Music interrupts an in-place import refresh, Back reopens Builder with current class details."
   ],
-  "nextAction": null,
+  "nextAction": "Parked after two review fix rounds at product head 20afe5a306b2638215dcb5a88dcc54cc6a9cecca. After owner approval for another round, scope receipts and cached Builder detail by account, preserve ambiguous receipts across Worker rollback, and limit the pre-commit duplicate scan to placements in the write. Verify the membership read with a class exceeding the documented D1 binding limit. Repeat exact-head independent review and CI.",
   "blocker": null,
   "evidence": [
     {
@@ -138,8 +138,20 @@
       "ref": "apps/web/src/components/TrackSearch.test.tsx",
       "summary": "All 188 focused Neo cases passed after the second review round. The attached picker refreshes after an uncertain commit without reporting an addition or discarding the receipt. The client sends existing-placement confirmation with the provider identity and excludes unconfirmed occurrences.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/playlist-url-retry.spec.ts",
+      "summary": "Exact 20afe5a3 passed 188 focused units, five focused Dashboard cases, 18 mounted Worker/D1 cases and 20 Chromium cases at 1440 and 390 on the Neo. Covered all-provider final write guard, pending receipt race, active and detached acknowledgement loss and Back from Music. Entry gzip was 174.25 kB against the 180 kB limit.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/850",
+      "summary": "Second-round reviews of 20afe5a3 reproduced a blocked valid partial commit when an unresolved song is placed concurrently, a kept-open client losing a guarded receipt across Worker rollback, and receipt reuse across accounts. Review also traced account ownership in cached Builder history and the D1 bound parameter limit in the new mandatory run-payload membership read. Kept For review.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": "Builder uses current provider membership for duplicate checks, including references attached during the write. It refreshes after partial or delayed imports and preserves receipt replay through reauthentication, overlapping requests, and releases of the optional guard. The picker loads when session storage is inaccessible.",
+  "resolution": null,
   "followUps": []
 }
