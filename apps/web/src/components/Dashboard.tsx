@@ -320,7 +320,7 @@ function LoadingScreen() {
   );
 }
 
-type DetailWorkspaceOwner = { classId: string; session: object };
+type DetailWorkspaceOwner = { classId: string; session: { summary?: string } };
 type DetailRefreshOrigin = 'mutation' | 'live-return';
 
 export function Dashboard({
@@ -586,7 +586,12 @@ export function Dashboard({
 
       // Silent reads do not dispatch begin, so the reducer alone cannot know that
       // a newer read is pending. Guard every presentation effect, including cards.
-      if (owner !== detailWorkspace.current || requestId !== detailRequestId.current) return;
+      if (
+        !account.active ||
+        owner !== detailWorkspace.current ||
+        requestId !== detailRequestId.current
+      )
+        return;
 
       if (tracksResult.status === 'rejected') {
         const message = errMessage(tracksResult.reason, 'Could not load this class.');
@@ -633,10 +638,15 @@ export function Dashboard({
       const summary = payload
         ? cardSummaryFromPayload(payload)
         : { trackCount: tracksResult.value.length };
+      const signature = JSON.stringify(summary);
+      if (owner.session.summary !== signature) {
+        owner.session.summary = signature;
+        account.revision++;
+      }
       updateCard(classId, summary);
       return payload;
     },
-    [updateCard],
+    [account, updateCard],
   );
 
   const exitLive = useCallback(() => {
@@ -1059,6 +1069,7 @@ export function Dashboard({
   // the library list.
   const handleClassDeleted = useCallback(
     (classId: string) => {
+      if (!account.active) return;
       const ownsPresentation = detailWorkspace.current?.classId === classId;
       const ownsSuspension = suspendedWorkspace.current?.classId === classId;
       const ownsLiveRequest =
@@ -1077,7 +1088,7 @@ export function Dashboard({
       setClasses((prev) => prev.filter((c) => c.id !== classId));
       void loadClassPage();
     },
-    [loadClassPage],
+    [account, loadClassPage],
   );
 
   const importCollectionTracks = useCallback(
@@ -1594,6 +1605,7 @@ export function Dashboard({
               </BuilderWorkspace>
             ) : (
               <ClassesHome
+                key={userId}
                 ref={libraryRef}
                 copyBusy={copyBusy}
                 classes={classes}
@@ -5546,14 +5558,7 @@ export function ClassHeaderCard({
           </div>
         </div>
         <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:shrink-0 sm:items-end">
-          {addPlaylist && (
-            <AddPlaylistControl
-              expanded={addPlaylist.expanded}
-              note={addPlaylist.note}
-              noteId={addPlaylist.noteId}
-              onClick={addPlaylist.onClick}
-            />
-          )}
+          {addPlaylist && <AddPlaylistControl {...addPlaylist} />}
           <button
             // Enabled whenever durations allow (RF-133). Copper only when it is the
             // surface’s one primary: an editable music placement/fill step leads over Run.

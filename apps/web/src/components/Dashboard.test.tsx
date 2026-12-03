@@ -1623,6 +1623,32 @@ describe('Dashboard class library states', () => {
     );
   });
 
+  it('keeps the current account’s list request after a previous account deletes', async () => {
+    const previous = makeClass('Previous ride');
+    const current = makeClass('Current ride', 'owner', 'another');
+    const deletion = deferred<void>();
+    const loading = deferred<ClassListPage>();
+    vi.mocked(api.deleteClass).mockReturnValueOnce(deletion.promise);
+    vi.mocked(api.listClasses)
+      .mockResolvedValueOnce(page([previous]))
+      .mockReturnValueOnce(loading.promise)
+      .mockResolvedValue(page([current]));
+
+    const view = renderDashboard();
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions — Previous ride' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete — Previous ride' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete class' }));
+    await waitFor(() => expect(api.deleteClass).toHaveBeenCalledWith(previous.id));
+    view.rerender(<Dashboard userId="another" userName="Other" />);
+    await waitFor(() => expect(api.listClasses).toHaveBeenCalledTimes(2));
+
+    await act(async () => deletion.resolve());
+    await act(async () => loading.resolve(page([current])));
+
+    expect(screen.getByRole('button', { name: classRowName('Current ride') })).toBeTruthy();
+    expect(api.listClasses).toHaveBeenCalledTimes(2);
+  });
+
   it('gives copper to one Live queue card only, the one leading the queue (RF-135)', async () => {
     const make = (title: string) => ({
       ...makeClass(title, 'owner', 'me'),

@@ -12,7 +12,10 @@
     "Every changed Classes control's accessible name includes its visible label.",
     "Keyboard checks prove changed Classes navigation at desktop and phone widths.",
     "A Builder rename stays saved in the Classes list when a page read began before the rename.",
-    "An empty class opens with focus on Add a playlist when Builder retains focus. If the instructor tabs to Music while details load, the Builder leaves focus on Music."
+    "An empty class opens with focus on Add a playlist when Builder retains focus. If the instructor tabs to Music while details load, the Builder leaves focus on Music.",
+    "Builder card aggregates survive a delayed library page after adding a track to a duplicate.",
+    "A prior account’s delayed Delete completion leaves the current account’s library request intact.",
+    "A delayed scaffold plan preserves focus moved to Music and ordinary template creation focuses its first Choose music action."
   ],
   "nextAction": null,
   "blocker": null,
@@ -202,8 +205,20 @@
       "ref": "e2e/classes-navigation.spec.ts",
       "summary": "At 390 × 256 in macOS Playwright WebKit, the rename and standard Builder landing cases passed. The Music probe stopped before detail release because the Chromium Shift+Tab sequence did not reach navigation buttons under WebKit keyboard settings. Chromium covered that exact keyboard sequence at both widths.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "The previous-account delete reproduction failed on d73fbb28 because the later account’s class was missing. It passed after the fix, along with 100 other focused Dashboard and ClassPlanBlocks cases.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "The track-add and delayed scaffold regressions both failed on d73fbb28 at 1440 and 390 pixels. The Neo build with the fixes passed all 20 focused Chromium cases across both widths, including the earlier rename and empty-class focus cases, regular Builder landing, delayed open timestamps, and replacement-page cursor recovery. The entry used 179,996 of 180,000 gzip bytes. Typechecking, lint and formatting passed.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": "Separated the Classes shelves, aligned visible and accessible control names, and preserved keyboard focus through Classes and Builder transitions. Confirmed renames survive older library responses. Empty-class creation focuses Add a playlist when Builder retains focus and preserves focus after the instructor moves it.",
+  "resolution": "Separated the Classes shelves, aligned visible and accessible control names, and preserved keyboard focus through Classes and Builder transitions. Confirmed renames survive older library responses. Empty-class creation focuses Add a playlist when Builder retains focus and preserves focus after the instructor moves it. A newer song count and runtime survive an older listing. A previous account’s delete leaves the current account’s library request intact, and a delayed scaffold plan respects an instructor’s move to Music.",
   "followUps": []
 }

@@ -242,6 +242,8 @@ export function ClassPlanBlocks({
     if (focusAfterMutationRef.current) return;
     if (choseFocusRef.current) return;
     choseFocusRef.current = true;
+    // Continue the Builder landing only while it still owns focus.
+    if (!document.activeElement?.matches('body, [data-builder-entry]')) return;
     const firstBlock = [...blocks].sort((a, b) => a.position - b.position)[0]!;
     const first = document.querySelector<HTMLButtonElement>(
       `#plan-block-card-${firstBlock.id} button[aria-label^="Choose music"]`,
