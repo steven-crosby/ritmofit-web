@@ -1,5 +1,7 @@
 import { Component, type ReactNode, type RefObject } from 'react';
 
+import { focusBuilderTarget } from '../lib/viewport-layout.js';
+
 interface Props {
   workspace: RefObject<HTMLDivElement>;
   classId: string;
@@ -12,8 +14,7 @@ interface Props {
 export class BuilderWorkspace extends Component<Props> {
   private focusEntry() {
     const target = this.props.workspace.current?.querySelector<HTMLElement>('[data-builder-entry]');
-    target?.focus({ preventScroll: true });
-    target?.scrollIntoView?.({ block: 'center' });
+    focusBuilderTarget(target);
   }
 
   componentDidMount() {

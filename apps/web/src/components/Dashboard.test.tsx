@@ -383,12 +383,13 @@ describe('Dashboard class library states', () => {
     renderDashboard();
 
     fireEvent.click(await screen.findByRole('button', { name: 'HIIT Blocks for intervals.' }));
+    const title = await screen.findByLabelText('Class title');
     const dialog = screen.getByRole('dialog', { name: 'Create a class' });
     const disciplines = within(dialog).getByRole('group', { name: 'Class discipline' });
     expect(
       within(disciplines).getByRole('button', { name: 'HIIT' }).getAttribute('aria-pressed'),
     ).toBe('true');
-    fireEvent.change(screen.getByLabelText('Class title'), { target: { value: 'Tabata Tuesday' } });
+    fireEvent.change(title, { target: { value: 'Tabata Tuesday' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create class' }));
 
     await waitFor(() =>
@@ -412,7 +413,9 @@ describe('Dashboard class library states', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Create' }));
     fireEvent.click(screen.getByRole('button', { name: 'From a template' }));
-    fireEvent.change(screen.getByLabelText('Class title'), { target: { value: 'Saturday ride' } });
+    fireEvent.change(await screen.findByLabelText('Class title'), {
+      target: { value: 'Saturday ride' },
+    });
     const dialog = screen.getByRole('dialog', { name: 'Create a class' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cycle' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create class' }));
@@ -438,7 +441,9 @@ describe('Dashboard class library states', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Create' }));
     fireEvent.click(screen.getByRole('button', { name: 'New class' }));
-    fireEvent.change(screen.getByLabelText('Class title'), { target: { value: 'Blank ride' } });
+    fireEvent.change(await screen.findByLabelText('Class title'), {
+      target: { value: 'Blank ride' },
+    });
     const dialog = screen.getByRole('dialog', { name: 'Create a class' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cycle' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create empty class' }));
@@ -1590,6 +1595,32 @@ describe('Dashboard class library states', () => {
       jumpAfter.getByRole('button', { name: classRowName('Quiet ride') }).closest('li'),
       jumpAfter.getByRole('button', { name: classRowName('Edited ride') }).closest('li'),
     ]);
+  });
+
+  it('ignores a previous account’s delayed opened timestamp', async () => {
+    vi.mocked(api.listClassTracks).mockResolvedValue([]);
+    vi.mocked(api.getRunPayload).mockRejectedValue(new Error('no payload'));
+    const previous = makeClass('Old class');
+    const reused = { ...makeClass('Other account', 'owner', 'another'), id: previous.id };
+    const recent = { ...makeClass('Most recent', 'owner', 'another'), lastOpenedAt: 100 };
+    const write = deferred<Awaited<ReturnType<typeof api.markClassOpened>>>();
+    vi.mocked(api.markClassOpened).mockReturnValueOnce(write.promise);
+    vi.mocked(api.listClasses)
+      .mockResolvedValueOnce(page([previous]))
+      .mockResolvedValue(page([reused, recent]));
+    const view = renderDashboard();
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('Old class') }));
+    await screen.findByRole('heading', { name: 'Old class' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Back to Classes' }));
+    await screen.findByRole('heading', { name: 'Your Classes' });
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+    view.rerender(<Dashboard userId="another" userName="Other" />);
+    await screen.findByRole('button', { name: classRowName('Other account') });
+    await act(async () => write.resolve({ ...previous, lastOpenedAt: 200 }));
+    const jump = within(screen.getByRole('region', { name: 'Jump back in' }));
+    expect(jump.getAllByRole('listitem')[0]).toBe(
+      jump.getByRole('button', { name: classRowName('Most recent') }).closest('li'),
+    );
   });
 
   it('gives copper to one Live queue card only, the one leading the queue (RF-135)', async () => {

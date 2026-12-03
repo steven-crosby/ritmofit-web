@@ -37,7 +37,7 @@ export function CreateClassDialog({
   mode?: CreateClassMode;
   discipline?: ScaffoldDiscipline | null;
   onClose: () => void;
-  onCreated: (cls: Class) => void;
+  onCreated: (cls: Class, dismissed?: boolean) => void;
   onError: (msg: string | null) => void;
 }) {
   const [mode, setMode] = useState<CreateClassMode>(initialMode);
@@ -88,6 +88,10 @@ export function CreateClassDialog({
               template: discipline,
               targetDurationMs: duration * MINUTE_MS,
             });
+      if (!titleRef.current) {
+        onCreated(cls, true);
+        return;
+      }
       onCreated(cls);
       onClose();
     });

@@ -60,6 +60,7 @@ import {
 } from '../lib/class-scaffold.js';
 import { canRunPayload } from '../lib/duration.js';
 import { formatDuration } from '../lib/class-summary.js';
+import { focusBuilderTarget } from '../lib/viewport-layout.js';
 import { errMessage } from '../lib/errors.js';
 import { DestructiveErrorIcon } from './DestructiveErrorIcon.js';
 import { IntensityReadout } from './IntensityReadout.js';
@@ -245,7 +246,7 @@ export function ClassPlanBlocks({
     const first = document.querySelector<HTMLButtonElement>(
       `#plan-block-card-${firstBlock.id} button[aria-label^="Choose music"]`,
     );
-    first?.focus();
+    focusBuilderTarget(first);
   }, [focusFirstChoose, canEdit, blocks, tracks.length, classId]);
 
   useLayoutEffect(() => {

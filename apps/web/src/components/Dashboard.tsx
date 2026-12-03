@@ -186,7 +186,7 @@ import {
 } from '../lib/onboarding-video.js';
 import { OnboardingVideoDialog } from './OnboardingVideoDialog.js';
 import { DestructiveErrorIcon } from './DestructiveErrorIcon.js';
-import { observeViewportLayout } from '../lib/viewport-layout.js';
+import { focusBuilderTarget, observeViewportLayout } from '../lib/viewport-layout.js';
 import { BuilderWorkspace } from './BuilderWorkspace.js';
 import { ClassesHome } from './ClassesHome.js';
 import { LibraryOrganizeControls, TagFilter } from './LibraryOrganize.js';
@@ -209,26 +209,26 @@ const liveWorkspaceChunk = lazyWithReloadAndPreload(() =>
 const LiveWorkspace = liveWorkspaceChunk.Component;
 // Form failures belong to the initiating dialog. A late rejection must not
 // reload a workspace the instructor has already returned to.
-const CreateClassDialog = lazy(() =>
+const CreateClassDialog = lazy<typeof import('./CreateClassDialog.js').CreateClassDialog>(() =>
   import('./CreateClassDialog.js').then(
     (m) => ({ default: m.CreateClassDialog }),
-    () => ({ default: CreateFormUnavailable }),
+    () => ({ default: CreateFormStatus }),
   ),
 );
-function CreateFormStatus({ onClose, failed }: { onClose: () => void; failed?: boolean }) {
+function CreateFormStatus({ onClose, loading }: { onClose: () => void; loading?: boolean }) {
   return (
     <Dialog
       label="Create a class"
       onClose={onClose}
       panelClassName="rounded-panel bg-bg-raised p-4"
     >
-      <p role={failed ? 'alert' : 'status'}>
-        {failed ? 'The class form could not load.' : 'Loading class form…'}
+      <p role={loading ? 'status' : 'alert'}>
+        {loading ? 'Loading class form…' : 'The class form could not load.'}
       </p>
       <button type="button" className="min-h-11 px-2 rf-focus-ring" onClick={onClose}>
         Cancel
       </button>
-      {failed && (
+      {!loading && (
         <button
           type="button"
           className="min-h-11 px-2 rf-focus-ring"
@@ -239,9 +239,6 @@ function CreateFormStatus({ onClose, failed }: { onClose: () => void; failed?: b
       )}
     </Dialog>
   );
-}
-function CreateFormUnavailable({ onClose }: { onClose: () => void }) {
-  return <CreateFormStatus failed onClose={onClose} />;
 }
 const ConnectionsDialog = lazyWithReload(() =>
   import('./ConnectionsDialog.js').then((m) => ({ default: m.ConnectionsDialog })),
@@ -292,11 +289,8 @@ function destinationForRoute(route: AppRoute): DashboardDestination {
   return 'classes';
 }
 
-const DESTINATION_PATH: Record<Exclude<DashboardDestination, 'classes'>, string> = {
-  music: '/music',
-  live: '/live',
-  account: '/account',
-};
+const destinationLabels = { classes: 'Classes', music: 'Music', live: 'Live', account: 'Account' };
+const destinations = Object.keys(destinationLabels) as DashboardDestination[];
 
 /** A class path that could not be opened: a wrong or dead link, or a failed load. */
 interface RouteProblem {
@@ -375,6 +369,9 @@ export function Dashboard({
     [userId],
   );
   const [classes, setClasses] = useState<ClassListItem[]>([]);
+  const updateCard = useCallback((id: string, patch: Partial<ClassListItem>) => {
+    setClasses((items) => items.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+  }, []);
   const [listStatus, setListStatus] = useState<ListStatus>('loading');
   const [hasMoreClasses, setHasMoreClasses] = useState(false);
   const [loadingMoreClasses, setLoadingMoreClasses] = useState(false);
@@ -384,9 +381,12 @@ export function Dashboard({
   // pills persist even while a filter narrows the list to one tag.
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const activeTagRef = useRef<string | null>(null);
-  // A first-page read started before a copy was saved may contain an older list.
+  // Reads crossing a successful copy or open timestamp write need a fresh page.
   const listRequest = useRef<{ cursor: string | null; tag?: string }>({ cursor: null });
-  const copyRevision = useRef(0);
+  const account = useMemo(
+    () => ({ active: true, revision: 0, opened: new Map<string, number>() }),
+    [userId],
+  );
   const [knownTags, setKnownTags] = useState<string[]>([]);
   const [selected, setSelected] = useState<ClassWithAccess | null>(null);
   const [newEmptyClassId, setNewEmptyClassId] = useState<string | null>(null);
@@ -414,12 +414,14 @@ export function Dashboard({
   const copyRequest = useRef<object | null>(null);
   const [copyBusy, setCopyBusy] = useState(false);
   useLayoutEffect(() => {
+    account.active = true;
     setCopyBusy(false);
     return () => {
       copyRequest.current = null;
+      account.active = false;
       listRequest.current = { cursor: null };
     };
-  }, [userId]);
+  }, [account]);
   const [live, setLive] = useState<RunPayload | null>(null);
   useEffect(() => setLiveActive(live != null), [live]);
   useEffect(() => () => setLiveActive(false), []);
@@ -454,30 +456,19 @@ export function Dashboard({
   const [importResult, setImportResult] = useState<CollectionImportResult | null>(null);
   const [retryingImport, setRetryingImport] = useState(false);
 
-  const [createDialogMode, setCreateDialogMode] = useState<CreateClassMode | null>(null);
-  const [createDiscipline, setCreateDiscipline] = useState<ScaffoldDiscipline | null>(null);
+  const [creator, setCreator] = useState<{
+    mode: CreateClassMode;
+    discipline: ScaffoldDiscipline | null;
+  } | null>(null);
   const libraryActive = destination === 'classes' && !selected && !live;
-  const closeCreator = () => setCreateDialogMode(null);
+  const closeCreator = () => setCreator(null);
   useLayoutEffect(() => {
-    if (!libraryActive) setCreateDialogMode(null);
+    if (!libraryActive) setCreator(null);
   }, [libraryActive]);
-  const focusClassCreator = useCallback(
-    (mode: CreateClassMode = 'scaffold', discipline: ScaffoldDiscipline | null = null) => {
-      setCreateDiscipline(discipline);
-      setCreateDialogMode(mode);
-    },
-    [],
-  );
-
-  // Merge a page's tags into the known-tags set (only an unfiltered page widens
-  // it; a filtered page only re-adds the active tag, which is harmless).
-  const mergeKnownTags = useCallback((items: ClassListItem[]) => {
-    setKnownTags((prev) => {
-      const set = new Set(prev);
-      for (const cls of items) for (const t of cls.tags) set.add(t);
-      return [...set].sort();
-    });
-  }, []);
+  const focusClassCreator = (
+    mode: CreateClassMode = 'scaffold',
+    discipline: ScaffoldDiscipline | null = null,
+  ) => setCreator({ mode, discipline });
 
   const loadClassPage = useCallback(
     async (append = false) => {
@@ -495,10 +486,10 @@ export function Dashboard({
       setError(null);
       try {
         while (request === listRequest.current) {
-          const revision = copyRevision.current;
+          const revision = account.revision;
           const page = await listClasses(undefined, cursor ?? undefined, request.tag);
           if (request !== listRequest.current) return;
-          if (!append && revision !== copyRevision.current) continue;
+          if (revision !== account.revision) continue;
           const items = page.items.filter((cls) => cls.ownerUserId === userId);
           if (append) {
             setClasses((current) => {
@@ -510,7 +501,9 @@ export function Dashboard({
           }
           request.cursor = page.nextCursor;
           setHasMoreClasses(!!page.nextCursor);
-          mergeKnownTags(items);
+          setKnownTags((previous) =>
+            [...new Set([...previous, ...items.flatMap((cls) => cls.tags)])].sort(),
+          );
           setListStatus('ready');
           return;
         }
@@ -523,7 +516,7 @@ export function Dashboard({
         if (request === listRequest.current) setLoadingMoreClasses(false);
       }
     },
-    [mergeKnownTags, userId],
+    [account, userId],
   );
 
   // Switch the server-side tag filter (null clears it) and reload from page 1.
@@ -546,17 +539,8 @@ export function Dashboard({
   }, []);
 
   useEffect(() => {
-    if (destination === 'classes' && selected) {
-      document.title = `${selected.title} - Ritmo Studio`;
-    } else if (destination === 'music') {
-      document.title = 'Music - Ritmo Studio';
-    } else if (destination === 'live') {
-      document.title = 'Live - Ritmo Studio';
-    } else if (destination === 'account') {
-      document.title = 'Account - Ritmo Studio';
-    } else {
-      document.title = 'Ritmo Studio';
-    }
+    const title = destination === 'classes' ? selected?.title : destinationLabels[destination];
+    document.title = title == null ? 'Ritmo Studio' : `${title} - Ritmo Studio`;
   }, [destination, selected]);
 
   // Load (or reload) one class detail under a monotonic request generation. The
@@ -650,10 +634,10 @@ export function Dashboard({
       const summary = payload
         ? cardSummaryFromPayload(payload)
         : { trackCount: tracksResult.value.length };
-      setClasses((prev) => prev.map((c) => (c.id === classId ? { ...c, ...summary } : c)));
+      updateCard(classId, summary);
       return payload;
     },
-    [],
+    [updateCard],
   );
 
   const exitLive = useCallback(() => {
@@ -671,21 +655,22 @@ export function Dashboard({
   }, [selected, loadDetail]);
 
   // Open and Live start share one clock. The write does not bump updatedAt.
-  const noteClassOpened = useCallback((classId: string) => {
-    const at = Date.now();
-    setClasses((prev) => prev.map((c) => (c.id === classId ? { ...c, lastOpenedAt: at } : c)));
-    void Promise.resolve()
-      .then(() => markClassOpened(classId))
-      .then((updated) => {
-        if (updated?.lastOpenedAt == null) return;
-        setClasses((prev) =>
-          prev.map((c) => (c.id === classId ? { ...c, lastOpenedAt: updated.lastOpenedAt } : c)),
-        );
-      })
-      .catch(() => {
+  const noteClassOpened = useCallback(
+    async (classId: string) => {
+      updateCard(classId, { lastOpenedAt: Date.now() });
+      try {
+        const updated = await markClassOpened(classId);
+        if (updated?.lastOpenedAt == null || !account.active) return;
+        const lastOpenedAt = Math.max(account.opened.get(classId) ?? 0, updated.lastOpenedAt);
+        account.opened.set(classId, lastOpenedAt);
+        account.revision++;
+        updateCard(classId, { lastOpenedAt });
+      } catch {
         /* The optimistic stamp stands until the next list load. */
-      });
-  }, []);
+      }
+    },
+    [account, updateCard],
+  );
 
   const enterLive = useCallback(
     (payload: RunPayload, resumeBuilder = true) => {
@@ -737,16 +722,10 @@ export function Dashboard({
     setCopyBusy(true);
     const origin = libraryRef.current;
     const tag = activeTagRef.current;
-    const ownsAction = () =>
-      origin !== null &&
-      copyRequest.current === request &&
-      libraryRef.current === origin &&
-      activeTagRef.current === tag &&
-      document.activeElement?.id === `class-actions-${cls.id}`;
     try {
       const copy = await copyClass(cls.id);
       if (copyRequest.current !== request) return;
-      copyRevision.current++;
+      account.revision++;
       // The copy carries the owner's source tracks. Keep its card even if the
       // instructor left this library while the write was in flight.
       if (!activeTagRef.current || copy.tags.includes(activeTagRef.current)) {
@@ -755,7 +734,13 @@ export function Dashboard({
           ...items.filter((item) => item.id !== copy.id),
         ]);
       }
-      if (!ownsAction()) return;
+      if (
+        !origin ||
+        libraryRef.current !== origin ||
+        activeTagRef.current !== tag ||
+        document.activeElement?.id !== `class-actions-${cls.id}`
+      )
+        return;
       // The copy is already saved. Open it now and let the normal filter
       // refresh own the library, including any later delete or filter change.
       if (tag) void applyTagFilter(null);
@@ -998,7 +983,7 @@ export function Dashboard({
     // A dead link keeps its path, so it can be read and retried.
     if (routeProblem) return;
     if (destination === 'classes') return stepTo(selectedId ? `/classes/${selectedId}` : '/');
-    stepTo(DESTINATION_PATH[destination]);
+    stepTo(`/${destination}`);
   }, [destination, selectedId, liveClassId, routeProblem, restoreEpoch]);
 
   // The reader: a path this component did not write (Back/Forward).
@@ -1066,15 +1051,18 @@ export function Dashboard({
 
   // Merge an updated class into the list + the open detail pane (preserving the
   // caller's access level, which PATCH responses don't carry).
-  const applyClassUpdate = useCallback((updated: Class) => {
-    // A PATCH response carries only class metadata, so overlay it on the existing
-    // list item to preserve the caller's access level AND the card aggregates
-    // (track count / total runtime / art), which a metadata edit doesn't change.
-    setClasses((prev) => prev.map((c) => (c.id === updated.id ? { ...c, ...updated } : c)));
-    setSelected((prev) =>
-      prev && prev.id === updated.id ? { ...updated, accessLevel: prev.accessLevel } : prev,
-    );
-  }, []);
+  const applyClassUpdate = useCallback(
+    (updated: Class) => {
+      // A PATCH response carries only class metadata, so overlay it on the existing
+      // list item to preserve the caller's access level AND the card aggregates
+      // (track count / total runtime / art), which a metadata edit doesn't change.
+      updateCard(updated.id, updated);
+      setSelected((prev) =>
+        prev && prev.id === updated.id ? { ...updated, accessLevel: prev.accessLevel } : prev,
+      );
+    },
+    [updateCard],
+  );
 
   // A deleted class closes its workspace (clearing the detail panes) and refreshes
   // the library list.
@@ -1302,14 +1290,7 @@ export function Dashboard({
           {destination !== 'account' && (
             <p className="hidden font-ui text-sm text-text-secondary sm:block">{profileName}</p>
           )}
-          {(
-            [
-              ['classes', 'Classes'],
-              ['music', 'Music'],
-              ['live', 'Live'],
-              ['account', 'Account'],
-            ] as const
-          ).map(([value, label]) => {
+          {destinations.map((value) => {
             const active = destination === value;
             return (
               <button
@@ -1323,7 +1304,7 @@ export function Dashboard({
                 }`}
                 onClick={() => goDestination(value)}
               >
-                {label}
+                {destinationLabels[value]}
               </button>
             );
           })}
@@ -1394,17 +1375,22 @@ export function Dashboard({
         )}
       </Suspense>
 
-      {libraryActive && createDialogMode && (
-        <Suspense fallback={<CreateFormStatus onClose={closeCreator} />}>
+      {libraryActive && creator && (
+        <Suspense fallback={<CreateFormStatus loading onClose={closeCreator} />}>
           <CreateClassDialog
-            mode={createDialogMode}
-            discipline={createDiscipline}
+            {...creator}
             onClose={closeCreator}
             onError={setError}
-            onCreated={async (cls) => {
+            onCreated={(cls, dismissed) => {
+              if (!account.active) return;
+              if (dismissed) {
+                void loadClassPage();
+                return;
+              }
+              flushSync(closeCreator);
               if (cls.scaffoldRecipeId == null) setNewEmptyClassId(cls.id);
-              await applyTagFilter(null);
-              await openClass({ ...cls, accessLevel: 'owner' });
+              void applyTagFilter(null);
+              void openFromLibrary({ ...cls, accessLevel: 'owner' });
             }}
           />
         </Suspense>
@@ -1637,10 +1623,7 @@ export function Dashboard({
                 }}
                 onSelectTag={applyTagFilter}
                 onClearTag={() => void applyTagFilter(null)}
-                onRetry={() => {
-                  setListStatus('loading');
-                  void loadClassPage();
-                }}
+                onRetry={() => applyTagFilter(activeTag)}
                 onLoadMore={() => loadClassPage(true)}
                 onStartClass={focusClassCreator}
                 onStartTemplate={(template) => focusClassCreator('scaffold', template)}
@@ -4790,7 +4773,7 @@ function ClassWorkspace({
     if (!focusAddMusic || tracks.length !== 0) return;
     const addPlaylist = addPlaylistRef.current;
     if (!addPlaylist) return;
-    addPlaylist.focus();
+    focusBuilderTarget(addPlaylist);
     onFocusedAddMusic();
   }, [focusAddMusic, tracks.length, onFocusedAddMusic, playlistInEmptyState, playlistInHeader]);
   const [pendingRowFocus, setPendingRowFocus] = useState<string | 'placeholder' | null>(null);

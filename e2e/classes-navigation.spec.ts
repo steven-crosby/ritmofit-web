@@ -1427,3 +1427,156 @@ test('Duplicate can run again after leaving a saved copy whose Builder is still 
   await expect(next).toBeFocused();
   expect(betaWrites).toBe(2);
 });
+
+for (const scenario of ['copy', 'open', 'failed open'] as const) {
+  test(`a delayed list respects the confirmed opened time after ${scenario}`, async ({ page }) => {
+    const ids = await seedActionLibrary(page);
+    const copy = scenario === 'copy';
+    for (const [title, id] of ids) {
+      if (title !== 'Zebra')
+        await expect(await page.request.post('/api/v1/classes/' + id + '/opened')).toBeOK();
+      if (title === 'Zebra')
+        await expect(
+          await page.request.post('/api/v1/classes/' + id + '/tags', { data: { tag: 'warmup' } }),
+        ).toBeOK();
+    }
+    await expect(
+      await page.request.post('/api/v1/classes', {
+        data: { title: 'Untagged marker', mode: 'empty', template: 'cycle' },
+      }),
+    ).toBeOK();
+    await page.reload();
+    const tag = page.getByRole('button', { name: '#warmup', exact: true });
+    const marker = page.getByRole('button', { name: /^Untagged marker Cycle/ });
+    await tag.click();
+    await expect(marker).toHaveCount(0);
+    let release: (() => void) | undefined;
+    let captured!: () => void;
+    const oldPage = new Promise<void>((resolve) => {
+      captured = resolve;
+    });
+    await page.route('**/api/v1/classes?limit=*', async (route) => {
+      if (release) return route.continue();
+      const response = await route.fetch();
+      await new Promise<void>((resume) => {
+        release = resume;
+        captured();
+      });
+      await route.fulfill({ response });
+    });
+    let confirmedAt: number | null = null;
+    await page.route('**/api/v1/classes/*/opened', async (route) => {
+      await oldPage;
+      if (scenario === 'failed open')
+        return route.fulfill({
+          status: 503,
+          json: { error: { message: 'Open time unavailable' } },
+        });
+      const response = await route.fetch();
+      confirmedAt = (await response.json()).lastOpenedAt;
+      await route.fulfill({ response });
+    });
+    const write = page.waitForResponse((res) => res.url().endsWith('/opened'));
+    if (copy) {
+      await page.getByRole('button', { name: 'More actions — Zebra' }).click();
+      await page.getByRole('button', { name: 'Duplicate — Zebra' }).click();
+    } else {
+      await page.getByRole('button', { name: 'All', exact: true }).click();
+      await oldPage;
+      await page.getByRole('button', { name: /^Zebra Cycle/ }).click();
+    }
+    const title = copy ? 'Copy of Zebra' : 'Zebra';
+    const result = await write;
+    await result.finished();
+    expect(result.ok()).toBe(scenario !== 'failed open');
+    if (result.ok()) expect(confirmedAt).toBeGreaterThan(0);
+    await page.getByRole('button', { name: 'Back to Classes', exact: true }).click();
+    const response = page.waitForResponse((res) => res.url().includes('/api/v1/classes?limit='));
+    release!();
+    await response;
+    await expect(marker).toBeVisible();
+    const jump = page.getByRole('region', { name: 'Jump back in' });
+    const zebra = classButton(jump, title);
+    if (scenario === 'failed open') {
+      await expect(zebra).toHaveCount(0);
+      await expect(classButton(page.getByRole('region', { name: 'Recents' }), title)).toBeVisible();
+    } else {
+      await expect(
+        jump.getByRole('listitem').first().getByRole('button').first(),
+      ).toHaveAccessibleName(title + ' ' + CYCLE_METADATA);
+      await expect(zebra).toHaveCount(1);
+    }
+  });
+}
+
+test('saving a class by keyboard focuses its Builder destination', async ({ page }) => {
+  await seedActionLibrary(page);
+  const create = page.getByRole('button', { name: 'Create', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Create a class' });
+  for (const mode of ['template', 'empty'] as const) {
+    if (mode === 'template') {
+      const cycle = page.getByRole('button', { name: 'Cycle Blocks for a ride.', exact: true });
+      await cycle.focus();
+      await page.keyboard.press('Enter');
+    } else {
+      await create.focus();
+      await page.keyboard.press('Enter');
+      const empty = page.getByRole('button', { name: 'New class', exact: true });
+      await empty.focus();
+      await page.keyboard.press('Enter');
+    }
+    const title = 'Keyboard ' + mode;
+    await dialog.getByPlaceholder('Saturday ride').fill(title);
+    if (mode === 'empty') {
+      const cycle = dialog.getByRole('button', { name: 'Cycle', exact: true });
+      await cycle.focus();
+      await page.keyboard.press('Enter');
+    }
+    await dialog
+      .getByRole('button', {
+        name: mode === 'empty' ? 'Create empty class' : 'Create class',
+        exact: true,
+      })
+      .focus();
+    await page.keyboard.press('Enter');
+    const target =
+      mode === 'template'
+        ? page.getByRole('button', { name: /^Choose music for Block 1/ })
+        : page.getByRole('button', { name: 'Add a playlist', exact: true });
+    await expect(target).toBeFocused();
+    await expectBelowToolbars(target, appToolbar(page));
+    await page.getByRole('button', { name: 'Back to Classes', exact: true }).click();
+  }
+});
+
+test('a dismissed pending template save leaves the chosen destination focused', async ({
+  page,
+}) => {
+  await seedActionLibrary(page);
+  let release!: () => void;
+  await page.route('**/api/v1/classes', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    await new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await route.continue();
+  });
+  await page.getByRole('button', { name: 'Cycle Blocks for a ride.', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Create a class' });
+  await dialog.getByPlaceholder('Saturday ride').fill('Background template');
+  await dialog.getByRole('button', { name: 'Create class', exact: true }).click();
+  await expect.poll(() => typeof release).toBe('function');
+  await dialog.getByRole('button', { name: 'Close create class dialog' }).click();
+  const music = page.getByRole('navigation').getByRole('button', { name: 'Music' });
+  await music.focus();
+  await page.keyboard.press('Enter');
+  const saved = page.waitForResponse(
+    (res) => res.url().endsWith('/api/v1/classes') && res.request().method() === 'POST',
+  );
+  release();
+  expect((await saved).ok()).toBe(true);
+  await expect(page.getByRole('heading', { name: 'Your library' })).toBeVisible();
+  await expect(music).toBeFocused();
+  await page.getByRole('navigation').getByRole('button', { name: 'Classes', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^Background template Cycle/ })).toBeVisible();
+});
