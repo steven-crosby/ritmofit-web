@@ -12,7 +12,7 @@
     "Every changed Classes control's accessible name includes its visible label.",
     "Keyboard checks prove changed Classes navigation at desktop and phone widths."
   ],
-  "nextAction": "Await the owner’s scope decision on two reproduced defects. A delayed library response can revert a saved rename in the Classes row. After empty-class creation, delayed Builder details can move keyboard focus from Music to Add a playlist. Keep PR #851 open pending that decision.",
+  "nextAction": "On the Neo, preserve a saved rename across an older library response and preserve keyboard focus when the user moves to Music while empty-class details are loading. Reproduce both cases, fix them and repeat independent review and exact-head CI before requesting merge approval.",
   "blocker": null,
   "evidence": [
     {
@@ -169,6 +169,12 @@
       "kind": "observation",
       "ref": "https://github.com/steven-crosby/ritmofit-web/commit/76d731575d7e166b11978d3c0dd42c5d27774c8d",
       "summary": "Independent Vitest reproductions at 76d73157 showed that a replacement Classes page can overwrite the displayed title after a successful Builder rename and that empty-class creation can move focus to Add a playlist after the instructor tabs to Music during loading.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/851",
+      "summary": "The owner approved both reproduced Dashboard findings for #851 and requested implementation in the successor session.",
       "checkedOn": "2026-12-03"
     }
   ],
