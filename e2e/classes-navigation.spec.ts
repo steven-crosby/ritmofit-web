@@ -1580,3 +1580,73 @@ test('a dismissed pending template save leaves the chosen destination focused', 
   await page.getByRole('navigation').getByRole('button', { name: 'Classes', exact: true }).click();
   await expect(page.getByRole('button', { name: /^Background template Cycle/ })).toBeVisible();
 });
+
+test('an untagged duplicate reflects tracks added after the source card loaded', async ({
+  page,
+}) => {
+  const ids = await seedActionLibrary(page);
+  await expect(page.getByRole('button', { name: 'Zebra ' + CYCLE_METADATA })).toBeVisible();
+  const source = '/api/v1/classes/' + ids.get('Zebra');
+  await expect(
+    await page.request.post(source + '/tracks', {
+      data: {
+        track: { title: 'Late track', artist: 'Instructor', durationMs: 180000 },
+        intensity: 'mod',
+      },
+    }),
+  ).toBeOK();
+  let release!: () => void;
+  await page.route('**' + source + '/copy', async (route) => {
+    await new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await route.continue();
+  });
+  await page.getByRole('button', { name: 'More actions — Zebra' }).click();
+  await page.getByRole('button', { name: 'Duplicate — Zebra' }).click();
+  await expect.poll(() => typeof release).toBe('function');
+  const search = page.getByRole('searchbox', { name: 'Search classes' });
+  await search.focus();
+  release();
+  const copy = page.getByRole('button', { name: /^Copy of Zebra Cycle/ });
+  await expect(copy).toHaveAccessibleName('Copy of Zebra Cycle · 1 track · 3:00');
+  await expect(search).toBeFocused();
+});
+
+test('keyboard retry from a partial Builder read transfers focus through recovery', async ({
+  page,
+  browserName,
+}) => {
+  const ids = await seedActionLibrary(page);
+  const source = '/api/v1/classes/' + ids.get('Zebra');
+  await expect(
+    await page.request.post(source + '/tracks', {
+      data: {
+        track: { title: 'First track', artist: 'Instructor', durationMs: 180000 },
+        intensity: 'mod',
+      },
+    }),
+  ).toBeOK();
+  let release!: () => void;
+  await page.waitForLoadState('networkidle');
+  let reads = 0;
+  await page.route('**' + source + '/run-payload', async (route) => {
+    if (++reads === 1) return route.fulfill({ status: 503 });
+    await new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await route.continue();
+  });
+  const row = page.getByRole('button', { name: /^Zebra Cycle/ });
+  await row.focus();
+  await page.keyboard.press('Enter');
+  const retry = page.getByRole('button', { name: 'Retry', exact: true });
+  await expect(retry).toBeVisible();
+  await tabTo(page, retry, browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => typeof release).toBe('function');
+  await expect(page.getByRole('button', { name: 'Back to Classes', exact: true })).toBeFocused();
+  release();
+  await expect(page.getByRole('heading', { name: 'Zebra', exact: true })).toBeFocused();
+  await expect(retry).toHaveCount(0);
+});

@@ -158,6 +158,12 @@
       "ref": "e2e/classes-navigation.spec.ts",
       "summary": "On the prior head an older list response put Gamma ahead of a newly opened copy after the API acknowledged its timestamp. Tests now cover an existing class, a copied class, and an unsuccessful open write while a list response is held. A keyboard template save lands on the first block’s Choose music action and empty creation lands on Add a playlist. Both destinations are centered and visible even at a 390 × 256 viewport. Dismissing a form with a save pending preserves the newly chosen Music destination.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "A copy uses server track count and duration when another session changed the source and the instructor moved focus to Search. Keyboard Retry after a partial Builder read carries focus through loading to the recovered class title. Both regressions were reproduced on the preceding head.",
+      "checkedOn": "2026-12-03"
     }
   ],
   "resolution": "Classes keeps each class in one shelf, preserves the Jump back in cap and QA filter, and includes visible text in control names. Toolbars scroll with the page when space is short. Keyboard and pointer menu actions work through mixed input and class deletion. When a library update removes the focused control, the resulting shelf, loading or recovery view receives focus. Surviving controls retain focus. Opening a class transfers focus to the visible Builder loading control, recovery action or loaded title while respecting later navigation. Failed copies report an inline alert and keep the library usable.",

@@ -381,7 +381,7 @@ export function Dashboard({
   // pills persist even while a filter narrows the list to one tag.
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const activeTagRef = useRef<string | null>(null);
-  // Reads crossing a successful copy or open timestamp write need a fresh page.
+  // Reads crossing a confirmed open timestamp write need a fresh page.
   const listRequest = useRef<{ cursor: string | null; tag?: string }>({ cursor: null });
   const account = useMemo(
     () => ({ active: true, revision: 0, opened: new Map<string, number>() }),
@@ -725,26 +725,16 @@ export function Dashboard({
     try {
       const copy = await copyClass(cls.id);
       if (copyRequest.current !== request) return;
-      account.revision++;
-      // The copy carries the owner's source tracks. Keep its card even if the
-      // instructor left this library while the write was in flight.
-      if (!activeTagRef.current || copy.tags.includes(activeTagRef.current)) {
-        setClasses((items) => [
-          { ...cls, ...copy, accessLevel: 'owner' },
-          ...items.filter((item) => item.id !== copy.id),
-        ]);
-      }
-      if (
-        !origin ||
-        libraryRef.current !== origin ||
-        activeTagRef.current !== tag ||
-        document.activeElement?.id !== `class-actions-${cls.id}`
-      )
-        return;
-      // The copy is already saved. Open it now and let the normal filter
-      // refresh own the library, including any later delete or filter change.
-      if (tag) void applyTagFilter(null);
-      void openFromLibrary({ ...copy, accessLevel: 'owner' });
+      const openCopy =
+        origin &&
+        libraryRef.current === origin &&
+        activeTagRef.current === tag &&
+        document.activeElement?.id === `class-actions-${cls.id}`;
+      // POST /copy returns the class but not its track aggregates. Refresh
+      // the current query even if the instructor has since moved elsewhere.
+      if (openCopy && tag) void applyTagFilter(null);
+      else void loadClassPage();
+      if (openCopy) void openFromLibrary({ ...copy, accessLevel: 'owner' });
     } catch (error) {
       if (copyRequest.current === request) throw error;
     } finally {
@@ -5614,6 +5604,7 @@ export function ClassHeaderCard({
           {runBlockedReason === CLASS_DETAILS_NOT_LOADED && onRetryDetails && (
             <button
               type="button"
+              data-builder-entry=""
               onClick={onRetryDetails}
               className="ml-1 min-h-11 rounded-control px-2 font-ui text-xs font-semibold text-interactive hover:text-interactive-hover rf-focus-ring"
             >
