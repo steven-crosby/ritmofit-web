@@ -3,7 +3,7 @@
   "id": "RF-259",
   "title": "Remove duplicate Classes navigation and align accessible names",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P2",
   "parent": "RF-142",
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "Every changed Classes control's accessible name includes its visible label.",
     "Keyboard checks prove changed Classes navigation at desktop and phone widths."
   ],
-  "nextAction": "December 3 Codex batch, fix/rf-259-classes-navigation-accessibility. Start an isolated builder in the qualified ritmofit-web Cloud environment from this draft branch. Scope: apps/web/src/components/ClassesHome*.tsx, apps/web/src/lib/library-shell*.ts, and a dedicated Classes browser spec if needed. Exclude Dashboard.tsx, shared browser specs, Music and Account. Leave the Classes document title pending if it needs Dashboard.tsx.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -20,8 +20,20 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/851",
       "summary": "Approved web batch scope and verified draft claim.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/ClassesHome.test.tsx",
+      "summary": "The Neo focused ClassesHome and library-shell unit run passed 32 tests, including mutually exclusive shelves, the four-class cap, QA-title exclusion and accessible names.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "The focused Neo Chromium run on the implementation passed at 1440 and 390 pixels, covering unique rows, template activation, row-menu Escape focus, Recents focus and keyboard class opening. Exact-head CI and independent review follow on the draft.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": null,
+  "resolution": "Jump back in keeps up to four eligible classes and Recents lists the remainder. Search and filters show matching classes in Recents. Class and template controls include their visible text in accessible names, and keyboard navigation reaches the template, menus and both shelves. The Classes document title remains in the separate Dashboard scope.",
   "followUps": []
 }

@@ -98,12 +98,14 @@ function renderHome(
   );
 }
 
-function rowTitles() {
-  const recents = screen.getByRole('region', { name: 'Recents' });
-  return within(recents)
-    .getAllByRole('button', { name: /^(?!More actions|Jump back)/ })
-    .map((node) => node.getAttribute('aria-label'))
-    .filter((name): name is string => !!name && !name.startsWith('More actions'));
+function expectClassRows(section: HTMLElement, titles: string[]) {
+  const rows = within(section).getAllByRole('listitem');
+  expect(rows).toHaveLength(titles.length);
+  for (const [index, title] of titles.entries()) {
+    expect(
+      within(rows[index]!).getByRole('button', { name: `${title} Cycle · 1 track · 1:00` }),
+    ).toBeTruthy();
+  }
 }
 
 describe('ClassesHome library shell', () => {
@@ -127,18 +129,13 @@ describe('ClassesHome library shell', () => {
     renderHome([cls(1)], { onStartTemplate });
     const templates = screen.getByRole('group', { name: 'Class templates' });
     const tiles = within(templates).getAllByRole('button');
-    expect(tiles.map((tile) => tile.getAttribute('aria-label'))).toEqual([
-      'Start from the Cycle template',
-      'Start from the Pilates template',
-      'Start from the HIIT template',
-    ]);
-    fireEvent.click(
-      within(templates).getByRole('button', { name: 'Start from the HIIT template' }),
-    );
+    const cycle = within(templates).getByRole('button', { name: 'Cycle Blocks for a ride.' });
+    const pilates = within(templates).getByRole('button', { name: 'Pilates Blocks for the mat.' });
+    const hiit = within(templates).getByRole('button', { name: 'HIIT Blocks for intervals.' });
+    expect(tiles).toEqual([cycle, pilates, hiit]);
+    fireEvent.click(hiit);
     expect(onStartTemplate).toHaveBeenCalledWith('hiit');
-    fireEvent.click(
-      within(templates).getByRole('button', { name: 'Start from the Cycle template' }),
-    );
+    fireEvent.click(cycle);
     expect(onStartTemplate).toHaveBeenCalledWith('cycle');
   });
 
@@ -191,11 +188,15 @@ describe('ClassesHome library shell', () => {
 
   it('orders Recents by last opened, not last edited', () => {
     renderHome([
-      cls(1, { title: 'Edited lately', lastOpenedAt: 100, updatedAt: 9_000 }),
-      cls(2, { title: 'Opened lately', lastOpenedAt: 300, updatedAt: 1 }),
-      cls(3, { title: 'Never opened', lastOpenedAt: null, updatedAt: 8_000 }),
+      cls(1, { title: '[QA] Edited lately', lastOpenedAt: 100, updatedAt: 9_000 }),
+      cls(2, { title: '[QA] Opened lately', lastOpenedAt: 300, updatedAt: 1 }),
+      cls(3, { title: '[QA] Never opened', lastOpenedAt: null, updatedAt: 8_000 }),
     ]);
-    expect(rowTitles()).toEqual(['Opened lately', 'Edited lately', 'Never opened']);
+    expectClassRows(screen.getByRole('region', { name: 'Recents' }), [
+      '[QA] Opened lately',
+      '[QA] Edited lately',
+      '[QA] Never opened',
+    ]);
   });
 
   it('keeps [QA] classes in All and out of Jump back in', () => {
@@ -206,17 +207,18 @@ describe('ClassesHome library shell', () => {
     ]);
     const jump = screen.getByRole('region', { name: 'Jump back in' });
     expect(within(jump).queryByText('[QA] Session expired')).toBeNull();
-    expect(within(jump).getByText('Saturday ride')).toBeTruthy();
-    expect(within(jump).getByRole('button', { name: 'Show all' })).toBeTruthy();
+    expectClassRows(jump, ['Saturday ride', 'Morning ride']);
+    expect(within(jump).getByRole('button', { name: 'Go to Recents' })).toBeTruthy();
     const recents = screen.getByRole('region', { name: 'Recents' });
-    expect(within(recents).getByRole('button', { name: '[QA] Session expired' })).toBeTruthy();
-    expect(rowTitles()[0]).toBe('[QA] Session expired');
+    expectClassRows(recents, ['[QA] Session expired']);
   });
 
   it('hides Jump back in when every class is a [QA] class, and All still lists it', () => {
     renderHome([cls(1, { title: '[QA] Import smoke', lastOpenedAt: 50 })]);
     expect(screen.queryByRole('region', { name: 'Jump back in' })).toBeNull();
-    expect(screen.getByRole('button', { name: '[QA] Import smoke' })).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: '[QA] Import smoke Cycle · 1 track · 1:00' }),
+    ).toBeTruthy();
   });
 
   it('limits Jump back in to four classes', () => {
@@ -226,10 +228,8 @@ describe('ClassesHome library shell', () => {
       ),
     );
     const jump = screen.getByRole('region', { name: 'Jump back in' });
-    expect(within(jump).getAllByRole('button', { name: /^Jump back in to / })).toHaveLength(4);
-    expect(within(jump).queryByText('Ride 1')).toBeNull();
-    expect(within(jump).getByText('Ride 5')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Ride 1' })).toBeTruthy();
+    expectClassRows(jump, ['Ride 5', 'Ride 4', 'Ride 3', 'Ride 2']);
+    expectClassRows(screen.getByRole('region', { name: 'Recents' }), ['Ride 1']);
   });
 
   it('keeps a long title inside its Jump back in card on a phone', () => {
@@ -240,7 +240,7 @@ describe('ClassesHome library shell', () => {
     // jsdom cannot measure layout. A zero-minimum column is what lets `truncate` clip:
     // the implicit `auto` column grows to the title's full width and widens the page.
     expect(list.className.split(' ')).toContain('grid-cols-1');
-    expect(list.className.split(' ')).toContain('sm:grid-cols-2');
+    expect(list.className.split(' ')).toContain('xl:grid-cols-2');
     const item = within(list).getByRole('listitem');
     expect(item.className.split(' ')).toContain('min-w-0');
     expect(within(item).getByText(long).className).toContain('truncate');
@@ -264,13 +264,11 @@ describe('ClassesHome library shell', () => {
     const recents = screen.getByRole('heading', { name: 'Recents' }).closest('section');
     const create = screen.getByRole('button', { name: 'Create' });
     const header = create.closest('header');
-    // Phone is one column. Order puts Create, then templates, then the list.
-    expect(header?.className).toContain('order-1');
-    expect(templates?.className).toContain('order-2');
-    expect(recents?.className).toContain('order-3');
-    expect(header?.className).toContain('lg:order-none');
-    expect(templates?.className).toContain('lg:order-none');
-    expect(recents?.className).toContain('lg:order-none');
+    // Phone is one column and follows the DOM order for keyboard navigation.
+    expect(header?.nextElementSibling).toBe(templates?.parentElement);
+    expect(templates?.parentElement?.nextElementSibling).toBe(recents);
+    expect(templates?.parentElement?.className).toContain('lg:col-start-2');
+    expect(recents?.className).toContain('lg:col-start-1');
     const shell = document.querySelector('[data-library-shell]');
     expect(shell?.className).toContain('flex-col');
     expect(shell?.className).toContain('lg:grid');
@@ -310,8 +308,8 @@ describe('ClassesHome library shell', () => {
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search classes' }), {
       target: { value: 'saturday' },
     });
-    expect(screen.getByRole('button', { name: 'Saturday ride' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '[QA] Session expired' })).toBeNull();
+    expectClassRows(screen.getByRole('region', { name: 'Recents' }), ['Saturday ride']);
+    expect(screen.queryByRole('region', { name: 'Jump back in' })).toBeNull();
   });
 
   it('uses a stored cover and never provider artwork', () => {
@@ -341,7 +339,7 @@ describe('ClassesHome library shell', () => {
     vi.mocked(api.getClassShelfPayload).mockResolvedValue(payload('Class 1'));
     renderHome([cls(1)]);
     expect(await screen.findByText('Unavailable')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Class 1' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Class 1 Cycle · 1 track · 1:00' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'More actions — Class 1' }));
     fireEvent.click(screen.getByRole('button', { name: 'Retry details — Class 1' }));
     expect(await screen.findByText('Needs cues')).toBeTruthy();
@@ -417,11 +415,11 @@ describe('ClassesHome library shell', () => {
       cls(2, { title: 'Second', lastOpenedAt: 1 }),
     ]);
     await waitFor(() => expect(api.getClassShelfPayload).toHaveBeenCalledTimes(2));
-    expect(rowTitles()).toEqual(['First', 'Second']);
+    expectClassRows(screen.getByRole('region', { name: 'Jump back in' }), ['First', 'Second']);
     releases[0]?.(payload('First'));
     releases[1]?.(payload('Second'));
     await screen.findAllByText('Needs cues');
-    expect(rowTitles()).toEqual(['First', 'Second']);
+    expectClassRows(screen.getByRole('region', { name: 'Jump back in' }), ['First', 'Second']);
   });
 
   it('confirms with the class title before deleting', async () => {
@@ -441,7 +439,9 @@ describe('ClassesHome library shell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(onDelete).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Morning Climb' })).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Morning Climb Cycle · 1 track · 1:00' }),
+    ).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'More actions — Morning Climb' }));
     fireEvent.click(screen.getByRole('button', { name: 'Delete — Morning Climb' }));
@@ -482,7 +482,9 @@ describe('ClassesHome library shell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete class' }));
     expect((await screen.findByRole('alert')).textContent).toContain('still in a live set');
     expect(screen.getByText("Delete 'Morning Climb'? This can't be undone.")).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Morning Climb' })).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Morning Climb Cycle · 1 track · 1:00' }),
+    ).toBeTruthy();
   });
 
   it('hides delete from an editor and a viewer', () => {

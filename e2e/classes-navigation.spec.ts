@@ -1,0 +1,113 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+const QA_TITLE = '[QA] Test ride';
+const TITLES = ['First ride', 'Second ride', 'Third ride', 'Fourth ride', 'Fifth ride', QA_TITLE];
+const CYCLE_METADATA = 'Cycle · 0 tracks · 0:00';
+
+function classButton(region: Locator, title: string) {
+  return region.getByRole('button', { name: `${title} ${CYCLE_METADATA}`, exact: true });
+}
+
+async function tabTo(page: Page, target: Locator) {
+  for (let step = 0; step < 20; step++) {
+    await page.keyboard.press('Tab');
+    if (await target.evaluate((node) => node === document.activeElement)) return;
+  }
+  await expect(target).toBeFocused();
+}
+
+test('Classes shows each class once and opens classes and templates by keyboard', async ({
+  page,
+}, info) => {
+  const signup = await page.request.post('/api/auth/sign-up/email', {
+    data: {
+      name: 'Classes navigation',
+      email: `e2e+classes-${randomUUID()}@example.test`,
+      password: 'e2e-pass-1234',
+    },
+  });
+  await expect(signup).toBeOK();
+
+  const ids = new Map<string, string>();
+  // Open in reverse shelf order, then open the QA class last.
+  for (const title of [...TITLES.slice(0, -1).reverse(), QA_TITLE]) {
+    const response = await page.request.post('/api/v1/classes', {
+      data: { title, mode: 'empty', template: 'cycle' },
+    });
+    await expect(response).toBeOK();
+    const { id }: { id: string } = await response.json();
+    ids.set(title, id);
+    await expect(await page.request.post(`/api/v1/classes/${id}/opened`)).toBeOK();
+  }
+
+  await page.goto('/');
+  const jump = page.getByRole('region', { name: 'Jump back in' });
+  const recents = page.getByRole('region', { name: 'Recents' });
+  const templates = page.getByRole('group', { name: 'Class templates' });
+  const cycle = templates.getByRole('button', { name: 'Cycle Blocks for a ride.', exact: true });
+  const next = jump.getByRole('button', { name: 'Go to Recents' });
+  const first = classButton(jump, 'First ride');
+  const firstMenu = jump.getByRole('button', { name: 'More actions — First ride' });
+
+  await expect(jump.getByRole('listitem')).toHaveCount(4);
+  await expect(recents.getByRole('listitem')).toHaveCount(2);
+  for (const [index, title] of TITLES.entries()) {
+    const section = index < 4 ? jump : recents;
+    await expect(classButton(section, title)).toBeVisible();
+    await expect(classButton(page.locator('main'), title)).toHaveCount(1);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+    page.viewportSize()!.width,
+  );
+  await expect(page.getByText('Checking', { exact: true })).toHaveCount(0);
+  await page.screenshot({
+    path: `.state/shots/${info.project.name}-rf-259-classes.png`,
+    fullPage: true,
+  });
+
+  await tabTo(page, page.getByRole('button', { name: 'Create', exact: true }));
+  await page.keyboard.press('Tab');
+  await expect(cycle).toBeFocused();
+  await page.keyboard.press('Enter');
+  const creator = page.getByRole('dialog', { name: 'Create a class' });
+  await expect(creator.getByRole('heading', { name: 'Start from a teaching plan' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(cycle).toBeFocused();
+
+  await tabTo(page, next);
+  await page.keyboard.press('Tab');
+  await expect(first).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(firstMenu).toBeFocused();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await expect(jump.getByRole('button', { name: 'Rehearsal view — First ride' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(firstMenu).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(first).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/classes/${ids.get('First ride')}$`));
+  await expect(page.getByRole('heading', { name: 'First ride', exact: true })).toBeVisible();
+
+  await page.goto('/');
+  await tabTo(page, next);
+  await page.keyboard.press('Enter');
+  const recentsHeading = recents.getByRole('heading', { name: 'Recents' });
+  await expect(recentsHeading).toBeFocused();
+  await expect(recentsHeading).toBeInViewport();
+
+  await page.keyboard.press('Tab');
+  await expect(recents.getByRole('button', { name: 'All', exact: true })).toBeFocused();
+  const search = recents.getByRole('searchbox', { name: 'Search classes' });
+  await tabTo(page, search);
+  await page.keyboard.type('Fifth');
+  await expect(jump).toHaveCount(0);
+  await expect(recents.getByRole('listitem')).toHaveCount(1);
+  const result = classButton(recents, 'Fifth ride');
+  await page.keyboard.press('Tab');
+  await expect(result).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/classes/${ids.get('Fifth ride')}$`));
+});

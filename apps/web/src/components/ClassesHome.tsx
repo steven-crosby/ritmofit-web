@@ -166,7 +166,7 @@ function LibraryShell({
   onImportPlaylist: () => void;
 }) {
   const searchId = useId();
-  const recentsRef = useRef<HTMLElement>(null);
+  const recentsHeadingRef = useRef<HTMLHeadingElement>(null);
   const cancelDeleteRef = useRef<HTMLButtonElement>(null);
   const deleteMenuButtonRef = useRef<HTMLButtonElement | null>(null);
   const restoreDeleteFocusRef = useRef(false);
@@ -224,16 +224,18 @@ function LibraryShell({
     };
   }, [candidateKey, retryRevision]);
 
-  const visible = useMemo(() => {
+  const { jumpBack, recents } = useMemo(() => {
     const byDiscipline =
       discipline === 'all' || activeTag
         ? classes
         : classes.filter((cls) => cls.template === discipline);
     const matched = organizeClasses(byDiscipline, { query, sort: 'recently_updated' });
-    return recentClasses(matched);
+    const visible = recentClasses(matched);
+    const filtering = discipline !== 'all' || activeTag !== null || query.trim() !== '';
+    const jumpBack = filtering ? [] : jumpBackInClasses(visible);
+    const jumpBackIds = new Set(jumpBack.map((cls) => cls.id));
+    return { jumpBack, recents: visible.filter((cls) => !jumpBackIds.has(cls.id)) };
   }, [activeTag, classes, discipline, query]);
-
-  const jumpBack = useMemo(() => jumpBackInClasses(classes), [classes]);
   const tagChips = [...new Set(activeTag ? [activeTag, ...knownTags] : knownTags)];
 
   const chooseDiscipline = (next: DisciplineFilter) => {
@@ -241,10 +243,10 @@ function LibraryShell({
     if (activeTag) onSelectTag(null);
   };
 
-  const showAll = () => {
-    const heading = recentsRef.current?.querySelector('h2');
-    recentsRef.current?.scrollIntoView({ block: 'start' });
-    if (heading instanceof HTMLElement) heading.focus();
+  const focusRecents = () => {
+    const heading = recentsHeadingRef.current;
+    heading?.scrollIntoView({ block: 'start' });
+    heading?.focus({ preventScroll: true });
   };
 
   const closeDelete = () => {
@@ -283,172 +285,65 @@ function LibraryShell({
     if (button?.isConnected) button.focus();
   }, [pendingDelete]);
 
+  const renderClassRow = (cls: ClassListItem, featured = false) => (
+    <ClassRow
+      key={cls.id}
+      cls={cls}
+      featured={featured}
+      detail={details[cls.id]}
+      plan={plans[cls.id]}
+      onOpen={onOpen}
+      onPreview={onPreview}
+      onDuplicate={onDuplicate}
+      onAskDelete={(target, menuButton) => {
+        deleteMenuButtonRef.current = menuButton;
+        restoreDeleteFocusRef.current = false;
+        setDeleteError(null);
+        setPendingDelete(target);
+      }}
+      onRetryDetails={() => setRetryRevision((revision) => revision + 1)}
+    />
+  );
+
   return (
     <div
       data-library-shell=""
-      className="flex flex-col gap-8 lg:grid lg:grid-cols-[minmax(17.5rem,22rem)_minmax(0,1fr)] lg:items-start"
+      className="flex flex-col gap-8 lg:grid lg:grid-cols-[minmax(17.5rem,22rem)_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-y-6"
     >
-      <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-6">
-        <header className="sticky top-0 z-20 order-1 flex items-center justify-between gap-3 bg-bg-base py-2 lg:order-none">
-          <h2 className="font-display text-xl font-semibold text-text-primary">Your Classes</h2>
-          <CreateMenu onStartClass={onStartClass} onImportPlaylist={onImportPlaylist} />
-        </header>
+      <header className="sticky top-0 z-20 flex items-center justify-between gap-3 bg-bg-base py-2 lg:static lg:col-start-1 lg:row-start-1">
+        <h2 className="font-display text-xl font-semibold text-text-primary">Your Classes</h2>
+        <CreateMenu onStartClass={onStartClass} onImportPlaylist={onImportPlaylist} />
+      </header>
 
-        <section
-          ref={recentsRef}
-          aria-labelledby="class-recents-heading"
-          className="order-3 min-w-0 lg:order-none"
-        >
-          <div role="group" aria-label="Filter classes" className="flex flex-wrap gap-2">
-            <FilterChip
-              pressed={!activeTag && discipline === 'all'}
-              onClick={() => chooseDiscipline('all')}
-            >
-              All
-            </FilterChip>
-            <FilterChip
-              pressed={!activeTag && discipline === 'cycle'}
-              onClick={() => chooseDiscipline('cycle')}
-            >
-              Cycle
-            </FilterChip>
-            <FilterChip
-              pressed={!activeTag && discipline === 'sculpt'}
-              onClick={() => chooseDiscipline('sculpt')}
-            >
-              Pilates
-            </FilterChip>
-            {tagChips.map((tag) => (
-              <FilterChip
-                key={tag}
-                pressed={activeTag === tag}
-                onClick={() => {
-                  setDiscipline('all');
-                  onSelectTag(tag);
-                }}
+      <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+        <section aria-labelledby="template-heading">
+          <h2
+            id="template-heading"
+            tabIndex={-1}
+            className="font-display text-2xl font-semibold tracking-[-0.02em] text-text-primary focus:outline-none"
+          >
+            Start from a template
+          </h2>
+          <div
+            role="group"
+            aria-label="Class templates"
+            className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3"
+          >
+            {LIBRARY_TEMPLATES.map((tile) => (
+              <button
+                key={tile.template}
+                type="button"
+                onClick={() => onStartTemplate(tile.template)}
+                className="flex min-h-24 flex-col items-start justify-between rounded-card border border-border-subtle bg-bg-raised p-4 text-left rf-focus-ring hover:border-border"
               >
-                #{tag}
-              </FilterChip>
+                <span className="font-display text-xl font-semibold text-text-primary">
+                  {tile.label}
+                </span>{' '}
+                <span className="mt-2 font-ui text-sm text-text-secondary">{tile.detail}</span>
+              </button>
             ))}
           </div>
-
-          <div className="mt-4">
-            <label htmlFor={searchId} className="font-ui text-xs font-semibold text-text-secondary">
-              Search classes
-            </label>
-            <input
-              id={searchId}
-              type="text"
-              role="searchbox"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search by name"
-              className="mt-1.5 min-h-11 w-full rounded-control border border-border bg-bg-raised px-3 font-ui text-sm text-text-primary rf-focus-ring"
-            />
-          </div>
-
-          <h2
-            id="class-recents-heading"
-            tabIndex={-1}
-            className="mt-6 font-display text-lg font-semibold text-text-primary focus:outline-none"
-          >
-            Recents
-          </h2>
-
-          {classes.length === 0 && !activeTag ? (
-            <p className="mt-3 font-ui text-sm text-text-secondary">There are no classes yet.</p>
-          ) : classes.length === 0 && activeTag ? (
-            <div className="mt-3">
-              <p className="font-ui text-sm text-text-secondary">No classes tagged #{activeTag}.</p>
-              <button
-                type="button"
-                onClick={onClearTag}
-                className="mt-3 min-h-11 rounded-control border border-interactive px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
-              >
-                Clear #{activeTag} filter
-              </button>
-            </div>
-          ) : visible.length === 0 ? (
-            <div className="mt-3">
-              <p className="font-ui text-sm text-text-secondary">No classes match this filter.</p>
-              <button
-                type="button"
-                onClick={() => {
-                  setQuery('');
-                  setDiscipline('all');
-                  if (activeTag) onClearTag();
-                }}
-                className="mt-3 min-h-11 rounded-control border border-interactive px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
-              >
-                Show all classes
-              </button>
-            </div>
-          ) : (
-            <ol className="mt-2 divide-y divide-border-subtle">
-              {visible.map((cls) => (
-                <ClassRow
-                  key={cls.id}
-                  cls={cls}
-                  detail={details[cls.id]}
-                  plan={plans[cls.id]}
-                  onOpen={onOpen}
-                  onPreview={onPreview}
-                  onDuplicate={onDuplicate}
-                  onAskDelete={(target, menuButton) => {
-                    deleteMenuButtonRef.current = menuButton;
-                    restoreDeleteFocusRef.current = false;
-                    setDeleteError(null);
-                    setPendingDelete(target);
-                  }}
-                  onRetryDetails={() => setRetryRevision((revision) => revision + 1)}
-                />
-              ))}
-            </ol>
-          )}
-
-          {hasMore && (
-            <div className="mt-4">
-              <button
-                type="button"
-                className="min-h-11 rounded-control border border-interactive px-4 font-ui text-sm text-interactive disabled:opacity-40 rf-focus-ring"
-                onClick={onLoadMore}
-                disabled={loadingMore}
-              >
-                {loadingMore ? 'Loading…' : 'Load more classes'}
-              </button>
-            </div>
-          )}
         </section>
-      </div>
-
-      <section aria-labelledby="template-heading" className="order-2 min-w-0 lg:order-none">
-        <h2
-          id="template-heading"
-          tabIndex={-1}
-          className="font-display text-2xl font-semibold tracking-[-0.02em] text-text-primary focus:outline-none"
-        >
-          Start from a template
-        </h2>
-        <div
-          role="group"
-          aria-label="Class templates"
-          className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3"
-        >
-          {LIBRARY_TEMPLATES.map((tile) => (
-            <button
-              key={tile.template}
-              type="button"
-              aria-label={`Start from the ${tile.label} template`}
-              onClick={() => onStartTemplate(tile.template)}
-              className="flex min-h-24 flex-col items-start justify-between rounded-card border border-border-subtle bg-bg-raised p-4 text-left rf-focus-ring hover:border-border"
-            >
-              <span className="font-display text-xl font-semibold text-text-primary">
-                {tile.label}
-              </span>
-              <span className="mt-2 font-ui text-sm text-text-secondary">{tile.detail}</span>
-            </button>
-          ))}
-        </div>
 
         {jumpBack.length > 0 && (
           <section aria-labelledby="jump-back-heading" className="mt-8">
@@ -461,35 +356,126 @@ function LibraryShell({
               </h2>
               <button
                 type="button"
-                onClick={showAll}
+                onClick={focusRecents}
                 className="min-h-11 shrink-0 rounded-control px-2 font-ui text-sm font-semibold text-interactive rf-focus-ring"
               >
-                Show all
+                Go to Recents
               </button>
             </div>
-            <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {jumpBack.map((cls) => (
-                <li key={cls.id} className="min-w-0">
-                  <button
-                    type="button"
-                    aria-label={`Jump back in to ${cls.title}`}
-                    onClick={() => onOpen(cls)}
-                    className="flex min-h-11 w-full items-center gap-3 rounded-card border border-border-subtle bg-bg-raised p-3 text-left rf-focus-ring"
-                  >
-                    <ClassCover cls={cls} />
-                    <span className="min-w-0">
-                      <span className="block truncate font-display text-base font-semibold text-text-primary">
-                        {cls.title}
-                      </span>
-                      <span className="block truncate font-data text-xs text-text-tertiary">
-                        {classMeta(cls)}
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              ))}
+            <ul className="mt-4 grid grid-cols-1 gap-3 xl:grid-cols-2">
+              {jumpBack.map((cls) => renderClassRow(cls, true))}
             </ul>
           </section>
+        )}
+      </div>
+
+      <section
+        aria-labelledby="class-recents-heading"
+        className="min-w-0 lg:col-start-1 lg:row-start-2"
+      >
+        <h2
+          ref={recentsHeadingRef}
+          id="class-recents-heading"
+          tabIndex={-1}
+          className="scroll-mt-20 rounded-control font-display text-lg font-semibold text-text-primary rf-focus-ring"
+        >
+          Recents
+        </h2>
+        <div role="group" aria-label="Filter classes" className="mt-3 flex flex-wrap gap-2">
+          <FilterChip
+            pressed={!activeTag && discipline === 'all'}
+            onClick={() => chooseDiscipline('all')}
+          >
+            All
+          </FilterChip>
+          <FilterChip
+            pressed={!activeTag && discipline === 'cycle'}
+            onClick={() => chooseDiscipline('cycle')}
+          >
+            Cycle
+          </FilterChip>
+          <FilterChip
+            pressed={!activeTag && discipline === 'sculpt'}
+            onClick={() => chooseDiscipline('sculpt')}
+          >
+            Pilates
+          </FilterChip>
+          {tagChips.map((tag) => (
+            <FilterChip
+              key={tag}
+              pressed={activeTag === tag}
+              onClick={() => {
+                setDiscipline('all');
+                onSelectTag(tag);
+              }}
+            >
+              #{tag}
+            </FilterChip>
+          ))}
+        </div>
+
+        <div className="mt-4">
+          <label htmlFor={searchId} className="font-ui text-xs font-semibold text-text-secondary">
+            Search classes
+          </label>
+          <input
+            id={searchId}
+            type="text"
+            role="searchbox"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search by name"
+            className="mt-1.5 min-h-11 w-full rounded-control border border-border bg-bg-raised px-3 font-ui text-sm text-text-primary rf-focus-ring"
+          />
+        </div>
+
+        {classes.length === 0 && !activeTag ? (
+          <p className="mt-3 font-ui text-sm text-text-secondary">There are no classes yet.</p>
+        ) : classes.length === 0 && activeTag ? (
+          <div className="mt-3">
+            <p className="font-ui text-sm text-text-secondary">No classes tagged #{activeTag}.</p>
+            <button
+              type="button"
+              onClick={onClearTag}
+              className="mt-3 min-h-11 rounded-control border border-interactive px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
+            >
+              Clear #{activeTag} filter
+            </button>
+          </div>
+        ) : recents.length === 0 && jumpBack.length === 0 ? (
+          <div className="mt-3">
+            <p className="font-ui text-sm text-text-secondary">No classes match this filter.</p>
+            <button
+              type="button"
+              onClick={() => {
+                setQuery('');
+                setDiscipline('all');
+                if (activeTag) onClearTag();
+              }}
+              className="mt-3 min-h-11 rounded-control border border-interactive px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
+            >
+              Show all classes
+            </button>
+          </div>
+        ) : recents.length === 0 ? (
+          <p className="mt-3 font-ui text-sm text-text-secondary">No other classes.</p>
+        ) : (
+          <ol className="mt-2 divide-y divide-border-subtle">
+            {recents.map((cls) => renderClassRow(cls))}
+          </ol>
+        )}
+
+        {hasMore && (
+          <div className="mt-4">
+            <button
+              type="button"
+              className="min-h-11 rounded-control border border-interactive px-4 font-ui text-sm text-interactive disabled:opacity-40 rf-focus-ring"
+              onClick={onLoadMore}
+              disabled={loadingMore}
+            >
+              {loadingMore ? 'Loading…' : 'Load more classes'}
+            </button>
+          </div>
         )}
       </section>
       {pendingDelete && (
@@ -662,6 +648,7 @@ function ClassCover({ cls }: { cls: Pick<ClassListItem, 'coverImageUrl' | 'templ
 
 function ClassRow({
   cls,
+  featured,
   detail,
   plan,
   onOpen,
@@ -671,6 +658,7 @@ function ClassRow({
   onRetryDetails,
 }: {
   cls: ClassListItem;
+  featured: boolean;
   detail: ClassDetailState | undefined;
   plan: CreationPlanContext | null | undefined;
   onOpen: (cls: ClassListItem) => void;
@@ -681,17 +669,19 @@ function ClassRow({
 }) {
   const step = creationNextStep(cls, detail, plan);
   const mark = readinessMark(step);
-  const metaId = `${cls.id}-meta`;
   const readinessId = `${cls.id}-readiness`;
   const payload = detail?.status === 'ready' ? detail.payload : null;
 
   return (
-    <li className="py-1">
+    <li
+      className={
+        featured ? 'min-w-0 rounded-card border border-border-subtle bg-bg-raised p-2' : 'py-1'
+      }
+    >
       <div className="flex items-center gap-2">
         <button
           type="button"
-          aria-label={cls.title}
-          aria-describedby={`${metaId} ${readinessId}`}
+          aria-describedby={readinessId}
           onClick={() => onOpen(cls)}
           className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-control py-1 text-left rf-focus-ring"
         >
@@ -699,8 +689,10 @@ function ClassRow({
           <span className="min-w-0">
             <span className="block truncate font-display text-base font-semibold text-text-primary">
               {cls.title}
-            </span>
-            <span id={metaId} className="block truncate font-data text-xs text-text-tertiary">
+            </span>{' '}
+            <span
+              className={`block font-data text-xs text-text-tertiary ${featured ? 'break-words' : 'truncate'}`}
+            >
               {classMeta(cls)}
             </span>
           </span>
@@ -759,7 +751,9 @@ function RowMenu({
       if (!menuRef.current?.contains(event.target as Node)) setOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      if (menuRef.current?.contains(document.activeElement)) triggerRef.current?.focus();
     };
     document.addEventListener('mousedown', onPointer);
     document.addEventListener('keydown', onKey);
@@ -779,7 +773,7 @@ function RowMenu({
         onClick={() => setOpen((current) => !current)}
         className="flex min-h-11 min-w-11 items-center justify-center rounded-control font-ui text-lg text-text-tertiary hover:text-text-primary rf-focus-ring"
       >
-        ⋯
+        <span aria-hidden="true">⋯</span>
       </button>
       {open && (
         <div className="absolute right-0 z-10 mt-1 min-w-44 rounded-control border border-border-subtle bg-bg-raised p-1 shadow-lifted">
@@ -791,7 +785,7 @@ function RowMenu({
                 onPreview(cls);
               }}
               aria-label={`Rehearsal view — ${cls.title}`}
-              className="flex min-h-11 w-full items-center rounded-control px-3 text-left font-ui text-sm text-text-secondary hover:bg-bg-sunken hover:text-text-primary"
+              className="flex min-h-11 w-full items-center rounded-control px-3 text-left font-ui text-sm text-text-secondary hover:bg-bg-sunken hover:text-text-primary rf-focus-ring"
             >
               Rehearsal view
             </button>
@@ -804,7 +798,7 @@ function RowMenu({
                 void onDuplicate(cls);
               }}
               aria-label={`Duplicate — ${cls.title}`}
-              className="flex min-h-11 w-full items-center rounded-control px-3 text-left font-ui text-sm text-text-secondary hover:bg-bg-sunken hover:text-text-primary"
+              className="flex min-h-11 w-full items-center rounded-control px-3 text-left font-ui text-sm text-text-secondary hover:bg-bg-sunken hover:text-text-primary rf-focus-ring"
             >
               Duplicate
             </button>
@@ -818,7 +812,7 @@ function RowMenu({
                 if (menuButton) onAskDelete(menuButton);
               }}
               aria-label={`Delete — ${cls.title}`}
-              className="flex min-h-11 w-full items-center gap-1.5 rounded-control px-3 text-left font-ui text-sm text-state-danger hover:bg-state-danger/10"
+              className="flex min-h-11 w-full items-center gap-1.5 rounded-control px-3 text-left font-ui text-sm text-state-danger hover:bg-state-danger/10 rf-focus-ring"
             >
               <DeleteIcon />
               Delete
@@ -832,7 +826,7 @@ function RowMenu({
                 onRetryDetails();
               }}
               aria-label={`Retry details — ${cls.title}`}
-              className="flex min-h-11 w-full items-center rounded-control px-3 text-left font-ui text-sm text-text-secondary hover:bg-bg-sunken hover:text-text-primary"
+              className="flex min-h-11 w-full items-center rounded-control px-3 text-left font-ui text-sm text-text-secondary hover:bg-bg-sunken hover:text-text-primary rf-focus-ring"
             >
               Retry details
             </button>
