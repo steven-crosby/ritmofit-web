@@ -2,12 +2,15 @@ import type { CreateClassMode } from './CreateClassDialog.js';
 import {
   Component,
   createRef,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type Dispatch,
+  type SetStateAction,
   type FocusEvent as ReactFocusEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
@@ -16,6 +19,7 @@ import type { ClassListItem } from '@ritmofit/shared';
 import { getClassShelfPayload, listClassPlanBlocks, listClassTracks } from '../lib/api.js';
 import { deleteClassConfirmMessage } from '../lib/class-delete.js';
 import { errMessage } from '../lib/errors.js';
+import { DestructiveErrorIcon } from './DestructiveErrorIcon.js';
 import { DIALOG_FOCUS_FALLBACK_ATTR, Dialog } from './Dialog.js';
 import type { ClassDetailState } from '../lib/class-ordering.js';
 import { creationNextStep, type CreationPlanContext } from '../lib/creation-next-step.js';
@@ -74,7 +78,11 @@ export class ClassesHome extends Component<ClassesHomeProps> {
 
   componentDidUpdate(_prev: ClassesHomeProps, _state: unknown, focused: Element | null) {
     if (focused && !focused.isConnected && document.activeElement === document.body) {
-      this.region.current?.querySelector<HTMLElement>(`[${DIALOG_FOCUS_FALLBACK_ATTR}]`)?.focus();
+      const replacement = document.getElementById(focused.id);
+      (
+        replacement ??
+        this.region.current?.querySelector<HTMLElement>(`[${DIALOG_FOCUS_FALLBACK_ATTR}]`)
+      )?.focus();
     }
   }
 
@@ -180,6 +188,8 @@ function LibraryShell({
   const classesToolbarRef = useRef<HTMLElement>(null);
   const cancelDeleteRef = useRef<HTMLButtonElement>(null);
   const deletedRowIndex = useRef<number | null>(null);
+  const rowMenus = useState<string | null>(null);
+  const [openRow, setOpenRow] = rowMenus;
   const [query, setQuery] = useState('');
   const [pendingDelete, setPendingDelete] = useState<ClassListItem | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -247,6 +257,7 @@ function LibraryShell({
     const recents = visible.filter(({ id }) => !jumpBack.some((cls) => cls.id === id));
     return { jumpBack, recents };
   }, [activeTag, classes, discipline, query]);
+  if (openRow && ![...jumpBack, ...recents].some((row) => row.id === openRow)) setOpenRow(null);
   const tagChips = [...new Set(activeTag ? [activeTag, ...knownTags] : knownTags)];
 
   const chooseDiscipline = (next: DisciplineFilter) => {
@@ -365,14 +376,20 @@ function LibraryShell({
       detail={details[cls.id]}
       plan={plans[cls.id]}
       onOpen={onOpen}
-      onPreview={onPreview}
-      onDuplicate={onDuplicate}
-      onAskDelete={(target) => {
-        setDeleteError(null);
-        setPendingDelete(target);
-      }}
-      onRetryDetails={() => setRetryRevision((revision) => revision + 1)}
-    />
+    >
+      <RowMenu
+        cls={cls}
+        menus={rowMenus}
+        detailStatus={details[cls.id]?.status}
+        onPreview={onPreview}
+        onDuplicate={onDuplicate}
+        onAskDelete={() => {
+          setDeleteError(null);
+          setPendingDelete(cls);
+        }}
+        onRetryDetails={() => setRetryRevision((revision) => revision + 1)}
+      />
+    </ClassRow>
   );
 
   return (
@@ -567,7 +584,7 @@ function LibraryShell({
               disabled={deleting}
               className="rf-classes-confirm-delete rf-focus-ring"
             >
-              <DeleteIcon />
+              <DestructiveErrorIcon />
               {deleting ? '…' : 'Delete class'}
             </button>
             <button
@@ -586,19 +603,25 @@ function LibraryShell({
   );
 }
 
-function useClassActionsMenu() {
-  const [open, setOpen] = useState(false);
+type MenuState = [string | null, Dispatch<SetStateAction<string | null>>];
+
+function useClassActionsMenu(id: string, [openId, setOpenId]: MenuState) {
+  const open = id === openId;
+  const close = useCallback(
+    () => setOpenId((current) => (current === id ? null : current)),
+    [id, setOpenId],
+  );
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) return;
     const onPointer = (event: MouseEvent) => {
-      if (!menuRef.current?.contains(event.target as Node)) setOpen(false);
+      if (!menuRef.current?.contains(event.target as Node)) close();
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
-      setOpen(false);
+      close();
       if (menuRef.current?.contains(document.activeElement)) triggerRef.current?.focus();
     };
     document.addEventListener('mousedown', onPointer);
@@ -607,23 +630,23 @@ function useClassActionsMenu() {
       document.removeEventListener('mousedown', onPointer);
       document.removeEventListener('keydown', onKey);
     };
-  }, [open]);
+  }, [open, close]);
 
   return {
     open,
-    toggle: () => setOpen((current) => !current),
+    toggle: () => setOpenId(open ? null : id),
     choose(action: () => void) {
       // A menu item unmounts after activation. Keep a surviving focus target
       // for in-place actions and dialogs that restore their opener.
       triggerRef.current?.focus({ preventScroll: true });
-      setOpen(false);
+      close();
       action();
     },
     triggerRef,
     menuProps: {
       ref: menuRef,
       onBlur(event: ReactFocusEvent<HTMLDivElement>) {
-        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+        if (!event.currentTarget.contains(event.relatedTarget)) close();
       },
       onMouseDown(event: ReactMouseEvent<HTMLDivElement>) {
         if (event.button !== 0 || !(event.target instanceof Element)) return;
@@ -645,8 +668,9 @@ function CreateMenu({
   onStartClass: (mode?: CreateClassMode) => void;
   onImportPlaylist: () => void;
 }) {
-  const { open, toggle, choose, menuProps, triggerRef } = useClassActionsMenu();
   const menuId = useId();
+  const menus = useState<string | null>(null);
+  const { open, toggle, choose, menuProps, triggerRef } = useClassActionsMenu(menuId, menus);
 
   return (
     <div {...menuProps} className="relative">
@@ -746,20 +770,14 @@ function ClassRow({
   detail,
   plan,
   onOpen,
-  onPreview,
-  onDuplicate,
-  onAskDelete,
-  onRetryDetails,
+  children,
 }: {
   cls: ClassListItem;
   featured: boolean;
   detail: ClassDetailState | undefined;
   plan: CreationPlanContext | null | undefined;
   onOpen: (cls: ClassListItem) => void;
-  onPreview: (cls: ClassListItem) => void;
-  onDuplicate: (cls: ClassListItem) => Promise<void>;
-  onAskDelete: (cls: ClassListItem) => void;
-  onRetryDetails: () => void;
+  children: ReactNode;
 }) {
   const step = creationNextStep(cls, detail, plan);
   const mark = readinessMark(step);
@@ -775,6 +793,7 @@ function ClassRow({
         <button
           type="button"
           data-class-open=""
+          id={`class-open-${cls.id}`}
           aria-describedby={readinessId}
           onClick={() => onOpen(cls)}
           className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-control py-1 text-left rf-focus-ring"
@@ -804,14 +823,7 @@ function ClassRow({
           ) : null}
           {mark.label}
         </span>
-        <RowMenu
-          cls={cls}
-          detailStatus={detail?.status}
-          onPreview={onPreview}
-          onDuplicate={onDuplicate}
-          onAskDelete={() => onAskDelete(cls)}
-          onRetryDetails={onRetryDetails}
-        />
+        {children}
       </div>
     </li>
   );
@@ -819,6 +831,7 @@ function ClassRow({
 
 function RowMenu({
   cls,
+  menus,
   detailStatus,
   onPreview,
   onDuplicate,
@@ -826,13 +839,14 @@ function RowMenu({
   onRetryDetails,
 }: {
   cls: ClassListItem;
+  menus: MenuState;
   detailStatus: ClassDetailState['status'] | undefined;
   onPreview: (cls: ClassListItem) => void;
   onDuplicate: (cls: ClassListItem) => Promise<void>;
   onAskDelete: () => void;
   onRetryDetails: () => void;
 }) {
-  const { open, toggle, choose, menuProps, triggerRef } = useClassActionsMenu();
+  const { open, toggle, choose, menuProps, triggerRef } = useClassActionsMenu(cls.id, menus);
 
   const detailAction = detailStatus === 'error' ? 'Retry details' : 'Rehearsal view';
   const activateDetail =
@@ -859,6 +873,7 @@ function RowMenu({
         <div className="rf-classes-row-menu">
           <button
             type="button"
+            id={`class-detail-${cls.id}`}
             aria-disabled={!activateDetail}
             onClick={activateDetail && (() => choose(activateDetail))}
             aria-label={`${detailAction} — ${cls.title}`}
@@ -867,36 +882,30 @@ function RowMenu({
             {detailAction}
           </button>
           {cls.accessLevel === 'owner' && (
-            <button
-              type="button"
-              onClick={() => choose(() => void onDuplicate(cls))}
-              aria-label={`Duplicate — ${cls.title}`}
-              className="rf-focus-ring"
-            >
-              Duplicate
-            </button>
-          )}
-          {cls.accessLevel === 'owner' && (
-            <button
-              type="button"
-              onClick={() => choose(onAskDelete)}
-              aria-label={`Delete — ${cls.title}`}
-              className="rf-classes-danger rf-focus-ring"
-            >
-              <DeleteIcon />
-              Delete
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => choose(() => void onDuplicate(cls))}
+                id={`class-duplicate-${cls.id}`}
+                aria-label={`Duplicate — ${cls.title}`}
+                className="rf-focus-ring"
+              >
+                Duplicate
+              </button>
+              <button
+                type="button"
+                onClick={() => choose(onAskDelete)}
+                id={`class-delete-${cls.id}`}
+                aria-label={`Delete — ${cls.title}`}
+                className="rf-classes-danger rf-focus-ring"
+              >
+                <DestructiveErrorIcon />
+                Delete
+              </button>
+            </>
           )}
         </div>
       )}
     </div>
-  );
-}
-
-function DeleteIcon() {
-  return (
-    <svg aria-hidden viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0" fill="currentColor">
-      <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" />
-    </svg>
   );
 }

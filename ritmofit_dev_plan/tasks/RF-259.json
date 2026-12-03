@@ -110,6 +110,12 @@
       "ref": "e2e/classes-navigation.spec.ts",
       "summary": "Keyboard pagination on an isolated 31-class library retained focus and suppressed repeat Enter and Space during a delayed request. After HTTP 503 the same control supported keyboard retry. Completing the final page focused Recents while a deliberate move to Search classes was preserved. The previous head lost retry focus in phone Chromium.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "A delayed second page displaced the class whose Rehearsal action held focus. The previous menu disappeared. The class now retains its open action through the shelf move, can open Rehearsal with Enter and restores focus on dismissal. Component coverage exercises moves in both directions and a user who leaves the menu. Create → Import a playlist focuses the Music library heading, and entering Music from the main navigation preserves its own focus.",
+      "checkedOn": "2026-12-03"
     }
   ],
   "resolution": "Classes keeps each class in one shelf, preserves the Jump back in cap and QA filter, and includes visible text in control names. Toolbars scroll with the page when space is short. Keyboard and pointer menu actions work through mixed input and class deletion. When a library update removes the focused control, the resulting shelf, loading or recovery view receives focus. Surviving controls retain focus.",

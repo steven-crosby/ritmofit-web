@@ -373,6 +373,7 @@ export function Dashboard({
   // control that opened it never survives to be refocused on exit — the dashboard
   // remounts fresh. Restore focus to the primary heading instead, the same
   // deterministic-landmark discipline as #250's preflight entry-focus fix.
+  const focusMusicOnImport = useRef(false);
   const dashboardHeadingRef = useRef<HTMLHeadingElement>(null);
   const restoreFocusOnExitRef = useRef(false);
   useEffect(() => {
@@ -1509,11 +1510,15 @@ export function Dashboard({
                 onLoadMore={loadMoreClasses}
                 onStartClass={focusClassCreator}
                 onStartTemplate={(template) => focusClassCreator('scaffold', template)}
-                onImportPlaylist={() => setDestination('music')}
+                onImportPlaylist={() => {
+                  focusMusicOnImport.current = true;
+                  setDestination('music');
+                }}
               />
             )
           ) : destination === 'music' ? (
             <MusicWorkspace
+              focusHeading={focusMusicOnImport}
               userId={userId}
               autoLoadSentAt={songAutoLoadSentAt}
               connectionRevision={connectionRevision}
@@ -2356,6 +2361,7 @@ function ProviderConnectionsLoadState({
 }
 
 function MusicWorkspace({
+  focusHeading,
   userId,
   autoLoadSentAt: songAutoLoadSentAt,
   connectionRevision,
@@ -2367,6 +2373,7 @@ function MusicWorkspace({
   onCreateClass,
 }: {
   userId: string;
+  focusHeading: { current: boolean };
   /** RF-152: search autoload send times, owned by Dashboard (see there). */
   autoLoadSentAt: { current: number[] };
   connectionRevision: number;
@@ -2869,7 +2876,16 @@ function MusicWorkspace({
       <header className="flex min-w-0 items-end justify-between gap-3">
         <div className="min-w-0">
           <p className="rf-eyebrow">Music</p>
-          <h2 className="mt-2 font-display text-3xl font-bold tracking-[-0.03em] text-text-primary sm:text-4xl">
+          <h2
+            ref={(heading) => {
+              if (heading && focusHeading.current) {
+                focusHeading.current = false;
+                heading.focus();
+              }
+            }}
+            tabIndex={-1}
+            className="mt-2 font-display text-3xl font-bold tracking-[-0.03em] text-text-primary sm:text-4xl rf-focus-ring"
+          >
             Your library
           </h2>
         </div>

@@ -307,6 +307,7 @@ test('short Classes viewports keep Create actions reachable with keyboard and po
   page,
   browserName,
 }, info) => {
+  const originalViewport = page.viewportSize()!;
   const height = info.project.name === 'phone-390' ? 180 : 256;
   await page.setViewportSize({ width: 390, height });
   const signup = await page.request.post('/api/auth/sign-up/email', {
@@ -376,6 +377,20 @@ test('short Classes viewports keep Create actions reachable with keyboard and po
   await expect(page.getByRole('dialog', { name: 'Class Summary' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(actions).toBeFocused();
+
+  await page.setViewportSize(originalViewport);
+  await create.focus();
+  await page.keyboard.press('Enter');
+  await tabTo(page, importer, tabKey);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Your library' })).toBeFocused();
+  const nav = page.getByRole('navigation');
+  const music = nav.getByRole('button', { name: 'Music', exact: true });
+  await nav.getByRole('button', { name: 'Classes', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await music.focus();
+  await page.keyboard.press('Enter');
+  await expect(music).toBeFocused();
 });
 
 test('deleting a class keeps keyboard focus in the current filtered list', async ({ page }) => {
@@ -657,39 +672,44 @@ test('a focused row detail action survives Load more and a failed or successful 
   await expect(menu).toBeFocused();
 });
 
+async function loadPageThatMovesARow(page: Page) {
+  await expect(
+    await page.request.post('/api/auth/sign-up/email', {
+      data: {
+        name: 'Shelf tester',
+        email: `e2e+shelf-${randomUUID()}@example.test`,
+        password: 'e2e-pass-1234',
+      },
+    }),
+  ).toBeOK();
+  for (const title of [
+    'A',
+    ...Array.from({ length: 30 }, (_, i) => `Ride ${String(i).padStart(2, '0')}`),
+  ]) {
+    await expect(
+      await page.request.post('/api/v1/classes', {
+        data: { title, mode: 'empty', template: 'cycle' },
+      }),
+    ).toBeOK();
+  }
+  let release!: () => void;
+  const delayed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/v1/classes?*cursor=*', async (route) => {
+    await delayed;
+    await route.continue();
+  });
+  await page.goto('/');
+  return release;
+}
+
 for (const action of ['Delete', 'Rehearsal view']) {
   test(`closing ${action} restores its class menu after Load more moves it to Recents`, async ({
     page,
     browserName,
   }) => {
-    await expect(
-      await page.request.post('/api/auth/sign-up/email', {
-        data: {
-          name: 'Shelf tester',
-          email: `e2e+shelf-${randomUUID()}@example.test`,
-          password: 'e2e-pass-1234',
-        },
-      }),
-    ).toBeOK();
-    for (const title of [
-      'A',
-      ...Array.from({ length: 30 }, (_, i) => `Ride ${String(i).padStart(2, '0')}`),
-    ]) {
-      await expect(
-        await page.request.post('/api/v1/classes', {
-          data: { title, mode: 'empty', template: 'cycle' },
-        }),
-      ).toBeOK();
-    }
-    let release!: () => void;
-    const delayed = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await page.route('**/api/v1/classes?*cursor=*', async (route) => {
-      await delayed;
-      await route.continue();
-    });
-    await page.goto('/');
+    const release = await loadPageThatMovesARow(page);
     const row = page
       .getByRole('region', { name: 'Jump back in' })
       .getByRole('listitem')
@@ -770,4 +790,34 @@ test('keyboard pagination preserves focus during failure, retry and final page',
       : page.getByRole('heading', { name: 'Recents' });
   await expect(target).toBeFocused();
   expect(requests).toBe(2);
+});
+
+test('focus follows an open action across shelves without reopening a dismissed menu', async ({
+  page,
+  browserName,
+}) => {
+  const release = await loadPageThatMovesARow(page);
+  const jump = page.getByRole('region', { name: 'Jump back in' });
+  const recents = page.getByRole('region', { name: 'Recents' });
+  const button = { name: 'More actions — Ride 03' };
+  const action = { name: 'Rehearsal view — Ride 03' };
+  await page.getByRole('button', { name: 'Load more classes' }).click();
+  await jump.getByRole('button', button).focus();
+  await page.keyboard.press('Enter');
+  await tabTo(page, jump.getByRole('button', action), browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+  release();
+  await expect(recents.getByRole('button', action)).toBeFocused();
+  await expect(recents.getByRole('button', action)).toBeEnabled();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(recents.getByRole('button', button)).toBeFocused();
+  await page.keyboard.press('Enter');
+  const search = recents.getByRole('searchbox');
+  await search.focus();
+  await expect(recents.getByRole('button', button)).toHaveAttribute('aria-expanded', 'false');
+  await search.fill('Ride 03');
+  await search.fill('');
+  await expect(search).toBeFocused();
+  await expect(recents.getByRole('button', button)).toHaveAttribute('aria-expanded', 'false');
 });

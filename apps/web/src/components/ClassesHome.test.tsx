@@ -74,9 +74,9 @@ function renderHome(
     onSelectTag?: (tag: string | null) => void;
   } = {},
 ) {
-  return render(
+  const home = (items: ClassListItem[]) => (
     <ClassesHome
-      classes={classes}
+      classes={items}
       status={options.status ?? 'ready'}
       libraryError={null}
       activeTag={options.activeTag ?? null}
@@ -94,8 +94,10 @@ function renderHome(
       onStartClass={options.onStartClass ?? (() => {})}
       onStartTemplate={options.onStartTemplate ?? (() => {})}
       onImportPlaylist={options.onImportPlaylist ?? (() => {})}
-    />,
+    />
   );
+  const view = render(home(classes));
+  return { ...view, updateRows: (items: ClassListItem[]) => view.rerender(home(items)) };
 }
 
 function expectClassRows(section: HTMLElement, titles: string[]) {
@@ -109,6 +111,34 @@ function expectClassRows(section: HTMLElement, titles: string[]) {
 }
 
 describe('ClassesHome library shell', () => {
+  it('keeps focus on the same class controls when a row switches shelves in either direction', () => {
+    const classes = [1, 2, 3, 4, 5].map((index) => cls(index));
+    const { updateRows } = renderHome(classes);
+    const jump = screen.getByRole('region', { name: 'Jump back in' });
+    const recents = screen.getByRole('region', { name: 'Recents' });
+    const name = 'More actions — Class 5';
+    const trigger = within(recents).getByRole('button', { name });
+    trigger.focus();
+    updateRows(classes.slice(1));
+    const promoted = within(jump).getByRole('button', { name });
+    expect(document.activeElement).toBe(promoted);
+    fireEvent.click(promoted);
+    const action = { name: 'Duplicate — Class 5' };
+    within(jump).getByRole('button', action).focus();
+    updateRows(classes);
+    expect(document.activeElement).toBe(within(recents).getByRole('button', action));
+    updateRows(classes.slice(1));
+    expect(document.activeElement).toBe(within(jump).getByRole('button', action));
+    const search = screen.getByRole('searchbox');
+    fireEvent.focusOut(document.activeElement!, { relatedTarget: search });
+    search.focus();
+    updateRows(classes);
+    expect(document.activeElement).toBe(search);
+    expect(within(recents).getByRole('button', { name }).getAttribute('aria-expanded')).toBe(
+      'false',
+    );
+  });
+
   it('drops the hero line and the readiness tabs', () => {
     renderHome([cls(1)]);
     expect(
