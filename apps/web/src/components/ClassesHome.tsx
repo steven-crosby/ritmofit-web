@@ -395,24 +395,15 @@ function LibraryShell({
           Recents
         </h2>
         <div role="group" aria-label="Filter classes" className="mt-3 flex flex-wrap gap-2">
-          <FilterChip
-            pressed={!activeTag && discipline === 'all'}
-            onClick={() => chooseDiscipline('all')}
-          >
-            All
-          </FilterChip>
-          <FilterChip
-            pressed={!activeTag && discipline === 'cycle'}
-            onClick={() => chooseDiscipline('cycle')}
-          >
-            Cycle
-          </FilterChip>
-          <FilterChip
-            pressed={!activeTag && discipline === 'sculpt'}
-            onClick={() => chooseDiscipline('sculpt')}
-          >
-            Pilates
-          </FilterChip>
+          {(['all', 'cycle', 'sculpt'] as const).map((filter) => (
+            <FilterChip
+              key={filter}
+              pressed={!activeTag && discipline === filter}
+              onClick={() => chooseDiscipline(filter)}
+            >
+              {filter === 'all' ? 'All' : formatTemplateLabel(filter)}
+            </FilterChip>
+          ))}
           {tagChips.map((tag) => (
             <FilterChip
               key={tag}
@@ -444,30 +435,25 @@ function LibraryShell({
 
         {classes.length === 0 && !activeTag ? (
           <p className="mt-3 font-ui text-sm text-text-secondary">There are no classes yet.</p>
-        ) : classes.length === 0 && activeTag ? (
-          <div className="mt-3">
-            <p className="font-ui text-sm text-text-secondary">No classes tagged #{activeTag}.</p>
-            <button
-              type="button"
-              onClick={onClearTag}
-              className="mt-3 min-h-11 rounded-control border border-interactive px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
-            >
-              Clear #{activeTag} filter
-            </button>
-          </div>
         ) : recents.length === 0 && jumpBack.length === 0 ? (
           <div className="mt-3">
-            <p className="font-ui text-sm text-text-secondary">No classes match this filter.</p>
+            <p className="font-ui text-sm text-text-secondary">
+              {classes.length === 0
+                ? `No classes tagged #${activeTag}.`
+                : 'No classes match this filter.'}
+            </p>
             <button
               type="button"
               onClick={() => {
-                setQuery('');
-                setDiscipline('all');
+                if (classes.length > 0) {
+                  setQuery('');
+                  setDiscipline('all');
+                }
                 if (activeTag) onClearTag();
               }}
               className="mt-3 min-h-11 rounded-control border border-interactive px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
             >
-              Show all classes
+              {classes.length === 0 ? `Clear #${activeTag} filter` : 'Show all classes'}
             </button>
           </div>
         ) : recents.length === 0 ? (
