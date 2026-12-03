@@ -12,7 +12,7 @@
     "An ambiguous candidate list requires explicit confirmation before attaching an ambiguous recording.",
     "Legacy numeric and URN SoundCloud IDs are handled consistently at the resolver and attach entry points without overwriting an existing ID or silently linking a wrong recording."
   ],
-  "nextAction": "Owner decision needed before merge. A single uncorroborated featured token can be a performer or a recording label; RadioCut, カラオケ and クラブミックス can still auto-attach to the original. Decide whether missing independent performer evidence must require explicit confirmation for every single-token feature as well. P!nk versus Pink remains an unverified artist alias. Verify and review the updated head before seeking merge approval.",
+  "nextAction": "On the Neo, require corroborating artist metadata before an ambiguous single-token feature may auto-attach to a clean-title recording. Without support, lookup requires confirmation and import may create a separate track. Verify misleading credits, equivalent bracketed credits and legitimate corroborated features. Run independent reviews and exact-head CI before requesting merge approval.",
   "blocker": null,
   "evidence": [
     {
@@ -139,6 +139,12 @@
       "kind": "observation",
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/849",
       "summary": "Draft parked for the single-token confirmation policy after correctness and acceptance reviews of 0b87654c independently reproduced silent wrong attachments without corroborating artist metadata. The guarded web picker and SoundCloud alias checks passed those reviews; the false match bypasses confirmation. Edited performer spellings such as P!nk and Pink are not proof of an alias.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/849",
+      "summary": "The owner approved the conservative recording-match policy and requested implementation in the successor session.",
       "checkedOn": "2026-12-03"
     }
   ],
