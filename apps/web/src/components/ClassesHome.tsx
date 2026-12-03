@@ -179,6 +179,7 @@ function LibraryShell({
   const recentsHeadingRef = useRef<HTMLHeadingElement>(null);
   const shellRef = useRef<HTMLDivElement>(null);
   const appToolbarRef = useRef<HTMLElement | null>(null);
+  const keyboardNavigation = useRef(false);
   const classesToolbarRef = useRef<HTMLElement>(null);
   const cancelDeleteRef = useRef<HTMLButtonElement>(null);
   const deleteMenuButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -263,30 +264,56 @@ function LibraryShell({
     const classesToolbar = classesToolbarRef.current;
     if (!shell || !appToolbar || !classesToolbar) return;
     appToolbarRef.current = appToolbar;
-    // Keep the inner sticky toolbar below the app bar, including when navigation wraps.
     const updateOffset = () => {
-      shell.style.setProperty(
-        '--classes-app-toolbar-height',
-        `${appToolbar.getBoundingClientRect().height}px`,
-      );
-      shell.style.setProperty(
-        '--classes-toolbar-height',
-        `${classesToolbar.getBoundingClientRect().height}px`,
-      );
+      const appHeight = appToolbar.getBoundingClientRect().height;
+      const classesHeight = classesToolbar.getBoundingClientRect().height;
+      // Leave at least half of the viewport for class content. When the bars
+      // would dominate it (zoom, short windows, wrapped navigation), scroll both.
+      const pin = (appHeight + classesHeight) * 2 <= window.innerHeight;
+      appToolbar.style.position = pin ? '' : 'static';
+      classesToolbar.style.position = pin ? '' : 'static';
+      shell.style.setProperty('--classes-app-toolbar-height', `${pin ? appHeight : 0}px`);
+      shell.style.setProperty('--classes-toolbar-height', `${pin ? classesHeight : 0}px`);
     };
     updateOffset();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(updateOffset);
-    observer.observe(appToolbar, { box: 'border-box' });
-    observer.observe(classesToolbar, { box: 'border-box' });
-    return () => observer.disconnect();
+    const observer =
+      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updateOffset);
+    observer?.observe(appToolbar, { box: 'border-box' });
+    observer?.observe(classesToolbar, { box: 'border-box' });
+    window.addEventListener('resize', updateOffset);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', updateOffset);
+      // The app toolbar survives when Classes is replaced by another destination.
+      appToolbar.style.removeProperty('position');
+    };
+  }, []);
+
+  useEffect(() => {
+    // Keyboard focus can enter from the app navigation outside this component.
+    const onKey = () => {
+      keyboardNavigation.current = true;
+    };
+    const onPointer = () => {
+      keyboardNavigation.current = false;
+    };
+    document.addEventListener('keydown', onKey, true);
+    document.addEventListener('pointerdown', onPointer, true);
+    return () => {
+      document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('pointerdown', onPointer, true);
+    };
   }, []);
 
   const revealFocus = (target: HTMLElement, alignToTop = false) => {
     const { top, height } = target.getBoundingClientRect();
     if (!height) return;
     const toolbar = classesToolbarRef.current;
-    const appHeight = appToolbarRef.current?.getBoundingClientRect().height ?? 0;
+    const appToolbar = appToolbarRef.current;
+    const appHeight =
+      appToolbar && getComputedStyle(appToolbar).position === 'sticky'
+        ? appToolbar.getBoundingClientRect().height
+        : 0;
     const classesHeight =
       toolbar && !toolbar.contains(target) && getComputedStyle(toolbar).position === 'sticky'
         ? toolbar.getBoundingClientRect().height
@@ -364,10 +391,10 @@ function LibraryShell({
       data-library-shell=""
       onFocus={(event) => {
         const { target, currentTarget } = event;
-        if (!currentTarget.contains(target)) return;
+        if (!keyboardNavigation.current || !currentTarget.contains(target)) return;
         // Let native focus scrolling finish before correcting for the sticky headers.
         requestAnimationFrame(() => {
-          if (document.activeElement === target) revealFocus(target);
+          if (keyboardNavigation.current && document.activeElement === target) revealFocus(target);
         });
       }}
       className="flex flex-col gap-8 lg:grid lg:grid-cols-[minmax(17.5rem,22rem)_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-y-6"

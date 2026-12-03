@@ -246,6 +246,44 @@ test('Classes shows each class once and opens classes and templates by keyboard'
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new RegExp(`/classes/${ids.get('Fifth ride')}$`));
 
+  if (info.project.name === 'phone-390') {
+    await page.goto('/');
+    await firstMenu.click();
+    const duplicate = jump.getByRole('button', { name: 'Duplicate — First ride' });
+    const toolbar = classesToolbar(page);
+    // Leave part of Duplicate behind the sticky header. Its exposed strip is
+    // clickable and should stay under the pointer from press through release.
+    await duplicate.evaluate((button) => window.scrollBy(0, button.getBoundingClientRect().top));
+    const headerBottom = await toolbar.evaluate((el) => el.getBoundingClientRect().bottom);
+    await duplicate.evaluate(
+      (button, top) => window.scrollBy(0, button.getBoundingClientRect().top - top),
+      headerBottom - 12,
+    );
+    const point = await duplicate.evaluate((button, y) => {
+      const { x, width } = button.getBoundingClientRect();
+      return { x: x + width / 2, y };
+    }, headerBottom + 4);
+    const isUnderPointer = () =>
+      duplicate.evaluate(
+        (button, { x, y }) => button.contains(document.elementFromPoint(x, y)),
+        point,
+      );
+    expect(await isUnderPointer()).toBe(true);
+    await page.mouse.move(point.x, point.y);
+    await page.mouse.down();
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
+    expect(await isUnderPointer()).toBe(true);
+    await page.mouse.up();
+    await expect(
+      page.getByRole('heading', { name: 'Copy of First ride', exact: true }),
+    ).toBeVisible();
+  }
+
   if (info.project.name === 'desktop-1440') {
     await test.step('640px with a wrapped app toolbar', async () => {
       await page.goto('/');
@@ -269,7 +307,8 @@ test('short Classes viewports keep Create actions reachable with keyboard and po
   page,
   browserName,
 }, info) => {
-  await page.setViewportSize({ width: 390, height: 256 });
+  const height = info.project.name === 'phone-390' ? 180 : 256;
+  await page.setViewportSize({ width: 390, height });
   const signup = await page.request.post('/api/auth/sign-up/email', {
     data: {
       name: 'Alexandria Marie Catherine Parker Robinson, Rhythm Fitness Lead Instructor',
@@ -305,7 +344,7 @@ test('short Classes viewports keep Create actions reachable with keyboard and po
   await expectBelowToolbars(importer, appToolbar(page));
   await expect
     .poll(() => importer.evaluate((el) => el.getBoundingClientRect().bottom))
-    .toBeLessThanOrEqual(256);
+    .toBeLessThanOrEqual(height);
   await page.screenshot({ path: `.state/shots/${info.project.name}-rf-259-short-create.png` });
   await page.keyboard.press('Escape');
   await expect(create).toBeFocused();
