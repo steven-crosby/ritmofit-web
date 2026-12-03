@@ -9,6 +9,7 @@ import {
   useState,
   Suspense,
   Component,
+  lazy,
   type ButtonHTMLAttributes,
   type FormEvent,
   type ReactNode,
@@ -206,9 +207,42 @@ const liveWorkspaceChunk = lazyWithReloadAndPreload(() =>
   import('./LiveWorkspace.js').then((m) => ({ default: m.LiveWorkspace })),
 );
 const LiveWorkspace = liveWorkspaceChunk.Component;
-const CreateClassDialog = lazyWithReload(() =>
-  import('./CreateClassDialog.js').then((m) => ({ default: m.CreateClassDialog })),
+// Form failures belong to the initiating dialog. A late rejection must not
+// reload a workspace the instructor has already returned to.
+const CreateClassDialog = lazy(() =>
+  import('./CreateClassDialog.js').then(
+    (m) => ({ default: m.CreateClassDialog }),
+    () => ({ default: CreateFormUnavailable }),
+  ),
 );
+function CreateFormStatus({ onClose, failed }: { onClose: () => void; failed?: boolean }) {
+  return (
+    <Dialog
+      label="Create a class"
+      onClose={onClose}
+      panelClassName="rounded-panel bg-bg-raised p-4"
+    >
+      <p role={failed ? 'alert' : 'status'}>
+        {failed ? 'The class form could not load.' : 'Loading class form…'}
+      </p>
+      <button type="button" className="min-h-11 px-2 rf-focus-ring" onClick={onClose}>
+        Cancel
+      </button>
+      {failed && (
+        <button
+          type="button"
+          className="min-h-11 px-2 rf-focus-ring"
+          onClick={() => window.location.reload()}
+        >
+          Reload app
+        </button>
+      )}
+    </Dialog>
+  );
+}
+function CreateFormUnavailable({ onClose }: { onClose: () => void }) {
+  return <CreateFormStatus failed onClose={onClose} />;
+}
 const ConnectionsDialog = lazyWithReload(() =>
   import('./ConnectionsDialog.js').then((m) => ({ default: m.ConnectionsDialog })),
 );
@@ -459,6 +493,7 @@ export function Dashboard({
 
   const refreshClasses = useCallback(async () => {
     const request = ++listRequest.current;
+    setLoadingMoreClasses(false);
     const tag = activeTagRef.current ?? undefined;
     try {
       // If a copy committed during this read, fetch the real first page again
@@ -492,10 +527,12 @@ export function Dashboard({
 
   const loadMoreClasses = useCallback(async () => {
     if (!nextClassCursor || loadingMoreClasses) return;
+    const request = listRequest.current;
     setLoadingMoreClasses(true);
     setError(null);
     try {
       const page = await listClasses(undefined, nextClassCursor, activeTagRef.current ?? undefined);
+      if (request !== listRequest.current) return;
       const ownedItems = page.items.filter((cls) => cls.ownerUserId === userId);
       setClasses((current) => {
         const seen = new Set(current.map((cls) => cls.id));
@@ -504,9 +541,9 @@ export function Dashboard({
       setNextClassCursor(page.nextCursor);
       mergeKnownTags(ownedItems);
     } catch (e) {
-      setError(errMessage(e));
+      if (request === listRequest.current) setError(errMessage(e));
     } finally {
-      setLoadingMoreClasses(false);
+      if (request === listRequest.current) setLoadingMoreClasses(false);
     }
   }, [loadingMoreClasses, nextClassCursor, mergeKnownTags, userId]);
 
@@ -729,21 +766,9 @@ export function Dashboard({
         ]);
       }
       if (!ownsAction()) return;
-      if (tag) {
-        // Keep the active filter and its opener until the first unfiltered page
-        // is ready. A later navigation owns its own list and focus.
-        try {
-          const page = await listClasses();
-          if (!ownsAction()) return;
-          listRequest.current++;
-          activeTagRef.current = null;
-          setActiveTag(null);
-          applyClassPage(page);
-        } catch (e) {
-          if (!ownsAction()) return;
-          setError(`Copy saved. Could not refresh the library: ${errMessage(e)}`);
-        }
-      }
+      // The copy is already saved. Open it now and let the normal filter
+      // refresh own the library, including any later delete or filter change.
+      if (tag) void applyTagFilter(null);
       await openFromLibrary({ ...copy, accessLevel: 'owner' });
     } catch (error) {
       if (copyRequest.current === request) throw error;
@@ -1380,20 +1405,7 @@ export function Dashboard({
       </Suspense>
 
       {libraryActive && createDialogMode && (
-        <Suspense
-          fallback={
-            <Dialog
-              label="Create a class"
-              onClose={closeCreator}
-              panelClassName="rounded-panel bg-bg-raised p-4"
-            >
-              <p role="status">Loading class form…</p>
-              <button type="button" className="min-h-11 px-2 rf-focus-ring" onClick={closeCreator}>
-                Cancel
-              </button>
-            </Dialog>
-          }
-        >
+        <Suspense fallback={<CreateFormStatus onClose={closeCreator} />}>
           <CreateClassDialog
             mode={createDialogMode}
             discipline={createDiscipline}

@@ -1121,14 +1121,15 @@ test('New class works when the browser blocks session storage', async ({ page })
   expect(await saved.json()).toMatchObject({ title: 'Storage-free ride' });
 });
 
-test('leaving a loading Create form cancels the pending dialog', async ({ page }) => {
+test('leaving a loading Create form ignores a late failed download', async ({ page }) => {
   await seedActionLibrary(page);
+  const originalPage = await page.evaluate(() => performance.timeOrigin);
   let release!: () => void;
   await page.route('**/assets/CreateClassDialog-*.js', async (route) => {
     await new Promise<void>((resolve) => {
       release = resolve;
     });
-    await route.continue();
+    await route.fulfill({ status: 503, body: 'Unavailable' });
   });
   const create = page.getByRole('button', { name: 'Create', exact: true });
   await create.click();
@@ -1143,6 +1144,8 @@ test('leaving a loading Create form cancels the pending dialog', async ({ page }
   const fetched = page.waitForResponse(/\/assets\/CreateClassDialog-/);
   release();
   await fetched;
+  await page.waitForLoadState('networkidle');
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(originalPage);
   await expect(page.getByRole('heading', { name: 'Your library' })).toBeVisible();
   await expect(dialog).toHaveCount(0);
   await expect(music).toBeFocused();
@@ -1193,4 +1196,85 @@ test('a stale filtered page cannot erase a copy saved while changing tags', asyn
   await expect(copy).toBeVisible();
   await expect(tag).toHaveAttribute('aria-pressed', 'true');
   await expect(page).toHaveURL(/\/$/);
+});
+
+test('a failed Create download stays local and supports an explicit reload', async ({ page }) => {
+  await seedActionLibrary(page);
+  const create = page.getByRole('button', { name: 'Create', exact: true });
+  await expect(create).toBeVisible();
+  await page.evaluate(() =>
+    Object.defineProperty(window, 'sessionStorage', {
+      get() {
+        throw new DOMException('Storage blocked', 'SecurityError');
+      },
+    }),
+  );
+  const path = '**/assets/CreateClassDialog-*.js';
+  await page.route(path, (route) => route.fulfill({ status: 503, body: 'Unavailable' }));
+  const originalPage = await page.evaluate(() => performance.timeOrigin);
+  const newClass = page.getByRole('button', { name: 'New class', exact: true });
+  await create.click();
+  await newClass.click();
+  const dialog = page.getByRole('dialog', { name: 'Create a class' });
+  await expect(dialog.getByRole('alert')).toHaveText('The class form could not load.');
+  await page.keyboard.press('Escape');
+  await expect(create).toBeFocused();
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(originalPage);
+  await create.click();
+  await newClass.click();
+  await page.unroute(path);
+  await dialog.getByRole('button', { name: 'Reload app' }).click();
+  await expect.poll(() => page.evaluate(() => performance.timeOrigin)).not.toBe(originalPage);
+  await create.click();
+  await newClass.click();
+  await expect(dialog.getByPlaceholder('Saturday ride')).toBeVisible();
+});
+
+test('a delayed Duplicate refresh cannot restore a subsequently deleted class', async ({
+  page,
+}) => {
+  const ids = await seedActionLibrary(page);
+  for (const title of ['Alpha', 'Beta']) {
+    await expect(
+      await page.request.post('/api/v1/classes/' + ids.get(title) + '/tags', {
+        data: { tag: 'warmup' },
+      }),
+    ).toBeOK();
+  }
+  await page.reload();
+  await page.getByRole('button', { name: '#warmup' }).click();
+  await expect(page.getByRole('button', { name: /^Zebra Cycle/ })).toHaveCount(0);
+  const path = '**/api/v1/classes?limit=*';
+  let release!: () => void;
+  let count = 0;
+  await page.route(path, async (route) => {
+    if (++count > 1) return route.continue();
+    const response = await route.fetch();
+    await new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await route.fulfill({ response });
+  });
+  await page.getByRole('button', { name: 'More actions — Alpha' }).click();
+  await page.getByRole('button', { name: 'Duplicate — Alpha' }).click();
+  await expect.poll(() => typeof release).toBe('function');
+  await expect(page.getByRole('heading', { name: 'Copy of Alpha', exact: true })).toBeFocused();
+  await page.getByRole('button', { name: 'Back to Classes', exact: true }).click();
+  await page.getByRole('button', { name: 'More actions — Beta' }).click();
+  await page.getByRole('button', { name: 'Delete — Beta' }).click();
+  const confirmed = page.waitForResponse(
+    (res) => res.request().method() === 'DELETE' && res.url().endsWith('/' + ids.get('Beta')),
+  );
+  await page.getByRole('button', { name: 'Delete class', exact: true }).click();
+  expect((await confirmed).ok()).toBe(true);
+  const beta = page.getByRole('button', { name: /^Beta Cycle/ });
+  await expect(beta).toHaveCount(0);
+  await expect.poll(() => count).toBe(2);
+  const latePage = page.waitForResponse((res) => res.url().includes('/api/v1/classes?limit='));
+  release();
+  await latePage;
+  await page.waitForLoadState('networkidle');
+  await expect(beta).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Copy of Alpha Cycle/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Zebra Cycle/ })).toBeVisible();
 });
