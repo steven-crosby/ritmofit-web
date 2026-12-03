@@ -45,7 +45,7 @@ const FEATURE_PREFIX = /^(?:featuring|feat|ft)(?:\.\s*|\s+)/u;
 // text to the word. Short ambiguous words such as "mix" need context instead:
 // "feat. Little Mix" names an artist, while "feat. Guest, Club Mix" does not.
 const RECORDING_TERM =
-  /instrumental|karaoke|acoustic|a ?capp?ella|remaster|remix|bootleg|\b(?:live|mono|stereo|demo|cover|session|rework|reprise|edit|version)\b|sped ?up|slowed(?: ?down| ?reverb)?/;
+  /instrumental|karaoke|acoustic|a ?capp?ella|remaster|remix|bootleg|\b(?:live|mono|stereo|demo|cover|session|rework|reprise|edit|version|cut|extended|dub)\b|sped ?up|slowed(?: ?down| ?reverb)?/;
 const MIX_LABEL =
   /(?:album|club|dance|dub|extended|original|radio|studio|vip|vocal)(?:edit|mix|version)|(?:mix|edit)(?:clean|dub|edit|extended|live|mix|radio|version)/;
 
@@ -98,35 +98,59 @@ export function normalizeForMatch(raw: string): string {
 }
 
 function isMatchAnnotation(text: string): boolean {
-  if (REMASTER_ANNOTATION.test(text)) return true;
+  // Match the full sequence of words: terminal punctuation or a separator in
+  // "2011 – Remaster." is cosmetic, but "2011 Remaster – Club Mix" is not.
+  const annotationWords = text.replace(MATCH_PUNCTUATION, ' ').trim();
+  if (REMASTER_ANNOTATION.test(annotationWords)) return true;
   const prefix = FEATURE_PREFIX.exec(text);
   if (!prefix) return false;
   const credit = text.slice(prefix[0].length);
-  // Bracketed variants, descriptor separators and dash suffixes are separate
-  // annotations. A slash between letters may be part of an artist's name.
-  if (/[()[\];:|–—]|\s[-/]\s/.test(credit)) return false;
+  // These delimiters introduce another clause even if only one side has
+  // whitespace. Handle tight hyphenated and abbreviated names below.
+  if (/[()[\];:|–—\\]|\s[-/]|[-/]\s/.test(credit)) return false;
   return credit.split(/[,+]/).every((clause, index) => {
+    const introduced = FEATURE_PREFIX.test(clause.trim());
     const named = clause.trim().replace(FEATURE_PREFIX, '');
-    if (!named || !/[\p{L}\p{N}]/u.test(named)) return false;
-    // A single compact suffix after a comma or plus could be a stage name or
-    // an unsegmented version label. Keep it for confirmation unless the
-    // catalog explicitly introduces it as a featured artist.
-    if (index > 0 && !/\s|&/u.test(named) && !FEATURE_PREFIX.test(clause.trim())) return false;
-    return named.split('&').every((artist, n) => {
-      const words = artist.replace(/[^\p{L}\p{M}]+/gu, ' ').trim();
-      const compact = words.replace(/ /g, '');
-      const extra = index > 0 || n > 0;
-      return (
-        words.length > 0 &&
-        words !== 'mix' &&
-        !(extra && /^(?:live|demo|mono|stereo)|\bmix\b/.test(words)) &&
-        !/\p{L}(?:mix|edit|version)\b/u.test(words) &&
-        !RECORDING_TERM.test(words) &&
-        !RECORDING_TERM.test(compact) &&
-        !MIX_LABEL.test(compact)
-      );
-    });
+    // Comma or plus may introduce a compact, unsegmented version label.
+    // A delimited name (Jay-Z, M.I.A., P!nk) has separate word evidence.
+    if (
+      index > 0 &&
+      !introduced &&
+      !/[\s&]/u.test(named) &&
+      !/^\p{L}+(?:[-'’!.]\p{L}+)+\.?$/u.test(named)
+    )
+      return false;
+    return named.split('&').every((artist, n) =>
+      isArtistName(artist.trim(), {
+        extra: index > 0 || n > 0,
+        introduced: index === 0 || introduced || n > 0,
+      }),
+    );
   });
+}
+
+function isArtistName(
+  artist: string,
+  { extra, introduced }: { extra: boolean; introduced: boolean },
+): boolean {
+  // A tight slash can be part of an abbreviated name like AC/DC. An
+  // unintroduced phrase on the other side of a slash is not a reliable credit.
+  if (artist.includes('/') && !/^[\p{L}]{1,3}\/[\p{L}]{1,3}$/u.test(artist)) return false;
+  if (!/^[\p{L}\p{M}\p{N}\s.!?$*'’_/@-]+$/u.test(artist)) return false;
+  const words = artist.replace(/[^\p{L}\p{M}]+/gu, ' ').trim();
+  const compact = words.replace(/ /g, '');
+  // Allow a primary two-word name like Little Mix. A clause with another
+  // credit, a format number, or punctuation before "mix" can describe a cut.
+  if (/\bmix\b/.test(words) && (!introduced || !/^[\p{L}\p{M}]+\s+mix$/u.test(artist)))
+    return false;
+  return (
+    words.length > 0 &&
+    !(extra && /^(?:live|demo|mono|stereo)/.test(words)) &&
+    !/\p{L}(?:mix|edit|version)\b/u.test(words) &&
+    !RECORDING_TERM.test(words) &&
+    !RECORDING_TERM.test(compact) &&
+    !MIX_LABEL.test(compact)
+  );
 }
 
 function normalizeSongKeyPart(raw: string): string {

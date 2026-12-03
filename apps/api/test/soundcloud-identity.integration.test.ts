@@ -448,27 +448,31 @@ describe('SoundCloud provider identity migration (integration)', () => {
     },
   );
 
-  it('reuses a nested cosmetic credit but imports a numbered instrumental separately', async () => {
+  it.each([
+    ['Levels (feat. Guest, Instrumental2024)', 'Levels (feat. Guest [2011 Remaster])'],
+    ['Levels — feat. Guest /12-inch Mix', 'Levels (2011 Remaster.)'],
+    ['Levels (feat. Guest Extended Club 12-inch Mix)', 'Levels (feat. Guest & Little Mix)'],
+  ])('imports %s separately and reuses the original for %s', async (variantTitle, creditTitle) => {
     const db = createDb(env);
     const { track } = await importTrackFromCandidate(
       db,
       user.userId,
       candidate({ provider: 'spotify', providerTrackId: 'sp-original' }),
     );
-    const instrumental = await importTrackFromCandidate(
+    const variant = await importTrackFromCandidate(
       db,
       user.userId,
       candidate({
-        providerTrackId: 'sc-instrumental',
-        title: 'Levels (feat. Guest, Instrumental2024)',
+        providerTrackId: 'sc-variant',
+        title: variantTitle,
       }),
     );
-    expect(instrumental.created).toBe(true);
-    expect(instrumental.track.id).not.toBe(track.id);
+    expect(variant.created).toBe(true);
+    expect(variant.track.id).not.toBe(track.id);
     const cosmetic = await importTrackFromCandidate(
       db,
       user.userId,
-      candidate({ providerTrackId: 'sc-remaster', title: 'Levels (feat. Guest [2011 Remaster])' }),
+      candidate({ providerTrackId: 'sc-remaster', title: creditTitle }),
     );
     expect(cosmetic.created).toBe(false);
     expect(cosmetic.track.id).toBe(track.id);

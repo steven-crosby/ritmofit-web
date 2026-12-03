@@ -62,6 +62,9 @@ describe('resolveTrackProvider', () => {
     'Levels (Live)',
     'Levels [Karaoke]',
     'Levels - Club Mix',
+    'Levels — feat. Guest /12-inch Mix',
+    'Levels (feat. Guest Extended Club 12-inch Mix)',
+    'Levels (feat. Guest/ 12-inch Mix)',
     'Levels - feat. Guest (Instrumental)',
     'Levels - feat. Guest (Club Mix)',
     'Levels (feat. Guest,ClubMixRadioEdit)',
@@ -90,30 +93,34 @@ describe('resolveTrackProvider', () => {
     ).toEqual({ kind: 'match', provider: 'soundcloud', candidate: exact });
   });
 
-  it.each(['Levels (feat. P!nk)', 'Levels (feat. Little Mix)', 'Levels [Remastered]'])(
-    'uses %s as a cosmetic match only when a literal recording is unavailable',
-    async (title) => {
-      const credit = candidate('soundcloud', { title, providerTrackId: 'sc-credit' });
-      const exact = candidate('soundcloud');
-      const other = candidate('soundcloud', { providerTrackId: 'sc-other' });
-      const resolve = (rows: TrackSearchResult[]) =>
-        resolveTrackProvider(track, ['soundcloud'], searchFrom({ soundcloud: rows }));
-      expect(await resolve([credit])).toEqual({
-        kind: 'match',
-        provider: 'soundcloud',
-        candidate: credit,
-      });
-      expect(await resolve([credit, exact])).toEqual({
-        kind: 'match',
-        provider: 'soundcloud',
-        candidate: exact,
-      });
-      expect(await resolve([credit, exact, other])).toEqual({
-        kind: 'candidates',
-        candidates: [exact, other, credit],
-      });
-    },
-  );
+  it.each([
+    'Levels (feat. P!nk)',
+    'Levels (feat. Little Mix)',
+    'Levels (feat. Guest & Little Mix)',
+    'Levels (feat. Guest, Jay-Z)',
+    'Levels [Remastered]',
+    'Levels (2011 Remaster.)',
+  ])('uses %s as a cosmetic match only when a literal recording is unavailable', async (title) => {
+    const credit = candidate('soundcloud', { title, providerTrackId: 'sc-credit' });
+    const exact = candidate('soundcloud');
+    const other = candidate('soundcloud', { providerTrackId: 'sc-other' });
+    const resolve = (rows: TrackSearchResult[]) =>
+      resolveTrackProvider(track, ['soundcloud'], searchFrom({ soundcloud: rows }));
+    expect(await resolve([credit])).toEqual({
+      kind: 'match',
+      provider: 'soundcloud',
+      candidate: credit,
+    });
+    expect(await resolve([credit, exact])).toEqual({
+      kind: 'match',
+      provider: 'soundcloud',
+      candidate: exact,
+    });
+    expect(await resolve([credit, exact, other])).toEqual({
+      kind: 'candidates',
+      candidates: [exact, other, credit],
+    });
+  });
 
   it('requires confirmation when two distinct refs strongly match', async () => {
     const variant = candidate('soundcloud', { providerTrackId: 'sc-live', title: 'Levels (Live)' });
