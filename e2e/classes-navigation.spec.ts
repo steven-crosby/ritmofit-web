@@ -505,10 +505,56 @@ test('removing a later-page row keeps a focus target through the list refresh', 
   if (moveBeforeRefresh) {
     await page.keyboard.press('Shift+Tab');
     await expect(search).toBeFocused();
+  } else {
+    await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+    await expect(recents.getByRole('button', { name: 'More actions — Archive two' })).toBeFocused();
   }
   releaseRefresh();
   await expect(recents.getByText('No classes match this filter.')).toBeVisible();
   await expect(
     moveBeforeRefresh ? search : recents.getByRole('heading', { name: 'Recents' }),
   ).toBeFocused();
+});
+
+test('a failed refresh after deleting the last class focuses library recovery', async ({
+  page,
+  browserName,
+}) => {
+  await expect(
+    await page.request.post('/api/auth/sign-up/email', {
+      data: {
+        name: 'Recovery Tester',
+        email: `e2e+class-recovery-${randomUUID()}@example.test`,
+        password: 'e2e-pass-1234',
+      },
+    }),
+  ).toBeOK();
+  await expect(
+    await page.request.post('/api/v1/classes', {
+      data: { title: 'Only class', mode: 'empty', template: 'cycle' },
+    }),
+  ).toBeOK();
+  let failRefresh = false;
+  await page.route('**/api/v1/classes?*', (route) =>
+    failRefresh ? route.fulfill({ status: 503 }) : route.continue(),
+  );
+  await page.goto('/');
+  await page.getByRole('button', { name: 'More actions — Only class' }).focus();
+  await page.keyboard.press('Enter');
+  await tabTo(
+    page,
+    page.getByRole('button', { name: 'Delete — Only class' }),
+    browserName === 'webkit' ? 'Alt+Tab' : 'Tab',
+  );
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press(browserName === 'webkit' ? 'Shift+Alt+Tab' : 'Shift+Tab');
+  failRefresh = true;
+  await page.keyboard.press('Enter');
+  const retry = page.getByRole('button', { name: 'Try the library again' });
+  await expect(retry).toBeFocused();
+  failRefresh = false;
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('There are no classes yet.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Recents' })).toBeFocused();
 });

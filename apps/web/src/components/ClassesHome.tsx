@@ -1,5 +1,7 @@
 import type { CreateClassMode } from './CreateClassDialog.js';
 import {
+  Component,
+  createRef,
   useEffect,
   useId,
   useLayoutEffect,
@@ -14,7 +16,7 @@ import type { ClassListItem } from '@ritmofit/shared';
 import { getClassShelfPayload, listClassPlanBlocks, listClassTracks } from '../lib/api.js';
 import { deleteClassConfirmMessage } from '../lib/class-delete.js';
 import { errMessage } from '../lib/errors.js';
-import { Dialog } from './Dialog.js';
+import { DIALOG_FOCUS_FALLBACK_ATTR, Dialog } from './Dialog.js';
 import type { ClassDetailState } from '../lib/class-ordering.js';
 import { creationNextStep, type CreationPlanContext } from '../lib/creation-next-step.js';
 import { formatDuration, formatTemplateLabel } from '../lib/class-summary.js';
@@ -28,7 +30,7 @@ import {
   recentClasses,
   type LibraryTemplate,
 } from '../lib/library-shell.js';
-import { LoadingSkeleton, RecoveryState } from './SharedState.js';
+import { LoadingSkeleton, RecoveryState, RETRY_BUTTON_CLASS } from './SharedState.js';
 
 const DETAIL_CONCURRENCY = 2;
 
@@ -38,26 +40,7 @@ const DETAIL_CONCURRENCY = 2;
  */
 type DisciplineFilter = 'all' | 'cycle' | 'sculpt';
 
-export function ClassesHome({
-  classes,
-  status,
-  libraryError,
-  activeTag,
-  knownTags,
-  hasMore,
-  loadingMore,
-  onOpen,
-  onPreview,
-  onDuplicate,
-  onDelete,
-  onSelectTag,
-  onClearTag,
-  onRetry,
-  onLoadMore,
-  onStartClass,
-  onStartTemplate,
-  onImportPlaylist,
-}: {
+type ClassesHomeProps = {
   classes: ClassListItem[];
   status: ListStatus;
   libraryError: string | null;
@@ -76,70 +59,85 @@ export function ClassesHome({
   onStartClass: (mode?: CreateClassMode) => void;
   onStartTemplate: (template: LibraryTemplate) => void;
   onImportPlaylist: () => void;
-}) {
-  const view = libraryView(status, classes.length);
+};
 
-  if (view === 'loading') {
-    return (
-      <LoadingSkeleton label="Loading your classes" rows={3} className="mx-auto w-full max-w-3xl" />
-    );
+// React replaces the shelf, loading and recovery subtrees during library reads.
+// Capture focus before that DOM mutation: the user may have moved anywhere since
+// the request started. Only replace focus when this commit removed its owner.
+export class ClassesHome extends Component<ClassesHomeProps> {
+  private region = createRef<HTMLDivElement>();
+
+  getSnapshotBeforeUpdate() {
+    const active = document.activeElement;
+    return this.region.current?.contains(active) ? active : null;
   }
 
-  if (view === 'error') {
+  componentDidUpdate(_prev: ClassesHomeProps, _state: unknown, focused: Element | null) {
+    if (focused && !focused.isConnected && document.activeElement === document.body) {
+      this.region.current?.querySelector<HTMLElement>('[data-library-focus]')?.focus();
+    }
+  }
+
+  private library() {
+    const { classes, status, libraryError, onRetry, onStartClass } = this.props;
+    const view = libraryView(status, classes.length);
+
+    if (view === 'loading') {
+      return (
+        <div data-library-focus="" tabIndex={-1}>
+          <LoadingSkeleton label="Loading your classes" className="mx-auto w-full max-w-3xl" />
+        </div>
+      );
+    }
+
+    if (view === 'error') {
+      return (
+        <div className="mx-auto min-w-0 w-full max-w-3xl">
+          <RecoveryState
+            kind="unavailable"
+            role="alert"
+            statusLabel="Class library unavailable"
+            title="Your library is temporarily unavailable."
+            event={`Ritmo could not read the class list. Reference ${errorReference(
+              'CLS',
+              libraryError,
+            )}.`}
+            safety="Reading the list leaves saved classes unchanged."
+            primaryAction={
+              <button
+                type="button"
+                data-library-focus=""
+                {...{ [DIALOG_FOCUS_FALLBACK_ATTR]: '' }}
+                onClick={onRetry}
+                className={RETRY_BUTTON_CLASS}
+              >
+                Try the library again
+              </button>
+            }
+            secondaryAction={
+              <button
+                type="button"
+                onClick={() => onStartClass()}
+                className="min-h-11 rounded-control border border-interactive/50 px-4 font-ui text-sm font-semibold text-interactive sm:rounded-pill"
+              >
+                Start a new draft
+              </button>
+            }
+          />
+        </div>
+      );
+    }
+
+    return <LibraryShell {...this.props} />;
+  }
+
+  render() {
     return (
-      <div className="mx-auto min-w-0 w-full max-w-3xl">
-        <RecoveryState
-          kind="unavailable"
-          role="alert"
-          statusLabel="Class library unavailable"
-          title="Your library is temporarily unavailable."
-          event={`Ritmo could not read the class list. This is not an empty account. Reference ${errorReference(
-            'CLS',
-            libraryError,
-          )}.`}
-          safety="No class was removed. A new draft remains a separate, safe starting point."
-          primaryAction={
-            <button
-              type="button"
-              onClick={onRetry}
-              className="min-h-11 rounded-control rf-btn-primary px-4 font-ui text-sm font-semibold text-text-on-accent sm:rounded-pill"
-            >
-              Try the library again
-            </button>
-          }
-          secondaryAction={
-            <button
-              type="button"
-              onClick={() => onStartClass()}
-              className="min-h-11 rounded-control border border-interactive/50 px-4 font-ui text-sm font-semibold text-interactive sm:rounded-pill"
-            >
-              Start a new draft
-            </button>
-          }
-        />
+      <div ref={this.region} className="contents">
+        {this.library()}
       </div>
     );
   }
-
-  return (
-    <LibraryShell
-      classes={classes}
-      activeTag={activeTag}
-      knownTags={knownTags}
-      hasMore={hasMore}
-      loadingMore={loadingMore}
-      onOpen={onOpen}
-      onPreview={onPreview}
-      onDuplicate={onDuplicate}
-      onDelete={onDelete}
-      onSelectTag={onSelectTag}
-      onClearTag={onClearTag}
-      onLoadMore={onLoadMore}
-      onStartClass={onStartClass}
-      onStartTemplate={onStartTemplate}
-      onImportPlaylist={onImportPlaylist}
-    />
-  );
 }
 
 function LibraryShell({
@@ -183,7 +181,6 @@ function LibraryShell({
   const classesToolbarRef = useRef<HTMLElement>(null);
   const cancelDeleteRef = useRef<HTMLButtonElement>(null);
   const deletedRowIndex = useRef<number | null>(null);
-  const deleteNeighbor = useRef<HTMLButtonElement | null>(null);
   const [query, setQuery] = useState('');
   const [pendingDelete, setPendingDelete] = useState<ClassListItem | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -353,20 +350,13 @@ function LibraryShell({
   // Dialog restores the surviving opener on cancellation. On success its row is
   // gone; after dialog cleanup, select the neighbor in the newly rendered list.
   useEffect(() => {
-    if (pendingDelete) return;
     const index = deletedRowIndex.current;
-    if (index !== null) {
-      deletedRowIndex.current = null;
-      const rows = shellRef.current?.querySelectorAll<HTMLButtonElement>('[data-class-open]');
-      const neighbor = rows?.[Math.min(index, rows.length - 1)] ?? null;
-      (neighbor ?? recentsHeadingRef.current)?.focus();
-      deleteNeighbor.current = neighbor;
-    } else if (deleteNeighbor.current && !deleteNeighbor.current.isConnected) {
-      // The server refresh can replace loaded pages after the dialog closes.
-      deleteNeighbor.current = null;
-      if (document.activeElement === document.body) recentsHeadingRef.current?.focus();
-    }
-  }, [pendingDelete, classes]);
+    if (pendingDelete || index === null) return;
+    deletedRowIndex.current = null;
+    const rows = shellRef.current?.querySelectorAll<HTMLButtonElement>('[data-class-open]');
+    const neighbor = rows?.[Math.min(index, rows.length - 1)] ?? recentsHeadingRef.current;
+    neighbor?.focus();
+  }, [pendingDelete]);
 
   const renderClassRow = (cls: ClassListItem, featured = false) => (
     <ClassRow
@@ -390,9 +380,6 @@ function LibraryShell({
     <div
       ref={shellRef}
       data-library-shell=""
-      onBlur={(event) => {
-        if (event.relatedTarget) deleteNeighbor.current = null;
-      }}
       onFocus={(event) => {
         const { target, currentTarget } = event;
         if (!keyboardNavigation.current || !currentTarget.contains(target)) return;
@@ -471,6 +458,7 @@ function LibraryShell({
       >
         <h2
           ref={recentsHeadingRef}
+          data-library-focus=""
           id="class-recents-heading"
           tabIndex={-1}
           className="rounded-control font-display text-lg font-semibold text-text-primary rf-focus-ring"

@@ -475,7 +475,7 @@ describe('Dashboard class library states', () => {
     // does, so the owner can still correlate it with logs (P1-05).
     expect(screen.queryByText(/network down/)).toBeNull();
     expect(screen.getByText(/Reference CLS-[0-9A-Z]+\./)).toBeTruthy();
-    expect(screen.getByText(/This is not an empty account/)).toBeTruthy();
+    expect(screen.getByText('Reading the list leaves saved classes unchanged.')).toBeTruthy();
 
     // Retry actually re-fetches and recovers — not just dead-end "try again" copy.
     vi.mocked(api.listClasses).mockResolvedValueOnce(page([makeClass('Recovered ride')]));

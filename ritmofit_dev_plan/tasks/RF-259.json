@@ -86,8 +86,14 @@
       "ref": "e2e/classes-navigation.spec.ts",
       "summary": "With 33 disposable local classes and a delayed post-delete GET, the earlier implementation lost focus when the first page replaced a filtered later-page neighbor. Chromium tests cover leaving focus on that neighbor and deliberately moving it to Search before releasing the response.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "On the Neo, the previous head lost focus after a delayed first-page response removed a focused row menu button and after a successful last-class delete followed by HTTP 503. Chromium verified the surviving Search control, the fallback after a removed More actions button, the recovery Retry control after 503, and focus on Recents after the retry successfully returned an empty library.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": "Classes shows each class in one shelf, keeps the four-class cap and QA filter in Jump back in, and labels controls with their visible text. Keyboard users can traverse both shelves and menus, operate every action, and return from dialogs and retries. Deleting a class focuses the next visible row, the preceding row at the end, or the Recents heading when the list empties. If the server refresh removes the newly focused row, focus returns to Recents unless the user has moved elsewhere. The two toolbars unpin when they would occupy more than half the viewport. Pointer presses keep their position during selection.",
+  "resolution": "Classes keeps each class in one shelf, preserves the Jump back in cap and QA filter, and includes visible text in control names. Toolbars scroll with the page when space is short. Keyboard and pointer menu actions work through mixed input and class deletion. When a library update removes the focused control, the resulting shelf, loading or recovery view receives focus. Surviving controls retain focus.",
   "followUps": []
 }
