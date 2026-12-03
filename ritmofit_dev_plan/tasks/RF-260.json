@@ -3,7 +3,7 @@
   "id": "RF-260",
   "title": "Clarify Account identity, headings and the sign-out action",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P2",
   "parent": "RF-142",
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "Sign out is outside the profile form and leaves profile submission and existing sign-out behavior intact.",
     "Account sections have accessible names and Security has a semantic heading, with desktop and phone browser coverage."
   ],
-  "nextAction": "December 3 Codex batch, fix/rf-260-account-form-headings. Start an isolated builder in the qualified ritmofit-web Cloud environment from this draft branch. Scope: Account-specific code in apps/web/src/components/Dashboard.tsx, its tests, and a dedicated Account browser spec if needed. Exclude Classes, signed-out navigation, shared browser specs, auth-client and provider behavior.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -20,8 +20,14 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/852",
       "summary": "Approved web batch scope and verified draft claim.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/account.spec.ts",
+      "summary": "Passed in local Playwright Chromium at 1440 and 390 pixels. Account showed one name and email, the three named regions and a Security heading. Enter saved the profile, Sign out was outside the form and revoked access to the authenticated profile endpoint, and an unsaved display name was discarded after signing back in.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": null,
+  "resolution": "Account shows the signed-in identity once, uses headings to name its sections, and places Sign out in Security outside the profile form while retaining the existing sign-out handler.",
   "followUps": []
 }
