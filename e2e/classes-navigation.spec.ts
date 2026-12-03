@@ -98,6 +98,48 @@ async function expectRehearsalReturn(page: Page, menu: Locator, title: string) {
   await expectBelowToolbars(menu, appToolbar(page), classesToolbar(page));
 }
 
+async function expectCreateMenuTraversal(page: Page, create: Locator, cycle: Locator) {
+  await tabTo(page, create);
+  await expectBelowToolbars(create, appToolbar(page));
+  // Leaving backwards should keep the natural destination, even with the menu open.
+  await page.keyboard.press('Shift+Tab');
+  const previous = await page.evaluateHandle(() => document.activeElement);
+  await page.keyboard.press('Tab');
+  await expect(create).toBeFocused();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Shift+Tab');
+  expect(await previous.evaluate((node) => node === document.activeElement)).toBe(true);
+  await expect(create).toHaveAttribute('aria-expanded', 'false');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'New class', exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(create).toBeFocused();
+  await expect(create).toHaveAttribute('aria-expanded', 'false');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Create a class' });
+  await expect(dialog.getByRole('heading', { name: 'Start with an empty class' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(create).toBeFocused();
+  await page.keyboard.press('Enter');
+  for (const action of ['New class', 'From a template', 'Import a playlist']) {
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: action, exact: true })).toBeFocused();
+  }
+  await page.keyboard.press('Tab');
+  await expect(cycle).toBeFocused();
+  await expect(create).toHaveAttribute('aria-expanded', 'false');
+  // The desktop Classes toolbar sits beside the template grid. Check the card's
+  // actual hit target at every width as well as the app header above it.
+  await expectBelowToolbars(cycle, appToolbar(page));
+  await page.screenshot({
+    path: `.state/shots/${page.viewportSize()!.width}-rf-259-create-exit.png`,
+  });
+}
+
 async function expectTabOutOfRowMenu(page: Page, firstMenu: Locator, shelf: Locator) {
   await expect(firstMenu).toBeFocused();
   await page.keyboard.press('Enter');
@@ -173,10 +215,7 @@ test('Classes shows each class once and opens classes and templates by keyboard'
   });
 
   const create = page.getByRole('button', { name: 'Create', exact: true });
-  await tabTo(page, create);
-  await expectBelowToolbars(create, appToolbar(page));
-  await page.keyboard.press('Tab');
-  await expect(cycle).toBeFocused();
+  await expectCreateMenuTraversal(page, create, cycle);
   await page.keyboard.press('Enter');
   const creator = page.getByRole('dialog', { name: 'Create a class' });
   await expect(creator.getByRole('heading', { name: 'Start from a teaching plan' })).toBeVisible();
@@ -216,6 +255,7 @@ test('Classes shows each class once and opens classes and templates by keyboard'
       await expect
         .poll(() => appToolbar(page).evaluate((toolbar) => toolbar.getBoundingClientRect().height))
         .toBeGreaterThan(76);
+      await expectCreateMenuTraversal(page, create, cycle);
       await expectRecentsJumpAndTraversal(page, true);
       await page.screenshot({ path: '.state/shots/640-rf-259-recents-focus.png' });
       await page.goto('/');

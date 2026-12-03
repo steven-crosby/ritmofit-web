@@ -56,8 +56,14 @@
       "ref": "e2e/classes-navigation.spec.ts",
       "summary": "The menu traversal regression reproduced on the previous build at 390 px. Neo Chromium checked keyboard travel through all three actions into the next featured row, dismissal when focus leaves, and a successful click on the next menu at 390, 640 and 1440 px. Rehearsal still opens by keyboard and restores focus.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "Neo Chromium exercises forward and backward exits from Create, Escape on a menu item, New class activation and focus return, and hit-tests the focused template after closing the popup. The browser test captures the focused control at 390, 640 and 1440 pixels.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": "Classes shows each visible class in one shelf, preserves the four-class cap and QA-title filter in Jump back in, and names controls with their visible label. The measured toolbar height keeps Create and focused Classes controls visible, and closing Rehearsal returns focus to its row action. Row actions close when focus leaves the menu so the next class remains reachable.",
+  "resolution": "Classes shows each visible class in one shelf, preserves the four-class cap and QA-title filter in Jump back in, and names controls with their visible label. The measured toolbar height keeps Create and focused Classes controls visible, and closing Rehearsal returns focus to its row action. Row actions close when focus leaves the menu so the next class remains reachable. The Create menu also dismisses when focus leaves and restores focus to its trigger after Escape or closing the New class dialog.",
   "followUps": []
 }
