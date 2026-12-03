@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-260",
+  "title": "Clarify Account identity, headings and the sign-out action",
+  "kind": "task",
+  "status": "in_progress",
+  "priority": "P2",
+  "parent": "RF-142",
+  "dependsOn": [],
+  "acceptance": [
+    "Account displays the signed-in identity once.",
+    "Sign out is outside the profile form and leaves profile submission and existing sign-out behavior intact.",
+    "Account sections have accessible names and Security has a semantic heading, with desktop and phone browser coverage."
+  ],
+  "nextAction": "December 3 Codex batch, fix/rf-260-account-form-headings. Start an isolated builder in the qualified ritmofit-web Cloud environment from this draft branch. Scope: Account-specific code in apps/web/src/components/Dashboard.tsx, its tests, and a dedicated Account browser spec if needed. Exclude Classes, signed-out navigation, shared browser specs, auth-client and provider behavior.",
+  "blocker": null,
+  "evidence": [],
+  "resolution": null,
+  "followUps": []
+}

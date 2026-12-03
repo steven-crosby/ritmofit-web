@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-253 tasks. backlog: 56 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 180 · cancelled: 5.
+254 tasks. backlog: 56 · ready: 0 · in_progress: 1 · blocked: 2 · review: 10 · done: 180 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-260](tasks/RF-260.json) Clarify Account identity, headings and the sign-out action | P2 / task | parent RF-142 | December 3 Codex batch, fix/rf-260-account-form-headings. Start an isolated builder in the qualified ritmofit-web Cloud environment from this draft branch. Scope: Account-specific code in apps/web/src/components/Dashboard.tsx, its tests, and a dedicated Account browser spec if needed. Exclude Classes, signed-out navigation, shared browser specs, auth-client and provider behavior. | none |
 
 ## Blocked / waiting
 
