@@ -1,5 +1,13 @@
 import type { CreateClassMode } from './CreateClassDialog.js';
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import type { ClassListItem } from '@ritmofit/shared';
 import { getClassShelfPayload, listClassPlanBlocks, listClassTracks } from '../lib/api.js';
 import { deleteClassConfirmMessage } from '../lib/class-delete.js';
@@ -167,6 +175,8 @@ function LibraryShell({
 }) {
   const searchId = useId();
   const recentsHeadingRef = useRef<HTMLHeadingElement>(null);
+  const shellRef = useRef<HTMLDivElement>(null);
+  const appToolbarRef = useRef<HTMLElement | null>(null);
   const classesToolbarRef = useRef<HTMLElement>(null);
   const cancelDeleteRef = useRef<HTMLButtonElement>(null);
   const deleteMenuButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -245,17 +255,42 @@ function LibraryShell({
     if (activeTag) onSelectTag(null);
   };
 
+  useLayoutEffect(() => {
+    const shell = shellRef.current;
+    const appToolbar = shell?.closest('main')?.querySelector<HTMLElement>('.rf-topbar');
+    if (!shell || !appToolbar) return;
+    appToolbarRef.current = appToolbar;
+    // Keep the inner sticky toolbar below the app bar, including when navigation wraps.
+    const updateOffset = () => {
+      shell.style.setProperty(
+        '--classes-app-toolbar-height',
+        `${appToolbar.getBoundingClientRect().height}px`,
+      );
+    };
+    updateOffset();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(updateOffset);
+    observer.observe(appToolbar, { box: 'border-box' });
+    return () => observer.disconnect();
+  }, []);
+
+  const revealFocus = (target: HTMLElement, alignToTop = false) => {
+    const { top, height } = target.getBoundingClientRect();
+    if (!height) return;
+    const toolbar = classesToolbarRef.current;
+    const appHeight = appToolbarRef.current?.getBoundingClientRect().height ?? 0;
+    const classesHeight =
+      toolbar && !toolbar.contains(target) && getComputedStyle(toolbar).position === 'sticky'
+        ? toolbar.getBoundingClientRect().height
+        : 0;
+    const offset = top - (appHeight + classesHeight + 8);
+    if (alignToTop || offset < 0) window.scrollBy(0, offset);
+  };
+
   const focusRecents = () => {
     const heading = recentsHeadingRef.current;
     if (!heading) return;
-    // The app toolbar can wrap when the instructor name or viewport changes.
-    const appToolbar = heading.closest('main')?.querySelector<HTMLElement>('.rf-topbar');
-    const toolbarHeight = Math.max(
-      appToolbar?.offsetHeight ?? 0,
-      classesToolbarRef.current?.offsetHeight ?? 0,
-    );
-    heading.style.scrollMarginTop = `${toolbarHeight + 8}px`;
-    heading.scrollIntoView?.({ block: 'start' });
+    revealFocus(heading, true);
     heading.focus({ preventScroll: true });
   };
 
@@ -317,12 +352,21 @@ function LibraryShell({
 
   return (
     <div
+      ref={shellRef}
       data-library-shell=""
+      onFocus={(event) => {
+        const { target, currentTarget } = event;
+        if (!currentTarget.contains(target)) return;
+        // Let native focus scrolling finish before correcting for the sticky headers.
+        requestAnimationFrame(() => {
+          if (document.activeElement === target) revealFocus(target);
+        });
+      }}
       className="flex flex-col gap-8 lg:grid lg:grid-cols-[minmax(17.5rem,22rem)_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-y-6"
     >
       <header
         ref={classesToolbarRef}
-        className="sticky top-0 z-20 flex items-center justify-between gap-3 bg-bg-base py-2 lg:static lg:col-start-1 lg:row-start-1"
+        className="sticky top-[var(--classes-app-toolbar-height,0px)] z-20 flex items-center justify-between gap-3 bg-bg-base py-2 lg:static lg:col-start-1 lg:row-start-1"
       >
         <h2 className="font-display text-xl font-semibold text-text-primary">Your Classes</h2>
         <CreateMenu onStartClass={onStartClass} onImportPlaylist={onImportPlaylist} />
@@ -780,6 +824,9 @@ function RowMenu({
             <button
               type="button"
               onClick={() => {
+                // The menu item unmounts when the dialog opens. Give the dialog
+                // a persistent trigger to restore when it closes.
+                triggerRef.current?.focus({ preventScroll: true });
                 setOpen(false);
                 onPreview(cls);
               }}

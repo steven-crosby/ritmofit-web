@@ -18,30 +18,84 @@ async function tabTo(page: Page, target: Locator) {
   await expect(target).toBeFocused();
 }
 
-async function expectRecentsJump(page: Page) {
-  await tabTo(page, page.getByRole('button', { name: 'Go to Recents' }));
-  await page.keyboard.press('Enter');
-  const recentsHeading = page.getByRole('heading', { name: 'Recents' });
-  await expect(recentsHeading).toBeFocused();
-  await expect(recentsHeading).toBeInViewport();
-  const appToolbar = page.locator('header').filter({
+function appToolbar(page: Page) {
+  return page.locator('header').filter({
     has: page.getByRole('button', { name: 'Classes', exact: true }),
   });
-  const classesToolbar = page.locator('header').filter({
+}
+
+function classesToolbar(page: Page) {
+  return page.locator('header').filter({
     has: page.getByRole('heading', { name: 'Your Classes' }),
   });
-  const toolbarBottom = async (toolbar: Locator) =>
-    toolbar.evaluate((element) => element.getBoundingClientRect().bottom);
+}
+
+async function expectBelowToolbars(control: Locator, ...toolbars: Locator[]) {
   await expect
     .poll(async () => {
-      const headingTop = await recentsHeading.evaluate(
-        (element) => element.getBoundingClientRect().top,
+      const top = await control.evaluate((element) => element.getBoundingClientRect().top);
+      const bottoms = await Promise.all(
+        toolbars.map((toolbar) =>
+          toolbar.evaluate((element) => element.getBoundingClientRect().bottom),
+        ),
       );
-      return (
-        headingTop - Math.max(await toolbarBottom(appToolbar), await toolbarBottom(classesToolbar))
-      );
+      return top - Math.max(...bottoms);
     })
     .toBeGreaterThanOrEqual(0);
+  await expect
+    .poll(() =>
+      control.evaluate((element) => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+      }),
+    )
+    .toBe(true);
+}
+
+async function expectRecentsJumpAndTraversal(page: Page, stickyCreate: boolean) {
+  const recents = page.getByRole('region', { name: 'Recents' });
+  const recentsHeading = recents.getByRole('heading', { name: 'Recents' });
+  const app = appToolbar(page);
+  const classes = classesToolbar(page);
+  const lastRow = page.getByRole('region', { name: 'Jump back in' }).getByRole('listitem').last();
+  const lastMenu = lastRow.getByRole('button', { name: /^More actions — / });
+  const lastClass = lastRow.getByRole('button', { name: /Cycle · 0 tracks · 0:00$/ });
+
+  await tabTo(page, page.getByRole('button', { name: 'Go to Recents' }));
+  await page.keyboard.press('Enter');
+  await expect(recentsHeading).toBeFocused();
+  await expectBelowToolbars(recentsHeading, app, classes);
+
+  const create = page.getByRole('button', { name: 'Create', exact: true });
+  if (stickyCreate) await expectBelowToolbars(create, app);
+
+  await page.keyboard.press('Shift+Tab');
+  await expect(lastMenu).toBeFocused();
+  await expectBelowToolbars(lastMenu, app, classes);
+  await page.keyboard.press('Shift+Tab');
+  await expect(lastClass).toBeFocused();
+  await expectBelowToolbars(lastClass, app, classes);
+  await page.keyboard.press('Tab');
+  await expect(lastMenu).toBeFocused();
+  await expectBelowToolbars(lastMenu, app, classes);
+  await page.keyboard.press('Tab');
+  const all = recents.getByRole('button', { name: 'All', exact: true });
+  await expect(all).toBeFocused();
+  await expectBelowToolbars(all, app, classes);
+}
+
+async function expectRehearsalReturn(page: Page, menu: Locator, title: string) {
+  await tabTo(page, menu);
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: `Rehearsal view — ${title}` })).toBeFocused();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Class Summary' });
+  await expect(dialog.getByRole('heading', { name: title })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(menu).toBeFocused();
+  await expectBelowToolbars(menu, appToolbar(page), classesToolbar(page));
 }
 
 test('Classes shows each class once and opens classes and templates by keyboard', async ({
@@ -95,7 +149,9 @@ test('Classes shows each class once and opens classes and templates by keyboard'
     fullPage: true,
   });
 
-  await tabTo(page, page.getByRole('button', { name: 'Create', exact: true }));
+  const create = page.getByRole('button', { name: 'Create', exact: true });
+  await tabTo(page, create);
+  await expectBelowToolbars(create, appToolbar(page));
   await page.keyboard.press('Tab');
   await expect(cycle).toBeFocused();
   await page.keyboard.press('Enter');
@@ -107,13 +163,7 @@ test('Classes shows each class once and opens classes and templates by keyboard'
   await tabTo(page, next);
   await page.keyboard.press('Tab');
   await expect(first).toBeFocused();
-  await page.keyboard.press('Tab');
-  await expect(firstMenu).toBeFocused();
-  await page.keyboard.press('Enter');
-  await page.keyboard.press('Tab');
-  await expect(jump.getByRole('button', { name: 'Rehearsal view — First ride' })).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(firstMenu).toBeFocused();
+  await expectRehearsalReturn(page, firstMenu, 'First ride');
   await page.keyboard.press('Shift+Tab');
   await expect(first).toBeFocused();
   await page.keyboard.press('Enter');
@@ -121,10 +171,7 @@ test('Classes shows each class once and opens classes and templates by keyboard'
   await expect(page.getByRole('heading', { name: 'First ride', exact: true })).toBeVisible();
 
   await page.goto('/');
-  await expectRecentsJump(page);
-
-  await page.keyboard.press('Tab');
-  await expect(recents.getByRole('button', { name: 'All', exact: true })).toBeFocused();
+  await expectRecentsJumpAndTraversal(page, info.project.name === 'phone-390');
   const search = recents.getByRole('searchbox', { name: 'Search classes' });
   await tabTo(page, search);
   await page.keyboard.type('Fifth');
@@ -138,18 +185,17 @@ test('Classes shows each class once and opens classes and templates by keyboard'
 
   if (info.project.name === 'desktop-1440') {
     await test.step('640px with a wrapped app toolbar', async () => {
-      await page.setViewportSize({ width: 640, height: 844 });
       await page.goto('/');
       await expect(recents.getByRole('listitem')).toHaveCount(2 + OLDER_TITLES.length);
-      const appToolbar = page.locator('header').filter({
-        has: page.getByRole('button', { name: 'Classes', exact: true }),
-      });
+      await page.setViewportSize({ width: 640, height: 844 });
       // Establish the wrapped layout that exceeded the previous 76px offset.
       await expect
-        .poll(() => appToolbar.evaluate((toolbar) => toolbar.getBoundingClientRect().height))
+        .poll(() => appToolbar(page).evaluate((toolbar) => toolbar.getBoundingClientRect().height))
         .toBeGreaterThan(76);
-      await expectRecentsJump(page);
+      await expectRecentsJumpAndTraversal(page, true);
       await page.screenshot({ path: '.state/shots/640-rf-259-recents-focus.png' });
+      await page.goto('/');
+      await expectRehearsalReturn(page, firstMenu, 'First ride');
     });
   }
 });

@@ -3,7 +3,7 @@
   "id": "RF-259",
   "title": "Remove duplicate Classes navigation and align accessible names",
   "kind": "task",
-  "status": "review",
+  "status": "done",
   "priority": "P2",
   "parent": "RF-142",
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "Every changed Classes control's accessible name includes its visible label.",
     "Keyboard checks prove changed Classes navigation at desktop and phone widths."
   ],
-  "nextAction": "The two RF pipeline fix rounds completed. Keep PR #851 in draft until continuation is authorized. Restore Rehearsal view focus to the row action, keep reverse-tab focus below sticky headers, and keep Create visible with a wrapped toolbar. Verify these cases at 390, 640 and 1440 before requesting merge approval.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -38,8 +38,14 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/851",
       "summary": "Fresh reviews of a58bfddd identified three keyboard issues. The Neo reproduced them in Chromium using the candidate Classes code alongside Account: Rehearsal dismissal focused BODY, reverse Tab placed the menu button at 24px under the 111px phone header, and the Create button at 8px was obscured by the 117px wrapped toolbar at 640px.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "The owner-authorized follow-up passed in Neo Chromium at 1440, 390 and a live resize to wrapped 640 pixels. Escape returned Rehearsal focus to the originating More actions button, backward and forward tab targets cleared the toolbars, and Create remained visible and hit-testable over scrolled Classes content at phone and wrapped widths.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": null,
+  "resolution": "Classes shows each visible class in one shelf, preserves the four-class cap and QA-title filter in Jump back in, and names controls with their visible label. The measured toolbar height keeps Create and focused Classes controls visible, and closing Rehearsal returns focus to its row action.",
   "followUps": []
 }
