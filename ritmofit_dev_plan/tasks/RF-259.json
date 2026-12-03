@@ -3,7 +3,7 @@
   "id": "RF-259",
   "title": "Remove duplicate Classes navigation and align accessible names",
   "kind": "task",
-  "status": "done",
+  "status": "review",
   "priority": "P2",
   "parent": "RF-142",
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "Every changed Classes control's accessible name includes its visible label.",
     "Keyboard checks prove changed Classes navigation at desktop and phone widths."
   ],
-  "nextAction": null,
+  "nextAction": "The two RF pipeline fix rounds completed. Keep PR #851 in draft until continuation is authorized. Restore Rehearsal view focus to the row action, keep reverse-tab focus below sticky headers, and keep Create visible with a wrapped toolbar. Verify these cases at 390, 640 and 1440 before requesting merge approval.",
   "blocker": null,
   "evidence": [
     {
@@ -32,8 +32,14 @@
       "ref": "e2e/classes-navigation.spec.ts",
       "summary": "The focused Neo Chromium run passed at 1440 and 390 pixels with 24 classes, covering unique rows, QA-title exclusion, accessible names, template and class activation, and keyboard focus. The 640-pixel regression also passed with a long instructor name that wraps the toolbar, verifying that the focused Recents heading clears both rendered toolbars.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/851",
+      "summary": "Fresh reviews of a58bfddd identified three keyboard issues. The Neo reproduced them in Chromium using the candidate Classes code alongside Account: Rehearsal dismissal focused BODY, reverse Tab placed the menu button at 24px under the 111px phone header, and the Create button at 8px was obscured by the 117px wrapped toolbar at 640px.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": "Jump back in keeps up to four eligible classes and Recents lists the remainder. Search and filters show matching classes in Recents. Class and template controls include their visible text in accessible names. Keyboard navigation reaches templates, menus and both shelves, and Go to Recents measures the rendered toolbars to keep its focused heading visible. The Classes document title remains in the separate Dashboard scope.",
+  "resolution": null,
   "followUps": []
 }
