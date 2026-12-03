@@ -452,6 +452,7 @@ describe('SoundCloud provider identity migration (integration)', () => {
     ['Levels (feat. Guest, Instrumental2024)', 'Levels (feat. Guest [2011 Remaster])'],
     ['Levels — feat. Guest /12-inch Mix', 'Levels (2011 Remaster.)'],
     ['Levels (feat. Guest カラオケ)', 'Levels [2011Remastered]'],
+    ['Levels —2011 Remastered Club Mix', 'Levels —2011 Remastered'],
     ['Levels (feat. Guest クラブミックス)', 'Levels [Remastered2011]'],
     ['Levels (feat. Guest Extended Club 12-inch Mix)', 'Levels (feat. P!nk)'],
   ])('imports %s separately and reuses the original for %s', async (variantTitle, creditTitle) => {
@@ -534,6 +535,42 @@ describe('SoundCloud provider identity migration (integration)', () => {
       const replay = await importTrackFromCandidate(db, user.userId, other);
       expect(replay.created).toBe(false);
       expect(replay.track.id).toBe(imported.track.id);
+    },
+  );
+
+  it.each([true, false])(
+    'handles partial title credits with matching complete performer data=%s',
+    async (agrees) => {
+      const db = createDb(env);
+      const artist = 'Avicii feat. Alice & Bob';
+      const { track } = await importTrackFromCandidate(
+        db,
+        user.userId,
+        candidate({
+          provider: 'spotify',
+          providerTrackId: 'sp-original',
+          title: 'Levels (feat. Alice)',
+          artist,
+        }),
+      );
+      const other = candidate({
+        title: agrees ? 'Levels (feat. Alice & Bob)' : 'Levels (feat. Alice & Carol)',
+        artist: agrees ? artist : 'Avicii feat. Alice & Carol',
+      });
+      const response = await resolveWithCatalog(user, track.id, [other]);
+      expect(await response.json()).toMatchObject(
+        agrees
+          ? { resolved: true, track: { id: track.id } }
+          : { resolved: false, candidates: [other] },
+      );
+      const imported = await importTrackFromCandidate(db, user.userId, {
+        ...other,
+        provider: 'apple_music',
+        providerTrackId: 'am-source',
+      });
+      expect(imported.created).toBe(!agrees);
+      if (agrees) expect(imported.track.id).toBe(track.id);
+      else expect(imported.track.id).not.toBe(track.id);
     },
   );
 

@@ -83,13 +83,22 @@ function normalizedParts(raw: string, creditedArtists?: ReadonlySet<string>) {
       },
     );
   } while (withoutCredits !== before);
-  // Strip only consecutive cosmetic suffixes; preserve title segments and
-  // variant labels to the left (e.g. "A - B - Live - 2004 Remaster").
-  const segments = withoutCredits.trim().split(/\s[-–—]\s/);
-  while (segments.length > 1 && cosmetic(segments[segments.length - 1]!.trim())) {
-    segments.pop();
+  // A remaster is a closed vocabulary, so an asymmetric dash (or an em/en
+  // dash with no spaces) still identifies its suffix. Keep hyphenated words
+  // inside titles intact. Try the longest valid suffix, including an internal
+  // dash such as "2011 - Remastered", before considering a shorter one.
+  let remaining = withoutCredits.trim();
+  for (;;) {
+    const suffix = [...remaining.matchAll(/[-–—]/gu)].find((dash) => {
+      const gapBefore = /\s/u.test(remaining[dash.index - 1] ?? '');
+      const gapAfter = /\s/u.test(remaining[dash.index + 1] ?? '');
+      const label = remaining.slice(dash.index + 1).trim();
+      if (gapBefore && gapAfter) return cosmetic(label);
+      return (dash[0] !== '-' || gapBefore || gapAfter) && isRemasterAnnotation(label);
+    });
+    if (!suffix) break;
+    remaining = remaining.slice(0, suffix.index).trimEnd();
   }
-  let remaining = segments.join(' - ');
   // A provider may omit either space around a dash, or place a feature credit
   // directly after the title. Only remove a feature marker with its parsed
   // credit; an unrecognized clause cannot match a version label by punctuation.
@@ -141,19 +150,17 @@ function normalizedArtist(artistField: string, credits: Set<string>) {
   return normalizedParts(grouped, credits);
 }
 
+function isRemasterAnnotation(text: string): boolean {
+  const words = text.replace(MATCH_PUNCTUATION, ' ').trim();
+  return REMASTER_ANNOTATION.test(words) && (words.match(/\d{4}/g)?.length ?? 0) <= 1;
+}
+
 function isMatchAnnotation(
   text: string,
   performers: Set<string>,
   creditedArtists?: ReadonlySet<string>,
 ): boolean {
-  // Match the full sequence of words: terminal punctuation or a separator in
-  // "2011 – Remaster." is cosmetic, but "2011 Remaster – Club Mix" is not.
-  const annotationWords = text.replace(MATCH_PUNCTUATION, ' ').trim();
-  if (
-    REMASTER_ANNOTATION.test(annotationWords) &&
-    (annotationWords.match(/\d{4}/g)?.length ?? 0) <= 1
-  )
-    return true;
+  if (isRemasterAnnotation(text)) return true;
   const prefix = FEATURE_PREFIX.exec(text);
   if (!prefix) return false;
   const credit = text.slice(prefix[0].length);
@@ -247,7 +254,31 @@ function identity(recording: Recording) {
   const credits = artistNames(recording.artist);
   const title = normalizedParts(recording.title, credits);
   const artist = normalizedArtist(recording.artist, credits);
-  return { title, artist, performers: new Set([...title.performers, ...artist.performers]) };
+  return {
+    title,
+    artist,
+    credits,
+    performers: new Set([...title.performers, ...artist.performers]),
+  };
+}
+
+/** An identical artist lineup can appear only partly in either title. It
+ * reconciles those title lists only when every named performer is in it. */
+function matchingPerformerCredits(a: ReturnType<typeof identity>, b: ReturnType<typeof identity>) {
+  if (!knownPerformersAgree(a.artist.performers, b.artist.performers)) return false;
+  const sharedLineup =
+    a.credits.size > 1 &&
+    a.credits.size === b.credits.size &&
+    [...a.credits].every((name) => b.credits.has(name));
+  if (
+    sharedLineup &&
+    [...a.title.performers, ...b.title.performers].every((name) => a.credits.has(name))
+  )
+    return true;
+  return (
+    knownPerformersAgree(a.title.performers, b.title.performers) &&
+    knownPerformersAgree(a.performers, b.performers)
+  );
 }
 
 /** Prefer unchanged recording text over a cosmetic credit or remaster. Within
@@ -284,9 +315,7 @@ export function bestRecordingMatches<T extends Recording>(
     return (
       other.title.key === source.title.key &&
       other.artist.key === source.artist.key &&
-      knownPerformersAgree(source.title.performers, other.title.performers) &&
-      knownPerformersAgree(source.artist.performers, other.artist.performers) &&
-      knownPerformersAgree(source.performers, other.performers)
+      matchingPerformerCredits(source, other)
     );
   });
 }

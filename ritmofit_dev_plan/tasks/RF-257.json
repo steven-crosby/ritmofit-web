@@ -3,7 +3,7 @@
   "id": "RF-257",
   "title": "Match the requested recording before attaching a provider ID",
   "kind": "task",
-  "status": "done",
+  "status": "review",
   "priority": "P2",
   "parent": "RF-115",
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "An ambiguous candidate list requires explicit confirmation before attaching an ambiguous recording.",
     "Legacy numeric and URN SoundCloud IDs are handled consistently at the resolver and attach entry points without overwriting an existing ID or silently linking a wrong recording."
   ],
-  "nextAction": null,
+  "nextAction": "Owner decision needed before merge. A single uncorroborated featured token can be a performer or a recording label; RadioCut, カラオケ and クラブミックス can still auto-attach to the original. Decide whether missing independent performer evidence must require explicit confirmation for every single-token feature as well. P!nk versus Pink remains an unverified artist alias. Verify and review the updated head before seeking merge approval.",
   "blocker": null,
   "evidence": [
     {
@@ -128,8 +128,20 @@
       "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
       "summary": "214 matcher and resolver tests, 32 mounted Worker/D1 tests and 996 additional compact-year and performer-evidence combinations passed. Uncorroborated multiword credits such as Guest カラオケ and Edith Piaf require confirmation; the full performer name in the artist field supports genuine credits. Import keeps uncertain recordings distinct and repeated import of the same provider ID reuses that separate row. An anchored 2011Remastered or Remastered2011 label is cosmetic.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
+      "summary": "232 matcher and resolver tests and 35 mounted Worker/D1 cases passed. Partial title credits match a shared complete artist lineup containing every named performer, while conflicting complete lists or unlisted names cannot reconcile different title credits. A standalone remaster suffix accepts asymmetric dash spacing and a different recording label remains distinct.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/849",
+      "summary": "Draft parked for the single-token confirmation policy after correctness and acceptance reviews of 0b87654c independently reproduced silent wrong attachments without corroborating artist metadata. The guarded web picker and SoundCloud alias checks passed those reviews; the false match bypasses confirmation. Edited performer spellings such as P!nk and Pink are not proof of an alias.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": "Recording matching retains version labels during import and catalog lookup. Ambiguous web results require confirmation on the searched track, checked against its recording snapshot. SoundCloud aliases resolve to the existing stored ref.",
+  "resolution": null,
   "followUps": []
 }

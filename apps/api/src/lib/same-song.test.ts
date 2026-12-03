@@ -41,6 +41,14 @@ describe('normalizeForMatch', () => {
     'Levels (feat. Olive)',
     'Levels [2011 Remaster Version]',
     'Levels [2011Remastered]',
+    'Levels —2011 Remastered',
+    'Levels— 2011 Remastered',
+    'Levels–2011 Remastered',
+    'Levels -2011 Remastered',
+    'Levels- 2011 Remastered',
+    'Levels —2011 - Remastered',
+    'Levels - feat. Guest —2011 Remastered',
+    'Levels —2011 Remastered - feat. Guest',
     'Levels [Remastered2011]',
     'Levels [2011DigitalRemasteredVersion]',
     'Levels [DigitallyRemastered2011Version]',
@@ -285,6 +293,27 @@ describe('findSameSongMatch', () => {
     );
   });
 
+  it.each([
+    ['Alice', 'Alice & Bob', 'Alice & Bob', 'Alice & Bob', true],
+    ['Bob', 'Alice', 'Alice & Bob', 'Alice & Bob', true],
+    ['Alice & Bob', 'Alice', 'Alice & Bob', 'Bob & Alice', true],
+    ['Alice', 'Alice', 'Alice & Bob', 'Alice & Carol', false],
+    ['Charlie', 'Alice & Bob', 'Alice & Bob', 'Alice & Bob', false],
+  ] as const)(
+    'compares title credit %s with %s using catalog artist lists %s and %s',
+    (left, right, firstArtists, secondArtists, expected) => {
+      const existing = track({
+        title: `Levels (feat. ${left})`,
+        artist: `Avicii feat. ${firstArtists}`,
+      });
+      const incoming = candidate({
+        title: `Levels (feat. ${right})`,
+        artist: `Avicii feat. ${secondArtists}`,
+      });
+      expect(findSameSongMatch(incoming, [existing])).toBe(expected ? 't1' : null);
+    },
+  );
+
   it('avoids picking a library track when several are equally strong', () => {
     const a = track({ id: 'a' });
     const b = track({ id: 'b' });
@@ -325,6 +354,10 @@ describe('findSameSongMatch', () => {
     'Levels (feat. Guest; 12-inch Mix)',
     'Levels - 2011 Remaster! Club Mix',
     'Levels [2011RemasteredInstrumental]',
+    'Levels —2011 Remastered Club Mix',
+    'Levels— Festival Mix',
+    'Levels— Remastered20112012',
+    'Levels-Remastered',
     'Levels [2011RemasteredVersion2012]',
     'Levels [Remastered20112012]',
     'Levels [11Remaster]',

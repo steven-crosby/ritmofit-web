@@ -106,6 +106,7 @@ describe('resolveTrackProvider', () => {
     'Levels [Remastered]',
     'Levels (2011 Remaster.)',
     'Levels [2011Remastered]',
+    'Levels —2011 Remastered',
     'Levels [Remastered2011]',
   ])('uses %s as a cosmetic match only when a literal recording is unavailable', async (title) => {
     const credit = candidate('soundcloud', { title, providerTrackId: 'sc-credit' });

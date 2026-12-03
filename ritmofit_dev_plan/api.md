@@ -171,8 +171,10 @@ that require removing a featured credit or remaster label. Multiple distinct ref
 the best matching level require confirmation. An explicitly introduced single-token
 performer and an anchored remaster label may differ across catalogs. The optional
 four-digit remaster year can appear before or after the label with or without a space.
+A dash introducing a standalone remaster suffix can have asymmetric spacing.
 When both recordings identify featured performers, conflicting performer lists prevent
-automatic matching, even with matching lead artists and compatible durations.
+automatic matching, even with matching lead artists and compatible durations. When the
+artist fields list the same complete lineup, either title can credit only a subset of it.
 
 A title can use the same syntax for a performer and a production label. A multiword
 name, each additional name joined by a comma, plus or ampersand, and an ambiguous
