@@ -34,6 +34,7 @@ describe('normalizeForMatch', () => {
     'Levels (feat. Guest, Another Guest) [2004 Remaster]',
     'Levels [ft. Guest & Another Guest] (Remastered)',
     'Levels (Remastered) — featuring Guest',
+    'Levels (feat. Mixwell & The Editors)',
   ])('drops safe featured credits and remasters from %s', (title) => {
     expect(normalizeForMatch(title)).toBe('levels');
   });
@@ -146,6 +147,8 @@ describe('findSameSongMatch', () => {
     'Levels (featuring Guest: Acappella)',
     'Levels — feat. Guest | A.Cappella',
     'Levels (feat. Guest, Club_Mix)',
+    'Levels (feat. Guest, ClubMix)',
+    'Levels [ft. Guest + RadioEdit]',
     'Levels [ft. Guest+Radio_Edit]',
     'Levels - featuring Guest—Club–Mix',
     'Levels (feat. 宇多田ヒカルLive)',

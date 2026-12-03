@@ -224,6 +224,12 @@ describe('SoundCloud provider identity migration (integration)', () => {
     expect(response.status).toBe(409);
     const exactDuplicate = await postTrackRequest(user, track.id, 'provider-ids', ref);
     expect(exactDuplicate.status).toBe(409);
+    const guardedAlias = await postTrackRequest(user, track.id, 'provider-ids', {
+      ...candidate({ providerTrackId: alias, providerUri: 'https://soundcloud.com/replacement' }),
+      recording: { title: track.title, artist: track.artist, durationMs: track.durationMs },
+    });
+    expect(guardedAlias.status).toBe(201);
+    expect(await guardedAlias.json()).toEqual(track.providerIds[0]);
     const again = await attachProviderId(
       db,
       user.userId,
@@ -245,12 +251,32 @@ describe('SoundCloud provider identity migration (integration)', () => {
       const response = await resolveWithCatalog(user, track.id, [candidate()], () =>
         db.update(tracks).set(changes).where(eq(tracks.id, track.id)),
       );
-      expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({ resolved: false, candidates: [] });
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({
+        error: { message: 'The track changed. Search again to find a match.' },
+      });
       const current = await authed(user.cookie)(`/api/v1/tracks/${track.id}`);
       expect(await current.json()).toMatchObject({ ...changes, providerIds: track.providerIds });
     },
   );
+
+  it('discards ambiguous candidates if the recording changes while the catalog is loading', async () => {
+    const db = createDb(env);
+    const { track } = await importTrackFromCandidate(
+      db,
+      user.userId,
+      candidate({ provider: 'spotify', providerTrackId: 'sp-levels' }),
+    );
+    const resolution = await resolveWithCatalog(
+      user,
+      track.id,
+      [candidate(), candidate({ providerTrackId: 'soundcloud:tracks:4243' })],
+      () => db.update(tracks).set({ title: 'Levels (Live)' }).where(eq(tracks.id, track.id)),
+    );
+    expect(resolution.status).toBe(409);
+    const current = await authed(user.cookie)(`/api/v1/tracks/${track.id}`);
+    expect(await current.json()).toMatchObject({ providerIds: track.providerIds });
+  });
 
   it('keeps an ambiguous resolution read-only until one ref is explicitly confirmed', async () => {
     const db = createDb(env);
@@ -263,11 +289,20 @@ describe('SoundCloud provider identity migration (integration)', () => {
     const second = candidate({ providerTrackId: 'soundcloud:tracks:4243' });
     const resolution = await resolveWithCatalog(user, track.id, [first, second]);
     expect(resolution.status).toBe(200);
-    expect(await resolution.json()).toEqual({ resolved: false, candidates: [first, second] });
+    const { title, artist, durationMs } = track;
+    const recording = { title, artist, durationMs };
+    expect(await resolution.json()).toEqual({
+      resolved: false,
+      candidates: [first, second],
+      recording,
+    });
     const before = await authed(user.cookie)(`/api/v1/tracks/${track.id}`);
     expect(await before.json()).toEqual(track);
 
-    const confirmed = await postTrackRequest(user, track.id, 'provider-ids', second);
+    const confirmed = await postTrackRequest(user, track.id, 'provider-ids', {
+      ...second,
+      recording,
+    });
     expect(confirmed.status).toBe(201);
     const after = await authed(user.cookie)(`/api/v1/tracks/${track.id}`);
     expect(await after.json()).toMatchObject({
@@ -278,6 +313,33 @@ describe('SoundCloud provider identity migration (integration)', () => {
       ]),
     });
   });
+
+  it.each([{ title: 'Levels (Live)' }, { artist: 'Another Artist' }, { durationMs: 203_000 }])(
+    'rejects confirmation after the searched recording changes: %j',
+    async (changes) => {
+      const db = createDb(env);
+      const { track } = await importTrackFromCandidate(
+        db,
+        user.userId,
+        candidate({ provider: 'spotify', providerTrackId: 'sp-levels', durationMs: null }),
+      );
+      const first = candidate();
+      const second = candidate({ providerTrackId: 'soundcloud:tracks:4243' });
+      const resolution = await resolveWithCatalog(user, track.id, [first, second]);
+      expect(resolution.status).toBe(200);
+      const { recording } = await resolution.json<{ recording: unknown }>();
+      expect(recording).toEqual({ title: track.title, artist: track.artist, durationMs: null });
+
+      await db.update(tracks).set(changes).where(eq(tracks.id, track.id));
+      const stale = await postTrackRequest(user, track.id, 'provider-ids', {
+        ...second,
+        recording,
+      });
+      expect(stale.status).toBe(409);
+      const current = await authed(user.cookie)(`/api/v1/tracks/${track.id}`);
+      expect(await current.json()).toMatchObject({ ...changes, providerIds: track.providerIds });
+    },
+  );
 
   it('cannot split numeric and URN spellings across simultaneous attaches', async () => {
     const db = createDb(env);

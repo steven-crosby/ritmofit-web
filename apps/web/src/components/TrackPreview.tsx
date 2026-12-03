@@ -19,6 +19,7 @@ import type {
   Provider,
   RunPayloadTrackEntry,
   TrackSearchResult,
+  CreateTrackProviderId,
 } from '@ritmofit/shared';
 import {
   attachTrackProviderId,
@@ -456,7 +457,11 @@ function ResolveProviderAction({
   type ResolveState =
     | { kind: 'idle' }
     | { kind: 'searching' }
-    | { kind: 'candidates'; candidates: TrackSearchResult[] }
+    | {
+        kind: 'candidates';
+        candidates: TrackSearchResult[];
+        recording: NonNullable<CreateTrackProviderId['recording']>;
+      }
     | { kind: 'none' }
     | { kind: 'error'; message: string };
   const [state, setState] = useState<ResolveState>({ kind: 'idle' });
@@ -478,7 +483,15 @@ function ResolveProviderAction({
             })),
           );
         } else if (result.candidates.length > 0) {
-          setState({ kind: 'candidates', candidates: result.candidates });
+          if (result.recording) {
+            setState({
+              kind: 'candidates',
+              candidates: result.candidates,
+              recording: result.recording,
+            });
+          } else {
+            setState({ kind: 'error', message: 'Could not verify the search. Search again.' });
+          }
         } else {
           setState({ kind: 'none' });
         }
@@ -486,18 +499,19 @@ function ResolveProviderAction({
       .catch((e: unknown) => setState({ kind: 'error', message: errMessage(e, 'Search failed.') }));
   };
 
-  const pick = (c: TrackSearchResult) => {
+  const pick = (
+    c: TrackSearchResult,
+    recording: NonNullable<CreateTrackProviderId['recording']>,
+  ) => {
     setState({ kind: 'searching' });
     attachTrackProviderId(entry.track.id, {
       provider: c.provider,
       providerTrackId: c.providerTrackId,
       providerUri: c.providerUri,
+      recording,
     })
-      .then(() =>
-        onResolved([
-          ...entry.providerRefs,
-          { provider: c.provider, providerTrackId: c.providerTrackId, providerUri: c.providerUri },
-        ]),
+      .then(({ provider, providerTrackId, providerUri }) =>
+        onResolved([...entry.providerRefs, { provider, providerTrackId, providerUri }]),
       )
       .catch((e: unknown) =>
         setState({ kind: 'error', message: errMessage(e, 'Could not attach.') }),
@@ -520,7 +534,7 @@ function ResolveProviderAction({
               <button
                 type="button"
                 className={`${btn} w-full justify-start`}
-                onClick={() => pick(c)}
+                onClick={() => pick(c, state.recording)}
               >
                 <span aria-hidden>＋</span>
                 <span className="truncate">

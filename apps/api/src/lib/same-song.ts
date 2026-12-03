@@ -40,6 +40,10 @@ export const DURATION_TOLERANCE_MS = 4000;
 const MATCH_PUNCTUATION = /[^\p{L}\p{M}\p{N}]+/gu;
 const RECORDING_QUALIFIER =
   /\b(?:a ?capp?ella|instrumental|karaoke|live|acoustic|mix|remix|edit|version|demo|mono|stereo)\b/;
+// Preserve common compact labels without treating substrings in artist names
+// (such as "mix" in "Mixwell") as recording qualifiers.
+const COMPOUND_RECORDING_QUALIFIER =
+  /\b(?:(?:club|dance|dub|extended|original|radio|vocal)(?:mix|remix|edit|version)|acapp?ella)\b/;
 
 /**
  * The existing song key groups cosmetic and version labels into the same
@@ -81,7 +85,8 @@ function isMatchAnnotation(text: string): boolean {
   return (
     (/^(?:featuring|feat|ft)\.?\s+[\p{L}\p{N}]/u.test(text) &&
       !/[()[\]/]|\s[-–—]\s/.test(text) &&
-      !RECORDING_QUALIFIER.test(text.replace(MATCH_PUNCTUATION, ' '))) ||
+      !RECORDING_QUALIFIER.test(text.replace(MATCH_PUNCTUATION, ' ')) &&
+      !COMPOUND_RECORDING_QUALIFIER.test(text.replace(/[^\p{L}\p{M}\p{N}\s]+/gu, ''))) ||
     /^(?:\d{4}\s+)?(?:digital(?:ly)?\s+)?remaster(?:ed)?(?:\s+\d{4})?$/.test(text)
   );
 }

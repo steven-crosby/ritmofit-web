@@ -3,7 +3,7 @@
   "id": "RF-257",
   "title": "Match the requested recording before attaching a provider ID",
   "kind": "task",
-  "status": "review",
+  "status": "done",
   "priority": "P2",
   "parent": "RF-115",
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "An ambiguous candidate list requires explicit confirmation before attaching an ambiguous recording.",
     "Legacy numeric and URN SoundCloud IDs are handled consistently at the resolver and attach entry points without overwriting an existing ID or silently linking a wrong recording."
   ],
-  "nextAction": "The two RF pipeline fix rounds completed. Keep PR #849 in draft until continuation is authorized. Preserve compact recording qualifiers such as ClubMix inside featured credits and bind a pending confirmation to the title, artist and duration it was generated for. Re-run the matching, Worker/D1 and caller checks before requesting merge approval.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -44,8 +44,26 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/849",
       "summary": "Fresh reviews of 3da7e7f1 reproduced the loss of a compact ClubMix qualifier. Acceptance review also traced a stale manual confirmation when track metadata changes after catalog lookup. Both remain open after the second fix round.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/src/lib/same-song.test.ts",
+      "summary": "The authorized extra round passed all 60 matcher and resolver cases, including compact ClubMix and RadioEdit qualifiers and safe featured artist names.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
+      "summary": "All 20 Worker/D1 cases passed, including stale metadata during lookup and after ambiguous results, guarded success, guarded aliases, and legacy duplicate conflicts.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/TrackPreview.test.tsx",
+      "summary": "All 25 preview tests passed, including echoing the server recording, using the stored provider reference, and retrying stale or unverified searches.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": null,
+  "resolution": "The resolver distinguishes recording variants, requires explicit confirmation for ambiguous results, and handles numeric and URN SoundCloud aliases. Web confirmation uses the searched recording metadata as an atomic attach precondition and displays a retry when the recording changes.",
   "followUps": []
 }

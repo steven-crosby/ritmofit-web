@@ -56,10 +56,18 @@ export type TrackProviderId = z.infer<typeof trackProviderIdSchema>;
 export const updateTrackSchema = createTrackSchema.partial();
 export type UpdateTrack = z.infer<typeof updateTrackSchema>;
 
-/** Attach a provider id to a track. Server sets id / trackId / timestamps. */
+/** The library recording the server searched before returning candidates. */
+const recordingSnapshotSchema = trackSchema.pick({
+  title: true,
+  artist: true,
+  durationMs: true,
+});
+
+/** Attach a provider id, optionally conditioned on the recording that was searched. */
 export const createTrackProviderIdSchema = trackProviderIdSchema
   .pick({ provider: true, providerTrackId: true, providerUri: true })
-  .partial({ providerUri: true });
+  .partial({ providerUri: true })
+  .extend({ recording: recordingSnapshotSchema.optional() });
 export type CreateTrackProviderId = z.infer<typeof createTrackProviderIdSchema>;
 
 /** A track with its provider ids — the `GET /tracks/:id` response shape. */
@@ -119,6 +127,7 @@ export const resolveProviderResultSchema = z.discriminatedUnion('resolved', [
   z.object({
     resolved: z.literal(false),
     candidates: z.array(trackSearchResultSchema),
+    recording: recordingSnapshotSchema.optional(),
   }),
 ]);
 export type ResolveProviderResult = z.infer<typeof resolveProviderResultSchema>;

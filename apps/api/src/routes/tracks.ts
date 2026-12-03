@@ -227,6 +227,10 @@ trackRoutes.post('/tracks/:id/bpm-lookup', async (c) => {
   return c.json({ ...serializeTrack(row!), bpmApplied: result.applied });
 });
 
+function recordingChanged() {
+  return new HttpError(409, 'CONFLICT', 'The track changed. Search again to find a match.');
+}
+
 /** POST /tracks/:id/provider-ids — attach a provider id (owner only). */
 trackRoutes.post('/tracks/:id/provider-ids', async (c) => {
   const db = createDb(c.env);
@@ -235,8 +239,11 @@ trackRoutes.post('/tracks/:id/provider-ids', async (c) => {
   await requireOwnedTrack(db, me, trackId);
   const body = createTrackProviderIdSchema.parse(await c.req.json());
 
-  const row = await registerTrackProviderId(db, me, trackId, body);
-  if (!row) throw new HttpError(404, 'NOT_FOUND', 'Not found.');
+  const row = await registerTrackProviderId(db, me, trackId, body, body.recording);
+  if (!row) {
+    await requireOwnedTrack(db, me, trackId);
+    throw recordingChanged();
+  }
   return c.json(serializeTrackProviderId(row), 201);
 });
 
@@ -281,10 +288,21 @@ trackRoutes.post('/tracks/:id/resolve-provider', async (c) => {
         track: attached,
       } satisfies ResolveProviderResult);
     }
-    // The track changed, was deleted, or gained another ID during resolution.
+  }
+
+  // A catalog response belongs to the exact recording sent to the provider.
+  // Return that same snapshot for confirmation, even if the track changes again.
+  const current = await requireOwnedTrack(db, me, trackId);
+  const { title, artist, durationMs } = matchable;
+  if (current.title !== title || current.artist !== artist || current.durationMs !== durationMs) {
+    throw recordingChanged();
   }
   const candidates = outcome.kind === 'candidates' ? outcome.candidates : [];
-  return c.json({ resolved: false, candidates } satisfies ResolveProviderResult);
+  return c.json({
+    resolved: false,
+    candidates,
+    ...(candidates.length > 0 ? { recording: { title, artist, durationMs } } : {}),
+  } satisfies ResolveProviderResult);
 });
 
 /** DELETE /track-provider-ids/:id — remove a provider id (owner of the parent track only). */

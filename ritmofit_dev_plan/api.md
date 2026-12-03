@@ -166,6 +166,15 @@ update/delete/attach are **owner-only** (a simple ownership check, *not* `requir
 | POST | `/tracks/:id/resolve-provider` | Resolve the track to a **playable** provider (cross-provider same-song search; owner only). Auto-attaches a strong match, else returns candidates to confirm via `POST /tracks/:id/provider-ids`. See `provider-playback-implementation.md`. |
 | DELETE | `/track-provider-ids/:id` | Remove a provider ID (owner of the parent track only). |
 
+A resolution with candidates includes `recording` with the exact track `title`, `artist`, and
+nullable `durationMs` used for the search. Send it back unchanged with the chosen reference to
+`POST /tracks/:id/provider-ids`. With this precondition, the server attaches only while those
+fields still match and the track has no different link from that provider. If the chosen
+reference is already linked to this track, the response returns the stored link, including its
+original ID spelling and URI. A recording changed during search, a stale confirmation, or a
+different link added before confirmation returns `409`. Search again after a conflict. Direct
+attachments without `recording` still return `409` for an already registered provider reference.
+
 > `POST /classes/:id/tracks` may inline-create a track (per its body); the inline-create sets
 > `owner_user_id` = caller and uses the **same** shared Zod shape as `POST /tracks`. Referencing an
 > *existing* track in that route requires the caller to own it.

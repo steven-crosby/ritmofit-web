@@ -323,6 +323,81 @@ const resolveCandidate: TrackSearchResult = {
   durationMs: 180_000,
 };
 
+const searchedRecording = {
+  title: 'Manual Climb',
+  artist: 'Studio Notes',
+  durationMs: null,
+};
+
+describe('TrackPreview candidate confirmation', () => {
+  it('confirms with the recording returned by the search and uses the stored provider ID', async () => {
+    vi.mocked(api.listConnections).mockResolvedValue([
+      spotifyConnection('user-library-read streaming'),
+    ]);
+    vi.mocked(api.resolveTrackProvider).mockResolvedValue({
+      resolved: false,
+      candidates: [resolveCandidate],
+      recording: searchedRecording,
+    });
+    vi.mocked(api.attachTrackProviderId).mockResolvedValue({
+      id: 'stored-ref',
+      trackId: noRefEntry.track.id,
+      provider: 'spotify',
+      providerTrackId: 'stored-id',
+      providerUri: 'spotify:track:stored',
+      createdAt: 1,
+      updatedAt: 1,
+    });
+
+    render(<TrackPreview entry={noRefEntry} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /Find on Spotify/i }));
+    const choice = await screen.findByRole('button', { name: /Manual Climb — Studio Notes/ });
+    expect(api.attachTrackProviderId).not.toHaveBeenCalled();
+    fireEvent.click(choice);
+
+    expect(api.attachTrackProviderId).toHaveBeenCalledWith(noRefEntry.track.id, {
+      provider: resolveCandidate.provider,
+      providerTrackId: resolveCandidate.providerTrackId,
+      providerUri: resolveCandidate.providerUri,
+      recording: searchedRecording,
+    });
+    await waitFor(() => {
+      const play = screen.queryByRole('button', { name: 'Play preview on Spotify' });
+      if (play) fireEvent.click(play);
+      expect(playbackMock.adapter.prepare).toHaveBeenCalledWith(
+        expect.objectContaining({
+          providerRefs: [
+            {
+              provider: 'spotify',
+              providerTrackId: 'stored-id',
+              providerUri: 'spotify:track:stored',
+            },
+          ],
+        }),
+        expect.anything(),
+      );
+    });
+  });
+
+  it('offers another search when the response has candidates but no recording', async () => {
+    vi.mocked(api.listConnections).mockResolvedValue([
+      spotifyConnection('user-library-read streaming'),
+    ]);
+    vi.mocked(api.resolveTrackProvider).mockResolvedValue({
+      resolved: false,
+      candidates: [resolveCandidate],
+    });
+
+    render(<TrackPreview entry={noRefEntry} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Find on Spotify/i }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain('Search again.');
+    expect(screen.getByRole('button', { name: /Find on Spotify/i })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Manual Climb — Studio Notes/ })).toBeNull();
+  });
+});
+
 describe('TrackPreview blank failure copy', () => {
   it.each<[string, unknown]>([
     ['an empty Error message', new Error('')],
@@ -417,6 +492,11 @@ describe('TrackPreview blank failure copy', () => {
     ['an empty Error message', new Error(''), 'Could not attach.'],
     ['a non-Error rejection', { code: 1 }, 'Could not attach.'],
     ['a normal Error message', new Error('attach refused'), 'attach refused'],
+    [
+      'a stale recording',
+      new Error('The track changed. Search again to find a match.'),
+      'The track changed. Search again to find a match.',
+    ],
   ])(
     'shows attach failure copy for %s',
     async (_label: string, rejection: unknown, expected: string) => {
@@ -426,6 +506,7 @@ describe('TrackPreview blank failure copy', () => {
       vi.mocked(api.resolveTrackProvider).mockResolvedValue({
         resolved: false,
         candidates: [resolveCandidate],
+        recording: searchedRecording,
       });
       vi.mocked(api.attachTrackProviderId).mockRejectedValue(rejection);
 
@@ -437,6 +518,8 @@ describe('TrackPreview blank failure copy', () => {
       const alert = await screen.findByRole('alert');
       expect(alert.textContent).toContain(expected);
       expect(alert.textContent?.trim()).not.toBe('');
+      expect(screen.getByRole('button', { name: /Find on Spotify/i })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: /Manual Climb — Studio Notes/ })).toBeNull();
       if (expected !== 'Could not attach.') {
         expect(alert.textContent).not.toContain('Could not attach.');
       }

@@ -669,7 +669,9 @@ const doc = {
         requestBody: jsonBody('CreateTrackProviderId'),
         responses: {
           '201': jsonResp('TrackProviderId', 'Attached'),
-          '409': { description: 'Duplicate provider id' },
+          '409': {
+            description: 'Duplicate provider id, changed recording, or provider already linked',
+          },
         },
       },
     },
@@ -681,9 +683,10 @@ const doc = {
         responses: {
           '200': jsonResp(
             'ResolveProviderResult',
-            'A strong match was attached, or candidates to confirm',
+            'A strong match was attached, or candidates to confirm against the searched recording',
           ),
           '404': { description: 'Not found' },
+          '409': { description: 'Recording changed during search or a provider ID conflicts' },
         },
       },
     },
