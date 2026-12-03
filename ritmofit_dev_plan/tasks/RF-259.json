@@ -3,7 +3,7 @@
   "id": "RF-259",
   "title": "Remove duplicate Classes navigation and align accessible names",
   "kind": "task",
-  "status": "done",
+  "status": "review",
   "priority": "P2",
   "parent": "RF-142",
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "Every changed Classes control's accessible name includes its visible label.",
     "Keyboard checks prove changed Classes navigation at desktop and phone widths."
   ],
-  "nextAction": null,
+  "nextAction": "The separately authorized additional round is complete. Keep #851 in draft. Close the row menu when keyboard focus leaves its wrapper and prove that the next featured row control is visible and interactive at 390 and 640 pixels. Re-run exact-head review and verification.",
   "blocker": null,
   "evidence": [
     {
@@ -44,8 +44,14 @@
       "ref": "e2e/classes-navigation.spec.ts",
       "summary": "The owner-authorized follow-up passed in Neo Chromium at 1440, 390 and a live resize to wrapped 640 pixels. Escape returned Rehearsal focus to the originating More actions button, backward and forward tab targets cleared the toolbars, and Create remained visible and hit-testable over scrolled Classes content at phone and wrapped widths.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/47187686327",
+      "summary": "Full CI passed on f6641fba. Two fresh reviews found that tabbing away can leave a preceding featured menu open over the next focused button. Neo Chromium at 390 px reproduced the next More actions button receiving focus while the earlier menu's Duplicate action covered its center.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": "Classes shows each visible class in one shelf, preserves the four-class cap and QA-title filter in Jump back in, and names controls with their visible label. The measured toolbar height keeps Create and focused Classes controls visible, and closing Rehearsal returns focus to its row action.",
+  "resolution": null,
   "followUps": []
 }
