@@ -178,11 +178,12 @@ function LibraryShell({
   const searchId = useId();
   const recentsHeadingRef = useRef<HTMLHeadingElement>(null);
   const shellRef = useRef<HTMLDivElement>(null);
-  const appToolbarRef = useRef<HTMLElement | null>(null);
+  const pinnedAppHeight = useRef(0);
   const keyboardNavigation = useRef(false);
   const classesToolbarRef = useRef<HTMLElement>(null);
   const cancelDeleteRef = useRef<HTMLButtonElement>(null);
   const deletedRowIndex = useRef<number | null>(null);
+  const deleteNeighbor = useRef<HTMLButtonElement | null>(null);
   const [query, setQuery] = useState('');
   const [pendingDelete, setPendingDelete] = useState<ClassListItem | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -262,7 +263,6 @@ function LibraryShell({
     const appToolbar = shell?.closest('main')?.querySelector<HTMLElement>('.rf-topbar');
     const classesToolbar = classesToolbarRef.current;
     if (!shell || !appToolbar || !classesToolbar) return;
-    appToolbarRef.current = appToolbar;
     const updateOffset = () => {
       const appHeight = appToolbar.getBoundingClientRect().height;
       const classesHeight = classesToolbar.getBoundingClientRect().height;
@@ -271,7 +271,8 @@ function LibraryShell({
       const pin = (appHeight + classesHeight) * 2 <= window.innerHeight;
       appToolbar.style.position = pin ? '' : 'static';
       classesToolbar.style.position = pin ? '' : 'static';
-      shell.style.setProperty('--classes-app-toolbar-height', `${pin ? appHeight : 0}px`);
+      pinnedAppHeight.current = pin ? appHeight : 0;
+      shell.style.setProperty('--classes-app-toolbar-height', `${pinnedAppHeight.current}px`);
       shell.style.setProperty('--classes-toolbar-height', `${pin ? classesHeight : 0}px`);
     };
     updateOffset();
@@ -308,16 +309,11 @@ function LibraryShell({
     const { top, height } = target.getBoundingClientRect();
     if (!height) return;
     const toolbar = classesToolbarRef.current;
-    const appToolbar = appToolbarRef.current;
-    const appHeight =
-      appToolbar && getComputedStyle(appToolbar).position === 'sticky'
-        ? appToolbar.getBoundingClientRect().height
-        : 0;
     const classesHeight =
       toolbar && !toolbar.contains(target) && getComputedStyle(toolbar).position === 'sticky'
         ? toolbar.getBoundingClientRect().height
         : 0;
-    const offset = top - (appHeight + classesHeight + 8);
+    const offset = top - (pinnedAppHeight.current + classesHeight + 8);
     if (alignToTop || offset < 0) window.scrollBy(0, offset);
   };
 
@@ -357,13 +353,20 @@ function LibraryShell({
   // Dialog restores the surviving opener on cancellation. On success its row is
   // gone; after dialog cleanup, select the neighbor in the newly rendered list.
   useEffect(() => {
+    if (pendingDelete) return;
     const index = deletedRowIndex.current;
-    if (pendingDelete || index === null) return;
-    deletedRowIndex.current = null;
-    const rows = shellRef.current?.querySelectorAll<HTMLButtonElement>('[data-class-open]');
-    const next = rows?.[Math.min(index, rows.length - 1)] ?? recentsHeadingRef.current;
-    next?.focus();
-  }, [pendingDelete]);
+    if (index !== null) {
+      deletedRowIndex.current = null;
+      const rows = shellRef.current?.querySelectorAll<HTMLButtonElement>('[data-class-open]');
+      const neighbor = rows?.[Math.min(index, rows.length - 1)] ?? null;
+      (neighbor ?? recentsHeadingRef.current)?.focus();
+      deleteNeighbor.current = neighbor;
+    } else if (deleteNeighbor.current && !deleteNeighbor.current.isConnected) {
+      // The server refresh can replace loaded pages after the dialog closes.
+      deleteNeighbor.current = null;
+      if (document.activeElement === document.body) recentsHeadingRef.current?.focus();
+    }
+  }, [pendingDelete, classes]);
 
   const renderClassRow = (cls: ClassListItem, featured = false) => (
     <ClassRow
@@ -387,6 +390,9 @@ function LibraryShell({
     <div
       ref={shellRef}
       data-library-shell=""
+      onBlur={(event) => {
+        if (event.relatedTarget) deleteNeighbor.current = null;
+      }}
       onFocus={(event) => {
         const { target, currentTarget } = event;
         if (!keyboardNavigation.current || !currentTarget.contains(target)) return;
@@ -675,7 +681,7 @@ function CreateMenu({
           id={menuId}
           role="group"
           aria-label="Create a class"
-          className="absolute right-0 z-30 mt-2 flex max-h-[calc(100dvh-var(--classes-app-toolbar-height,0px)-var(--classes-toolbar-height,0px))] w-56 flex-col overflow-y-auto rounded-card border border-border-subtle bg-bg-raised p-1 shadow-lifted"
+          className="rf-classes-create-menu"
         >
           <MenuButton onClick={() => choose(() => onStartClass('empty'))}>New class</MenuButton>
           <MenuButton onClick={() => choose(() => onStartClass('scaffold'))}>
@@ -690,11 +696,7 @@ function CreateMenu({
 
 function MenuButton({ children, onClick }: { children: string; onClick: () => void }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="min-h-11 rounded-control px-3 text-left font-ui text-sm text-text-primary hover:bg-bg-sunken rf-focus-ring"
-    >
+    <button type="button" onClick={onClick} className="rf-focus-ring">
       {children}
     </button>
   );
@@ -864,13 +866,13 @@ function RowMenu({
         <span aria-hidden="true">⋯</span>
       </button>
       {open && (
-        <div className="absolute right-0 z-10 mt-1 min-w-44 rounded-control border border-border-subtle bg-bg-raised p-1 shadow-lifted">
+        <div className="rf-classes-row-menu">
           {canPreview && (
             <button
               type="button"
               onClick={() => choose(() => onPreview(cls))}
               aria-label={`Rehearsal view — ${cls.title}`}
-              className="flex min-h-11 w-full items-center rounded-control px-3 text-left font-ui text-sm text-text-secondary hover:bg-bg-sunken hover:text-text-primary rf-focus-ring"
+              className="rf-focus-ring"
             >
               Rehearsal view
             </button>
@@ -880,7 +882,7 @@ function RowMenu({
               type="button"
               onClick={() => choose(() => void onDuplicate(cls))}
               aria-label={`Duplicate — ${cls.title}`}
-              className="flex min-h-11 w-full items-center rounded-control px-3 text-left font-ui text-sm text-text-secondary hover:bg-bg-sunken hover:text-text-primary rf-focus-ring"
+              className="rf-focus-ring"
             >
               Duplicate
             </button>
@@ -890,7 +892,7 @@ function RowMenu({
               type="button"
               onClick={() => choose(onAskDelete)}
               aria-label={`Delete — ${cls.title}`}
-              className="flex min-h-11 w-full items-center gap-1.5 rounded-control px-3 text-left font-ui text-sm text-state-danger hover:bg-state-danger/10 rf-focus-ring"
+              className="rf-classes-danger rf-focus-ring"
             >
               <DeleteIcon />
               Delete
@@ -901,7 +903,7 @@ function RowMenu({
               type="button"
               onClick={() => choose(onRetryDetails)}
               aria-label={`Retry details — ${cls.title}`}
-              className="flex min-h-11 w-full items-center rounded-control px-3 text-left font-ui text-sm text-text-secondary hover:bg-bg-sunken hover:text-text-primary rf-focus-ring"
+              className="rf-focus-ring"
             >
               Retry details
             </button>

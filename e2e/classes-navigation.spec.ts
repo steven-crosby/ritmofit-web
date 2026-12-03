@@ -10,9 +10,9 @@ function classButton(region: Locator, title: string) {
   return region.getByRole('button', { name: `${title} ${CYCLE_METADATA}`, exact: true });
 }
 
-async function tabTo(page: Page, target: Locator) {
+async function tabTo(page: Page, target: Locator, key = 'Tab') {
   for (let step = 0; step < 20; step++) {
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(key);
     if (await target.evaluate((node) => node === document.activeElement)) return;
   }
   await expect(target).toBeFocused();
@@ -446,4 +446,69 @@ test('deleting a class keeps keyboard focus in the current filtered list', async
   await search.fill('');
   await confirmDelete('Alpha');
   await expect(recents.getByRole('heading', { name: 'Recents' })).toBeFocused();
+});
+
+test('removing a later-page row keeps a focus target through the list refresh', async ({
+  page,
+  browserName,
+}, info) => {
+  await expect(
+    await page.request.post('/api/auth/sign-up/email', {
+      data: {
+        name: 'Paginated library tester',
+        email: `e2e+pages-${randomUUID()}@example.test`,
+        password: 'e2e-pass-1234',
+      },
+    }),
+  ).toBeOK();
+  for (const title of [
+    'Archive one',
+    'Archive two',
+    ...Array.from({ length: 31 }, (_, i) => `Current ${i}`),
+  ]) {
+    await expect(
+      await page.request.post('/api/v1/classes', {
+        data: { title, mode: 'empty', template: 'cycle' },
+      }),
+    ).toBeOK();
+  }
+
+  let holdRefresh = false;
+  let releaseRefresh!: () => void;
+  const released = new Promise<void>((resolve) => {
+    releaseRefresh = resolve;
+  });
+  await page.route('**/api/v1/classes?*', async (route) => {
+    if (holdRefresh) await released;
+    await route.continue();
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Load more classes' }).click();
+  const recents = page.getByRole('region', { name: 'Recents' });
+  const search = recents.getByRole('searchbox', { name: 'Search classes' });
+  await search.fill('Archive');
+  await expect(recents.getByRole('listitem')).toHaveCount(2);
+  await recents.getByRole('button', { name: 'More actions — Archive one' }).focus();
+  await page.keyboard.press('Enter');
+  await tabTo(
+    page,
+    recents.getByRole('button', { name: 'Delete — Archive one' }),
+    browserName === 'webkit' ? 'Alt+Tab' : 'Tab',
+  );
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press(browserName === 'webkit' ? 'Shift+Alt+Tab' : 'Shift+Tab');
+  holdRefresh = true;
+  await page.keyboard.press('Enter');
+  await expect(classButton(recents, 'Archive two')).toBeFocused();
+  const moveBeforeRefresh = info.project.name === 'phone-390';
+  if (moveBeforeRefresh) {
+    await page.keyboard.press('Shift+Tab');
+    await expect(search).toBeFocused();
+  }
+  releaseRefresh();
+  await expect(recents.getByText('No classes match this filter.')).toBeVisible();
+  await expect(
+    moveBeforeRefresh ? search : recents.getByRole('heading', { name: 'Recents' }),
+  ).toBeFocused();
 });

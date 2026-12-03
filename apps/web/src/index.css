@@ -161,6 +161,41 @@
     box-shadow: 0 2px 8px color-mix(in srgb, var(--rf-color-primitive-copper-500) 40%, transparent);
   }
 
+  /* The Classes popups share a surface; Create also scrolls within the space
+     beneath the measured toolbars when the user zooms. */
+  .rf-classes-create-menu,
+  .rf-classes-row-menu {
+    @apply absolute right-0 border border-border-subtle bg-bg-raised p-1 shadow-lifted;
+  }
+
+  .rf-classes-create-menu {
+    @apply z-30 mt-2 flex w-56 flex-col overflow-y-auto rounded-card;
+    max-height: calc(
+      100dvh - var(--classes-app-toolbar-height, 0px) - var(--classes-toolbar-height, 0px)
+    );
+  }
+
+  .rf-classes-row-menu {
+    @apply z-10 mt-1 min-w-44 rounded-control;
+  }
+
+  .rf-classes-create-menu > button,
+  .rf-classes-row-menu > button {
+    @apply min-h-11 rounded-control px-3 text-left font-ui text-sm;
+  }
+
+  .rf-classes-create-menu > button {
+    @apply text-text-primary hover:bg-bg-sunken;
+  }
+
+  .rf-classes-row-menu > button {
+    @apply flex w-full items-center text-text-secondary hover:bg-bg-sunken hover:text-text-primary;
+  }
+
+  .rf-classes-row-menu > .rf-classes-danger {
+    @apply gap-1.5 text-state-danger hover:bg-state-danger/10 hover:text-state-danger;
+  }
+
   /* Glass top bar — navigation is a glass surface (design system 04/05;
      branding mockup `.topbar`). Uses the purpose-built header fill (a darker,
      more opaque espresso glass than the overlay scale so the bar stays legible
