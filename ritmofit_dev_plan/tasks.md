@@ -18,7 +18,7 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| [RF-260](tasks/RF-260.json) Clarify Account identity, headings and the sign-out action | P2 / task | parent RF-142 | December 3 Codex batch, fix/rf-260-account-form-headings. Start an isolated builder in the qualified ritmofit-web Cloud environment from this draft branch. Scope: Account-specific code in apps/web/src/components/Dashboard.tsx, its tests, and a dedicated Account browser spec if needed. Exclude Classes, signed-out navigation, shared browser specs, auth-client and provider behavior. | none |
+| [RF-260](tasks/RF-260.json) Clarify Account identity, headings and the sign-out action | P2 / task | parent RF-142 | December 3 Codex batch, fix/rf-260-account-form-headings. Start an isolated builder in the qualified ritmofit-web Cloud environment from this draft branch. Scope: Account-specific code in apps/web/src/components/Dashboard.tsx, its tests, and a dedicated Account browser spec if needed. Exclude Classes, signed-out navigation, shared browser specs, auth-client and provider behavior. | checked 2026-12-03 |
 
 ## Blocked / waiting
 
