@@ -449,37 +449,48 @@ describe('SoundCloud provider identity migration (integration)', () => {
   );
 
   it.each([
-    ['Levels (feat. Guest, Instrumental2024)', 'Levels (feat. Guest [2011 Remaster])'],
+    [
+      'Levels (feat. Guest, Instrumental2024)',
+      'Levels (feat. Guest [2011 Remaster])',
+      'Avicii feat. Guest',
+    ],
     ['Levels — feat. Guest /12-inch Mix', 'Levels (2011 Remaster.)'],
     ['Levels (feat. Guest カラオケ)', 'Levels [2011Remastered]'],
     ['Levels —2011 Remastered Club Mix', 'Levels —2011 Remastered'],
     ['Levels (feat. Guest クラブミックス)', 'Levels [Remastered2011]'],
-    ['Levels (feat. Guest Extended Club 12-inch Mix)', 'Levels (feat. P!nk)'],
-  ])('imports %s separately and reuses the original for %s', async (variantTitle, creditTitle) => {
-    const db = createDb(env);
-    const { track } = await importTrackFromCandidate(
-      db,
-      user.userId,
-      candidate({ provider: 'spotify', providerTrackId: 'sp-original' }),
-    );
-    const variant = await importTrackFromCandidate(
-      db,
-      user.userId,
-      candidate({
-        providerTrackId: 'sc-variant',
-        title: variantTitle,
-      }),
-    );
-    expect(variant.created).toBe(true);
-    expect(variant.track.id).not.toBe(track.id);
-    const cosmetic = await importTrackFromCandidate(
-      db,
-      user.userId,
-      candidate({ providerTrackId: 'sc-remaster', title: creditTitle }),
-    );
-    expect(cosmetic.created).toBe(false);
-    expect(cosmetic.track.id).toBe(track.id);
-  });
+    ['Levels (feat. Guest Extended Club 12-inch Mix)', 'Levels (feat. P!nk)', 'Avicii feat. P!nk'],
+  ])(
+    'imports %s separately and reuses the original for %s',
+    async (variantTitle, creditTitle, creditArtist) => {
+      const db = createDb(env);
+      const { track } = await importTrackFromCandidate(
+        db,
+        user.userId,
+        candidate({ provider: 'spotify', providerTrackId: 'sp-original' }),
+      );
+      const variant = await importTrackFromCandidate(
+        db,
+        user.userId,
+        candidate({
+          providerTrackId: 'sc-variant',
+          title: variantTitle,
+        }),
+      );
+      expect(variant.created).toBe(true);
+      expect(variant.track.id).not.toBe(track.id);
+      const cosmetic = await importTrackFromCandidate(
+        db,
+        user.userId,
+        candidate({
+          providerTrackId: 'sc-remaster',
+          title: creditTitle,
+          artist: creditArtist ?? 'Avicii',
+        }),
+      );
+      expect(cosmetic.created).toBe(false);
+      expect(cosmetic.track.id).toBe(track.id);
+    },
+  );
 
   it('keeps an uncorroborated Mix separate and recognizes a featured artist from catalog metadata', async () => {
     const db = createDb(env);
@@ -510,6 +521,9 @@ describe('SoundCloud provider identity migration (integration)', () => {
 
   it.each([
     ['Levels (feat. Alice)', 'Avicii feat. Alice', 'Levels (feat. Bob)', 'Avicii feat. Bob'],
+    ['Levels', 'Avicii', 'Levels (feat. RadioCut)', 'Avicii'],
+    ['Levels', 'Avicii', 'Levels [feat. カラオケ]', 'Avicii'],
+    ['Levels (feat. カラオケ)', 'Avicii', 'Levels', 'Avicii'],
     ['Levels', 'Avicii', 'Levels (feat. Guest & FestivalMixHD)', 'Avicii'],
     ['Levels [Club Mix]', 'Avicii', 'Levels —feat. Club Mix', 'Avicii'],
     ['Levels', 'Avicii', 'Levels (feat. Guest & カラオケ)', 'Avicii'],
@@ -537,6 +551,29 @@ describe('SoundCloud provider identity migration (integration)', () => {
       expect(replay.track.id).toBe(imported.track.id);
     },
   );
+
+  it.each([
+    ['Levels (feat. Lady Gaga)', 'Levels [ft. Lady Gaga]', 'Avicii'],
+    ['Levels (feat. カラオケ)', 'Levels [feat. カラオケ]', 'Avicii'],
+    ['Levels', 'Levels [feat. 宇多田ヒカル]', 'Avicii feat. 宇多田ヒカル'],
+  ])('reuses %s for the same recording %s credited to %s', async (title, otherTitle, artist) => {
+    const db = createDb(env);
+    const { track } = await importTrackFromCandidate(
+      db,
+      user.userId,
+      candidate({ provider: 'spotify', providerTrackId: 'sp-original', title }),
+    );
+    const other = candidate({ title: otherTitle, artist });
+    const response = await resolveWithCatalog(user, track.id, [other]);
+    expect(await response.json()).toMatchObject({ resolved: true, track: { id: track.id } });
+    const imported = await importTrackFromCandidate(db, user.userId, {
+      ...other,
+      provider: 'apple_music',
+      providerTrackId: 'am-source',
+    });
+    expect(imported.created).toBe(false);
+    expect(imported.track.id).toBe(track.id);
+  });
 
   it.each([true, false])(
     'handles partial title credits with matching complete performer data=%s',

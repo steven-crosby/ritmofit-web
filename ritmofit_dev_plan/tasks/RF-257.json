@@ -3,7 +3,7 @@
   "id": "RF-257",
   "title": "Match the requested recording before attaching a provider ID",
   "kind": "task",
-  "status": "review",
+  "status": "done",
   "priority": "P2",
   "parent": "RF-115",
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "An ambiguous candidate list requires explicit confirmation before attaching an ambiguous recording.",
     "Legacy numeric and URN SoundCloud IDs are handled consistently at the resolver and attach entry points without overwriting an existing ID or silently linking a wrong recording."
   ],
-  "nextAction": "On the Neo, require corroborating artist metadata before an ambiguous single-token feature may auto-attach to a clean-title recording. Without support, lookup requires confirmation and import may create a separate track. Verify misleading credits, equivalent bracketed credits and legitimate corroborated features. Run independent reviews and exact-head CI before requesting merge approval.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -146,8 +146,26 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/849",
       "summary": "The owner approved the conservative recording-match policy and requested implementation in the successor session.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/src/lib/same-song.test.ts",
+      "summary": "On the Neo, eight new matcher and resolver assertions failed before the fix. All 242 matcher and resolver tests passed after it, including RadioCut, Japanese karaoke, equivalent bracketed credits, supporting complete artist metadata and exact-title precedence.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
+      "summary": "All 41 Neo Worker/D1 cases passed. The mounted resolver returns uncorroborated credits for confirmation and leaves the original untouched. An import creates a separate row and reuses it by provider ID on retry. Equivalent credits and corroborated features reuse the original.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/TrackPreview.test.tsx",
+      "summary": "All 29 Neo component tests passed, covering candidate selection, guarded confirmation, cancellation and stale lookups. API typecheck, OpenAPI regeneration and the iOS run-payload contract check passed.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": null,
+  "resolution": "The resolver and importer use the same recording matcher. Exact titles retain priority. If only one title has a standalone feature credit, the matcher requires separate artist metadata before treating the credit as cosmetic. Equivalent bracket and feature-marker spellings preserve the credit in both titles. Uncertain results require confirmation or create a separate import, with existing SoundCloud alias protection.",
   "followUps": []
 }

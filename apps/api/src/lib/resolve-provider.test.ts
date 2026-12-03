@@ -58,6 +58,8 @@ describe('resolveTrackProvider', () => {
   });
 
   it.each([
+    'Levels (feat. RadioCut)',
+    'Levels [feat. カラオケ]',
     'Levels — feat. Guest & Festival Mix',
     'Levels (feat. Guest & FestivalMixHD)',
     'Levels (feat. Guest & カラオケ)',
@@ -101,34 +103,37 @@ describe('resolveTrackProvider', () => {
   });
 
   it.each([
-    'Levels (feat. P!nk)',
-    'Levels (feat. Jay-Z)',
-    'Levels [Remastered]',
-    'Levels (2011 Remaster.)',
-    'Levels [2011Remastered]',
-    'Levels —2011 Remastered',
-    'Levels [Remastered2011]',
-  ])('uses %s as a cosmetic match only when a literal recording is unavailable', async (title) => {
-    const credit = candidate('soundcloud', { title, providerTrackId: 'sc-credit' });
-    const exact = candidate('soundcloud');
-    const other = candidate('soundcloud', { providerTrackId: 'sc-other' });
-    const resolve = (rows: TrackSearchResult[]) =>
-      resolveTrackProvider(track, ['soundcloud'], searchFrom({ soundcloud: rows }));
-    expect(await resolve([credit])).toEqual({
-      kind: 'match',
-      provider: 'soundcloud',
-      candidate: credit,
-    });
-    expect(await resolve([credit, exact])).toEqual({
-      kind: 'match',
-      provider: 'soundcloud',
-      candidate: exact,
-    });
-    expect(await resolve([credit, exact, other])).toEqual({
-      kind: 'candidates',
-      candidates: [exact, other, credit],
-    });
-  });
+    ['Levels (feat. P!nk)', 'Avicii feat. P!nk'],
+    ['Levels (feat. Jay-Z)', 'Avicii feat. Jay-Z'],
+    ['Levels [Remastered]', 'Avicii'],
+    ['Levels (2011 Remaster.)', 'Avicii'],
+    ['Levels [2011Remastered]', 'Avicii'],
+    ['Levels —2011 Remastered', 'Avicii'],
+    ['Levels [Remastered2011]', 'Avicii'],
+  ])(
+    'uses %s as a cosmetic match only when a literal recording is unavailable',
+    async (title, artist) => {
+      const credit = candidate('soundcloud', { title, artist, providerTrackId: 'sc-credit' });
+      const exact = candidate('soundcloud');
+      const other = candidate('soundcloud', { providerTrackId: 'sc-other' });
+      const resolve = (rows: TrackSearchResult[]) =>
+        resolveTrackProvider(track, ['soundcloud'], searchFrom({ soundcloud: rows }));
+      expect(await resolve([credit])).toEqual({
+        kind: 'match',
+        provider: 'soundcloud',
+        candidate: credit,
+      });
+      expect(await resolve([credit, exact])).toEqual({
+        kind: 'match',
+        provider: 'soundcloud',
+        candidate: exact,
+      });
+      expect(await resolve([credit, exact, other])).toEqual({
+        kind: 'candidates',
+        candidates: [exact, other, credit],
+      });
+    },
+  );
 
   it.each(['Little Mix', 'Festival Mix', 'Winter Edit', 'Festival Version'])(
     'resolves an ambiguous title credit for %s only if the artist metadata identifies that performer',

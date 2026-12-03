@@ -219,6 +219,44 @@ describe('findSameSongMatch', () => {
     },
   );
 
+  it.each(['RadioCut', 'カラオケ', 'Guest', 'P!nk'])(
+    'requires artist metadata before dropping the single credit %s from a title',
+    (name) => {
+      const title = `Levels (feat. ${name})`;
+      expect(findSameSongMatch(candidate({ title }), [track()])).toBeNull();
+      expect(findSameSongMatch(candidate(), [track({ title })])).toBeNull();
+      expect(
+        findSameSongMatch(candidate({ title, artist: `Avicii feat. ${name} Orchestra` }), [
+          track(),
+        ]),
+      ).toBeNull();
+      expect(findSameSongMatch(candidate({ title, artist: `Avicii ft. ${name}` }), [track()])).toBe(
+        't1',
+      );
+    },
+  );
+
+  it.each(['RadioCut', 'カラオケ', 'Lady Gaga'])(
+    'keeps an equivalent bracketed credit for %s even without separate artist metadata',
+    (name) => {
+      expect(
+        findSameSongMatch(candidate({ title: `Levels [ft. ${name}]` }), [
+          track({ title: `Levels (feat. ${name})` }),
+        ]),
+      ).toBe('t1');
+    },
+  );
+
+  it('requires support for each standalone credit before dropping stacked credits', () => {
+    const title = 'Levels (feat. Guest) [feat. RadioCut]';
+    expect(
+      findSameSongMatch(candidate({ title, artist: 'Avicii feat. Guest' }), [track()]),
+    ).toBeNull();
+    expect(
+      findSameSongMatch(candidate({ title, artist: 'Avicii feat. Guest & RadioCut' }), [track()]),
+    ).toBe('t1');
+  });
+
   it('matches equivalent performer sets across field placement, case, and featured-credit spelling', () => {
     expect(
       findSameSongMatch(candidate({ title: 'Levels [ft. ALICE]', artist: 'Avicii' }), [

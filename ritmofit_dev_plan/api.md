@@ -168,22 +168,25 @@ update/delete/attach are **owner-only** (a simple ownership check, *not* `requir
 
 Among duration-compatible recordings, an exact title and artist take precedence over matches
 that require removing a featured credit or remaster label. Multiple distinct references at
-the best matching level require confirmation. An explicitly introduced single-token
-performer and an anchored remaster label may differ across catalogs. The optional
-four-digit remaster year can appear before or after the label with or without a space.
+the best matching level require confirmation. An anchored remaster label may differ
+across catalogs. Its optional four-digit year can appear before or after the label,
+with or without a space.
 A dash introducing a standalone remaster suffix can have asymmetric spacing.
 When both recordings identify featured performers, conflicting performer lists prevent
 automatic matching, even with matching lead artists and compatible durations. When the
 artist fields list the same complete lineup, either title can credit only a subset of it.
 
-A title can use the same syntax for a performer and a production label. A multiword
-name, each additional name joined by a comma, plus or ampersand, and an ambiguous
-label such as “Festival Mix” or “12 Inch” need corroboration from a complete performer name in that recording's
-separate artist field for a cosmetic match. A substring, title capitalization, or spelling
-cannot supply that evidence. An unresolved credit stays distinct from a recording version
-label regardless of dash spacing. Without sufficient evidence, the resolver offers
-candidates for confirmation and import keeps the recordings separate. Reimporting that
-provider ID then returns the existing separate track.
+A title can use the same syntax for a performer and a production label. If only one
+title has a standalone feature credit, even a single word such as “RadioCut” must
+appear as a complete performer name in a separate artist lineup. A multiword name,
+each additional name joined by a comma, plus or ampersand, and labels such as
+“Festival Mix” or “12 Inch” need corroboration from that recording's artist field.
+Substrings and title capitalization do not supply that evidence. Equivalent
+brackets and feature markers can preserve the full credit in both titles. An unresolved
+credit stays distinct from a recording version label regardless of dash spacing.
+Without sufficient evidence, the resolver offers candidates for confirmation and
+import keeps the recordings separate. Reimporting that provider ID returns the
+existing separate track.
 
 A resolution with candidates includes `recording` with the exact track `title`, `artist`, and
 nullable `durationMs` used for the search. Send it back unchanged with the chosen reference to
