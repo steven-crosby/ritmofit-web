@@ -173,14 +173,15 @@ across catalogs. Its optional four-digit year can appear before or after the lab
 with or without a space.
 A dash introducing a standalone remaster suffix can have asymmetric spacing.
 When both recordings identify featured performers, conflicting performer lists prevent
-automatic matching, even with matching lead artists and compatible durations. When the
-artist fields list the same complete lineup, either title can credit only a subset of it.
+automatic matching, even with matching lead artists and compatible durations. A title can
+credit only part of a shared lineup when the artist fields support the differing credits
+without breaking up a billed act.
 
 A title can use the same syntax for a performer and a production label. A feature
 name that appears in only one title needs explicit corroboration in an artist field
 before it can be treated as cosmetic. This applies to every omitted name, even a
 single word such as “RadioCut” followed by a separately supported guest. A fragment
-of a billed act name or an unrelated artist annotation does not count. Equivalent
+of a billed act name or a feature marker embedded in a recording annotation does not count. Equivalent
 feature markers and enclosures can preserve the full credit in both titles, including
 when one title also carries an anchored remaster label. An unresolved credit stays
 distinct from a recording version label regardless of dash spacing.

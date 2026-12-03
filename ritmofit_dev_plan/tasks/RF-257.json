@@ -170,8 +170,14 @@
       "ref": "apps/api/src/lib/same-song.test.ts",
       "summary": "Fresh verification and reviews of 6778fbd5 reproduced an unsupported first name hidden by a corroborated companion, a false guest inferred from an act name and a duplicate caused by an equivalent bracketed credit with an anchored remaster. Added regressions and passed all 247 matcher and resolver tests on the Neo.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/src/lib/same-song.test.ts",
+      "summary": "The second independent pass found false artist evidence from a fragment of a billed act or a nested recording annotation. Exact leading feature words and equivalent dashed, bracketed, and remastered credits also needed coverage. The Neo matcher and resolver suites passed all 258 tests after these corrections.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": "The resolver and importer share a recording matcher that prefers exact titles and requires explicit artist evidence for every omitted feature name. A supported companion or punctuation in a billed act does not establish another guest. Equivalent feature spellings and anchored remasters preserve the full credit. Uncertain results require confirmation or create a separate import, with existing SoundCloud alias protection.",
+  "resolution": "The resolver and importer share a recording matcher that prefers exact titles and requires explicit artist evidence for the whole billing before dropping a feature name. A fragment of a billed act or a nested recording annotation cannot establish a guest. Equivalent feature spellings and anchored remasters preserve the full credit. Uncertain results require confirmation or create a separate import, with existing SoundCloud alias protection.",
   "followUps": []
 }

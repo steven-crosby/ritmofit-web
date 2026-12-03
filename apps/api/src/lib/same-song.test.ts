@@ -146,6 +146,26 @@ describe('findSameSongMatch', () => {
     expect(findSameSongMatch(candidate(), [t])).toBeNull();
   });
 
+  it.each([
+    'Featuring You',
+    'Featuring You (2011 Remaster)',
+    '— Featuring You',
+    '(Featuring You) (2011 Remaster)',
+  ])('preserves a literal title beginning with a feature word in %s', (title) => {
+    expect(findSameSongMatch(candidate({ title }), [track({ title: 'Featuring You' })])).toBe('t1');
+    expect(findSameSongMatch(candidate({ title }), [track({ title: 'You' })])).toBeNull();
+  });
+
+  it('preserves a literal artist name beginning with a feature word', () => {
+    const artist = 'Featuring You';
+    expect(findSameSongMatch(candidate({ artist }), [track({ artist })])).toBe('t1');
+  });
+
+  it('prefers an exact title that consists of a recording label', () => {
+    const title = '(Remastered)';
+    expect(findSameSongMatch(candidate({ title }), [track({ title })])).toBe('t1');
+  });
+
   it('returns null when title or artist normalizes to empty', () => {
     expect(findSameSongMatch(candidate({ title: '(((' }), [track()])).toBeNull();
   });
@@ -253,6 +273,12 @@ describe('findSameSongMatch', () => {
     ['Levels (feat. RadioCut & Alice)', 'Avicii feat. Alice', 'Avicii'],
     ['Levels [ft. カラオケ, Alice]', 'Avicii feat. Alice', 'Avicii'],
     ['Levels feat. Fire', 'Earth, Wind & Fire', 'Earth, Wind & Fire'],
+    ['Levels feat. Fire', 'Avicii feat. Earth, Wind & Fire', 'Avicii feat. Earth, Wind & Fire'],
+    [
+      'Levels (feat. RadioCut)',
+      'Avicii (Club Mix [feat. RadioCut])',
+      'Avicii (Club Mix [feat. RadioCut])',
+    ],
   ])(
     'requires independent artist evidence for every omitted credit in %s',
     (title, artist, originalArtist) => {
@@ -265,14 +291,16 @@ describe('findSameSongMatch', () => {
     },
   );
 
-  it.each(['Levels [ft. Lady Gaga] (2011 Remaster)', 'Levels featuring Lady Gaga'])(
-    'retains a credit when the other title spells it as %s',
-    (title) => {
-      expect(
-        findSameSongMatch(candidate({ title }), [track({ title: 'Levels (feat. Lady Gaga)' })]),
-      ).toBe('t1');
-    },
-  );
+  it.each([
+    'Levels [ft. Lady Gaga] (2011 Remaster)',
+    'Levels featuring Lady Gaga',
+    'Levels - featuring Lady Gaga - 2011 Remastered',
+    'Levels （feat. Lady Gaga）',
+  ])('retains a credit when the other title spells it as %s', (title) => {
+    expect(
+      findSameSongMatch(candidate({ title }), [track({ title: 'Levels (feat. Lady Gaga)' })]),
+    ).toBe('t1');
+  });
 
   it('requires support for each standalone credit before dropping stacked credits', () => {
     const title = 'Levels (feat. Guest) [feat. RadioCut]';
@@ -362,7 +390,8 @@ describe('findSameSongMatch', () => {
 
   it.each([
     ['Alice', 'Alice & Bob', 'Alice & Bob', 'Alice & Bob', true],
-    ['Bob', 'Alice', 'Alice & Bob', 'Alice & Bob', true],
+    ['Bob', 'Alice', 'Alice & Bob', 'Alice & Bob', false],
+    ['Simon', 'Garfunkel', 'Simon & Garfunkel', 'Simon & Garfunkel', false],
     ['Alice & Bob', 'Alice', 'Alice & Bob', 'Bob & Alice', true],
     ['Alice', 'Alice', 'Alice & Bob', 'Alice & Carol', false],
     ['Charlie', 'Alice & Bob', 'Alice & Bob', 'Alice & Bob', false],

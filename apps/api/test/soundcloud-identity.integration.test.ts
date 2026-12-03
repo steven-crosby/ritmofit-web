@@ -525,6 +525,18 @@ describe('SoundCloud provider identity migration (integration)', () => {
     ['Levels', 'Avicii', 'Levels [feat. カラオケ]', 'Avicii'],
     ['Levels', 'Avicii', 'Levels (feat. RadioCut & Alice)', 'Avicii feat. Alice'],
     ['Levels', 'Earth, Wind & Fire', 'Levels feat. Fire', 'Earth, Wind & Fire'],
+    [
+      'Levels',
+      'Avicii feat. Earth, Wind & Fire',
+      'Levels feat. Fire',
+      'Avicii feat. Earth, Wind & Fire',
+    ],
+    [
+      'Levels',
+      'Avicii (Club Mix [feat. RadioCut])',
+      'Levels (feat. RadioCut)',
+      'Avicii (Club Mix [feat. RadioCut])',
+    ],
     ['Levels (feat. カラオケ)', 'Avicii', 'Levels', 'Avicii'],
     ['Levels', 'Avicii', 'Levels (feat. Guest & FestivalMixHD)', 'Avicii'],
     ['Levels [Club Mix]', 'Avicii', 'Levels —feat. Club Mix', 'Avicii'],
@@ -556,6 +568,7 @@ describe('SoundCloud provider identity migration (integration)', () => {
 
   it.each([
     ['Levels (feat. Lady Gaga)', 'Levels [ft. Lady Gaga] (2011 Remaster)', 'Avicii'],
+    ['Levels (ft. Lady Gaga)', 'Levels - featuring Lady Gaga - 2011 Remastered', 'Avicii'],
     ['Levels (feat. カラオケ)', 'Levels [feat. カラオケ]', 'Avicii'],
     ['Levels', 'Levels [feat. 宇多田ヒカル]', 'Avicii feat. 宇多田ヒカル'],
   ])('reuses %s for the same recording %s credited to %s', async (title, otherTitle, artist) => {

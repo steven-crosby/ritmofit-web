@@ -38,6 +38,7 @@ export interface MatchCandidate {
 export const DURATION_TOLERANCE_MS = 4000;
 
 const MATCH_PUNCTUATION = /[^\p{L}\p{M}\p{N}]+/gu;
+const RECORDING_TEXT = /[\p{L}\p{N}]/u;
 const REMASTER_ANNOTATION =
   /^(?:\d{4}\s*)?(?:digital(?:ly)?\s*)?remaster(?:ed)?(?:\s*\d{4})?(?:\s*version)?(?:\s*\d{4})?$/;
 const FEATURE_PREFIX = /^(?:featuring|feat|ft)(?:\.\s*|\s+)/iu;
@@ -68,19 +69,26 @@ export function normalizeForMatch(raw: string): string {
 
 function normalizedParts(raw: string, creditedArtists?: ReadonlySet<string>) {
   const performers = new Set<string>();
-  const cosmetic = (label: string) => isMatchAnnotation(label, performers, creditedArtists);
+  const cosmetic = (label: string, prefix: string) =>
+    isRemasterAnnotation(label) ||
+    (RECORDING_TEXT.test(prefix) && isFeatureAnnotation(label, performers, creditedArtists));
   let remaining = stripAnnotations(foldText(raw), cosmetic);
   // A provider may omit either space around a dash, or place a feature credit
-  // directly after the title. Only remove a feature marker with its parsed
-  // credit; an unrecognized clause cannot match a version label by punctuation.
-  const marker = /(?<![\p{L}\p{M}\p{N}])(?:featuring|feat|ft)(?:\.\s*|\s+)/u.exec(remaining);
-  const unresolvedCredit = marker !== null && !cosmetic(remaining.slice(marker.index));
+  // directly after the title. A leading feature word belongs to the title.
+  // An unrecognized clause cannot match a version label by punctuation.
+  const markers = remaining.matchAll(/(?<![\p{L}\p{M}\p{N}])(?:featuring|feat|ft)(?:\.\s*|\s+)/gu);
+  const marker = [...markers].find(({ index }) => RECORDING_TEXT.test(remaining.slice(0, index)));
+  const unresolvedCredit =
+    !!marker && !isFeatureAnnotation(remaining.slice(marker.index), performers, creditedArtists);
   if (marker && !unresolvedCredit) remaining = remaining.slice(0, marker.index);
   const key = remaining.replace(MATCH_PUNCTUATION, ' ').trim().replace(/\s+/g, ' ');
   return { key, performers, unresolvedCredit };
 }
 
-function stripAnnotations(text: string, cosmetic: (label: string) => boolean): string {
+function stripAnnotations(
+  text: string,
+  cosmetic: (label: string, prefix: string) => boolean,
+): string {
   // Work from the innermost balanced pair out. A retained variant keeps its
   // delimiters and prevents an enclosing feature credit from swallowing it.
   let withoutCredits = text;
@@ -89,9 +97,9 @@ function stripAnnotations(text: string, cosmetic: (label: string) => boolean): s
     before = withoutCredits;
     withoutCredits = before.replace(
       ANNOTATION_GROUP,
-      (group, parens?: string, brackets?: string) => {
+      (group, parens: string | undefined, brackets: string | undefined, offset: number) => {
         const label = (parens ?? brackets ?? '').trim();
-        return !label || cosmetic(label) ? ' ' : group;
+        return !label || cosmetic(label, before.slice(0, offset)) ? ' ' : group;
       },
     );
   } while (withoutCredits !== before);
@@ -105,7 +113,7 @@ function stripAnnotations(text: string, cosmetic: (label: string) => boolean): s
       const gapBefore = /\s/u.test(remaining[dash.index - 1] ?? '');
       const gapAfter = /\s/u.test(remaining[dash.index + 1] ?? '');
       const label = remaining.slice(dash.index + 1).trim();
-      if (gapBefore && gapAfter) return cosmetic(label);
+      if (gapBefore && gapAfter) return cosmetic(label, remaining.slice(0, dash.index));
       return (dash[0] !== '-' || gapBefore || gapAfter) && isRemasterAnnotation(label);
     });
     if (!suffix) break;
@@ -145,7 +153,11 @@ function artistNames(artistField: string): Set<string> {
 }
 
 function groupTrailingFeature(text: string): string {
-  return text.replace(/\s+((?:featuring|feat|ft)(?:\.\s*|\s+)[^()[\]]+)$/iu, ' ($1)');
+  return text.replace(
+    /(?:\s*[-–—]\s*|\s+)((?:featuring|feat|ft)(?:\.\s*|\s+)[^()[\]]+)$/iu,
+    (group, credit: string, offset: number) =>
+      RECORDING_TEXT.test(text.slice(0, offset)) ? ` (${credit})` : group,
+  );
 }
 
 function isRemasterAnnotation(text: string): boolean {
@@ -153,21 +165,25 @@ function isRemasterAnnotation(text: string): boolean {
   return REMASTER_ANNOTATION.test(words) && (words.match(/\d{4}/g)?.length ?? 0) <= 1;
 }
 
-function isMatchAnnotation(
+function featureNames(text: string): string[] | null {
+  const prefix = FEATURE_PREFIX.exec(text);
+  if (!prefix) return null;
+  const credit = text.slice(prefix[0].length);
+  // These delimiters introduce another clause even if only one side has
+  // whitespace. Handle tight hyphenated and abbreviated names below.
+  if (/[()[\];:|–—\\]|\s[-/]|[-/]\s/.test(credit)) return null;
+  return credit
+    .split(/[,+&]/)
+    .map((clause) => clause.trim().replace(FEATURE_PREFIX, '').replace(/\s+/g, ' '));
+}
+
+function isFeatureAnnotation(
   text: string,
   performers: Set<string>,
   creditedArtists?: ReadonlySet<string>,
 ): boolean {
-  if (isRemasterAnnotation(text)) return true;
-  const prefix = FEATURE_PREFIX.exec(text);
-  if (!prefix) return false;
-  const credit = text.slice(prefix[0].length);
-  // These delimiters introduce another clause even if only one side has
-  // whitespace. Handle tight hyphenated and abbreviated names below.
-  if (/[()[\];:|–—\\]|\s[-/]|[-/]\s/.test(credit)) return false;
-  const names = credit
-    .split(/[,+&]/)
-    .map((clause) => clause.trim().replace(FEATURE_PREFIX, '').replace(/\s+/g, ' '));
+  const names = featureNames(text);
+  if (!names) return false;
   // Any supplementary clause can be a production label. Do not infer an
   // artist from punctuation, word count, casing, script, or choice of joiner.
   const safe = names.every((name, index) => isArtistName(name, index > 0, creditedArtists));
@@ -254,7 +270,9 @@ function literal(value: string): string {
 
 /** Keep ambiguous credits verbatim while accepting equivalent feature syntax and safe remasters. */
 function titleWithCredits(title: string): string {
-  const grouped = groupTrailingFeature(stripAnnotations(literal(title), isRemasterAnnotation));
+  const grouped = groupTrailingFeature(
+    stripAnnotations(literal(title.normalize('NFKC')), isRemasterAnnotation),
+  );
   const canonical = grouped.replace(
     ANNOTATION_GROUP,
     (group, parens?: string, brackets?: string) => {
@@ -265,14 +283,30 @@ function titleWithCredits(title: string): string {
   return literal(canonical);
 }
 
+/** A flat credit can name a single act. Retain the complete billing and take
+ * no performer evidence from groups embedded in other annotations. */
+function explicitArtistCredits(groupedArtist: string): string[][] {
+  if (/[()[\]]/.test(groupedArtist.replace(ANNOTATION_GROUP, ' '))) return [];
+  const groups: string[][] = [];
+  for (const match of groupedArtist.matchAll(ANNOTATION_GROUP)) {
+    if (!RECORDING_TEXT.test(groupedArtist.slice(0, match.index))) continue;
+    const [, parens, brackets] = match;
+    const names = featureNames((parens ?? brackets ?? '').trim());
+    if (names?.every(Boolean)) groups.push(names);
+  }
+  return groups;
+}
+
 function identity(recording: Recording) {
   const credits = artistNames(recording.artist);
   const title = normalizedParts(recording.title, credits);
-  const artist = normalizedParts(groupTrailingFeature(recording.artist), credits);
+  const groupedArtist = groupTrailingFeature(foldText(recording.artist));
+  const artist = normalizedParts(groupedArtist, credits);
   return {
     title,
     artist,
     credits,
+    artistCredits: explicitArtistCredits(groupedArtist),
     performers: new Set([...title.performers, ...artist.performers]),
   };
 }
@@ -282,20 +316,21 @@ function identity(recording: Recording) {
 function matchingPerformerCredits(a: ReturnType<typeof identity>, b: ReturnType<typeof identity>) {
   if (!knownPerformersAgree(a.artist.performers, b.artist.performers)) return false;
   // Punctuation in a billed act name cannot prove that one part of the name
-  // is a separate performer. A name omitted by either title needs an explicit
-  // credit in an artist field, even when another name in the clause is supported.
+  // is a separate performer. Corroborate the whole billing when dropping
+  // names, even when another name in the title is independently supported.
   for (const [credited, other] of [
     [a, b],
     [b, a],
   ] as const) {
-    for (const name of credited.title.performers) {
-      if (
-        !other.title.performers.has(name) &&
-        !credited.artist.performers.has(name) &&
-        !other.artist.performers.has(name)
+    const corroborated = [...credited.artistCredits, ...other.artistCredits]
+      .filter((group) => group.every((name) => credited.title.performers.has(name)))
+      .flat();
+    if (
+      [...credited.title.performers].some(
+        (name) => !other.title.performers.has(name) && !corroborated.includes(name),
       )
-        return false;
-    }
+    )
+      return false;
   }
   const sharedLineup =
     a.credits.size > 1 &&
@@ -318,8 +353,7 @@ export function bestRecordingMatches<T extends Recording>(
   recording: Recording,
   candidates: T[],
 ): T[] {
-  const source = identity(recording);
-  if (!source.title.key || !source.artist.key) return [];
+  if (!RECORDING_TEXT.test(recording.title) || !RECORDING_TEXT.test(recording.artist)) return [];
   const compatible = candidates.filter((c) =>
     durationsCompatible(c.durationMs, recording.durationMs),
   );
@@ -329,6 +363,8 @@ export function bestRecordingMatches<T extends Recording>(
     (c) => literal(c.title) === exactTitle && literal(c.artist) === exactArtist,
   );
   if (exact.length) return exact;
+  const source = identity(recording);
+  if (!source.title.key || !source.artist.key) return [];
   return compatible.filter((c) => {
     const other = identity(c);
     const sameTitle =
