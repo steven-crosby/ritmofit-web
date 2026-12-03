@@ -38,19 +38,16 @@ export interface MatchCandidate {
 export const DURATION_TOLERANCE_MS = 4000;
 
 const MATCH_PUNCTUATION = /[^\p{L}\p{M}\p{N}]+/gu;
-// A feature credit may contain several names, including names like Mixwell and
-// The Editors. A recording term on its own or at the END of a compact word
-// (VIPClubMix, ClubMixRadioEdit, ClubMixRemastered) is ambiguous: keep it.
-const RECORDING_QUALIFIER =
-  /\b(?:a ?capp?ella|instrumental|karaoke|acoustic|demo|live|mono|stereo|cover|session|bootleg|rework|reprise|sped up|slowed(?: down)?)\b|(?:mix|edit|version|remaster(?:ed)?)\b/;
-// A station, year or other suffix can follow the label ("ClubMix2021").
-// Two adjacent production terms are a stronger signal than an artist-name prefix.
-const COMPACT_VARIANT =
-  /(?:album|club|dance|dub|extended|original|radio|studio|vip|vocal)(?:edit|mix|version)|(?:edit|mix)(?:acoustic|clean|dub|edit|extended|instrumental|live|mix|radio|remaster|version)|spedup|slowedreverb/;
 const REMASTER_ANNOTATION =
   /^(?:\d{4}\s+)?(?:digital(?:ly)?\s+)?remaster(?:ed)?(?:\s+version)?(?:\s+\d{4})?$/;
-const FEATURE_CREDIT =
-  /^(?:featuring|feat|ft)(?:\.\s*|\s+)([\p{L}\p{N}][\p{L}\p{M}\p{N}\s.,&+’'_-]*)$/u;
+const FEATURE_PREFIX = /^(?:featuring|feat|ft)(?:\.\s*|\s+)/u;
+// These terms describe the recording even when a provider joins a year or other
+// text to the word. Short ambiguous words such as "mix" need context instead:
+// "feat. Little Mix" names an artist, while "feat. Guest, Club Mix" does not.
+const RECORDING_TERM =
+  /instrumental|karaoke|acoustic|a ?capp?ella|remaster|remix|bootleg|\b(?:live|mono|stereo|demo|cover|session|rework|reprise|edit|version)\b|sped ?up|slowed(?: ?down| ?reverb)?/;
+const MIX_LABEL =
+  /(?:album|club|dance|dub|extended|original|radio|studio|vip|vocal)(?:edit|mix|version)|(?:mix|edit)(?:clean|dub|edit|extended|live|mix|radio|version)/;
 
 /**
  * The existing song key groups cosmetic and version labels into the same
@@ -102,18 +99,34 @@ export function normalizeForMatch(raw: string): string {
 
 function isMatchAnnotation(text: string): boolean {
   if (REMASTER_ANNOTATION.test(text)) return true;
-  const credit = FEATURE_CREDIT.exec(text)?.[1];
-  if (!credit || /\s[-–—]\s/.test(credit)) return false;
-  // A catalog year or take number does not belong to the qualifier word.
-  // Fold numbers to separators here only; "Song 2" and "Song 3" stay distinct.
-  const labelWords = credit.replace(/\p{N}+/gu, ' ');
-  const words = labelWords.replace(MATCH_PUNCTUATION, ' ');
-  const compactWords = labelWords.replace(/[._-]+/g, '').replace(MATCH_PUNCTUATION, ' ');
-  return (
-    !RECORDING_QUALIFIER.test(words) &&
-    !RECORDING_QUALIFIER.test(compactWords) &&
-    !COMPACT_VARIANT.test(compactWords)
-  );
+  const prefix = FEATURE_PREFIX.exec(text);
+  if (!prefix) return false;
+  const credit = text.slice(prefix[0].length);
+  // Bracketed variants, descriptor separators and dash suffixes are separate
+  // annotations. A slash between letters may be part of an artist's name.
+  if (/[()[\];:|–—]|\s[-/]\s/.test(credit)) return false;
+  return credit.split(/[,+]/).every((clause, index) => {
+    const named = clause.trim().replace(FEATURE_PREFIX, '');
+    if (!named || !/[\p{L}\p{N}]/u.test(named)) return false;
+    // A single compact suffix after a comma or plus could be a stage name or
+    // an unsegmented version label. Keep it for confirmation unless the
+    // catalog explicitly introduces it as a featured artist.
+    if (index > 0 && !/\s|&/u.test(named) && !FEATURE_PREFIX.test(clause.trim())) return false;
+    return named.split('&').every((artist, n) => {
+      const words = artist.replace(/[^\p{L}\p{M}]+/gu, ' ').trim();
+      const compact = words.replace(/ /g, '');
+      const extra = index > 0 || n > 0;
+      return (
+        words.length > 0 &&
+        words !== 'mix' &&
+        !(extra && /^(?:live|demo|mono|stereo)|\bmix\b/.test(words)) &&
+        !/\p{L}(?:mix|edit|version)\b/u.test(words) &&
+        !RECORDING_TERM.test(words) &&
+        !RECORDING_TERM.test(compact) &&
+        !MIX_LABEL.test(compact)
+      );
+    });
+  });
 }
 
 function normalizeSongKeyPart(raw: string): string {
@@ -152,18 +165,34 @@ export function findSameSongMatch(
   candidate: MatchCandidate,
   tracks: MatchableTrack[],
 ): string | null {
-  const title = normalizeForMatch(candidate.title);
-  const artist = normalizeForMatch(candidate.artist);
-  if (!title || !artist) return null; // too little signal to risk a merge
+  const eligible = tracks.filter((t) => !t.providers.includes(candidate.provider));
+  const matches = bestRecordingMatches(candidate, eligible);
+  return matches.length === 1 ? matches[0]!.id : null;
+}
 
-  let match: string | null = null;
-  for (const t of tracks) {
-    if (t.providers.includes(candidate.provider)) continue; // never double-attach a provider
-    if (normalizeForMatch(t.title) !== title) continue;
-    if (normalizeForMatch(t.artist) !== artist) continue;
-    if (!durationsCompatible(t.durationMs, candidate.durationMs)) continue;
-    if (match !== null) return null;
-    match = t.id;
-  }
-  return match;
+type Recording = Pick<MatchCandidate, 'title' | 'artist' | 'durationMs'>;
+
+/** Prefer unchanged recording text over a cosmetic credit or remaster. Within
+ * either tier every duration-compatible candidate is equally strong. */
+export function bestRecordingMatches<T extends Recording>(
+  recording: Recording,
+  candidates: T[],
+): T[] {
+  const title = normalizeForMatch(recording.title);
+  const artist = normalizeForMatch(recording.artist);
+  if (!title || !artist) return [];
+  const compatible = candidates.filter((c) =>
+    durationsCompatible(c.durationMs, recording.durationMs),
+  );
+  const literal = (value: string) =>
+    value.normalize('NFC').trim().toLowerCase().replace(/\s+/g, ' ');
+  const exactTitle = literal(recording.title);
+  const exactArtist = literal(recording.artist);
+  const exact = compatible.filter(
+    (c) => literal(c.title) === exactTitle && literal(c.artist) === exactArtist,
+  );
+  if (exact.length) return exact;
+  return compatible.filter(
+    (c) => normalizeForMatch(c.title) === title && normalizeForMatch(c.artist) === artist,
+  );
 }

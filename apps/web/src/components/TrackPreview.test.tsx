@@ -336,6 +336,24 @@ describe('TrackPreview candidate confirmation', () => {
     track: { ...noRefEntry.track, id: '00000000-0000-4000-8000-000000000304' },
   };
 
+  it('distinguishes same-name choices by duration and uses the stored provider identifier for ties', async () => {
+    vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection('streaming')]);
+    vi.mocked(api.resolveTrackProvider).mockResolvedValue({
+      resolved: false,
+      recording: searchedRecording,
+      candidates: [
+        resolveCandidate,
+        { ...resolveCandidate, providerTrackId: 'cand-2' },
+        { ...resolveCandidate, providerTrackId: 'cand-3', durationMs: 200000 },
+      ],
+    });
+    render(<TrackPreview entry={noRefEntry} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Find on Spotify/i }));
+    expect(await screen.findByRole('button', { name: /Spotify · 3:00 · cand-1$/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Spotify · 3:00 · cand-2$/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Spotify · 3:20$/ })).toBeTruthy();
+  });
+
   it('discards candidates when an identically named track replaces the searched track', async () => {
     vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection('streaming')]);
     vi.mocked(api.resolveTrackProvider).mockResolvedValue({

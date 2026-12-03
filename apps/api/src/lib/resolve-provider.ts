@@ -11,7 +11,7 @@
  */
 import type { Provider, TrackSearchResult } from '@ritmofit/shared';
 import { providerTrackIdAliases } from '@ritmofit/music';
-import { findSameSongMatch, type MatchableTrack } from './same-song.js';
+import { bestRecordingMatches, type MatchableTrack } from './same-song.js';
 
 /** Search a provider's catalog. Injected so the algorithm stays testable. */
 export type ProviderSearch = (provider: Provider, query: string) => Promise<TrackSearchResult[]>;
@@ -54,7 +54,7 @@ export async function resolveTrackProvider(
       continue;
     }
     const own = results.filter((r) => r.provider === provider);
-    const strong = uniqueRefs(own.filter((r) => findSameSongMatch(r, [track]) === track.id));
+    const strong = uniqueRefs(bestRecordingMatches(track, own));
     if (!needsConfirmation && strong.length === 1) {
       return { kind: 'match', provider, candidate: strong[0]! };
     }

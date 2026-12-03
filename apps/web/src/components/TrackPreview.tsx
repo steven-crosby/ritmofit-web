@@ -552,8 +552,11 @@ function ResolveProviderAction({
                 onClick={() => pick(c, state.recording)}
               >
                 <span aria-hidden>＋</span>
-                <span className="truncate">
-                  {c.title} — {c.artist} · {providerLabel(c.provider)}
+                <span className="min-w-0 break-words text-left">
+                  {candidateLabel(c)}
+                  {state.candidates.some(
+                    (other) => other !== c && candidateLabel(other) === candidateLabel(c),
+                  ) && ` · ${c.providerTrackId}`}
                 </span>
               </button>
             </li>
@@ -724,6 +727,11 @@ function PreviewChip({
 /** m:ss–m:ss window label for the clip range. */
 function formatWindow(startMs: number, endMs: number): string {
   return `${formatClock(startMs)}–${Number.isFinite(endMs) ? formatClock(endMs) : 'track end'}`;
+}
+
+function candidateLabel(candidate: TrackSearchResult) {
+  const duration = candidate.durationMs == null ? '' : ` · ${formatClock(candidate.durationMs)}`;
+  return `${candidate.title} — ${candidate.artist} · ${providerLabel(candidate.provider)}${duration}`;
 }
 
 function formatClock(ms: number): string {

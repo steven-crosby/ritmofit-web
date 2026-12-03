@@ -506,8 +506,8 @@ describe('SoundCloud provider identity migration (integration)', () => {
   });
 
   it.each([false, true])(
-    'matches across historical song keys and counts all eligible recordings (ambiguous=%s)',
-    async (ambiguous) => {
+    'matches across historical song keys and prefers an exact recording when present (exact=%s)',
+    async (hasExact) => {
       const db = createDb(env);
       const original = 'Dreams';
       const remaster = 'Dreams - 2004 Remastered';
@@ -523,24 +523,22 @@ describe('SoundCloud provider identity migration (integration)', () => {
         other.userId,
         candidate({ provider: 'spotify', providerTrackId: 'sp-original', title: original }),
       );
-      if (ambiguous) {
-        await importTrackFromCandidate(
+      let expectedTrackId = track.id;
+      if (hasExact) {
+        const exact = await importTrackFromCandidate(
           db,
           user.userId,
           candidate({ provider: 'spotify', providerTrackId: 'sp-original', title: original }),
         );
+        expectedTrackId = exact.track.id;
       }
       const result = await importTrackFromCandidate(
         db,
         user.userId,
         candidate({ title: original }),
       );
-      expect(result.created).toBe(ambiguous);
-      if (ambiguous) {
-        expect(result.track.providerIds.map(({ provider }) => provider)).toEqual(['soundcloud']);
-      } else {
-        expect(result.track.id).toBe(track.id);
-      }
+      expect(result.created).toBe(false);
+      expect(result.track.id).toBe(expectedTrackId);
     },
   );
 

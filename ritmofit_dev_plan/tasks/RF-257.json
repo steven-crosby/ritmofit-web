@@ -92,6 +92,18 @@
       "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
       "summary": "97 matcher and resolver cases and 21 Worker/D1 cases passed. Numbered instrumental variants stay distinct during lookup and import. Nested safe featured and remaster credits reuse the existing recording, while nested variants remain distinct.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/src/lib/same-song.test.ts",
+      "summary": "119 matcher and resolver cases passed, plus 251 additional variant, separator, enclosure and safe-credit combinations. Imports and lookup prefer a unique literal recording while retaining tied candidates. Punctuated artist names and nested credits normalize, and compact ambiguous suffixes retain their identity.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/TrackPreview.test.tsx",
+      "summary": "29 preview tests passed, including same-name options that show their duration and a provider ID when duration also ties.",
+      "checkedOn": "2026-12-03"
     }
   ],
   "resolution": "Recording matching retains version labels during import and catalog lookup. Ambiguous web results require confirmation on the searched track, checked against its recording snapshot. SoundCloud aliases resolve to the existing stored ref.",

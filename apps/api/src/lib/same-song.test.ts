@@ -38,6 +38,12 @@ describe('normalizeForMatch', () => {
     'Levels [ft. Mixwell,The Editors]',
     'Levels (featuring M.I.A. + DJ Stereohead)',
     'Levels (feat.Guest)',
+    'Levels (feat. P!nk)',
+    'Levels (feat. Little Mix)',
+    'Levels (feat. will.i.am & P!nk)',
+    'Levels (feat. A$AP Rocky)',
+    'Levels (feat. AC/DC)',
+    'Levels (feat. Guest, ft. P!nk)',
     'Levels (feat. Guest [2011 Remaster])',
     'Levels [ft. Guest (feat. Another Guest) [2011 Remaster Version]]',
     'Levels [feat. 宇多田ヒカル (ft. Guest [Remastered])]',
@@ -135,6 +141,14 @@ describe('findSameSongMatch', () => {
     expect(findSameSongMatch(candidate({ title: '(((' }), [track()])).toBeNull();
   });
 
+  it('prefers unchanged recording text while keeping ties within the best tier ambiguous', () => {
+    const credited = track({ id: 'credit', title: 'Levels (feat. Little Mix)' });
+    const exact = track({ id: 'exact', title: 'LEVELS' });
+    expect(findSameSongMatch(candidate(), [credited, exact])).toBe(exact.id);
+    expect(findSameSongMatch(candidate(), [credited, exact, { ...exact, id: 'other' }])).toBeNull();
+    expect(findSameSongMatch(candidate(), [credited, { ...credited, id: 'other' }])).toBeNull();
+  });
+
   it('avoids picking a library track when several are equally strong', () => {
     const a = track({ id: 'a' });
     const b = track({ id: 'b' });
@@ -169,6 +183,16 @@ describe('findSameSongMatch', () => {
     'Levels (feat. Guest, ExtendedClubMixRemastered)',
     'Levels (feat. Guest, VIPClubMix)',
     'Levels (feat. Guest, Instrumental2024)',
+    'Levels (feat. Guest, InstrumentalOnly)',
+    'Levels (feat. Guest, InstrumentalHD)',
+    'Levels (feat. Guest & LiveAtWembley)',
+    'Levels (feat. Guest + LiveAtWembley)',
+    'Levels (feat. Guest, instrumentalonly)',
+    'Levels (feat. Guest, i.n.s.t.r.u.m.e.n.t.a.l.Only)',
+    'Levels (feat. Guest + BonusInstrumentalOnly)',
+    'Levels (feat. Guest, MysteryCut)',
+    'Levels (feat. Guest, DJ Test Mix)',
+    'Levels (feat. Guest+DJSoloMix)',
     'Levels (feat. Guest, 2024karaoke)',
     'Levels (feat. Guest, 2Acoustic5)',
     'Levels (feat. Guest [Instrumental2024])',

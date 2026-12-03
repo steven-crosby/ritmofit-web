@@ -166,6 +166,12 @@ update/delete/attach are **owner-only** (a simple ownership check, *not* `requir
 | POST | `/tracks/:id/resolve-provider` | Resolve the track to a **playable** provider (cross-provider same-song search; owner only). Auto-attaches a strong match, else returns candidates to confirm via `POST /tracks/:id/provider-ids`. See `provider-playback-implementation.md`. |
 | DELETE | `/track-provider-ids/:id` | Remove a provider ID (owner of the parent track only). |
 
+Among duration-compatible recordings, an exact title and artist take precedence over matches
+that require removing a featured credit or remaster label. Multiple distinct references at
+the best matching level require confirmation. A compact, unintroduced suffix after a comma
+or plus in a featured credit can denote either another artist or a version. The matcher
+retains that suffix, so a sole uncertain result can be confirmed in the picker.
+
 A resolution with candidates includes `recording` with the exact track `title`, `artist`, and
 nullable `durationMs` used for the search. Send it back unchanged with the chosen reference to
 `POST /tracks/:id/provider-ids`. With this precondition, the server attaches only while those

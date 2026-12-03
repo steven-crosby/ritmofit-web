@@ -68,6 +68,8 @@ describe('resolveTrackProvider', () => {
     'Levels (feat. Guest, ExtendedClubMixRemastered)',
     'Levels (feat. Guest, VIPClubMix)',
     'Levels (feat. Guest, Instrumental2024)',
+    'Levels (feat. Guest, InstrumentalOnly)',
+    'Levels (feat. Guest, allnewtake)',
     'Levels (feat. Guest [Instrumental2024])',
   ])('prefers the exact recording over %s even when the variant ranks first', async (title) => {
     const variant = candidate('soundcloud', {
@@ -87,6 +89,31 @@ describe('resolveTrackProvider', () => {
       ),
     ).toEqual({ kind: 'match', provider: 'soundcloud', candidate: exact });
   });
+
+  it.each(['Levels (feat. P!nk)', 'Levels (feat. Little Mix)', 'Levels [Remastered]'])(
+    'uses %s as a cosmetic match only when a literal recording is unavailable',
+    async (title) => {
+      const credit = candidate('soundcloud', { title, providerTrackId: 'sc-credit' });
+      const exact = candidate('soundcloud');
+      const other = candidate('soundcloud', { providerTrackId: 'sc-other' });
+      const resolve = (rows: TrackSearchResult[]) =>
+        resolveTrackProvider(track, ['soundcloud'], searchFrom({ soundcloud: rows }));
+      expect(await resolve([credit])).toEqual({
+        kind: 'match',
+        provider: 'soundcloud',
+        candidate: credit,
+      });
+      expect(await resolve([credit, exact])).toEqual({
+        kind: 'match',
+        provider: 'soundcloud',
+        candidate: exact,
+      });
+      expect(await resolve([credit, exact, other])).toEqual({
+        kind: 'candidates',
+        candidates: [exact, other, credit],
+      });
+    },
+  );
 
   it('requires confirmation when two distinct refs strongly match', async () => {
     const variant = candidate('soundcloud', { providerTrackId: 'sc-live', title: 'Levels (Live)' });
