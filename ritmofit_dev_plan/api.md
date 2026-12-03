@@ -166,10 +166,10 @@ update/delete/attach are **owner-only** (a simple ownership check, *not* `requir
 | POST | `/tracks/:id/resolve-provider` | Resolve the track to a **playable** provider (cross-provider same-song search; owner only). Auto-attaches a strong match, else returns candidates to confirm via `POST /tracks/:id/provider-ids`. See `provider-playback-implementation.md`. |
 | DELETE | `/track-provider-ids/:id` | Remove a provider ID (owner of the parent track only). |
 
-Among duration-compatible recordings, an exact title and artist take precedence over matches
-that require removing a featured credit or remaster label. Multiple distinct references at
-the best matching level require confirmation. An anchored remaster label may differ
-across catalogs. Its optional four-digit year can appear before or after the label,
+Among duration-compatible recordings, an exact title and artist take precedence.
+An exact title with compatible artist billing ranks above matches that remove a
+featured credit or remaster label. Multiple distinct references at the best matching
+level require confirmation. An anchored remaster label may differ across catalogs. Its optional four-digit year can appear before or after the label,
 with or without a space.
 A dash introducing a standalone remaster suffix can have asymmetric spacing.
 When both recordings identify featured performers, conflicting performer lists prevent
@@ -181,9 +181,11 @@ A title can use the same syntax for a performer and a production label. A featur
 name that appears in only one title needs explicit corroboration in an artist field
 before it can be treated as cosmetic. This applies to every omitted name, even a
 single word such as “RadioCut” followed by a separately supported guest. A fragment
-of a billed act name or a feature marker embedded in a recording annotation does not count. Equivalent
-feature markers and enclosures can preserve the full credit in both titles, including
-when one title also carries an anchored remaster label. An unresolved credit stays
+of a billed act name or a feature marker nested in a recording annotation does not
+count. Matching the full artist billing across feature and comma spellings retains
+every performer. Equivalent feature markers, enclosures, and joiners can preserve
+the full credit in both titles, including when one title carries an anchored remaster
+label. An unresolved credit stays
 distinct from a recording version label regardless of dash spacing.
 Without sufficient evidence, the resolver offers candidates for confirmation and
 import keeps the recordings separate. Reimporting that provider ID returns the

@@ -3,7 +3,7 @@
   "id": "RF-257",
   "title": "Match the requested recording before attaching a provider ID",
   "kind": "task",
-  "status": "review",
+  "status": "done",
   "priority": "P2",
   "parent": "RF-115",
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "An ambiguous candidate list requires explicit confirmation before attaching an ambiguous recording.",
     "Legacy numeric and URN SoundCloud IDs are handled consistently at the resolver and attach entry points without overwriting an existing ID or silently linking a wrong recording."
   ],
-  "nextAction": "Parked after two review fix rounds at product head e7272a3071fc69fba53b3766389e7e2a1dcead88. Resume after an owner decision on another fix round. Keep nested recording words and literal leading title text in the comparison, require complete artist evidence regardless of enclosure script, and distinguish exact title precedence from alias spelling. Add the review fixtures and rerun independent checks and CI on the next head.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -188,8 +188,20 @@
       "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
       "summary": "Independent Neo verification of e7272a30 passed 939 API and 30 music unit cases, 46 mounted SoundCloud cases, 13 bidirectional probes and the static checks. Broader browser verification was stopped after the review reproduced a wrong attachment.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/src/lib/same-song.test.ts",
+      "summary": "In the authorized additional Neo round, eight regression cases failed on the prior implementation and all 266 matcher and resolver tests passed with the fix. Cases cover nested Unicode artist enclosures, literal leading title words, full billing, equivalent credit punctuation, and literal-title preference across artist accent differences.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
+      "summary": "All 49 focused Neo Worker/D1 cases passed. Mounted resolution and import retain nested variant text, reject false artist evidence from nested credits, and reuse tracks with equivalent complete credits. Alias replay and guarded attachment checks also passed.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": null,
+  "resolution": "The resolver and import match exact titles before cosmetic variants when artist metadata is compatible. Shared enclosure handling preserves nested recording annotations and literal leading words. Every omitted feature name requires corroboration by a complete explicit artist credit. Equivalent title credits and complete artist billing match across supported catalog spelling differences. Ambiguous candidates require confirmation or a separate import, with existing SoundCloud alias protection.",
   "followUps": []
 }

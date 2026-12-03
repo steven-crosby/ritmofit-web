@@ -293,6 +293,7 @@ describe('findSameSongMatch', () => {
 
   it.each([
     'Levels [ft. Lady Gaga] (2011 Remaster)',
+    'Levels[ft. Lady Gaga] (2011 Remaster)',
     'Levels featuring Lady Gaga',
     'Levels - featuring Lady Gaga - 2011 Remastered',
     'Levels （feat. Lady Gaga）',
@@ -300,6 +301,59 @@ describe('findSameSongMatch', () => {
     expect(
       findSameSongMatch(candidate({ title }), [track({ title: 'Levels (feat. Lady Gaga)' })]),
     ).toBe('t1');
+  });
+
+  it('preserves literal leading words when retaining a later credit', () => {
+    const title = '(Featuring You) (feat. Lady Gaga)';
+    expect(
+      findSameSongMatch(candidate({ title }), [track({ title: '(Ft. You) (feat. Lady Gaga)' })]),
+    ).toBeNull();
+  });
+
+  it('preserves all names in an equivalent credit with different joiners', () => {
+    expect(
+      findSameSongMatch(candidate({ title: 'Levels [ft. Guest, Alice]' }), [
+        track({ title: 'Levels (feat. Guest & Alice)' }),
+      ]),
+    ).toBe('t1');
+  });
+
+  it.each(['(Club Mix [feat. カラオケ])', '【Club Mix (feat. カラオケ)】'])(
+    'does not erase a nested variant from artist metadata %s',
+    (variant) => {
+      const artist = `Avicii ${variant}`;
+      expect(
+        findSameSongMatch(candidate({ artist }), [track({ artist: 'Avicii (Club Mix)' })]),
+      ).toBeNull();
+      expect(
+        findSameSongMatch(candidate({ title: 'Levels (feat. カラオケ)', artist }), [
+          track({ artist }),
+        ]),
+      ).toBeNull();
+    },
+  );
+
+  it('matches full artist billing across feature and comma spelling without treating fragments as complete credits', () => {
+    expect(
+      findSameSongMatch(candidate({ artist: 'Avicii feat. Aloe Blacc' }), [
+        track({ artist: 'Avicii, Aloe Blacc' }),
+      ]),
+    ).toBe('t1');
+    expect(
+      findSameSongMatch(
+        candidate({ title: 'Levels (feat. Fire)', artist: 'Avicii, Earth, Wind & Fire' }),
+        [track({ artist: 'Avicii feat. Earth, Wind & Fire' })],
+      ),
+    ).toBeNull();
+  });
+
+  it('ranks a literal title above a remaster after artist accent folding', () => {
+    expect(
+      findSameSongMatch(candidate({ artist: 'Beyonce' }), [
+        track({ id: 'remaster', title: 'Levels [2011 Remaster]', artist: 'Beyoncé' }),
+        track({ id: 'original', artist: 'Beyoncé' }),
+      ]),
+    ).toBe('original');
   });
 
   it('requires support for each standalone credit before dropping stacked credits', () => {

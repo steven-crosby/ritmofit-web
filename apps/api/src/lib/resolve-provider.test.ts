@@ -190,6 +190,22 @@ describe('resolveTrackProvider', () => {
     ).toEqual({ kind: 'match', provider: 'soundcloud', candidate: same });
   });
 
+  it('prefers the literal title when the compatible artist differs by an accent', async () => {
+    const original = { ...track, artist: 'Beyoncé' };
+    const remaster = candidate('soundcloud', {
+      title: 'Levels [2011 Remaster]',
+      artist: 'Beyoncé',
+      providerTrackId: 'sc-remaster',
+    });
+    const literal = candidate('soundcloud', { artist: 'Beyonce' });
+    const outcome = await resolveTrackProvider(
+      original,
+      ['soundcloud'],
+      searchFrom({ soundcloud: [remaster, literal] }),
+    );
+    expect(outcome).toEqual({ kind: 'match', provider: 'soundcloud', candidate: literal });
+  });
+
   it('requires confirmation when two distinct refs strongly match', async () => {
     const variant = candidate('soundcloud', { providerTrackId: 'sc-live', title: 'Levels (Live)' });
     const exact = candidate('soundcloud');
