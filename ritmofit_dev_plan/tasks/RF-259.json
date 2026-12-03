@@ -10,9 +10,11 @@
   "acceptance": [
     "Jump back in and Recents do not show duplicate rows. Preserve the four-item cap and QA-title filtering for Jump back in.",
     "Every changed Classes control's accessible name includes its visible label.",
-    "Keyboard checks prove changed Classes navigation at desktop and phone widths."
+    "Keyboard checks prove changed Classes navigation at desktop and phone widths.",
+    "A Builder rename stays saved in the Classes list when a page read began before the rename.",
+    "An empty class opens with focus on Add a playlist when Builder retains focus. If the instructor tabs to Music while details load, the Builder leaves focus on Music."
   ],
-  "nextAction": "On the Neo, preserve a saved rename across an older library response and preserve keyboard focus when the user moves to Music while empty-class details are loading. Reproduce both cases, fix them and repeat independent review and exact-head CI before requesting merge approval.",
+  "nextAction": "Verify the race fixes on the Neo at desktop and phone widths, repeat independent review and exact-head CI, then request separate squash-merge approval for #851.",
   "blocker": null,
   "evidence": [
     {
@@ -175,6 +177,12 @@
       "kind": "observation",
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/851",
       "summary": "The owner approved both reproduced Dashboard findings for #851 and requested implementation in the successor session.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "Both new browser regressions failed as expected on 128863b3 on the Neo at 1440 and 390 pixels. The confirmed rename was absent and the stale title was visible after releasing the captured second list response. The Add a playlist control took focus from Music after releasing the held tracks request.",
       "checkedOn": "2026-12-03"
     }
   ],

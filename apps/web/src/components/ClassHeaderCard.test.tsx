@@ -794,7 +794,6 @@ describe('ClassHeaderCard builder focus', () => {
           note: 'Adds after your current 2 songs',
           noteId: 'playlist-append-note-test',
           onClick: onAddPlaylist,
-          buttonRef: { current: null as unknown as HTMLButtonElement },
         }}
       />,
     );

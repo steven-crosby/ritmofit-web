@@ -186,7 +186,7 @@ import {
 } from '../lib/onboarding-video.js';
 import { OnboardingVideoDialog } from './OnboardingVideoDialog.js';
 import { DestructiveErrorIcon } from './DestructiveErrorIcon.js';
-import { focusBuilderTarget, observeViewportLayout } from '../lib/viewport-layout.js';
+import { observeViewportLayout } from '../lib/viewport-layout.js';
 import { BuilderWorkspace } from './BuilderWorkspace.js';
 import { ClassesHome } from './ClassesHome.js';
 import { LibraryOrganizeControls, TagFilter } from './LibraryOrganize.js';
@@ -381,7 +381,7 @@ export function Dashboard({
   // pills persist even while a filter narrows the list to one tag.
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const activeTagRef = useRef<string | null>(null);
-  // Reads crossing a confirmed open timestamp write need a fresh page.
+  // Reads crossing a confirmed class update need a fresh page.
   const listRequest = useRef<{ cursor: string | null; tag?: string }>({ cursor: null });
   const account = useMemo(
     () => ({ active: true, revision: 0, opened: new Map<string, number>() }),
@@ -389,7 +389,6 @@ export function Dashboard({
   );
   const [knownTags, setKnownTags] = useState<string[]>([]);
   const [selected, setSelected] = useState<ClassWithAccess | null>(null);
-  const [newEmptyClassId, setNewEmptyClassId] = useState<string | null>(null);
   const [detail, dispatchDetail] = useReducer(classDetailReducer, initialClassDetailState);
   const detailRequestId = useRef(0);
   const liveRequestId = useRef(0);
@@ -409,7 +408,7 @@ export function Dashboard({
   const refreshRetryRef = useRef<HTMLButtonElement>(null);
   const restoreRefreshFocus = useRef(false);
   const workspaceRef = useRef<HTMLDivElement>(null);
-  const builderEntry = useRef<string | null>(null);
+  const builderEntry = useRef<{ classId: string; preferAddMusic: boolean } | null>(null);
   const libraryRef = useRef<ClassesHome>(null);
   const copyRequest = useRef<object | null>(null);
   const [copyBusy, setCopyBusy] = useState(false);
@@ -710,8 +709,8 @@ export function Dashboard({
     [loadDetail, noteClassOpened],
   );
 
-  const openFromLibrary = (cls: ClassWithAccess) => {
-    builderEntry.current = cls.id;
+  const openFromLibrary = (cls: ClassWithAccess, preferAddMusic = false) => {
+    builderEntry.current = { classId: cls.id, preferAddMusic };
     return openClass(cls);
   };
 
@@ -1043,6 +1042,8 @@ export function Dashboard({
   // caller's access level, which PATCH responses don't carry).
   const applyClassUpdate = useCallback(
     (updated: Class) => {
+      if (!account.active) return;
+      account.revision++;
       // A PATCH response carries only class metadata, so overlay it on the existing
       // list item to preserve the caller's access level AND the card aggregates
       // (track count / total runtime / art), which a metadata edit doesn't change.
@@ -1051,7 +1052,7 @@ export function Dashboard({
         prev && prev.id === updated.id ? { ...updated, accessLevel: prev.accessLevel } : prev,
       );
     },
-    [updateCard],
+    [account, updateCard],
   );
 
   // A deleted class closes its workspace (clearing the detail panes) and refreshes
@@ -1378,9 +1379,8 @@ export function Dashboard({
                 return;
               }
               flushSync(closeCreator);
-              if (cls.scaffoldRecipeId == null) setNewEmptyClassId(cls.id);
               void applyTagFilter(null);
-              void openFromLibrary({ ...cls, accessLevel: 'owner' });
+              void openFromLibrary({ ...cls, accessLevel: 'owner' }, cls.scaffoldRecipeId == null);
             }}
           />
         </Suspense>
@@ -1530,6 +1530,7 @@ export function Dashboard({
                 workspace={workspaceRef}
                 requested={builderEntry}
                 classId={selected.id}
+                ready={detail.classId === selected.id && detail.status === 'ready'}
               >
                 {detail.classId === selected.id && detail.status === 'ready' ? (
                   <ClassWorkspace
@@ -1559,8 +1560,6 @@ export function Dashboard({
                     onOpenSongsByMove={() => setSongsByMoveOpen(true)}
                     onOpenConnections={() => setConnectionsOpen(true)}
                     connectionRevision={connectionRevision}
-                    focusAddMusic={newEmptyClassId === selected.id}
-                    onFocusedAddMusic={() => setNewEmptyClassId(null)}
                     onBackToClasses={closeBuilder}
                     onRetryDetails={() => void loadDetail(selected.id)}
                   />
@@ -1758,14 +1757,12 @@ function BackToClassesButton({ onClick, entry }: { onClick: () => void; entry?: 
  * has songs. New songs append; this control does not stretch blocks.
  */
 function AddPlaylistControl({
-  buttonRef,
   expanded,
   note,
   noteId,
   onClick,
   prominent = false,
 }: {
-  buttonRef?: Ref<HTMLButtonElement>;
   expanded: boolean;
   note: string | null;
   noteId: string;
@@ -1775,7 +1772,7 @@ function AddPlaylistControl({
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <button
-        ref={buttonRef}
+        data-builder-empty-action={prominent ? '' : undefined}
         type="button"
         onClick={onClick}
         aria-expanded={expanded}
@@ -4664,8 +4661,6 @@ function ClassWorkspace({
   onOpenSongsByMove,
   onOpenConnections,
   connectionRevision,
-  focusAddMusic,
-  onFocusedAddMusic,
   onBackToClasses,
   onRetryDetails,
 }: {
@@ -4693,9 +4688,6 @@ function ClassWorkspace({
   onOpenConnections: () => void;
   /** Refresh picker connection truth after the recovery dialog changes it. */
   connectionRevision: number;
-  /** A newly created empty class should land on its first useful action. */
-  focusAddMusic: boolean;
-  onFocusedAddMusic: () => void;
   /** Return from the full-focus builder to the Classes library. */
   onBackToClasses: () => void;
   /** Reload the whole class after its details failed to load. */
@@ -4756,16 +4748,8 @@ function ClassWorkspace({
   const trackListRef = useRef<HTMLDivElement | null>(null);
   const trackSourceRef = useRef<HTMLElement | null>(null);
   const trackSourceToggleRef = useRef<HTMLButtonElement | null>(null);
-  const addPlaylistRef = useRef<HTMLButtonElement>(null);
   const manualEntryRef = useRef<HTMLDetailsElement | null>(null);
   const inspectorPlaceholderRef = useRef<HTMLDivElement | null>(null);
-  useLayoutEffect(() => {
-    if (!focusAddMusic || tracks.length !== 0) return;
-    const addPlaylist = addPlaylistRef.current;
-    if (!addPlaylist) return;
-    focusBuilderTarget(addPlaylist);
-    onFocusedAddMusic();
-  }, [focusAddMusic, tracks.length, onFocusedAddMusic, playlistInEmptyState, playlistInHeader]);
   const [pendingRowFocus, setPendingRowFocus] = useState<string | 'placeholder' | null>(null);
   useLayoutEffect(() => {
     if (pendingRowFocus === null) return;
@@ -4974,7 +4958,6 @@ function ClassWorkspace({
         note: playlistAppendNote,
         noteId: playlistAppendNoteId,
         onClick: () => openClassMusic('playlist'),
-        buttonRef: addPlaylistRef,
       }
     : null;
 
@@ -5372,7 +5355,6 @@ export function ClassHeaderCard({
     note: string | null;
     noteId: string;
     onClick: () => void;
-    buttonRef: Ref<HTMLButtonElement>;
   } | null;
   /** The run payload or the plan blocks failed to load, so readiness is unknown. */
   detailsFailed?: boolean;
@@ -5566,7 +5548,6 @@ export function ClassHeaderCard({
         <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:shrink-0 sm:items-end">
           {addPlaylist && (
             <AddPlaylistControl
-              buttonRef={addPlaylist.buttonRef}
               expanded={addPlaylist.expanded}
               note={addPlaylist.note}
               noteId={addPlaylist.noteId}

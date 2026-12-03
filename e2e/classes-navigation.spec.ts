@@ -1509,6 +1509,86 @@ for (const scenario of ['copy', 'open', 'failed open'] as const) {
   });
 }
 
+test('an older library page cannot replace a saved Builder rename', async ({ page }) => {
+  await seedActionLibrary(page);
+  const duplicate = page.getByRole('button', { name: 'More actions — Zebra', exact: true });
+  await expect(duplicate).toBeVisible();
+  const original = 'Copy of Zebra';
+  const renamed = 'Renamed ride';
+  let releaseFirst!: () => void;
+  let releaseStale!: () => void;
+  let reads = 0;
+  await page.route('**/api/v1/classes?limit=*', async (route) => {
+    const read = ++reads;
+    if (read > 2) return route.continue();
+    const snapshot = await route.fetch();
+    expect(await snapshot.json()).toEqual(
+      expect.arrayContaining([expect.objectContaining({ title: original })]),
+    );
+    await new Promise<void>((resolve) => {
+      if (read === 1) releaseFirst = resolve;
+      else releaseStale = resolve;
+    });
+    await route.fulfill({ response: snapshot });
+  });
+  const opened = page.waitForResponse((response) => response.url().endsWith('/opened'));
+  await duplicate.click();
+  await page.getByRole('button', { name: 'Duplicate — Zebra', exact: true }).click();
+  expect((await opened).ok()).toBe(true);
+  await expect(page.getByRole('heading', { name: original, exact: true })).toBeVisible();
+  await expect.poll(() => typeof releaseFirst).toBe('function');
+  releaseFirst();
+  // The retry starts once the page loader has observed the confirmed open write.
+  // This second page is the one that crosses the subsequent rename.
+  await expect.poll(() => typeof releaseStale).toBe('function');
+  await page.getByText('Class details', { exact: true }).click();
+  await page.getByRole('button', { name: 'Rename class', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Class name' }).fill(renamed);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('heading', { name: renamed, exact: true })).toBeVisible();
+  const stale = page.waitForResponse((response) =>
+    response.url().includes('/api/v1/classes?limit='),
+  );
+  releaseStale();
+  await (await stale).finished();
+  await page.getByRole('button', { name: 'Back to Classes', exact: true }).click();
+  await expect(
+    classButton(page.getByRole('region', { name: 'Jump back in' }), renamed),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: original + ' ' + CYCLE_METADATA })).toHaveCount(0);
+  await page.screenshot({ path: `.state/shots/${test.info().project.name}-rf-259-renamed.png` });
+});
+
+test('choosing Music focus while a new empty class loads keeps it on Music', async ({ page }) => {
+  await seedActionLibrary(page);
+  let release!: () => void;
+  await page.route('**/api/v1/classes/*/tracks', async (route) => {
+    await new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await route.continue();
+  });
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
+  await page.getByRole('button', { name: 'New class', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Create a class' });
+  await dialog.getByPlaceholder('Saturday ride').fill('Empty ride');
+  await dialog.getByRole('button', { name: 'Cycle', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Create empty class', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => typeof release).toBe('function');
+  await expect(page.getByRole('button', { name: 'Back to Classes', exact: true })).toBeFocused();
+  const music = page.getByRole('navigation').getByRole('button', { name: 'Music', exact: true });
+  await tabTo(page, music, 'Shift+Tab');
+  await page.screenshot({ path: `.state/shots/${test.info().project.name}-rf-259-loading.png` });
+  release();
+  await expect(page.getByRole('button', { name: 'Add a playlist', exact: true })).toBeVisible();
+  await expect(music).toBeFocused();
+  await page.screenshot({ path: `.state/shots/${test.info().project.name}-rf-259-ready.png` });
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Your library' })).toBeVisible();
+  await expect(music).toBeFocused();
+});
+
 test('saving a class by keyboard focuses its Builder destination', async ({ page }) => {
   await seedActionLibrary(page);
   const create = page.getByRole('button', { name: 'Create', exact: true });
