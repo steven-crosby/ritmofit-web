@@ -18,7 +18,7 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| [RF-259](tasks/RF-259.json) Remove duplicate Classes navigation and align accessible names | P2 / task | parent RF-142 | December 3 Codex batch, fix/rf-259-classes-navigation-accessibility. Start an isolated builder in the qualified ritmofit-web Cloud environment from this draft branch. Scope: apps/web/src/components/ClassesHome*.tsx, apps/web/src/lib/library-shell*.ts, and a dedicated Classes browser spec if needed. Exclude Dashboard.tsx, shared browser specs, Music and Account. Leave the Classes document title pending if it needs Dashboard.tsx. | none |
+| [RF-259](tasks/RF-259.json) Remove duplicate Classes navigation and align accessible names | P2 / task | parent RF-142 | December 3 Codex batch, fix/rf-259-classes-navigation-accessibility. Start an isolated builder in the qualified ritmofit-web Cloud environment from this draft branch. Scope: apps/web/src/components/ClassesHome*.tsx, apps/web/src/lib/library-shell*.ts, and a dedicated Classes browser spec if needed. Exclude Dashboard.tsx, shared browser specs, Music and Account. Leave the Classes document title pending if it needs Dashboard.tsx. | checked 2026-12-03 |
 
 ## Blocked / waiting
 

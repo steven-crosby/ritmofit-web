@@ -14,7 +14,14 @@
   ],
   "nextAction": "December 3 Codex batch, fix/rf-259-classes-navigation-accessibility. Start an isolated builder in the qualified ritmofit-web Cloud environment from this draft branch. Scope: apps/web/src/components/ClassesHome*.tsx, apps/web/src/lib/library-shell*.ts, and a dedicated Classes browser spec if needed. Exclude Dashboard.tsx, shared browser specs, Music and Account. Leave the Classes document title pending if it needs Dashboard.tsx.",
   "blocker": null,
-  "evidence": [],
+  "evidence": [
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/851",
+      "summary": "Approved web batch scope and verified draft claim.",
+      "checkedOn": "2026-12-03"
+    }
+  ],
   "resolution": null,
   "followUps": []
 }
