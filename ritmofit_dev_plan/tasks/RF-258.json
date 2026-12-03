@@ -14,7 +14,7 @@
     "A new intentional import can add duplicate occurrences where the instructor authored them.",
     "After a permanent provider 404, the instructor can open a fresh preview and change the selection once any uncertain commit has been reconciled."
   ],
-  "nextAction": "The two RF pipeline fix rounds completed. Keep PR #850 in draft until continuation is authorized. Preserve acknowledged receipt history until current membership is confirmed, including across more than one dismissed picker. Add regressions for immediate resubmission before refresh and two successive late successes, then rerun focused and full checks.",
+  "nextAction": "The two RF pipeline fix rounds completed. Keep PR #850 in draft until continuation is authorized. Preserve acknowledged receipt history until current membership is confirmed, including across more than one dismissed picker. Add regressions for immediate resubmission before refresh and two successive late successes, and reconcile retained placements when the instructor deletes them, then rerun focused and full checks.",
   "blocker": null,
   "evidence": [
     {
@@ -50,7 +50,7 @@
     {
       "kind": "observation",
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/850",
-      "summary": "Fresh review of be41d09b traced automatic duplication after a successful receipt replay while class refresh is pending, and automatic preselection of a committed song after two dismissed imports. Both remain open after the second fix round.",
+      "summary": "Fresh reviews of be41d09b reproduced an automatic duplicate while class refresh is pending, loss of earlier completion history after successive dismissed imports, and retained receipts marking a deleted placement as still present. These remain open after the second fix round.",
       "checkedOn": "2026-12-03"
     }
   ],
