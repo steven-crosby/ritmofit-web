@@ -18,7 +18,7 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| [RF-257](tasks/RF-257.json) Match the requested recording before attaching a provider ID | P2 / task | parent RF-115 | December 3 Codex batch, fix/rf-257-recording-match-attach. Start an isolated builder in the qualified ritmofit-web Cloud environment from this draft branch. Scope: apps/api/src/lib/same-song*, apps/api/src/lib/resolve-provider*, apps/api/src/lib/track-import*, apps/api/src/routes/tracks* only if needed, and focused matching or attach tests. Recheck C-21/C-23 in docs/audits/codex-code-audit-2026-10-27-4e0b150/lanes/provider-music.md and the relevant cases from repro/c-followup-repro.patch before coding. Preserve the API contract. Exclude provider playback and URL-import retry changes. | none |
+| [RF-257](tasks/RF-257.json) Match the requested recording before attaching a provider ID | P2 / task | parent RF-115 | December 3 Codex batch, fix/rf-257-recording-match-attach. Start an isolated builder in the qualified ritmofit-web Cloud environment from this draft branch. Scope: apps/api/src/lib/same-song*, apps/api/src/lib/resolve-provider*, apps/api/src/lib/track-import*, apps/api/src/routes/tracks* only if needed, and focused matching or attach tests. Recheck C-21/C-23 in docs/audits/codex-code-audit-2026-10-27-4e0b150/lanes/provider-music.md and the relevant cases from repro/c-followup-repro.patch before coding. Preserve the API contract. Exclude provider playback and URL-import retry changes. | checked 2026-12-03 |
 
 ## Blocked / waiting
 
