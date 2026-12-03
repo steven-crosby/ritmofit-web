@@ -3,7 +3,7 @@
   "id": "RF-258",
   "title": "Retry URL imports without duplicating committed tracks",
   "kind": "task",
-  "status": "done",
+  "status": "review",
   "priority": "P2",
   "parent": "RF-115",
   "dependsOn": [],
@@ -15,7 +15,7 @@
     "After a permanent provider 404, the instructor can open a fresh preview and change the selection once any uncertain commit has been reconciled.",
     "The song picker uses current class membership across successive dismissed writes and allows selecting a deliberately deleted song again."
   ],
-  "nextAction": null,
+  "nextAction": "Fix legacy SoundCloud placement equivalence across editors, receipt updates after a deletion or class reopen, and picker loading when session storage is unavailable. Verify dismissal during an in-flight commit with a deterministic browser check, then repeat independent review.",
   "blocker": null,
   "evidence": [
     {
@@ -83,8 +83,14 @@
       "ref": "e2e/playlist-url-retry.spec.ts",
       "summary": "Ten Chromium cases passed at 1440 and 390 with a local Worker, fresh D1 and fixtures. Two distinct URLs with the same song raced to write the empty class. The losing write returned 409, selection opened with the song unchecked, and exactly one placement remained. A late acknowledgement refreshed the closed Builder. On a twelve-song class, moving focus during chunk loading kept it on the chosen control, and opening from the header scrolled the focused provider into view. The web build measured 173.26 kB gzip against 180 kB.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/47192203606",
+      "summary": "Full CI passed on 42ad8a6d. Independent correctness and acceptance reviews identified outstanding duplicate detection and Builder refresh defects; correctness review also found blocked storage could prevent picker loading.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": "URL imports replay uncertain writes exactly and check the selected recordings against the guarded class placements before adding more. The instructor can review unresolved songs and select intentional repeats. Dismissed successful writes refresh the active Builder, and opening the picker by keyboard reveals the focused control.",
+  "resolution": null,
   "followUps": []
 }
