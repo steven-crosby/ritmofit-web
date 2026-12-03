@@ -536,9 +536,9 @@ function LibraryShell({
           <div className="mt-4">
             <button
               type="button"
-              className="min-h-11 rounded-control border border-interactive px-4 font-ui text-sm text-interactive disabled:opacity-40 rf-focus-ring"
-              onClick={onLoadMore}
-              disabled={loadingMore}
+              className="min-h-11 rounded-control border border-interactive px-4 font-ui text-sm text-interactive aria-disabled:opacity-40 rf-focus-ring"
+              onClick={loadingMore ? undefined : onLoadMore}
+              aria-disabled={loadingMore}
             >
               {loadingMore ? 'Loading…' : 'Load more classes'}
             </button>

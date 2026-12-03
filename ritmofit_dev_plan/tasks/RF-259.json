@@ -104,6 +104,12 @@
       "ref": "e2e/classes-navigation.spec.ts",
       "summary": "Both Delete cancellation and Rehearsal dismissal lost the class menu trigger after a delayed Load more moved its class from Jump back in to Recents on d0be3251. Browser regression checks locate the moved row before dismissing the dialog and verify focus returns to its live trigger. Explicitly resetting an empty search returns focus to Search classes.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "Keyboard pagination on an isolated 31-class library retained focus and suppressed repeat Enter and Space during a delayed request. After HTTP 503 the same control supported keyboard retry. Completing the final page focused Recents while a deliberate move to Search classes was preserved. The previous head lost retry focus in phone Chromium.",
+      "checkedOn": "2026-12-03"
     }
   ],
   "resolution": "Classes keeps each class in one shelf, preserves the Jump back in cap and QA filter, and includes visible text in control names. Toolbars scroll with the page when space is short. Keyboard and pointer menu actions work through mixed input and class deletion. When a library update removes the focused control, the resulting shelf, loading or recovery view receives focus. Surviving controls retain focus.",

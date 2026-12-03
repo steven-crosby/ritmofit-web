@@ -715,3 +715,59 @@ for (const action of ['Delete', 'Rehearsal view']) {
     await expect(moved).toBeFocused();
   });
 }
+
+test('keyboard pagination preserves focus during failure, retry and final page', async ({
+  page,
+}, info) => {
+  await expect(
+    await page.request.post('/api/auth/sign-up/email', {
+      data: {
+        name: 'Pagination tester',
+        email: `e2e+keyboard-page-${randomUUID()}@example.test`,
+        password: 'e2e-pass-1234',
+      },
+    }),
+  ).toBeOK();
+  for (let i = 0; i < 31; i++) {
+    await expect(
+      await page.request.post('/api/v1/classes', {
+        data: { title: `Page ride ${i}`, mode: 'empty', template: 'cycle' },
+      }),
+    ).toBeOK();
+  }
+  let requests = 0;
+  let release!: () => void;
+  await page.route('**/api/v1/classes?*cursor=*', async (route) => {
+    const attempt = ++requests;
+    await new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    if (attempt === 1) await route.fulfill({ status: 503 });
+    else await route.continue();
+  });
+  await page.goto('/');
+  const more = page.getByRole('button', { name: 'Load more classes' });
+  const pending = page.getByRole('button', { name: 'Loading…', exact: true });
+  await more.focus();
+  for (const attempt of [1, 2]) {
+    await page.keyboard.press('Enter');
+    await expect.poll(() => requests).toBe(attempt);
+    await expect(pending).toBeFocused();
+    await expect(pending).toBeDisabled();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Space');
+    if (attempt === 2 && info.project.name === 'phone-390') {
+      await page.getByRole('searchbox', { name: 'Search classes' }).focus();
+    }
+    release();
+    if (attempt === 1) await expect(more).toBeFocused();
+  }
+  await expect(page.getByRole('button', { name: /^Page ride 0 Cycle/ })).toBeVisible();
+  await expect(pending).toHaveCount(0);
+  const target =
+    info.project.name === 'phone-390'
+      ? page.getByRole('searchbox', { name: 'Search classes' })
+      : page.getByRole('heading', { name: 'Recents' });
+  await expect(target).toBeFocused();
+  expect(requests).toBe(2);
+});
