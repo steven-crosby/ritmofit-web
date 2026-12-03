@@ -3,7 +3,7 @@
   "id": "RF-257",
   "title": "Match the requested recording before attaching a provider ID",
   "kind": "task",
-  "status": "done",
+  "status": "review",
   "priority": "P2",
   "parent": "RF-115",
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "An ambiguous candidate list requires explicit confirmation before attaching an ambiguous recording.",
     "Legacy numeric and URN SoundCloud IDs are handled consistently at the resolver and attach entry points without overwriting an existing ID or silently linking a wrong recording."
   ],
-  "nextAction": null,
+  "nextAction": "Parked after two review fix rounds at product head e7272a3071fc69fba53b3766389e7e2a1dcead88. Resume after an owner decision on another fix round. Keep nested recording words and literal leading title text in the comparison, require complete artist evidence regardless of enclosure script, and distinguish exact title precedence from alias spelling. Add the review fixtures and rerun independent checks and CI on the next head.",
   "blocker": null,
   "evidence": [
     {
@@ -176,8 +176,20 @@
       "ref": "apps/api/src/lib/same-song.test.ts",
       "summary": "The second independent pass found false artist evidence from a fragment of a billed act or a nested recording annotation. Exact leading feature words and equivalent dashed, bracketed, and remastered credits also needed coverage. The Neo matcher and resolver suites passed all 258 tests after these corrections.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/849",
+      "summary": "Fresh reviews of e7272a30 reproduced wrong automatic matches with a nested karaoke annotation and artist evidence in a non-ASCII enclosure. They also found matching regressions involving literal title markers, complete artist billing with alternative punctuation, spacing at an equivalent credit enclosure, and exact title priority after artist accent normalization. Kept For review with no merge request.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
+      "summary": "Independent Neo verification of e7272a30 passed 939 API and 30 music unit cases, 46 mounted SoundCloud cases, 13 bidirectional probes and the static checks. Broader browser verification was stopped after the review reproduced a wrong attachment.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": "The resolver and importer share a recording matcher that prefers exact titles and requires explicit artist evidence for the whole billing before dropping a feature name. A fragment of a billed act or a nested recording annotation cannot establish a guest. Equivalent feature spellings and anchored remasters preserve the full credit. Uncertain results require confirmation or create a separate import, with existing SoundCloud alias protection.",
+  "resolution": null,
   "followUps": []
 }
