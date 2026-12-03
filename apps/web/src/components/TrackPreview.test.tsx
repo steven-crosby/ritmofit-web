@@ -330,6 +330,74 @@ const searchedRecording = {
 };
 
 describe('TrackPreview candidate confirmation', () => {
+  const secondEntry = {
+    ...noRefEntry,
+    classTrackId: '00000000-0000-4000-8000-000000000303',
+    track: { ...noRefEntry.track, id: '00000000-0000-4000-8000-000000000304' },
+  };
+
+  it('discards candidates when an identically named track replaces the searched track', async () => {
+    vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection('streaming')]);
+    vi.mocked(api.resolveTrackProvider).mockResolvedValue({
+      resolved: false,
+      candidates: [resolveCandidate],
+      recording: searchedRecording,
+    });
+    const { rerender } = render(<TrackPreview entry={noRefEntry} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Find on Spotify/i }));
+    const choice = await screen.findByRole('button', { name: /Manual Climb — Studio Notes/ });
+
+    rerender(<TrackPreview entry={secondEntry} />);
+    expect(choice.isConnected).toBe(false);
+    expect(screen.queryByRole('button', { name: /Manual Climb — Studio Notes/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Find on Spotify/i }));
+    expect(api.resolveTrackProvider).toHaveBeenLastCalledWith(secondEntry.track.id, ['spotify']);
+    expect(api.attachTrackProviderId).not.toHaveBeenCalled();
+    await screen.findByRole('button', { name: /Manual Climb — Studio Notes/ });
+  });
+
+  it('ignores a late resolved ref after a different track takes the same placement', async () => {
+    vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection('streaming')]);
+    let finish!: (result: Awaited<ReturnType<typeof api.resolveTrackProvider>>) => void;
+    vi.mocked(api.resolveTrackProvider).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const { rerender } = render(<TrackPreview entry={noRefEntry} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Find on Spotify/i }));
+    rerender(<TrackPreview entry={{ ...secondEntry, classTrackId: noRefEntry.classTrackId }} />);
+    await act(async () =>
+      finish({
+        resolved: true,
+        provider: 'spotify',
+        track: {
+          ...baseTrack,
+          ownerUserId: 'user-1',
+          isrc: null,
+          displayBpm: null,
+          createdAt: 1,
+          updatedAt: 1,
+          providerIds: [
+            {
+              id: 'stored-ref',
+              trackId: noRefEntry.track.id,
+              provider: 'spotify',
+              providerTrackId: 'spotify-ref',
+              providerUri: 'spotify:track:stored',
+              createdAt: 1,
+              updatedAt: 1,
+            },
+          ],
+        },
+      }),
+    );
+    expect(screen.getByRole('button', { name: /Find on Spotify/i })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Play preview on Spotify' })).toBeNull();
+    expect(api.attachTrackProviderId).not.toHaveBeenCalled();
+  });
+
   it('offers another search if the recording changed during the catalog request', async () => {
     vi.mocked(api.listConnections).mockResolvedValue([
       spotifyConnection('user-library-read streaming'),

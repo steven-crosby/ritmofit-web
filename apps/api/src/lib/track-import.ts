@@ -127,10 +127,12 @@ export async function registerTrackProviderId(
     .returning();
   if (inserted) return inserted;
 
-  const track = await db.select({ id: tracks.id }).from(tracks).where(eligibleTrack).get();
-  if (!track) return null;
-
-  const refs = await equivalentRefs.all();
+  // Observe recording eligibility and any racing alias in one D1 snapshot.
+  const [eligible, refs] = await db.batch([
+    db.select({ id: tracks.id }).from(tracks).where(eligibleTrack),
+    equivalentRefs,
+  ]);
+  if (!eligible.length) return null;
   if (recording) {
     // The recording may have gained a different ID from this provider.
     // An import can still create a fresh track for the unregistered ID.

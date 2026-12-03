@@ -37,6 +37,10 @@ describe('normalizeForMatch', () => {
     'Levels (feat. Mixwell & The Editors)',
     'Levels [ft. Mixwell,The Editors]',
     'Levels (featuring M.I.A. + DJ Stereohead)',
+    'Levels (feat.Guest)',
+    'Levels (feat. Clive & Olive)',
+    'Levels [2011 Remaster Version]',
+    'Levels - feat.Guest - Digitally Remastered Version 2011',
   ])('drops safe featured credits and remasters from %s', (title) => {
     expect(normalizeForMatch(title)).toBe('levels');
   });
@@ -157,6 +161,13 @@ describe('findSameSongMatch', () => {
     'Levels [ft. Guest,R.a.d.i.o.E.d.i.t]',
     'Levels (feat. Guest, ExtendedClubMix)',
     'Levels (feat. Guest, LiveVersion)',
+    'Levels (feat. Guest,ClubMixRadioEdit)',
+    'Levels (feat. Guest, ExtendedClubMixRemastered)',
+    'Levels (feat. Guest, VIPClubMix)',
+    'Levels (feat. Guest, 2021ClubMixDemo)',
+    'Levels (feat. Guest, extendedclubmix2021)',
+    'Levels (feat. Guest, Radio.Edit.Clean)',
+    'Levels [ft. Guest, vipclubmix] - 2011 Remaster Version',
     'Levels (feat. Guest, AcousticMix)',
     'Levels (feat. Guest, InstrumentalVersion)',
     'Levels [ft. Guest + RadioEdit]',

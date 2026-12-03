@@ -3,7 +3,7 @@
   "id": "RF-257",
   "title": "Match the requested recording before attaching a provider ID",
   "kind": "task",
-  "status": "review",
+  "status": "done",
   "priority": "P2",
   "parent": "RF-115",
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "An ambiguous candidate list requires explicit confirmation before attaching an ambiguous recording.",
     "Legacy numeric and URN SoundCloud IDs are handled consistently at the resolver and attach entry points without overwriting an existing ID or silently linking a wrong recording."
   ],
-  "nextAction": "The separately authorized additional round is complete. Keep #849 in draft. Bind lookup and confirmation to the searched track ID across preview changes. Preserve compact recording variants such as VIPClubMix and combined qualifier strings without treating ordinary feat.Guest and Remaster Version suffixes as distinct recordings. Repeat focused and full exact-head checks.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -68,8 +68,26 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/849",
       "summary": "Fresh reviews of c580ef28 reproduced a wrong automatic match for compact variant labels, a candidate from track A being submitted after changing to track B with identical metadata, and safe feature/remaster spellings that no longer receive automatic matching. The added recording snapshot checks current metadata but does not bind preview state to the searched track ID.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/src/lib/same-song.test.ts",
+      "summary": "85 matcher and resolver tests passed, including compact and stacked mixed-feature labels, safe feat.Guest and Remaster Version suffixes, and exact-recording precedence.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/TrackPreview.test.tsx",
+      "summary": "28 preview tests passed, including changing to a different library track with identical recording metadata and completing an old request after a replacement at the same placement.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
+      "summary": "20 Worker/D1 cases passed after grouping the competing alias and recording-eligibility reads into one D1 snapshot.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": null,
+  "resolution": "Recording matching retains version labels during import and catalog lookup. Ambiguous web results require confirmation on the searched track, checked against its recording snapshot. SoundCloud aliases resolve to the existing stored ref.",
   "followUps": []
 }

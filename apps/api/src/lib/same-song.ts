@@ -38,12 +38,19 @@ export interface MatchCandidate {
 export const DURATION_TOLERANCE_MS = 4000;
 
 const MATCH_PUNCTUATION = /[^\p{L}\p{M}\p{N}]+/gu;
+// A feature credit may contain several names, including names like Mixwell and
+// The Editors. A recording term on its own or at the END of a compact word
+// (VIPClubMix, ClubMixRadioEdit, ClubMixRemastered) is ambiguous: keep it.
 const RECORDING_QUALIFIER =
-  /\b(?:a ?capp?ella|instrumental|karaoke|live|acoustic|mix|remix|edit|version|demo|mono|stereo)\b/;
-// Preserve compact labels, including stacked modifiers such as ExtendedClubMix,
-// without treating substrings in names such as Mixwell as recording qualifiers.
-const COMPOUND_RECORDING_QUALIFIER =
-  /\b(?:(?:acoustic|album|club|dance|demo|dub|extended|instrumental|karaoke|live|mono|original|radio|stereo|studio|vocal)+(?:mix|remix|edit|version)|acapp?ella)\b/;
+  /\b(?:a ?capp?ella|instrumental|karaoke|acoustic|demo|live|mono|stereo|cover|session|bootleg|rework|reprise|sped up|slowed(?: down)?)\b|(?:mix|edit|version|remaster(?:ed)?)\b/;
+// A station, year or other suffix can follow the label ("ClubMix2021").
+// Two adjacent production terms are a stronger signal than an artist-name prefix.
+const COMPACT_VARIANT =
+  /(?:album|club|dance|dub|extended|original|radio|studio|vip|vocal)(?:edit|mix|version)|(?:edit|mix)(?:acoustic|clean|dub|edit|extended|instrumental|live|mix|radio|remaster|version)|spedup|slowedreverb/;
+const REMASTER_ANNOTATION =
+  /^(?:\d{4}\s+)?(?:digital(?:ly)?\s+)?remaster(?:ed)?(?:\s+version)?(?:\s+\d{4})?$/;
+const FEATURE_CREDIT =
+  /^(?:featuring|feat|ft)(?:\.\s*|\s+)([\p{L}\p{N}][\p{L}\p{M}\p{N}\s.,&+’'_-]*)$/u;
 
 /**
  * The existing song key groups cosmetic and version labels into the same
@@ -60,37 +67,40 @@ export function makeMatchKey(title: string, artist: string): string {
  * Club Mix, etc.) and letters and marks from scripts other than Latin.
  */
 export function normalizeForMatch(raw: string): string {
-  return (
-    raw
-      .normalize('NFKD')
-      .replace(/(\p{Script=Latin})\p{M}+/gu, '$1')
-      .toLowerCase()
-      .normalize('NFC')
-      .replace(/\(([^()]*)\)|\[([^\][]*)\]/g, (group, parens?: string, brackets?: string) =>
-        isMatchAnnotation((parens ?? brackets ?? '').trim()) ? ' ' : group,
-      )
-      // Only the final segment can be an annotation. Earlier dashes can be
-      // part of the title (e.g. "A - B - 2004 Remaster").
-      .replace(/\s[-–—]\s((?:(?!\s[-–—]\s).)*)$/, (tail, annotation: string) =>
-        isMatchAnnotation(annotation.trim()) ? ' ' : tail,
-      )
-      .replace(/(?<![\p{L}\p{M}\p{N}])(?:featuring|feat|ft)\.?(?=\s+[\p{L}\p{N}])/gu, ' ')
-      .replace(MATCH_PUNCTUATION, ' ')
-      .trim()
-      .replace(/\s+/g, ' ')
+  const folded = raw
+    .normalize('NFKD')
+    .replace(/(\p{Script=Latin})\p{M}+/gu, '$1')
+    .toLowerCase()
+    .normalize('NFC');
+  const withoutCredits = folded.replace(
+    /\(([^()]*)\)|\[([^\][]*)\]/g,
+    (group, parens?: string, brackets?: string) =>
+      isMatchAnnotation((parens ?? brackets ?? '').trim()) ? ' ' : group,
   );
+  // Strip only consecutive cosmetic suffixes; preserve title segments and
+  // variant labels to the left (e.g. "A - B - Live - 2004 Remaster").
+  const segments = withoutCredits.trim().split(/\s[-–—]\s/);
+  while (segments.length > 1 && isMatchAnnotation(segments[segments.length - 1]!.trim())) {
+    segments.pop();
+  }
+  return segments
+    .join(' - ')
+    .replace(/(?<![\p{L}\p{M}\p{N}])(?:featuring|feat|ft)\.?(?=\s+[\p{L}\p{N}])/gu, ' ')
+    .replace(MATCH_PUNCTUATION, ' ')
+    .trim()
+    .replace(/\s+/g, ' ');
 }
 
 function isMatchAnnotation(text: string): boolean {
-  const words = text.replace(MATCH_PUNCTUATION, ' ');
-  const compactWords = text.replace(/[._-]+/g, '').replace(MATCH_PUNCTUATION, ' ');
+  if (REMASTER_ANNOTATION.test(text)) return true;
+  const credit = FEATURE_CREDIT.exec(text)?.[1];
+  if (!credit || /\s[-–—]\s/.test(credit)) return false;
+  const words = credit.replace(MATCH_PUNCTUATION, ' ');
+  const compactWords = credit.replace(/[._-]+/g, '').replace(MATCH_PUNCTUATION, ' ');
   return (
-    (/^(?:featuring|feat|ft)\.?\s+[\p{L}\p{N}]/u.test(text) &&
-      !/[()[\]/]|\s[-–—]\s/.test(text) &&
-      !RECORDING_QUALIFIER.test(words) &&
-      !COMPOUND_RECORDING_QUALIFIER.test(words) &&
-      !COMPOUND_RECORDING_QUALIFIER.test(compactWords)) ||
-    /^(?:\d{4}\s+)?(?:digital(?:ly)?\s+)?remaster(?:ed)?(?:\s+\d{4})?$/.test(text)
+    !RECORDING_QUALIFIER.test(words) &&
+    !RECORDING_QUALIFIER.test(compactWords) &&
+    !COMPACT_VARIANT.test(compactWords)
   );
 }
 
