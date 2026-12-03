@@ -205,7 +205,7 @@ export function TrackSearch({
   requestedModeKey = 0,
   existingProviderTrackKeys = EMPTY_PROVIDER_TRACK_KEYS,
   pickerRef,
-  onDetachedCommit,
+  onPlaylistImportRefresh,
 }: {
   classId: string;
   planBlockId?: string | null;
@@ -230,7 +230,7 @@ export function TrackSearch({
    * Empty when playback details are unavailable — no extra fetch.
    */
   existingProviderTrackKeys?: ReadonlySet<string>;
-  onDetachedCommit?: () => void;
+  onPlaylistImportRefresh?: () => void;
   pickerRef?: (panel: HTMLDivElement | null) => void;
 }) {
   const [provider, setProvider] = useState<Provider>(DEFAULT_PROVIDER);
@@ -807,12 +807,13 @@ export function TrackSearch({
           const placementsChanged = session.entries.some(
             (entry) => entry.added !== previouslyAdded.has(entry.id),
           );
-          if (isCurrent()) {
-            if (error && placementsChanged) onAdded();
-          } else if (!error || placementsChanged || session.pending) {
-            // The write may have landed even when its response was lost. Refresh
-            // the Builder without clearing the receipt needed for an exact replay.
-            onDetachedCommit?.();
+          const attached = isCurrent();
+          if (session.pending || (!attached && (!error || placementsChanged))) {
+            // Reconcile uncertain and dismissed writes without clearing the
+            // receipt or announcing an unconfirmed placement as added.
+            onPlaylistImportRefresh?.();
+          } else if (attached && error && placementsChanged) {
+            onAdded();
           }
           if (membershipChanged && isCurrent() && revision === playlistUrlRevision.current) {
             // The write was definitively refused. Offer the unresolved selection

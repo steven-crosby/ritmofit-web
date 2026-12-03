@@ -14,11 +14,13 @@
     "A new intentional import can add duplicate occurrences where the instructor authored them.",
     "After a permanent provider 404, the instructor can open a fresh preview and change the selection once any uncertain commit has been reconciled.",
     "The song picker uses current class membership across successive dismissed writes and allows selecting a deliberately deleted song again.",
-    "SoundCloud numeric IDs and their equivalent track URNs identify the same class membership for preview, confirmation, and the final write guard.",
+    "SoundCloud numeric IDs and equivalent track URNs identify the same class membership for preview, confirmation, and the final write guard. Apple Music and Spotify use their exact provider IDs in the same guard.",
     "A partial retry updates Builder when a committed placement replaces a deleted one without changing the count. A write that finishes after dismissal updates the same class if it was reopened.",
     "The Builder music picker loads when browser policy blocks access to session storage.",
     "If a write commits but the response is lost after dismissal, the reopened Builder refreshes and retry replays the original operation.",
-    "Authentication and access failures before receipt lookup leave an uncertain operation available for exact retry. Reconciliation never recreates a placement deliberately deleted after the original write."
+    "Authentication and access failures before receipt lookup leave an uncertain operation available for exact retry. Reconciliation never recreates a placement deliberately deleted after the original write.",
+    "An exact retry still gets its receipt if the original operation commits while the retry is reading. A receipt saved by a Worker without duplicateGuard can be replayed with the same placement request and optional guard.",
+    "If Music interrupts an in-place import refresh, Back reopens Builder with current class details."
   ],
   "nextAction": null,
   "blocker": null,
@@ -130,8 +132,14 @@
       "ref": "apps/api/test/ordered-class-import.integration.test.ts",
       "summary": "All 14 mounted Worker and D1 cases passed on the Neo. A second editor attached a legacy SoundCloud numeric reference after the ordered-import handler had read class membership. The transaction refused the equivalent URN, preserved the original placements, and left no receipt. Explicitly confirming the existing placement allowed the duplicate and replay returned the same receipt.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/TrackSearch.test.tsx",
+      "summary": "All 188 focused Neo cases passed after the second review round. The attached picker refreshes after an uncertain commit without reporting an addition or discarding the receipt. The client sends existing-placement confirmation with the provider identity and excludes unconfirmed occurrences.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": "The Builder uses equivalent SoundCloud IDs for duplicate checks, including references attached during the write. It refreshes the current class after partial or delayed imports and retains uncertain receipts through reauthentication. The picker loads when session storage is inaccessible.",
+  "resolution": "Builder uses current provider membership for duplicate checks, including references attached during the write. It refreshes after partial or delayed imports and preserves receipt replay through reauthentication, overlapping requests, and releases of the optional guard. The picker loads when session storage is inaccessible.",
   "followUps": []
 }

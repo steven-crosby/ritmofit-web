@@ -4891,7 +4891,15 @@
                 "duplicateGuard": {
                   "type": "object",
                   "properties": {
-                    "soundcloudTrackId": {
+                    "provider": {
+                      "type": "string",
+                      "enum": [
+                        "spotify",
+                        "apple_music",
+                        "soundcloud"
+                      ]
+                    },
+                    "providerTrackId": {
                       "type": "string",
                       "minLength": 1
                     },
@@ -4905,7 +4913,8 @@
                     }
                   },
                   "required": [
-                    "soundcloudTrackId",
+                    "provider",
+                    "providerTrackId",
                     "allowedPlacementIds"
                   ],
                   "additionalProperties": false

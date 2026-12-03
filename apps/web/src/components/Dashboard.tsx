@@ -289,7 +289,7 @@ function LoadingScreen() {
 }
 
 type DetailWorkspaceOwner = { classId: string; session: object };
-type DetailRefreshOrigin = 'mutation' | 'live-return';
+type DetailRefreshOrigin = 'mutation' | 'live-return' | 'playlist-import';
 
 export function Dashboard({
   userId,
@@ -358,6 +358,7 @@ export function Dashboard({
   // Live must still reconcile legitimate writes from the suspended session.
   const detailWorkspace = useRef<DetailWorkspaceOwner | null>(null);
   const readyWorkspace = useRef<DetailWorkspaceOwner | null>(null);
+  const detailCacheIsFresh = useRef(false);
   const suspendedWorkspace = useRef<DetailWorkspaceOwner | null>(null);
   const workspaceOwner = detailWorkspace.current;
   const [refreshWarning, setRefreshWarning] = useState<{
@@ -524,6 +525,9 @@ export function Dashboard({
       )
         return;
       const requestId = ++detailRequestId.current;
+      // A silent refresh leaves the mounted Builder usable. If navigation
+      // invalidates this read, History still needs to reload its cached detail.
+      detailCacheIsFresh.current = false;
       if (!opts?.silent) {
         readyWorkspace.current = null;
         dispatchDetail({ type: 'begin', classId, requestId });
@@ -550,7 +554,10 @@ export function Dashboard({
           setRefreshWarning({
             owner,
             origin: opts.origin ?? 'mutation',
-            message: `${opts.origin === 'live-return' ? 'Back in Builder' : 'Saved'}, but the latest class details could not be refreshed: ${message}`,
+            message:
+              opts.origin === 'playlist-import'
+                ? `Couldn’t refresh class details after the playlist import. ${message}`
+                : `${opts.origin === 'live-return' ? 'Back in Builder' : 'Saved'}, but the latest class details could not be refreshed: ${message}`,
             retrying: false,
           });
           return;
@@ -570,6 +577,7 @@ export function Dashboard({
       setRefreshWarning((current) => (current?.owner === owner ? null : current));
       const payload = payloadResult.status === 'fulfilled' ? payloadResult.value : null;
       readyWorkspace.current = owner;
+      detailCacheIsFresh.current = true;
       dispatchDetail({
         type: 'success',
         classId,
@@ -592,14 +600,18 @@ export function Dashboard({
     [],
   );
 
-  const refreshAfterDetachedImport = useCallback(
+  const refreshAfterPlaylistImport = useCallback(
     (classId: string) => {
       const owner = detailWorkspace.current;
       if (owner?.classId === classId) {
-        void loadDetail(classId, { silent: readyWorkspace.current === owner, owner });
+        void loadDetail(classId, {
+          silent: readyWorkspace.current === owner,
+          owner,
+          origin: 'playlist-import',
+        });
       } else if (readyWorkspace.current?.classId === classId) {
         // History can reopen the cached Builder after a write finishes offscreen.
-        readyWorkspace.current = null;
+        detailCacheIsFresh.current = false;
       }
     },
     [loadDetail],
@@ -926,7 +938,8 @@ export function Dashboard({
         if (
           detail.classId === classId &&
           detail.status === 'ready' &&
-          readyWorkspace.current?.classId === classId
+          readyWorkspace.current?.classId === classId &&
+          detailCacheIsFresh.current
         ) {
           restoreRequest.current += 1;
           restoringRoute.current = false;
@@ -1457,7 +1470,7 @@ export function Dashboard({
                     onTrackChanged={() =>
                       void loadDetail(selected.id, { silent: true, owner: workspaceOwner })
                     }
-                    onDetachedImportCommit={() => refreshAfterDetachedImport(selected.id)}
+                    onPlaylistImportRefresh={() => refreshAfterPlaylistImport(selected.id)}
                     onTrackAdded={() =>
                       void loadDetail(selected.id, { silent: true, owner: workspaceOwner })
                     }
@@ -4546,7 +4559,7 @@ function ClassWorkspace({
   payload,
   onError,
   onTrackChanged,
-  onDetachedImportCommit,
+  onPlaylistImportRefresh,
   onTrackAdded,
   onChoreographyChanged,
   onReordered,
@@ -4567,7 +4580,7 @@ function ClassWorkspace({
   payload: RunPayload | null;
   onError: (msg: string | null) => void;
   onTrackChanged: () => void;
-  onDetachedImportCommit: () => void;
+  onPlaylistImportRefresh: () => void;
   onTrackAdded: (classTrackId: string) => void;
   /** Silent refresh after cue/move mutations so inspector focus stays in place. */
   onChoreographyChanged: () => Promise<RunPayload | null | undefined>;
@@ -4921,7 +4934,7 @@ function ClassWorkspace({
                 assigningPlanBlock={currentAssigningPlanBlock}
                 sourcePanelId={sourcePanelId}
                 pickerOpener={pickerOpener}
-                onDetachedCommit={onDetachedImportCommit}
+                onPlaylistImportRefresh={onPlaylistImportRefresh}
                 trackSourceRef={trackSourceRef}
                 manualEntryRef={manualEntryRef}
                 connectionRevision={connectionRevision}
@@ -5117,7 +5130,7 @@ function ClassWorkspace({
               assigningPlanBlock={null}
               sourcePanelId={sourcePanelId}
               pickerOpener={pickerOpener}
-              onDetachedCommit={onDetachedImportCommit}
+              onPlaylistImportRefresh={onPlaylistImportRefresh}
               trackSourceRef={trackSourceRef}
               manualEntryRef={manualEntryRef}
               connectionRevision={connectionRevision}
@@ -6780,7 +6793,7 @@ function BuilderMusicPicker({
   sourcePanelId,
   trackSourceRef,
   pickerOpener,
-  onDetachedCommit,
+  onPlaylistImportRefresh,
   manualEntryRef,
   connectionRevision,
   onOpenConnections,
@@ -6796,7 +6809,7 @@ function BuilderMusicPicker({
   sourcePanelId: string;
   trackSourceRef: Ref<HTMLElement>;
   pickerOpener: { current: Element | null };
-  onDetachedCommit: () => void;
+  onPlaylistImportRefresh: () => void;
   manualEntryRef: Ref<HTMLDetailsElement>;
   connectionRevision: number;
   onOpenConnections: () => void;
@@ -6840,7 +6853,7 @@ function BuilderMusicPicker({
       >
         <TrackSearch
           pickerRef={focusPicker}
-          onDetachedCommit={onDetachedCommit}
+          onPlaylistImportRefresh={onPlaylistImportRefresh}
           classId={classId}
           planBlockId={assigningPlanBlock?.id ?? null}
           destinationLabel={assigningPlanBlock ? planBlockOptionLabel(assigningPlanBlock) : null}

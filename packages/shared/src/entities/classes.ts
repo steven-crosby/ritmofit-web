@@ -270,7 +270,8 @@ export const importClassTracksSchema = z
           trackId: uuidSchema,
           duplicateGuard: z
             .object({
-              soundcloudTrackId: z.string().min(1),
+              provider: providerSchema,
+              providerTrackId: z.string().min(1),
               allowedPlacementIds: z.array(uuidSchema),
             })
             .optional(),

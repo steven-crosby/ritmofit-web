@@ -137,14 +137,23 @@ const librarySnapshot = `SELECT json_group_array(json_array(id, owner_user_id, d
     WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id)`;
 
 // An attached provider reference can change membership without changing a placement.
-const noUnconfirmedSoundCloudMatch = `NOT EXISTS (
+const noUnconfirmedProviderMatch = `NOT EXISTS (
   SELECT 1
   FROM json_each(?) AS checks
   JOIN class_tracks AS placement ON placement.class_id = ?
-  JOIN track_provider_ids AS ref ON ref.track_id = placement.track_id AND ref.provider = 'soundcloud'
-  WHERE ref.provider_track_id IN (SELECT value FROM json_each(checks.value, '$.aliases'))
+  JOIN track_provider_ids AS ref ON ref.track_id = placement.track_id
+  WHERE ref.provider = json_extract(checks.value, '$.provider')
+    AND ref.provider_track_id IN (SELECT value FROM json_each(checks.value, '$.aliases'))
     AND placement.id NOT IN (SELECT value FROM json_each(checks.value, '$.allowedPlacementIds'))
 )`;
+
+async function importRequestHash(request: unknown): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(JSON.stringify(request)),
+  );
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
 
 /** Commit resolved occurrences atomically. Receipts survive response loss; retry
  * with the same operation/body is a read, including after later instructor edits.
@@ -161,11 +170,7 @@ export async function commitOrderedClassImport(
   },
 ): Promise<ClassTrack[]> {
   const db = createDb(env);
-  const digest = await crypto.subtle.digest(
-    'SHA-256',
-    new TextEncoder().encode(JSON.stringify(addition ? { body, addition } : body)),
-  );
-  const hash = Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, '0')).join('');
+  const hash = await importRequestHash(addition ? { body, addition } : body);
   const readReceipt = async () => {
     const receipt = await env.DB.prepare(
       'SELECT class_id, request_hash, result_json FROM class_track_import_operations WHERE id = ?',
@@ -173,7 +178,19 @@ export async function commitOrderedClassImport(
       .bind(body.operationId)
       .first<{ class_id: string; request_hash: string; result_json: string }>();
     if (!receipt) return null;
-    if (receipt.class_id !== classId || receipt.request_hash !== hash) {
+    // A Worker predating duplicateGuard validated and stored the same write
+    // with only that optional guard stripped from each occurrence.
+    const matchesOlderWorker =
+      !addition &&
+      receipt.class_id === classId &&
+      receipt.request_hash !== hash &&
+      body.placements.some((placement) => placement.duplicateGuard) &&
+      receipt.request_hash ===
+        (await importRequestHash({
+          ...body,
+          placements: body.placements.map(({ id, trackId }) => ({ id, trackId })),
+        }));
+    if (receipt.class_id !== classId || (receipt.request_hash !== hash && !matchesOlderWorker)) {
       throw new HttpError(
         409,
         'CONFLICT',
@@ -196,7 +213,12 @@ export async function commitOrderedClassImport(
     .all();
   const existing = joined.map((r) => r.placement);
   const snapshot = existing.map(({ id, position, updatedAt }) => ({ id, position, updatedAt }));
-  if (JSON.stringify(snapshot) !== JSON.stringify(body.expectedTracks)) throw conflict();
+  if (JSON.stringify(snapshot) !== JSON.stringify(body.expectedTracks)) {
+    // An identical request may have committed between the receipt and layout reads.
+    const won = await readReceipt();
+    if (won) return won;
+    throw conflict();
+  }
   const expectedLayout = JSON.stringify(
     [...joined]
       .sort((a, b) => compareId(a.placement, b.placement))
@@ -407,7 +429,11 @@ export async function commitOrderedClassImport(
     duplicateGuard
       ? [
           {
-            aliases: providerTrackIdAliases('soundcloud', duplicateGuard.soundcloudTrackId),
+            provider: duplicateGuard.provider,
+            aliases: providerTrackIdAliases(
+              duplicateGuard.provider,
+              duplicateGuard.providerTrackId,
+            ),
             allowedPlacementIds: duplicateGuard.allowedPlacementIds,
           },
         ]
@@ -422,7 +448,7 @@ export async function commitOrderedClassImport(
       (id, class_id, request_hash, writer_token, snapshot_valid, result_json, created_at)
       VALUES (?, ?, ?, ?, (${layoutSnapshot}) = ? AND (${blockSnapshot}) = ?
         AND (${librarySnapshot}) = ? AND (SELECT timeline_mode FROM classes WHERE id = ?) = ?
-        ${duplicateChecks.length ? `AND ${noUnconfirmedSoundCloudMatch}` : ''}, ?, ?)
+        ${duplicateChecks.length ? `AND ${noUnconfirmedProviderMatch}` : ''}, ?, ?)
       ON CONFLICT(id) DO NOTHING`,
     ).bind(
       body.operationId,

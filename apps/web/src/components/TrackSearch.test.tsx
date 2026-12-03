@@ -1612,17 +1612,27 @@ describe('TrackSearch playlist song picker', () => {
 
   it('replays the selected subset after reopening the URL picker', async () => {
     const onAdded = vi.fn();
+    const onPlaylistImportRefresh = vi.fn();
     vi.mocked(api.importPlaylist).mockResolvedValue(preview(16));
     vi.mocked(api.importClassTracks).mockRejectedValueOnce(
       new api.ApiError('Connection interrupted.', 'NETWORK_ERROR', 0),
     );
-    const view = render(<TrackSearch classId="c1" onAdded={onAdded} />);
+    const view = render(
+      <TrackSearch
+        classId="c1"
+        onAdded={onAdded}
+        onPlaylistImportRefresh={onPlaylistImportRefresh}
+      />,
+    );
     pasteUrl();
     const dialog = await screen.findByRole('dialog', { name: 'Choose songs' });
     fireEvent.click(within(dialog).getAllByRole('checkbox')[0]!);
     fireEvent.click(within(dialog).getAllByRole('checkbox')[15]!);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Import 15 songs' }));
     expect((await screen.findByRole('alert')).textContent).toBe('Connection interrupted.');
+
+    expect(onPlaylistImportRefresh).toHaveBeenCalledOnce();
+    expect(onAdded).not.toHaveBeenCalled();
 
     view.unmount();
     render(<TrackSearch classId="c1" onAdded={onAdded} />);
@@ -1800,14 +1810,13 @@ describe('TrackSearch playlist song picker', () => {
       vi.mocked(api.importClassTracks).mockImplementationOnce(
         async (_id: string, body: ImportClassTracks) => {
           expect(body.expectedTracks).toEqual([]);
-          if (soundCloudAlias) {
-            expect(body.placements[0]?.duplicateGuard?.soundcloudTrackId).toBe(
-              'soundcloud:tracks:12345',
-            );
-            expect(body.placements[0]?.duplicateGuard?.allowedPlacementIds).not.toContain(
-              external.id,
-            );
-          }
+          expect(body.placements[0]?.duplicateGuard).toMatchObject({
+            provider: soundCloudAlias ? 'soundcloud' : 'apple_music',
+            providerTrackId: soundCloudAlias ? 'soundcloud:tracks:12345' : 'p-0',
+          });
+          expect(body.placements[0]?.duplicateGuard?.allowedPlacementIds).not.toContain(
+            external.id,
+          );
           addElsewhere();
           throw new api.ApiError('Class changed', 'CONFLICT', 409);
         },
@@ -1827,9 +1836,7 @@ describe('TrackSearch playlist song picker', () => {
     );
     const committed = vi.mocked(api.importClassTracks).mock.lastCall![1];
     expect(committed.orderedIds[0]).toBe(external.id);
-    if (soundCloudAlias) {
-      expect(committed.placements[0]?.duplicateGuard?.allowedPlacementIds).toContain(external.id);
-    }
+    expect(committed.placements[0]?.duplicateGuard?.allowedPlacementIds).toContain(external.id);
   });
 
   it('reviews only the unresolved song when someone placed it during a partial retry', async () => {

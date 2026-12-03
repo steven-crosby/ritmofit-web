@@ -305,12 +305,13 @@ export async function runOrderedImport(
       .filter((entry) => entry.trackId)
       .map((entry): ImportClassTracks['placements'][number] => {
         const { id, trackId, candidate, confirmedPlacementIds } = entry;
-        if (!fromUrl || candidate.provider !== 'soundcloud') return { id, trackId: trackId! };
+        if (!fromUrl) return { id, trackId: trackId! };
         return {
           id,
           trackId: trackId!,
           duplicateGuard: {
-            soundcloudTrackId: candidate.providerTrackId,
+            provider: candidate.provider,
+            providerTrackId: candidate.providerTrackId,
             allowedPlacementIds: [...ownedPlacementIds, ...(confirmedPlacementIds ?? [])],
           },
         };

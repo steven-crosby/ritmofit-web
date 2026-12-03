@@ -94,8 +94,12 @@ test('replays a lost ordered-import receipt, then permits a fresh duplicate occu
   expect(initial[0]?.trackId).toBe(initial[2]?.trackId);
   expect(initial[0]?.id).not.toBe(initial[2]?.id);
 
-  // Hold the Builder's class refresh after the replay. The next URL submit
-  // must check membership directly even while the displayed class is stale.
+  // The active picker retains the receipt while Builder reconciles the lost response.
+  await expect(
+    page.getByRole('button', { name: /^Reorder Wake Me Up, position 1 of/, includeHidden: true }),
+  ).toHaveCount(1);
+
+  // Keep the replay's refresh pending while checking a fresh URL submission.
   let releaseRefresh!: () => void;
   const refreshHeld = new Promise<void>((resolve) => {
     releaseRefresh = resolve;
@@ -122,9 +126,6 @@ test('replays a lost ordered-import receipt, then permits a fresh duplicate occu
     await input.fill(playlistUrl);
     await submit.click();
     await expect(picker.getByRole('checkbox').first()).not.toBeChecked();
-    await expect(
-      page.getByRole('button', { name: /^Reorder Wake Me Up, position 1 of/, includeHidden: true }),
-    ).toHaveCount(0);
     expect(commits).toHaveLength(2);
   } finally {
     releaseRefresh();
@@ -413,6 +414,75 @@ for (const acknowledgement of ['received', 'lost'] as const) {
     }
   });
 }
+
+test('reloads Builder on Back when Music interrupts a dismissed import refresh', async ({
+  page,
+}, testInfo) => {
+  await openClassPlaylistImport(
+    page,
+    `e2e+${testInfo.project.name}-url-music-history@example.test`,
+  );
+  await mockPreview(page, [firstSong], []);
+  let markWriteStarted!: () => void;
+  const writeStarted = new Promise<void>((resolve) => {
+    markWriteStarted = resolve;
+  });
+  let releaseWrite!: () => void;
+  const writeHeld = new Promise<void>((resolve) => {
+    releaseWrite = resolve;
+  });
+  await page.route(
+    orderedCommitPath,
+    async (route) => {
+      markWriteStarted();
+      await writeHeld;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+
+  const input = page.getByLabel('Playlist URL');
+  const row = page.getByRole('button', {
+    name: /^Reorder Wake Me Up, position 1 of/,
+    includeHidden: true,
+  });
+  let releaseRead!: () => void;
+  const readHeld = new Promise<void>((resolve) => {
+    releaseRead = resolve;
+  });
+  try {
+    await input.fill(playlistUrl);
+    await page.getByRole('button', { name: 'Import', exact: true }).click();
+    await writeStarted;
+    await page.getByRole('button', { name: 'Close music' }).click();
+    await expect(input).toHaveCount(0);
+    let markReadStarted!: () => void;
+    const readStarted = new Promise<void>((resolve) => {
+      markReadStarted = resolve;
+    });
+    await page.route(
+      runPayloadPath,
+      async (route) => {
+        markReadStarted();
+        await readHeld;
+        await route.continue();
+      },
+      { times: 1 },
+    );
+
+    releaseWrite();
+    await readStarted;
+    await expect(row).toHaveCount(0);
+    expect(await classTracks(page)).toHaveLength(1);
+    await page.getByRole('navigation').getByRole('button', { name: 'Music', exact: true }).click();
+    await expect(page).toHaveURL(/\/music$/);
+    await page.goBack();
+    await expect(row).toHaveCount(1);
+  } finally {
+    releaseWrite();
+    releaseRead();
+  }
+});
 
 test('opens the cold Builder music picker when the session storage getter throws', async ({
   page,
