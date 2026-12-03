@@ -381,7 +381,19 @@ test('short Classes viewports keep Create actions reachable with keyboard and po
   const nav = page.getByRole('navigation');
   const music = nav.getByRole('button', { name: 'Music', exact: true });
   const heading = page.getByRole('heading', { name: 'Your library' });
-  for (const viewport of [{ width: 390, height: 180 }, originalViewport]) {
+  const verifyHeading = async (height: number) => {
+    await expect(heading).toBeFocused();
+    await expectBelowToolbars(heading, appToolbar(page));
+    await expect
+      .poll(() => heading.evaluate((el) => el.getBoundingClientRect().bottom))
+      .toBeLessThanOrEqual(height);
+  };
+  for (const viewport of [
+    { width: 390, height: 128 },
+    { width: 390, height: 180 },
+    { width: 640, height: 128 },
+    originalViewport,
+  ]) {
     await page.setViewportSize(viewport);
     await create.focus();
     await page.keyboard.press('Enter');
@@ -394,11 +406,15 @@ test('short Classes viewports keep Create actions reachable with keyboard and po
         .toBeLessThanOrEqual(180);
     }
     await page.keyboard.press('Enter');
-    await expect(heading).toBeFocused();
-    await expectBelowToolbars(heading, appToolbar(page));
-    await expect
-      .poll(() => heading.evaluate((el) => el.getBoundingClientRect().bottom))
-      .toBeLessThanOrEqual(viewport.height);
+    await verifyHeading(viewport.height);
+    if (viewport.width === 640) {
+      await expect(appToolbar(page)).toHaveCSS('position', 'static');
+      await page.setViewportSize({ width: 640, height: 640 });
+      await verifyHeading(640);
+      await expect(appToolbar(page)).toHaveCSS('position', 'sticky');
+      await page.setViewportSize(viewport);
+      await verifyHeading(viewport.height);
+    }
     await nav.getByRole('button', { name: 'Classes', exact: true }).focus();
     await page.keyboard.press('Enter');
   }

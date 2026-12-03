@@ -183,6 +183,8 @@ import {
   markOnboardingVideoDismissed,
 } from '../lib/onboarding-video.js';
 import { OnboardingVideoDialog } from './OnboardingVideoDialog.js';
+import { DestructiveErrorIcon } from './DestructiveErrorIcon.js';
+import { observeViewportLayout } from '../lib/viewport-layout.js';
 import { ClassesHome } from './ClassesHome.js';
 import { LibraryOrganizeControls, TagFilter } from './LibraryOrganize.js';
 import { LoadingSkeleton, RecoveryState, RETRY_BUTTON_CLASS, StatusLabel } from './SharedState.js';
@@ -1164,7 +1166,7 @@ export function Dashboard({
         </div>
         {/* Primary destinations — the same map on every viewport. Mobile compresses
             the rail horizontally; desktop breathes it into the top shell. */}
-        <nav className="flex w-full items-center gap-2 overflow-x-auto pb-1 sm:w-auto sm:flex-1 sm:flex-wrap sm:justify-end sm:overflow-visible sm:pb-0">
+        <nav className="rf-destination-nav">
           {destination !== 'account' && (
             <p className="hidden font-ui text-sm text-text-secondary sm:block">{profileName}</p>
           )}
@@ -2393,6 +2395,29 @@ function MusicWorkspace({
     songBlocks?: boolean,
   ) => Promise<void>;
 }) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    const heading = headingRef.current;
+    const toolbar = heading?.closest('main')?.querySelector<HTMLElement>('.rf-topbar');
+    if (!heading || !toolbar) return;
+    const fit = () => {
+      // Wrapped navigation can leave too little room for the heading at high zoom.
+      const barHeight = toolbar.getBoundingClientRect().height;
+      const headingHeight = heading.getBoundingClientRect().height;
+      toolbar.style.position = barHeight + headingHeight > window.innerHeight ? 'static' : '';
+      if (heading === document.activeElement) heading.scrollIntoView?.({ block: 'end' });
+    };
+    if (focusHeading.current) {
+      focusHeading.current = false;
+      heading.focus({ preventScroll: true });
+    }
+    const stop = observeViewportLayout(fit, toolbar, heading);
+    return () => {
+      stop();
+      toolbar.style.removeProperty('position');
+    };
+  }, [focusHeading]);
+
   const {
     connections,
     connectionsStatus,
@@ -2872,22 +2897,11 @@ function MusicWorkspace({
   };
 
   return (
-    <section data-music-layout="stack" className="flex w-full min-w-0 flex-col gap-4 lg:gap-5">
-      <header className="flex min-w-0 items-end justify-between gap-3">
+    <section data-music-layout="stack" className="flex flex-col">
+      <header>
         <div className="min-w-0">
           <p className="rf-eyebrow">Music</p>
-          <h2
-            ref={(heading) => {
-              if (heading && focusHeading.current) {
-                focusHeading.current = false;
-                heading.focus({ preventScroll: true });
-                // Enter below the sticky navigation even in a short, zoomed viewport.
-                heading.scrollIntoView?.({ block: 'end' });
-              }
-            }}
-            tabIndex={-1}
-            className="mt-2 font-display text-3xl font-bold tracking-[-0.03em] text-text-primary sm:text-4xl rf-focus-ring"
-          >
+          <h2 ref={headingRef} tabIndex={-1} className="rf-focus-ring">
             Your library
           </h2>
         </div>
@@ -2895,7 +2909,7 @@ function MusicWorkspace({
           type="button"
           onClick={onOpenConnections}
           disabled={connectBusy}
-          className="min-h-11 shrink-0 rounded-control px-2 font-ui text-sm font-semibold text-interactive hover:bg-interactive/10 rf-focus-ring disabled:opacity-50"
+          className="rf-focus-ring"
         >
           Manage connections
         </button>
@@ -5182,13 +5196,6 @@ function ClassWorkspace({
  * ember text, mandatory `error` icon. Hover tints ember; press depresses;
  * disabled drops opacity and removes pointer. Color never carries meaning alone.
  */
-function DestructiveErrorIcon() {
-  return (
-    <svg aria-hidden viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0" fill="currentColor">
-      <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" />
-    </svg>
-  );
-}
 
 const destructiveControlClass =
   'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-control bg-transparent px-3 font-ui text-sm text-state-danger hover:bg-state-danger/10 active:translate-y-px rf-focus-ring disabled:pointer-events-none disabled:opacity-40 sm:px-4';

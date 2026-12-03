@@ -18,6 +18,7 @@ import {
 import type { ClassListItem } from '@ritmofit/shared';
 import { getClassShelfPayload, listClassPlanBlocks, listClassTracks } from '../lib/api.js';
 import { deleteClassConfirmMessage } from '../lib/class-delete.js';
+import { observeViewportLayout } from '../lib/viewport-layout.js';
 import { errMessage } from '../lib/errors.js';
 import { DestructiveErrorIcon } from './DestructiveErrorIcon.js';
 import { DIALOG_FOCUS_FALLBACK_ATTR, Dialog } from './Dialog.js';
@@ -282,15 +283,9 @@ function LibraryShell({
       shell.style.setProperty('--classes-app-toolbar-height', `${pinnedAppHeight.current}px`);
       shell.style.setProperty('--classes-toolbar-height', `${pin ? classesHeight : 0}px`);
     };
-    updateOffset();
-    const observer =
-      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updateOffset);
-    observer?.observe(appToolbar, { box: 'border-box' });
-    observer?.observe(classesToolbar, { box: 'border-box' });
-    window.addEventListener('resize', updateOffset);
+    const stop = observeViewportLayout(updateOffset, appToolbar, classesToolbar);
     return () => {
-      observer?.disconnect();
-      window.removeEventListener('resize', updateOffset);
+      stop();
       // The app toolbar survives when Classes is replaced by another destination.
       appToolbar.style.removeProperty('position');
     };

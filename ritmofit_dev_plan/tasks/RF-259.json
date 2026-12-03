@@ -122,6 +122,12 @@
       "ref": "e2e/classes-navigation.spec.ts",
       "summary": "At 390 × 180 and scrollY 155, importing a playlist on the Neo previously focused a heading hidden at y=4.5–40.5 behind the toolbar ending at y=111. After the fix, the entire focused heading occupied y=143.5–179.5 and a center hit test returned the heading. The test also checks the regular desktop and phone viewports and ordinary Music navigation.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "At 390 × 128 the prior sticky toolbar covered the focused Music heading’s center. Music now measures the toolbar and heading when either changes size. The toolbar scrolls normally at 390 × 128 and wrapped 640 × 128, and remains sticky at 390 × 180 and regular desktop and phone sizes. The browser verifies focus, toolbar clearance, center hit testing, full heading visibility and live resizing.",
+      "checkedOn": "2026-12-03"
     }
   ],
   "resolution": "Classes keeps each class in one shelf, preserves the Jump back in cap and QA filter, and includes visible text in control names. Toolbars scroll with the page when space is short. Keyboard and pointer menu actions work through mixed input and class deletion. When a library update removes the focused control, the resulting shelf, loading or recovery view receives focus. Surviving controls retain focus.",
