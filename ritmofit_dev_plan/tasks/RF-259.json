@@ -3,7 +3,7 @@
   "id": "RF-259",
   "title": "Remove duplicate Classes navigation and align accessible names",
   "kind": "task",
-  "status": "done",
+  "status": "review",
   "priority": "P2",
   "parent": "RF-142",
   "dependsOn": [],
@@ -17,7 +17,7 @@
     "A previous account’s delayed Delete or Music class creation leaves the current account’s library request intact.",
     "A delayed scaffold plan preserves focus moved to Music and ordinary template creation focuses its first Choose music action."
   ],
-  "nextAction": null,
+  "nextAction": "Parked after two review fix rounds at product head 6731f9f2fe71567fe4dc941820345c634eb67ed2. After owner approval for another round, reproduce and address stale rename acknowledgements, stale duplicate card aggregates after earlier list publication or pagination and class-state reset on retained account switch. Rerun exact-head independent verification, review and CI.",
   "blocker": null,
   "evidence": [
     {
@@ -223,8 +223,20 @@
       "ref": "apps/web/src/components/Dashboard.test.tsx",
       "summary": "On 4bd55226 the copy card displayed zero after an acknowledged track save while its detail read was still pending. A delayed Music playlist class creation from the old account also replaced the receiving account’s pending page. Both focused regressions passed with the fix. Seven related cases passed for card aggregates, account ownership, Music import retries and Builder transitions. The Neo web build and typecheck passed with 179,975 of 180,000 gzip bytes. Targeted lint and formatting passed.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "On Neo 6731f9f2 passed 14 independent Chromium cases at 1440 and 390, including saved rename vs earlier list response, Music focus during empty and scaffold creation, and returning to Classes after a saved track while Builder details are still pending. Four focused Dashboard unit tests and the production build passed. Entry gzip was 179975 of 180000 bytes.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/851",
+      "summary": "Second-round review source-traced four open orderings on 6731f9f2: a delayed earlier rename acknowledgement can overwrite a later saved rename; a stale page published before a track-save response can leave a duplicate card unchanged; Load more cannot correct a stale first-page card when Builder leaves before details finish; retained account switches can leave old rows, tags or builder selection visible. The existing Neo race tests cover different orderings.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": "Separated the Classes shelves, aligned visible and accessible control names, and preserved keyboard focus through Classes and Builder transitions. Confirmed renames survive older library responses. Empty-class creation focuses Add a playlist when Builder retains focus and preserves focus after the instructor moves it. A newer song count and runtime survive an older listing. A previous account’s delete leaves the current account’s library request intact, and a delayed scaffold plan respects an instructor’s move to Music.",
+  "resolution": null,
   "followUps": []
 }
