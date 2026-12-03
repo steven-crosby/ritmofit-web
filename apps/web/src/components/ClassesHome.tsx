@@ -182,8 +182,7 @@ function LibraryShell({
   const keyboardNavigation = useRef(false);
   const classesToolbarRef = useRef<HTMLElement>(null);
   const cancelDeleteRef = useRef<HTMLButtonElement>(null);
-  const deleteMenuButtonRef = useRef<HTMLButtonElement | null>(null);
-  const restoreDeleteFocusRef = useRef(false);
+  const deletedRowIndex = useRef<number | null>(null);
   const [query, setQuery] = useState('');
   const [pendingDelete, setPendingDelete] = useState<ClassListItem | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -331,7 +330,6 @@ function LibraryShell({
 
   const closeDelete = () => {
     if (deleting) return;
-    restoreDeleteFocusRef.current = true;
     setPendingDelete(null);
     setDeleteError(null);
   };
@@ -344,8 +342,9 @@ function LibraryShell({
     void (async () => {
       try {
         await onDelete(target);
-        restoreDeleteFocusRef.current = false;
-        deleteMenuButtonRef.current = null;
+        deletedRowIndex.current = [...jumpBack, ...recents].findIndex(
+          (cls) => cls.id === target.id,
+        );
         setPendingDelete(null);
       } catch (error) {
         setDeleteError(errMessage(error));
@@ -355,14 +354,15 @@ function LibraryShell({
     })();
   };
 
-  // Dialog restores whatever was focused when it opened (the menu item, which
-  // unmounts with the menu). After that cleanup, put focus back on the row's ⋯.
+  // Dialog restores the surviving opener on cancellation. On success its row is
+  // gone; after dialog cleanup, select the neighbor in the newly rendered list.
   useEffect(() => {
-    if (pendingDelete || !restoreDeleteFocusRef.current) return;
-    restoreDeleteFocusRef.current = false;
-    const button = deleteMenuButtonRef.current;
-    deleteMenuButtonRef.current = null;
-    if (button?.isConnected) button.focus();
+    const index = deletedRowIndex.current;
+    if (pendingDelete || index === null) return;
+    deletedRowIndex.current = null;
+    const rows = shellRef.current?.querySelectorAll<HTMLButtonElement>('[data-class-open]');
+    const next = rows?.[Math.min(index, rows.length - 1)] ?? recentsHeadingRef.current;
+    next?.focus();
   }, [pendingDelete]);
 
   const renderClassRow = (cls: ClassListItem, featured = false) => (
@@ -375,9 +375,7 @@ function LibraryShell({
       onOpen={onOpen}
       onPreview={onPreview}
       onDuplicate={onDuplicate}
-      onAskDelete={(target, menuButton) => {
-        deleteMenuButtonRef.current = menuButton;
-        restoreDeleteFocusRef.current = false;
+      onAskDelete={(target) => {
         setDeleteError(null);
         setPendingDelete(target);
       }}
@@ -773,7 +771,7 @@ function ClassRow({
   onOpen: (cls: ClassListItem) => void;
   onPreview: (cls: ClassListItem) => void;
   onDuplicate: (cls: ClassListItem) => Promise<void>;
-  onAskDelete: (cls: ClassListItem, menuButton: HTMLButtonElement) => void;
+  onAskDelete: (cls: ClassListItem) => void;
   onRetryDetails: () => void;
 }) {
   const step = creationNextStep(cls, detail, plan);
@@ -790,6 +788,7 @@ function ClassRow({
       <div className="flex items-center gap-2">
         <button
           type="button"
+          data-class-open=""
           aria-describedby={readinessId}
           onClick={() => onOpen(cls)}
           className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-control py-1 text-left rf-focus-ring"
@@ -825,7 +824,7 @@ function ClassRow({
           failed={detail?.status === 'error'}
           onPreview={onPreview}
           onDuplicate={onDuplicate}
-          onAskDelete={(menuButton) => onAskDelete(cls, menuButton)}
+          onAskDelete={() => onAskDelete(cls)}
           onRetryDetails={onRetryDetails}
         />
       </div>
@@ -847,7 +846,7 @@ function RowMenu({
   failed: boolean;
   onPreview: (cls: ClassListItem) => void;
   onDuplicate: (cls: ClassListItem) => Promise<void>;
-  onAskDelete: (menuButton: HTMLButtonElement) => void;
+  onAskDelete: () => void;
   onRetryDetails: () => void;
 }) {
   const { open, toggle, choose, menuProps, triggerRef } = useClassActionsMenu();
@@ -889,11 +888,7 @@ function RowMenu({
           {cls.accessLevel === 'owner' && (
             <button
               type="button"
-              onClick={() =>
-                choose(() => {
-                  if (triggerRef.current) onAskDelete(triggerRef.current);
-                })
-              }
+              onClick={() => choose(onAskDelete)}
               aria-label={`Delete — ${cls.title}`}
               className="flex min-h-11 w-full items-center gap-1.5 rounded-control px-3 text-left font-ui text-sm text-state-danger hover:bg-state-danger/10 rf-focus-ring"
             >

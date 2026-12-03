@@ -74,8 +74,14 @@
       "ref": "e2e/classes-navigation.spec.ts",
       "summary": "Neo Chromium reproduced both the held-pointer click loss at 390 by 844 and the clipped Import action at 390 by 180 before this fix. The revised check holds a real pointer down across animation frames on a partially covered Duplicate, releases it and verifies the copied class. The short-window checks cover 180 and 256 CSS pixels of height, with the 256px case also run in macOS Playwright WebKit.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "Chromium reproduced the successful Delete focus loss on the previous build. A desktop and phone disposable-D1 regression deletes four classes by keyboard, checks the next and previous row targets, the empty filtered and empty library heading, and cancellation after a rejected delete.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": "Classes shows each class in one shelf, keeps the four-class cap and QA filter in Jump back in, and labels controls with their visible text. Keyboard users can traverse both shelves and menus, operate every action, and return from dialogs and retries. The two toolbars unpin when they would occupy more than half the viewport. Pointer presses keep their position during selection.",
+  "resolution": "Classes shows each class in one shelf, keeps the four-class cap and QA filter in Jump back in, and labels controls with their visible text. Keyboard users can traverse both shelves and menus, operate every action, and return from dialogs and retries. Deleting a class focuses the next visible row, the preceding row at the end, or the Recents heading when the list empties. The two toolbars unpin when they would occupy more than half the viewport. Pointer presses keep their position during selection.",
   "followUps": []
 }

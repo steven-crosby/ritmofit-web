@@ -377,3 +377,73 @@ test('short Classes viewports keep Create actions reachable with keyboard and po
   await page.keyboard.press('Escape');
   await expect(actions).toBeFocused();
 });
+
+test('deleting a class keeps keyboard focus in the current filtered list', async ({ page }) => {
+  const signup = await page.request.post('/api/auth/sign-up/email', {
+    data: {
+      name: 'Classes Tester',
+      email: `e2e+delete-focus-${randomUUID()}@example.test`,
+      password: 'e2e-pass-1234',
+    },
+  });
+  await expect(signup).toBeOK();
+  const titles = ['Alpha', 'Beta', 'Gamma', 'Delta'];
+  for (const title of titles.slice().reverse()) {
+    const response = await page.request.post('/api/v1/classes', {
+      data: { title, mode: 'empty', template: 'cycle' },
+    });
+    await expect(response).toBeOK();
+    const { id }: { id: string } = await response.json();
+    await expect(await page.request.post(`/api/v1/classes/${id}/opened`)).toBeOK();
+  }
+  const deletePath = '**/api/v1/classes/*';
+  await page.route(deletePath, (route) =>
+    route.request().method() === 'DELETE'
+      ? route.fulfill({ status: 503, json: { error: { message: 'Try deleting again' } } })
+      : route.continue(),
+  );
+  await page.goto('/');
+  const recents = page.getByRole('region', { name: 'Recents' });
+  const jump = page.getByRole('region', { name: 'Jump back in' });
+  await expect(jump.getByRole('listitem')).toHaveCount(4);
+  const beginDelete = async (title: string) => {
+    const trigger = page.getByRole('button', { name: `More actions — ${title}` });
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    await tabTo(page, page.getByRole('button', { name: `Delete — ${title}` }));
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(dialog.getByRole('button', { name: 'Delete class' })).toBeFocused();
+  };
+  const confirmDelete = async (title: string) => {
+    await beginDelete(title);
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: `More actions — ${title}` })).toHaveCount(0);
+  };
+  await beginDelete('Beta');
+  await page.keyboard.press('Enter');
+  const failedDialog = page.getByRole('dialog');
+  await expect(failedDialog.getByRole('alert')).toHaveText('Try deleting again');
+  await expect
+    .poll(() => failedDialog.evaluate((dialog) => dialog.contains(document.activeElement)))
+    .toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(jump.getByRole('button', { name: 'More actions — Beta' })).toBeFocused();
+  await page.unroute(deletePath);
+  await confirmDelete('Beta');
+  await expect(classButton(jump, 'Gamma')).toBeFocused();
+  await confirmDelete('Delta');
+  await expect(classButton(jump, 'Gamma')).toBeFocused();
+
+  const search = recents.getByRole('searchbox', { name: 'Search classes' });
+  await search.fill('Gamma');
+  await confirmDelete('Gamma');
+  await expect(recents.getByRole('heading', { name: 'Recents' })).toBeFocused();
+  await expect(recents.getByText('No classes match this filter.')).toBeVisible();
+  await search.fill('');
+  await confirmDelete('Alpha');
+  await expect(recents.getByRole('heading', { name: 'Recents' })).toBeFocused();
+});
