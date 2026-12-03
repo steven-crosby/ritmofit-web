@@ -3,7 +3,7 @@
   "id": "RF-257",
   "title": "Match the requested recording before attaching a provider ID",
   "kind": "task",
-  "status": "done",
+  "status": "review",
   "priority": "P2",
   "parent": "RF-115",
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "An ambiguous candidate list requires explicit confirmation before attaching an ambiguous recording.",
     "Legacy numeric and URN SoundCloud IDs are handled consistently at the resolver and attach entry points without overwriting an existing ID or silently linking a wrong recording."
   ],
-  "nextAction": null,
+  "nextAction": "The two RF pipeline fix rounds completed. Keep PR #849 in draft until continuation is authorized. Preserve compact recording qualifiers such as ClubMix inside featured credits and bind a pending confirmation to the title, artist and duration it was generated for. Re-run the matching, Worker/D1 and caller checks before requesting merge approval.",
   "blocker": null,
   "evidence": [
     {
@@ -38,8 +38,14 @@
       "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
       "summary": "All 16 round-two Neo Worker/D1 cases passed, including explicit confirmation, duplicate and canonical attach responses, edited metadata, remaster matching and ambiguity, alternate-spelling races, and retaining a distinct provider ID when another ID fills the matched track's slot.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/849",
+      "summary": "Fresh reviews of 3da7e7f1 reproduced the loss of a compact ClubMix qualifier. Acceptance review also traced a stale manual confirmation when track metadata changes after catalog lookup. Both remain open after the second fix round.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": "Resolver matching prefers the exact recording and preserves recording qualifiers embedded in featured-artist credits. Ambiguous choices require confirmation. Automatic writes check the matched metadata, resolve equivalent SoundCloud spellings to the stored identity, and retain a distinct import if another ref fills the matched slot. Manual duplicates retain HTTP 409.",
+  "resolution": null,
   "followUps": []
 }
