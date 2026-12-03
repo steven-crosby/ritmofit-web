@@ -685,7 +685,7 @@ export function TrackSearch({
     }
   };
 
-  const trackAlreadyInClass = (provider: string, providerTrackId: string) =>
+  const trackAlreadyInClass = (provider: Provider, providerTrackId: string) =>
     existingProviderTrackKeys.has(providerTrackKey(provider, providerTrackId));
 
   const importAll = async () => {
@@ -791,7 +791,9 @@ export function TrackSearch({
               ? saved
               : await prepare(isCurrent, saved);
           if (!session || !isCurrent()) return false;
-          const before = session.entries.filter((entry) => entry.added).length;
+          const previouslyAdded = new Set(
+            session.entries.filter((entry) => entry.added).map((entry) => entry.id),
+          );
           const { error, reviewable, membershipChanged } = await runOrderedImport(
             classId,
             session,
@@ -801,10 +803,13 @@ export function TrackSearch({
               source: 'url',
             },
           );
-          if (
-            !isCurrent() &&
-            (!error || session.entries.filter((entry) => entry.added).length > before)
-          ) {
+          // A retry can replace a deleted placement while the total stays the same.
+          const placementsChanged = session.entries.some(
+            (entry) => entry.added !== previouslyAdded.has(entry.id),
+          );
+          if (isCurrent()) {
+            if (error && placementsChanged) onAdded();
+          } else if (!error || placementsChanged) {
             onDetachedCommit?.();
           }
           if (membershipChanged && isCurrent() && revision === playlistUrlRevision.current) {
@@ -828,7 +833,6 @@ export function TrackSearch({
           if (error && isCurrent()) {
             setError(error);
             if (reviewable) setReviewKey(storageKey);
-            if (session.entries.filter((entry) => entry.added).length > before) onAdded();
           }
           return !error;
         })();

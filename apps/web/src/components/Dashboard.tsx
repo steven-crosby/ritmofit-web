@@ -357,6 +357,7 @@ export function Dashboard({
   // Reopening A after visiting B creates another session, while returning from
   // Live must still reconcile legitimate writes from the suspended session.
   const detailWorkspace = useRef<DetailWorkspaceOwner | null>(null);
+  const readyWorkspace = useRef<DetailWorkspaceOwner | null>(null);
   const suspendedWorkspace = useRef<DetailWorkspaceOwner | null>(null);
   const workspaceOwner = detailWorkspace.current;
   const [refreshWarning, setRefreshWarning] = useState<{
@@ -523,7 +524,10 @@ export function Dashboard({
       )
         return;
       const requestId = ++detailRequestId.current;
-      if (!opts?.silent) dispatchDetail({ type: 'begin', classId, requestId });
+      if (!opts?.silent) {
+        readyWorkspace.current = null;
+        dispatchDetail({ type: 'begin', classId, requestId });
+      }
       setRefreshWarning((current) =>
         current?.owner === owner ? { ...current, retrying: true } : current,
       );
@@ -565,6 +569,7 @@ export function Dashboard({
       if (document.activeElement === refreshRetryRef.current) restoreRefreshFocus.current = true;
       setRefreshWarning((current) => (current?.owner === owner ? null : current));
       const payload = payloadResult.status === 'fulfilled' ? payloadResult.value : null;
+      readyWorkspace.current = owner;
       dispatchDetail({
         type: 'success',
         classId,
@@ -587,6 +592,19 @@ export function Dashboard({
     [],
   );
 
+  const refreshAfterDetachedImport = useCallback(
+    (classId: string) => {
+      const owner = detailWorkspace.current;
+      if (owner?.classId === classId) {
+        void loadDetail(classId, { silent: readyWorkspace.current === owner, owner });
+      } else if (readyWorkspace.current?.classId === classId) {
+        // History can reopen the cached Builder after a write finishes offscreen.
+        readyWorkspace.current = null;
+      }
+    },
+    [loadDetail],
+  );
+
   const exitLive = useCallback(() => {
     liveRequestId.current += 1;
     restoreFocusOnExitRef.current = true;
@@ -597,6 +615,7 @@ export function Dashboard({
         ? { classId: suspended.classId, session: suspended.session }
         : null;
     detailWorkspace.current = owner;
+    if (readyWorkspace.current === suspended) readyWorkspace.current = owner;
     setLive(null);
     if (owner) void loadDetail(owner.classId, { silent: true, owner, origin: 'live-return' });
   }, [selected, loadDetail]);
@@ -904,12 +923,19 @@ export function Dashboard({
         // Back/Forward to the class still selected and loaded (from Music or
         // Account, say): show it again as it is, with no refetch (RF-195). A newer
         // Live or restore request is dropped, as a nav click would drop it.
-        if (detail.classId === classId && detail.status === 'ready') {
+        if (
+          detail.classId === classId &&
+          detail.status === 'ready' &&
+          readyWorkspace.current?.classId === classId
+        ) {
           restoreRequest.current += 1;
           restoringRoute.current = false;
           liveRequestId.current += 1;
-          if (detailWorkspace.current?.classId !== classId)
-            detailWorkspace.current = { classId, session: {} };
+          if (detailWorkspace.current?.classId !== classId) {
+            const owner = { classId, session: {} };
+            detailWorkspace.current = owner;
+            readyWorkspace.current = owner;
+          }
           setDestination('classes');
           return;
         }
@@ -1431,6 +1457,7 @@ export function Dashboard({
                     onTrackChanged={() =>
                       void loadDetail(selected.id, { silent: true, owner: workspaceOwner })
                     }
+                    onDetachedImportCommit={() => refreshAfterDetachedImport(selected.id)}
                     onTrackAdded={() =>
                       void loadDetail(selected.id, { silent: true, owner: workspaceOwner })
                     }
@@ -4519,6 +4546,7 @@ function ClassWorkspace({
   payload,
   onError,
   onTrackChanged,
+  onDetachedImportCommit,
   onTrackAdded,
   onChoreographyChanged,
   onReordered,
@@ -4539,6 +4567,7 @@ function ClassWorkspace({
   payload: RunPayload | null;
   onError: (msg: string | null) => void;
   onTrackChanged: () => void;
+  onDetachedImportCommit: () => void;
   onTrackAdded: (classTrackId: string) => void;
   /** Silent refresh after cue/move mutations so inspector focus stays in place. */
   onChoreographyChanged: () => Promise<RunPayload | null | undefined>;
@@ -4892,7 +4921,7 @@ function ClassWorkspace({
                 assigningPlanBlock={currentAssigningPlanBlock}
                 sourcePanelId={sourcePanelId}
                 pickerOpener={pickerOpener}
-                onDetachedCommit={onTrackChanged}
+                onDetachedCommit={onDetachedImportCommit}
                 trackSourceRef={trackSourceRef}
                 manualEntryRef={manualEntryRef}
                 connectionRevision={connectionRevision}
@@ -5088,7 +5117,7 @@ function ClassWorkspace({
               assigningPlanBlock={null}
               sourcePanelId={sourcePanelId}
               pickerOpener={pickerOpener}
-              onDetachedCommit={onTrackChanged}
+              onDetachedCommit={onDetachedImportCommit}
               trackSourceRef={trackSourceRef}
               manualEntryRef={manualEntryRef}
               connectionRevision={connectionRevision}

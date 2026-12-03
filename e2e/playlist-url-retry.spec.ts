@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 const playlistUrl = 'https://music.apple.com/us/playlist/fixture/pl.fixture';
 const title = 'Playlist retry fixture';
 const firstSong = { providerTrackId: 'am-wakeme', title: 'Wake Me Up', artist: 'Avicii' };
+const unavailableSong = { providerTrackId: 'am-unavailable', title: 'Unavailable', artist: 'QA' };
 const secondSong = { providerTrackId: 'am-clarity', title: 'Clarity', artist: 'Zedd' };
 const trackImportPath = '**/api/v1/providers/track-import';
 const orderedCommitPath = '**/api/v1/classes/*/tracks/import';
@@ -10,7 +11,7 @@ const runPayloadPath = '**/api/v1/classes/*/run-payload';
 
 test.use({ serviceWorkers: 'block' });
 
-async function openClassPlaylistImport(page: Page, email: string) {
+async function openEmptyClass(page: Page, email: string) {
   await page.route(/^https:\/\//, (route) => route.abort('blockedbyclient'));
   await page.goto('/');
   await page.locator('#marketing-signin-btn').click();
@@ -30,6 +31,10 @@ async function openClassPlaylistImport(page: Page, email: string) {
   await page.getByRole('button', { name: 'Start empty instead' }).click();
   await page.getByRole('button', { name: 'Create empty class' }).click();
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
+}
+
+async function openClassPlaylistImport(page: Page, email: string) {
+  await openEmptyClass(page, email);
   await page.getByRole('button', { name: 'Music search' }).click();
   await expect(page.getByRole('button', { name: 'SoundCloud', exact: true })).toBeFocused();
   await page.getByRole('button', { name: 'Import Playlist URL' }).click();
@@ -199,12 +204,17 @@ test('keeps both dismissed writes in current membership and unmarks a deleted pl
     const dismissed = new Promise<void>((resolve) => {
       dismiss = resolve;
     });
+    let markStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve;
+    });
     await page.route(
       orderedCommitPath,
       async (route) => {
+        markStarted();
+        await dismissed;
         const response = await route.fetch({ maxRetries: 0 });
         await expect(response).toBeOK();
-        await dismissed;
         await route.fulfill({ response });
       },
       { times: 1 },
@@ -212,6 +222,7 @@ test('keeps both dismissed writes in current membership and unmarks a deleted pl
     const response = page.waitForResponse((result) => result.url().endsWith('/tracks/import'));
     try {
       await submitImport();
+      await started;
       await page.getByRole('button', { name: 'Close music' }).click();
       await expect(input).toHaveCount(0);
     } finally {
@@ -271,6 +282,133 @@ test('keeps both dismissed writes in current membership and unmarks a deleted pl
     path: `.state/shots/${testInfo.project.name}-playlist-url-current-membership.png`,
     fullPage: true,
   });
+});
+
+test('refreshes Builder after a partial retry replaces a removed placement', async ({
+  page,
+}, testInfo) => {
+  await openClassPlaylistImport(
+    page,
+    `e2e+${testInfo.project.name}-url-retry-replacement@example.test`,
+  );
+  await mockPreview(page, [firstSong, secondSong, unavailableSong], []);
+  let retry = false;
+  const resolved: string[] = [];
+  await page.route(trackImportPath, async (route) => {
+    const { providerTrackId } = route.request().postDataJSON();
+    resolved.push(providerTrackId);
+    if (
+      providerTrackId === unavailableSong.providerTrackId ||
+      (!retry && providerTrackId === secondSong.providerTrackId)
+    ) {
+      await route.fulfill({
+        status: 429,
+        json: { error: { code: 'RATE_LIMITED', message: 'Too many requests.' } },
+      });
+    } else {
+      await route.continue();
+    }
+  });
+
+  const input = page.getByLabel('Playlist URL');
+  const submit = page.getByRole('button', { name: 'Import', exact: true });
+  const previousRow = page.getByRole('button', {
+    name: /^Reorder Wake Me Up, position 1 of/,
+    includeHidden: true,
+  });
+  const replacementRow = page.getByRole('button', {
+    name: /^Reorder Clarity, position 1 of/,
+    includeHidden: true,
+  });
+  await input.fill(playlistUrl);
+  await submit.click();
+  await expect(page.getByRole('alert')).toContainText('Couldn’t import 2 of 3 songs');
+  await expect(previousRow).toHaveCount(1);
+
+  const initial = await classTracks(page);
+  expect(initial).toHaveLength(1);
+  const removal = await page.request.delete(`/api/v1/class-tracks/${initial[0]!.id}`);
+  await expect(removal).toBeOK();
+  expect(await classTracks(page)).toEqual([]);
+
+  retry = true;
+  const requestsBeforeRetry = resolved.length;
+  await submit.click();
+  await expect(page.getByRole('alert')).toContainText('Couldn’t import 1 of 2 songs');
+  expect(resolved.slice(requestsBeforeRetry).sort()).toEqual([
+    secondSong.providerTrackId,
+    unavailableSong.providerTrackId,
+  ]);
+  await expect(replacementRow).toHaveCount(1);
+  await expect(previousRow).toHaveCount(0);
+  const saved = await classTracks(page);
+  expect(saved).toHaveLength(1);
+  expect(saved[0]?.id).not.toBe(initial[0]?.id);
+});
+
+test('refreshes the same class after reopening it while a URL placement is in flight', async ({
+  page,
+}, testInfo) => {
+  await openClassPlaylistImport(page, `e2e+${testInfo.project.name}-url-reopen-write@example.test`);
+  await mockPreview(page, [firstSong], []);
+  let markStarted!: () => void;
+  const started = new Promise<void>((resolve) => {
+    markStarted = resolve;
+  });
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(orderedCommitPath, async (route) => {
+    markStarted();
+    await held;
+    await route.continue();
+  });
+  const row = page.getByRole('button', {
+    name: /^Reorder Wake Me Up, position 1 of/,
+    includeHidden: true,
+  });
+  const input = page.getByLabel('Playlist URL');
+
+  try {
+    await input.fill(playlistUrl);
+    await page.getByRole('button', { name: 'Import', exact: true }).click();
+    await started;
+    await page.getByRole('button', { name: 'Back to Classes' }).click();
+    await expect(input).toHaveCount(0);
+    await page
+      .getByRole('button', { name: new RegExp(title) })
+      .first()
+      .click();
+    await expect(page.getByRole('button', { name: 'Music search' })).toBeVisible();
+    await expect(row).toHaveCount(0);
+    expect(await classTracks(page)).toEqual([]);
+  } finally {
+    release();
+  }
+
+  await expect(row).toHaveCount(1);
+  expect(await classTracks(page)).toHaveLength(1);
+});
+
+test('opens the cold Builder music picker when the session storage getter throws', async ({
+  page,
+}, testInfo) => {
+  await openEmptyClass(page, `e2e+${testInfo.project.name}-url-blocked-storage@example.test`);
+  await page.evaluate(() => {
+    Object.defineProperty(window, 'sessionStorage', {
+      configurable: true,
+      get() {
+        throw new DOMException('Blocked by browser policy', 'SecurityError');
+      },
+    });
+  });
+  const pickerChunk = page.waitForRequest('**/assets/TrackSearch-*.js');
+  await page.getByRole('button', { name: 'Music search' }).click();
+  await pickerChunk;
+  await expect(page.getByRole('button', { name: 'SoundCloud', exact: true })).toBeFocused();
+  await page.getByRole('button', { name: 'Import Playlist URL' }).click();
+  await expect(page.getByLabel('Playlist URL')).toBeVisible();
 });
 
 test('keyboard opening a playlist from the header scrolls the focused picker into view', async ({

@@ -1736,23 +1736,58 @@ describe('TrackSearch playlist song picker', () => {
     },
   );
 
-  it.each(['during resolution', 'during the guarded write'])(
+  it.each([
+    ['12345', 'soundcloud:tracks:12345'],
+    ['soundcloud:tracks:12345', '12345'],
+  ])(
+    'offers selection before importing a SoundCloud alias %s of stored %s',
+    async (incoming: string, stored: string) => {
+      const occurrence = { ...preview(1).occurrences[0]!, provider: 'soundcloud' as const };
+      vi.mocked(api.importPlaylist).mockResolvedValue({
+        occurrences: [{ ...occurrence, providerTrackId: incoming }],
+      });
+      const membership = urlMembership(stored);
+      membership.tracks[0]!.providerRefs[0]!.provider = 'soundcloud';
+      vi.mocked(api.getRunPayload).mockResolvedValue(membership);
+
+      render(<TrackSearch classId="c1" onAdded={vi.fn()} />);
+      pasteUrl();
+      const picker = await screen.findByRole('dialog', { name: 'Choose songs' });
+      const match = within(picker).getByRole<HTMLInputElement>('checkbox', {
+        name: /already in class/,
+      });
+      expect(match.checked).toBe(false);
+      expect(api.importTrack).not.toHaveBeenCalled();
+      expect(api.importClassTracks).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['during resolution', 'during the guarded write', 'as a SoundCloud alias'])(
     'asks before duplicating a placement another editor adds %s',
     async (timing: string) => {
-      vi.mocked(api.importPlaylist).mockResolvedValue(preview(1));
+      const soundCloudAlias = timing === 'as a SoundCloud alias';
+      const occurrence = preview(1).occurrences[0]!;
+      vi.mocked(api.importPlaylist).mockResolvedValue({
+        occurrences: [
+          soundCloudAlias
+            ? { ...occurrence, provider: 'soundcloud', providerTrackId: 'soundcloud:tracks:12345' }
+            : occurrence,
+        ],
+      });
       const external = {
         ...ADDED_CLASS_TRACK,
         id: 'external-placement',
         trackId: 'other-library-id',
       };
-      const after = urlMembership('p-0');
+      const after = urlMembership(soundCloudAlias ? '12345' : 'p-0');
+      if (soundCloudAlias) after.tracks[0]!.providerRefs[0]!.provider = 'soundcloud';
       after.tracks[0]!.classTrackId = external.id;
       after.tracks[0]!.track.id = external.trackId;
       function addElsewhere() {
         vi.mocked(api.listClassTracks).mockResolvedValue([external]);
         vi.mocked(api.getRunPayload).mockResolvedValue(after);
       }
-      if (timing === 'during resolution')
+      if (timing !== 'during the guarded write')
         vi.mocked(api.importTrack).mockImplementationOnce(async () => {
           addElsewhere();
           return IMPORTED_TRACK;
@@ -1772,7 +1807,9 @@ describe('TrackSearch playlist song picker', () => {
         name: /already in class/,
       });
       expect(duplicate.checked).toBe(false);
-      expect(api.importClassTracks).toHaveBeenCalledTimes(timing === 'during resolution' ? 0 : 1);
+      expect(api.importClassTracks).toHaveBeenCalledTimes(
+        timing === 'during the guarded write' ? 1 : 0,
+      );
       fireEvent.click(duplicate);
       fireEvent.click(within(picker).getByRole('button', { name: 'Import 1 songs' }));
       await waitFor(() =>

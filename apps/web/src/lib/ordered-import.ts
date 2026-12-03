@@ -1,6 +1,8 @@
+import { providerTrackIdAliases } from '@ritmofit/music';
 import type {
   ClassTrack,
   ImportClassTracks,
+  Provider,
   ProviderPlaylistSummary,
   RunPayloadTrackEntry,
   TrackSearchResult,
@@ -8,15 +10,17 @@ import type {
 import { ApiError, getRunPayload, importClassTracks, importTrack, listClassTracks } from './api.js';
 import { errMessage } from './errors.js';
 
-/** Class membership key for provider references from the run payload. */
-export function providerTrackKey(provider: string, providerTrackId: string): string {
-  return `${provider}:${providerTrackId}`;
+/** Class membership key shared by equivalent provider references. */
+export function providerTrackKey(provider: Provider, providerTrackId: string): string {
+  const alias = providerTrackIdAliases(provider, providerTrackId)[1];
+  const id = alias && alias < providerTrackId ? alias : providerTrackId;
+  return `${provider}:${id}`;
 }
 
 export function providerTrackKeysFromRun(
   tracks:
     | readonly {
-        providerRefs?: readonly { provider: string; providerTrackId: string }[];
+        providerRefs?: readonly { provider: Provider; providerTrackId: string }[];
       }[]
     | null
     | undefined,

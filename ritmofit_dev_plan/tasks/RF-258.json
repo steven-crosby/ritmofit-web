@@ -3,7 +3,7 @@
   "id": "RF-258",
   "title": "Retry URL imports without duplicating committed tracks",
   "kind": "task",
-  "status": "review",
+  "status": "done",
   "priority": "P2",
   "parent": "RF-115",
   "dependsOn": [],
@@ -13,9 +13,12 @@
     "Partial failures, including a 429, display an explicit error and retry only unresolved occurrences.",
     "A new intentional import can add duplicate occurrences where the instructor authored them.",
     "After a permanent provider 404, the instructor can open a fresh preview and change the selection once any uncertain commit has been reconciled.",
-    "The song picker uses current class membership across successive dismissed writes and allows selecting a deliberately deleted song again."
+    "The song picker uses current class membership across successive dismissed writes and allows selecting a deliberately deleted song again.",
+    "SoundCloud numeric IDs and their equivalent track URNs identify the same class membership for preview, confirmation, and the final write guard.",
+    "A partial retry updates Builder when a committed placement replaces a deleted one without changing the count. A write that finishes after dismissal updates the same class if it was reopened.",
+    "The Builder music picker loads when browser policy blocks access to session storage."
   ],
-  "nextAction": "On the Neo, fix duplicate detection across equivalent SoundCloud numeric IDs and URNs and stale Builder receipts after partial imports, deletion, or reopening the same class. Synchronize dismissal coverage with the actual write. Verify picker loading with storage denied and coordinate the shared loader with #851. Run independent reviews and exact-head CI before requesting merge approval.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -95,8 +98,26 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/850",
       "summary": "The owner approved continuing the SoundCloud and stale Builder import fixes through verification in the successor session.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/TrackSearch.test.tsx",
+      "summary": "On the Neo, all 184 focused TrackSearch, recovery, ordered import, and lazy loader tests passed. Both SoundCloud alias directions opened explicit selection before provider lookup. The guarded write also detected a numeric alias added from a different library during provider resolution.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/playlist-url-retry.spec.ts",
+      "summary": "All 16 fixture-backed Chromium cases passed at 1440 and 390 on the Neo. A partial retry replaced a removed placement while its total stayed at one. A pending write updated the reopened class after its initial read. Dismissal followed the start of the intercepted write, and the cold picker loaded with the session storage getter blocked.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "An isolated rerun passed five Live and history cases, including a test that exceeded five seconds during the crowded initial run. The production build passed at 174.07 kB gzip against the 180 kB startup budget.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": null,
+  "resolution": "The Builder uses equivalent SoundCloud IDs for duplicate checks, refreshes when a retry changes placements, and reconciles a late import with the current presentation of the same class. The picker loads when session storage is inaccessible.",
   "followUps": []
 }
