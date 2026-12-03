@@ -377,7 +377,7 @@ function LibraryShell({
           ref={recentsHeadingRef}
           id="class-recents-heading"
           tabIndex={-1}
-          className="scroll-mt-20 rounded-control font-display text-lg font-semibold text-text-primary rf-focus-ring"
+          className="rounded-control font-display text-lg font-semibold text-text-primary rf-anchor-offset rf-focus-ring"
         >
           Recents
         </h2>

@@ -30,10 +30,10 @@
     {
       "kind": "test",
       "ref": "e2e/classes-navigation.spec.ts",
-      "summary": "The focused Neo Chromium run on the implementation passed at 1440 and 390 pixels, covering unique rows, template activation, row-menu Escape focus, Recents focus and keyboard class opening. Exact-head CI and independent review follow on the draft.",
+      "summary": "The focused Neo Chromium run passed at 1440 and 390 pixels with 24 classes. It covered unique rows, QA-title exclusion, visible accessible names, template and class activation, Escape from the class menu, and Recents focus below both toolbars.",
       "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": "Jump back in keeps up to four eligible classes and Recents lists the remainder. Search and filters show matching classes in Recents. Class and template controls include their visible text in accessible names, and keyboard navigation reaches the template, menus and both shelves. The Classes document title remains in the separate Dashboard scope.",
+  "resolution": "Jump back in keeps up to four eligible classes and Recents lists the remainder. Search and filters show matching classes in Recents. Class and template controls include their visible text in accessible names. Keyboard navigation reaches templates, menus and both shelves, and the Recents jump keeps its focused heading below the sticky headers. The Classes document title remains in the separate Dashboard scope.",
   "followUps": []
 }

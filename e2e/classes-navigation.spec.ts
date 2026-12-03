@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const QA_TITLE = '[QA] Test ride';
 const TITLES = ['First ride', 'Second ride', 'Third ride', 'Fourth ride', 'Fifth ride', QA_TITLE];
+const OLDER_TITLES = Array.from({ length: 18 }, (_, index) => `Older ride ${index + 1}`);
 const CYCLE_METADATA = 'Cycle · 0 tracks · 0:00';
 
 function classButton(region: Locator, title: string) {
@@ -31,14 +32,16 @@ test('Classes shows each class once and opens classes and templates by keyboard'
 
   const ids = new Map<string, string>();
   // Open in reverse shelf order, then open the QA class last.
-  for (const title of [...TITLES.slice(0, -1).reverse(), QA_TITLE]) {
+  for (const title of [...OLDER_TITLES, ...TITLES.slice(0, -1).reverse(), QA_TITLE]) {
     const response = await page.request.post('/api/v1/classes', {
       data: { title, mode: 'empty', template: 'cycle' },
     });
     await expect(response).toBeOK();
     const { id }: { id: string } = await response.json();
     ids.set(title, id);
-    await expect(await page.request.post(`/api/v1/classes/${id}/opened`)).toBeOK();
+    if (TITLES.includes(title)) {
+      await expect(await page.request.post(`/api/v1/classes/${id}/opened`)).toBeOK();
+    }
   }
 
   await page.goto('/');
@@ -51,7 +54,7 @@ test('Classes shows each class once and opens classes and templates by keyboard'
   const firstMenu = jump.getByRole('button', { name: 'More actions — First ride' });
 
   await expect(jump.getByRole('listitem')).toHaveCount(4);
-  await expect(recents.getByRole('listitem')).toHaveCount(2);
+  await expect(recents.getByRole('listitem')).toHaveCount(2 + OLDER_TITLES.length);
   for (const [index, title] of TITLES.entries()) {
     const section = index < 4 ? jump : recents;
     await expect(classButton(section, title)).toBeVisible();
@@ -97,6 +100,24 @@ test('Classes shows each class once and opens classes and templates by keyboard'
   const recentsHeading = recents.getByRole('heading', { name: 'Recents' });
   await expect(recentsHeading).toBeFocused();
   await expect(recentsHeading).toBeInViewport();
+  const appToolbar = page.locator('header').filter({
+    has: page.getByRole('button', { name: 'Classes', exact: true }),
+  });
+  const classesToolbar = page.locator('header').filter({
+    has: page.getByRole('heading', { name: 'Your Classes' }),
+  });
+  const toolbarBottom = async (toolbar: Locator) =>
+    toolbar.evaluate((element) => element.getBoundingClientRect().bottom);
+  await expect
+    .poll(async () => {
+      const headingTop = await recentsHeading.evaluate(
+        (element) => element.getBoundingClientRect().top,
+      );
+      return (
+        headingTop - Math.max(await toolbarBottom(appToolbar), await toolbarBottom(classesToolbar))
+      );
+    })
+    .toBeGreaterThanOrEqual(0);
 
   await page.keyboard.press('Tab');
   await expect(recents.getByRole('button', { name: 'All', exact: true })).toBeFocused();
