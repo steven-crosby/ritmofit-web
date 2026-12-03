@@ -33,6 +33,7 @@ describe('normalizeForMatch', () => {
   it('drops only a standalone remaster annotation after a dash', () => {
     expect(normalizeForMatch('Dreams - 2004 Remaster')).toBe('dreams');
     expect(normalizeForMatch('A - B - 2004 Remaster')).toBe('a b');
+    expect(normalizeForMatch('Dreams — 2004 Remastered')).toBe('dreams');
     expect(normalizeForMatch('Dreams - Live Remastered')).toBe('dreams live remastered');
   });
   it('equates feat. spellings', () => {
@@ -130,6 +131,9 @@ describe('findSameSongMatch', () => {
     'Levels - Acoustic Version',
     'Levels - Live Edit',
     'Levels - Club Mix',
+    'Levels - feat. Guest (Instrumental)',
+    'Levels - feat. Guest (Club Mix)',
+    'Levels (feat. Guest / Club Mix)',
     'Levels (Radio Edit)',
   ])('distinguishes %s from the original recording', (title) => {
     expect(normalizeForMatch(title)).not.toBe(normalizeForMatch('Levels'));

@@ -63,7 +63,7 @@ export function normalizeForMatch(raw: string): string {
       )
       // Only the final segment can be an annotation. Earlier dashes can be
       // part of the title (e.g. "A - B - 2004 Remaster").
-      .replace(/\s-\s((?:(?!\s-\s).)*)$/, (tail, annotation: string) =>
+      .replace(/\s[-–—]\s((?:(?!\s[-–—]\s).)*)$/, (tail, annotation: string) =>
         isMatchAnnotation(annotation.trim()) ? ' ' : tail,
       )
       .replace(/(?<![\p{L}\p{M}\p{N}])(?:featuring|feat|ft)\.?(?=\s+[\p{L}\p{N}])/gu, ' ')
@@ -75,7 +75,11 @@ export function normalizeForMatch(raw: string): string {
 
 function isMatchAnnotation(text: string): boolean {
   return (
-    (/^(?:featuring|feat|ft)\.?\s+[\p{L}\p{N}]/u.test(text) && !/\s[-–—]\s/.test(text)) ||
+    (/^(?:featuring|feat|ft)\.?\s+[\p{L}\p{N}]/u.test(text) &&
+      !/[()[\]/]|\s[-–—]\s/.test(text) &&
+      !/\b(?:instrumental|karaoke|live|acoustic|mix|remix|edit|version|demo|mono|stereo)\b/.test(
+        text,
+      )) ||
     /^(?:\d{4}\s+)?(?:digital(?:ly)?\s+)?remaster(?:ed)?(?:\s+\d{4})?$/.test(text)
   );
 }

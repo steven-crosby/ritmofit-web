@@ -235,7 +235,7 @@ trackRoutes.post('/tracks/:id/provider-ids', async (c) => {
   await requireOwnedTrack(db, me, trackId);
   const body = createTrackProviderIdSchema.parse(await c.req.json());
 
-  const row = await registerTrackProviderId(db, me, trackId, body, 'manual');
+  const row = await registerTrackProviderId(db, me, trackId, body);
   if (!row) throw new HttpError(404, 'NOT_FOUND', 'Not found.');
   return c.json(serializeTrackProviderId(row), 201);
 });
@@ -273,7 +273,7 @@ trackRoutes.post('/tracks/:id/resolve-provider', async (c) => {
     getMusicProvider(provider, c.env).then((adapter) => adapter.search(query)),
   );
   if (outcome.kind === 'match') {
-    const attached = await attachProviderId(db, me, track.id, outcome.candidate);
+    const attached = await attachProviderId(db, me, matchable, outcome.candidate);
     if (attached) {
       return c.json({
         resolved: true,
@@ -281,8 +281,7 @@ trackRoutes.post('/tracks/:id/resolve-provider', async (c) => {
         track: attached,
       } satisfies ResolveProviderResult);
     }
-    // The track vanished mid-flight (deleted between match and attach) — fall
-    // through to an empty confirm list rather than a 500.
+    // The track was deleted or edited during search. Discard the stale result.
   }
   const candidates = outcome.kind === 'candidates' ? outcome.candidates : [];
   return c.json({ resolved: false, candidates } satisfies ResolveProviderResult);

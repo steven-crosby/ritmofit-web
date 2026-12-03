@@ -29,7 +29,12 @@ function postTrackRequest(user: TestUser, trackId: string, action: string, body:
   });
 }
 
-async function resolveWithCatalog(user: TestUser, trackId: string, results: TrackSearchResult[]) {
+async function resolveWithCatalog(
+  user: TestUser,
+  trackId: string,
+  results: TrackSearchResult[],
+  beforeResults?: () => Promise<unknown>,
+) {
   const catalog = results.map((result) => ({
     urn: result.providerTrackId,
     title: result.title,
@@ -43,6 +48,7 @@ async function resolveWithCatalog(user: TestUser, trackId: string, results: Trac
       return Response.json({ access_token: 'fixture-token' });
     }
     if (url.origin === 'https://api.soundcloud.com' && url.pathname === '/tracks') {
+      await beforeResults?.();
       return Response.json({ collection: catalog });
     }
     throw new Error(`Unexpected fixture request to ${url.origin}${url.pathname}`);
@@ -175,7 +181,7 @@ describe('SoundCloud provider identity migration (integration)', () => {
   it.each([
     ['4242', 'soundcloud:tracks:4242'],
     ['soundcloud:tracks:4242', '4242'],
-  ])('returns the original %s row when %s is attached to the same track', async (stored, alias) => {
+  ])('keeps the original %s row when %s is attached to the same track', async (stored, alias) => {
     const db = createDb(env);
     const ref = candidate({
       providerTrackId: stored,
@@ -188,16 +194,36 @@ describe('SoundCloud provider identity migration (integration)', () => {
       'provider-ids',
       candidate({ providerTrackId: alias, providerUri: 'https://soundcloud.com/replacement' }),
     );
-    expect(response.status).toBe(201);
-    expect(await response.json()).toEqual(track.providerIds[0]);
+    expect(response.status).toBe(409);
+    const exactDuplicate = await postTrackRequest(user, track.id, 'provider-ids', ref);
+    expect(exactDuplicate.status).toBe(409);
     const again = await attachProviderId(
       db,
       user.userId,
-      track.id,
+      track,
       candidate({ providerTrackId: alias }),
     );
     expect(again?.providerIds).toEqual(track.providerIds);
   });
+
+  it.each([{ title: 'Levels (Live)' }, { artist: 'Another Artist' }, { durationMs: 215_000 }])(
+    'discards the resolution when recording metadata changes during the catalog request: %j',
+    async (changes) => {
+      const db = createDb(env);
+      const { track } = await importTrackFromCandidate(
+        db,
+        user.userId,
+        candidate({ provider: 'spotify', providerTrackId: 'sp-levels' }),
+      );
+      const response = await resolveWithCatalog(user, track.id, [candidate()], () =>
+        db.update(tracks).set(changes).where(eq(tracks.id, track.id)),
+      );
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ resolved: false, candidates: [] });
+      const current = await authed(user.cookie)(`/api/v1/tracks/${track.id}`);
+      expect(await current.json()).toMatchObject({ ...changes, providerIds: track.providerIds });
+    },
+  );
 
   it('keeps an ambiguous resolution read-only until one ref is explicitly confirmed', async () => {
     const db = createDb(env);
@@ -254,7 +280,7 @@ describe('SoundCloud provider identity migration (integration)', () => {
     );
     const batch = db.batch.bind(db);
     vi.spyOn(db, 'batch').mockImplementationOnce(async (queries) => {
-      await attachProviderId(db, user.userId, track.id, candidate({ providerTrackId: '4242' }));
+      await attachProviderId(db, user.userId, track, candidate({ providerTrackId: '4242' }));
       return batch(queries);
     });
 
@@ -269,7 +295,7 @@ describe('SoundCloud provider identity migration (integration)', () => {
     expect(owned).toEqual([{ id: track.id }]);
   });
 
-  it('reads pre-change indexed keys and rechecks the actual historical recording before matching', async () => {
+  it('rechecks the actual recording on tracks with historical song keys', async () => {
     const db = createDb(env);
     const { track: legacyVariant } = await importTrackFromCandidate(
       db,
@@ -298,5 +324,90 @@ describe('SoundCloud provider identity migration (integration)', () => {
     );
     expect(exact.created).toBe(false);
     expect(exact.track.id).toBe(legacyExact.id);
+  });
+
+  it.each([false, true])(
+    'matches across historical song keys and counts all eligible recordings (ambiguous=%s)',
+    async (ambiguous) => {
+      const db = createDb(env);
+      const original = 'Dreams';
+      const remaster = 'Dreams - 2004 Remastered';
+      expect(makeMatchKey(original, 'Avicii')).not.toBe(makeMatchKey(remaster, 'Avicii'));
+      const { track } = await importTrackFromCandidate(
+        db,
+        user.userId,
+        candidate({ provider: 'spotify', providerTrackId: 'sp-remaster', title: remaster }),
+      );
+      const other = await signUpUser();
+      await importTrackFromCandidate(
+        db,
+        other.userId,
+        candidate({ provider: 'spotify', providerTrackId: 'sp-original', title: original }),
+      );
+      if (ambiguous) {
+        await importTrackFromCandidate(
+          db,
+          user.userId,
+          candidate({ provider: 'spotify', providerTrackId: 'sp-original', title: original }),
+        );
+      }
+      const result = await importTrackFromCandidate(
+        db,
+        user.userId,
+        candidate({ title: original }),
+      );
+      expect(result.created).toBe(ambiguous);
+      if (ambiguous) {
+        expect(result.track.providerIds.map(({ provider }) => provider)).toEqual(['soundcloud']);
+      } else {
+        expect(result.track.id).toBe(track.id);
+      }
+    },
+  );
+
+  it('falls back to a fresh import if the matched recording was edited before the write', async () => {
+    const db = createDb(env);
+    const { track } = await importTrackFromCandidate(
+      db,
+      user.userId,
+      candidate({ provider: 'spotify', providerTrackId: 'sp-levels' }),
+    );
+    let edited = false;
+    const database = new Proxy(env.DB, {
+      get(target, key) {
+        if (key === 'prepare') {
+          return (query: string) => {
+            const statement = target.prepare(query);
+            if (!query.startsWith('insert into "track_provider_ids"') || edited) return statement;
+            return {
+              bind: (...params: unknown[]) => ({
+                raw: async () => {
+                  edited = true;
+                  await db
+                    .update(tracks)
+                    .set({ durationMs: 220_000 })
+                    .where(eq(tracks.id, track.id));
+                  return statement.bind(...params).raw();
+                },
+              }),
+            };
+          };
+        }
+        const value = Reflect.get(target, key);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+    const result = await importTrackFromCandidate(
+      createDb({ ...env, DB: database }),
+      user.userId,
+      candidate(),
+    );
+    expect(edited).toBe(true);
+    expect(result.created).toBe(true);
+    const previous = await authed(user.cookie)(`/api/v1/tracks/${track.id}`);
+    expect(await previous.json()).toMatchObject({
+      durationMs: 220_000,
+      providerIds: track.providerIds,
+    });
   });
 });

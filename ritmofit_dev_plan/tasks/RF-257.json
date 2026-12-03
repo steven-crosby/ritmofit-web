@@ -24,22 +24,22 @@
     {
       "kind": "test",
       "ref": "apps/api/src/lib/same-song.test.ts",
-      "summary": "Unit tests distinguish recording variants and preserve multilingual titles, feature boundaries, remaster normalization and the existing song key.",
+      "summary": "Neo unit tests preserve multilingual titles, feature boundaries and the existing song key, and retain recording variants in compound dashed feature credits.",
       "checkedOn": "2026-12-03"
     },
     {
       "kind": "test",
       "ref": "apps/api/src/lib/resolve-provider.test.ts",
-      "summary": "Unit tests prefer the exact recording, return ambiguous candidates for confirmation and count SoundCloud aliases as one reference.",
+      "summary": "Neo unit tests prefer the exact recording, return ambiguous candidates for confirmation and count SoundCloud aliases as one reference.",
       "checkedOn": "2026-12-03"
     },
     {
       "kind": "test",
       "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
-      "summary": "Local Worker/D1 tests cover confirmation, both attach routes, unchanged existing IDs, concurrent alias writes and matching rows with historical keys.",
+      "summary": "Neo Worker/D1 tests cover confirmation, duplicate attach responses, reuse of stored automatic refs, concurrent alias writes, edited recording metadata, and remaster matches and ambiguity across historical keys.",
       "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": "Automatic attachment requires a unique recording match in the preferred provider, with ambiguous results available for explicit confirmation. Resolve, manual attach and import handle numeric and URN SoundCloud aliases without splitting ownership. Existing persisted song keys and playlist deduplication are preserved.",
+  "resolution": "Automatic attachment requires a unique recording match in the preferred provider and rechecks the matched metadata at the write. Ambiguous resolver results remain available for explicit confirmation. Resolve, manual attach and import treat numeric and URN SoundCloud IDs as equivalent. Manual duplicates return 409. Import uses strict recording matching across historical keys while preserving persisted song keys and playlist deduplication.",
   "followUps": []
 }

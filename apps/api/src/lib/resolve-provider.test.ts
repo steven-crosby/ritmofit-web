@@ -57,27 +57,31 @@ describe('resolveTrackProvider', () => {
     expect(outcome).toEqual({ kind: 'candidates', candidates: [weak] });
   });
 
-  it.each(['Levels (Instrumental)', 'Levels (Live)', 'Levels [Karaoke]', 'Levels - Club Mix'])(
-    'prefers the exact recording over %s even when the variant ranks first',
-    async (title) => {
-      const variant = candidate('soundcloud', {
-        providerTrackId: 'sc-variant',
-        title,
-        durationMs: 202_000,
-      });
-      const exact = candidate('soundcloud');
-      expect(
-        await resolveTrackProvider(track, ['soundcloud'], searchFrom({ soundcloud: [variant] })),
-      ).toEqual({ kind: 'candidates', candidates: [variant] });
-      expect(
-        await resolveTrackProvider(
-          track,
-          ['soundcloud'],
-          searchFrom({ soundcloud: [variant, exact] }),
-        ),
-      ).toEqual({ kind: 'match', provider: 'soundcloud', candidate: exact });
-    },
-  );
+  it.each([
+    'Levels (Instrumental)',
+    'Levels (Live)',
+    'Levels [Karaoke]',
+    'Levels - Club Mix',
+    'Levels - feat. Guest (Instrumental)',
+    'Levels - feat. Guest (Club Mix)',
+  ])('prefers the exact recording over %s even when the variant ranks first', async (title) => {
+    const variant = candidate('soundcloud', {
+      providerTrackId: 'sc-variant',
+      title,
+      durationMs: 202_000,
+    });
+    const exact = candidate('soundcloud');
+    expect(
+      await resolveTrackProvider(track, ['soundcloud'], searchFrom({ soundcloud: [variant] })),
+    ).toEqual({ kind: 'candidates', candidates: [variant] });
+    expect(
+      await resolveTrackProvider(
+        track,
+        ['soundcloud'],
+        searchFrom({ soundcloud: [variant, exact] }),
+      ),
+    ).toEqual({ kind: 'match', provider: 'soundcloud', candidate: exact });
+  });
 
   it('requires confirmation when two distinct refs strongly match', async () => {
     const variant = candidate('soundcloud', { providerTrackId: 'sc-live', title: 'Levels (Live)' });

@@ -21,11 +21,16 @@ import type {
   Provider,
 } from '@ritmofit/shared';
 import { providerTrackIdAliases } from '@ritmofit/music';
-import { and, eq, inArray, notExists, sql } from 'drizzle-orm';
+import { and, between, eq, inArray, isNull, notExists, sql } from 'drizzle-orm';
 import type { Db } from './db.js';
 import { HttpError, isUniqueViolation } from './errors.js';
 import { serializeTrack, serializeTrackProviderId } from './serialize.js';
-import { findSameSongMatch, makeMatchKey, type MatchableTrack } from './same-song.js';
+import {
+  DURATION_TOLERANCE_MS,
+  findSameSongMatch,
+  makeMatchKey,
+  type MatchableTrack,
+} from './same-song.js';
 import { tracks, trackProviderIds } from '../db/schema.js';
 
 /** Outcome of an import: the resolved track and whether a NEW track row was created. */
@@ -48,17 +53,22 @@ async function loadTrackWithProviders(db: Db, trackId: string): Promise<TrackWit
 
 /**
  * Attach a new provider id row to an existing track and return the merged track —
- * or `null` if that track no longer exists (it was deleted between the same-song
- * match and this insert), so the caller can fall back to creating a fresh track.
+ * or `null` if it was deleted or its recording metadata changed after matching.
  */
 export async function attachProviderId(
   db: Db,
   ownerUserId: string,
-  trackId: string,
+  recording: Pick<MatchableTrack, 'id' | 'title' | 'artist' | 'durationMs'>,
   candidate: CreateTrackProviderId,
 ): Promise<TrackWithProviderIds | null> {
-  const attached = await registerTrackProviderId(db, ownerUserId, trackId, candidate);
-  return attached && loadTrackWithProviders(db, trackId);
+  const attached = await registerTrackProviderId(
+    db,
+    ownerUserId,
+    recording.id,
+    candidate,
+    recording,
+  );
+  return attached && loadTrackWithProviders(db, recording.id);
 }
 
 /** Write the confirmed or matched ref to an owned track. Alias and ownership
@@ -69,7 +79,7 @@ export async function registerTrackProviderId(
   ownerUserId: string,
   trackId: string,
   candidate: CreateTrackProviderId,
-  mode: 'automatic' | 'manual' = 'automatic',
+  recording?: Pick<MatchableTrack, 'title' | 'artist' | 'durationMs'>,
 ) {
   const { provider, providerTrackId, providerUri = null } = candidate;
   const aliases = providerTrackIdAliases(provider, providerTrackId);
@@ -78,7 +88,17 @@ export async function registerTrackProviderId(
     .select({ id: trackProviderIds.id })
     .from(trackProviderIds)
     .where(and(eq(trackProviderIds.trackId, trackId), eq(trackProviderIds.provider, provider)));
-  const ownedTrack = and(eq(tracks.id, trackId), eq(tracks.ownerUserId, ownerUserId));
+  const eligibleTrack = and(
+    eq(tracks.id, trackId),
+    eq(tracks.ownerUserId, ownerUserId),
+    recording ? eq(tracks.title, recording.title) : undefined,
+    recording ? eq(tracks.artist, recording.artist) : undefined,
+    recording
+      ? recording.durationMs === null
+        ? isNull(tracks.durationMs)
+        : eq(tracks.durationMs, recording.durationMs)
+      : undefined,
+  );
   const now = Date.now();
   const [inserted] = await db
     .insert(trackProviderIds)
@@ -97,23 +117,22 @@ export async function registerTrackProviderId(
         .from(tracks)
         .where(
           and(
-            ownedTrack,
+            eligibleTrack,
             notExists(equivalentRefs),
-            mode === 'automatic' ? notExists(existingProvider) : undefined,
+            recording ? notExists(existingProvider) : undefined,
           ),
         ),
     )
     .returning();
   if (inserted) return inserted;
 
-  const track = await db.select({ id: tracks.id }).from(tracks).where(ownedTrack).get();
+  const track = await db.select({ id: tracks.id }).from(tracks).where(eligibleTrack).get();
   if (!track) return null;
 
   const refs = await equivalentRefs.all();
   // Historical libraries can already have both spellings. If either spelling
   // belongs to another track, reject even if the other already exists here.
-  const canReuseRef = mode === 'automatic' || aliases.length > 1;
-  if (canReuseRef && refs.length > 0 && refs.every((ref) => ref.trackId === trackId)) {
+  if (recording && refs.length > 0 && refs.every((ref) => ref.trackId === trackId)) {
     return refs.find((ref) => ref.providerTrackId === providerTrackId) ?? refs[0]!;
   }
   throw new HttpError(409, 'CONFLICT', 'That provider id is already registered.');
@@ -135,38 +154,42 @@ function selectProviderRefs(db: Db, ownerUserId: string, provider: Provider, ali
 }
 
 /**
- * The caller's tracks that share the candidate's normalized match key, reduced to
- * the shape `findSameSongMatch` needs. Filtering on the indexed `match_key` avoids
- * scanning + normalizing the whole library on every import.
+ * Select only the owner's duration-compatible tracks. A cosmetic annotation
+ * can put the same recording in a different legacy song-key bucket, so every
+ * candidate in the duration window must reach the strict matcher.
  */
 async function loadMatchableLibrary(
   db: Db,
   ownerUserId: string,
-  matchKey: string,
+  provider: Provider,
+  durationMs: number,
 ): Promise<MatchableTrack[]> {
+  const providerAlreadyAttached = db
+    .select({ id: trackProviderIds.id })
+    .from(trackProviderIds)
+    .where(and(eq(trackProviderIds.trackId, tracks.id), eq(trackProviderIds.provider, provider)));
   const rows = await db
     .select({
       id: tracks.id,
       title: tracks.title,
       artist: tracks.artist,
       durationMs: tracks.durationMs,
-      provider: trackProviderIds.provider,
     })
     .from(tracks)
-    .leftJoin(trackProviderIds, eq(trackProviderIds.trackId, tracks.id))
-    .where(and(eq(tracks.ownerUserId, ownerUserId), eq(tracks.matchKey, matchKey)))
+    .where(
+      and(
+        eq(tracks.ownerUserId, ownerUserId),
+        between(
+          tracks.durationMs,
+          durationMs - DURATION_TOLERANCE_MS,
+          durationMs + DURATION_TOLERANCE_MS,
+        ),
+        notExists(providerAlreadyAttached),
+      ),
+    )
     .all();
 
-  const byId = new Map<string, MatchableTrack>();
-  for (const r of rows) {
-    let t = byId.get(r.id);
-    if (!t) {
-      t = { id: r.id, title: r.title, artist: r.artist, durationMs: r.durationMs, providers: [] };
-      byId.set(r.id, t);
-    }
-    if (r.provider) t.providers.push(r.provider as Provider);
-  }
-  return [...byId.values()];
+  return rows.map((row) => ({ ...row, providers: [] }));
 }
 
 /** Create a fresh owner-scoped track + its first provider id (the no-match path). */
@@ -261,12 +284,19 @@ export async function importTrackFromCandidate(
   }
 
   // 2. Same song from a different provider — attach to the existing track.
-  const matchKey = makeMatchKey(candidate.title, candidate.artist);
-  const match = findSameSongMatch(candidate, await loadMatchableLibrary(db, ownerUserId, matchKey));
-  if (match) {
-    const merged = await attachProviderId(db, ownerUserId, match, candidate);
-    // merged === null means the matched track vanished mid-flight → fall through to create.
-    if (merged) return { track: merged, created: false };
+  if (candidate.durationMs !== null) {
+    const library = await loadMatchableLibrary(
+      db,
+      ownerUserId,
+      candidate.provider,
+      candidate.durationMs,
+    );
+    const matchId = findSameSongMatch(candidate, library);
+    const match = library.find(({ id }) => id === matchId);
+    if (match) {
+      const merged = await attachProviderId(db, ownerUserId, match, candidate);
+      if (merged) return { track: merged, created: false };
+    }
   }
 
   // 3. New song — create the track and its first provider id.
