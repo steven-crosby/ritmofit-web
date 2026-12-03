@@ -84,19 +84,25 @@ export function Dialog({
         }
       }, 0);
     };
-    overlayRef.current?.addEventListener('focusout', onFocusOut);
+    const overlay = overlayRef.current;
+    overlay?.addEventListener('focusout', onFocusOut);
 
     return () => {
-      overlayRef.current?.removeEventListener('focusout', onFocusOut);
+      overlay?.removeEventListener('focusout', onFocusOut);
       root?.removeAttribute('inert');
       root?.removeAttribute('aria-hidden');
       document.body.style.overflow = prevOverflow;
       // The trigger can be gone by now: a fix made inside the dialog may remove
       // the very row that offered it (RF-136). Land on a control the surface
       // marked as its fallback rather than dropping focus to <body>.
-      const returnTo = previouslyFocused?.isConnected
+      const active = document.activeElement;
+      if (active && active !== document.body && !overlay?.contains(active)) return;
+      // A stable DOM id identifies the same opener after a row moves between shelves.
+      const opener = previouslyFocused?.isConnected
         ? previouslyFocused
-        : document.querySelector<HTMLElement>(`[${DIALOG_FOCUS_FALLBACK_ATTR}]`);
+        : previouslyFocused?.id && document.getElementById(previouslyFocused.id);
+      const returnTo =
+        opener || document.querySelector<HTMLElement>(`[${DIALOG_FOCUS_FALLBACK_ATTR}]`);
       returnTo?.focus?.();
     };
   }, [focusablesIn, initialFocusRef]);

@@ -74,7 +74,7 @@ export class ClassesHome extends Component<ClassesHomeProps> {
 
   componentDidUpdate(_prev: ClassesHomeProps, _state: unknown, focused: Element | null) {
     if (focused && !focused.isConnected && document.activeElement === document.body) {
-      this.region.current?.querySelector<HTMLElement>('[data-library-focus]')?.focus();
+      this.region.current?.querySelector<HTMLElement>(`[${DIALOG_FOCUS_FALLBACK_ATTR}]`)?.focus();
     }
   }
 
@@ -84,7 +84,7 @@ export class ClassesHome extends Component<ClassesHomeProps> {
 
     if (view === 'loading') {
       return (
-        <div data-library-focus="" tabIndex={-1}>
+        <div data-dialog-focus-fallback="" tabIndex={-1}>
           <LoadingSkeleton label="Loading your classes" className="mx-auto w-full max-w-3xl" />
         </div>
       );
@@ -106,8 +106,7 @@ export class ClassesHome extends Component<ClassesHomeProps> {
             primaryAction={
               <button
                 type="button"
-                data-library-focus=""
-                {...{ [DIALOG_FOCUS_FALLBACK_ATTR]: '' }}
+                data-dialog-focus-fallback=""
                 onClick={onRetry}
                 className={RETRY_BUTTON_CLASS}
               >
@@ -380,6 +379,7 @@ function LibraryShell({
     <div
       ref={shellRef}
       data-library-shell=""
+      className="flex-col lg:grid"
       onFocus={(event) => {
         const { target, currentTarget } = event;
         if (!keyboardNavigation.current || !currentTarget.contains(target)) return;
@@ -388,12 +388,8 @@ function LibraryShell({
           if (keyboardNavigation.current && document.activeElement === target) revealFocus(target);
         });
       }}
-      className="flex flex-col gap-8 lg:grid lg:grid-cols-[minmax(17.5rem,22rem)_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-y-6"
     >
-      <header
-        ref={classesToolbarRef}
-        className="sticky top-[var(--classes-app-toolbar-height,0px)] z-20 flex items-center justify-between gap-3 bg-bg-base py-2 lg:static lg:col-start-1 lg:row-start-1"
-      >
+      <header ref={classesToolbarRef} className="sticky lg:static">
         <h2 className="font-display text-xl font-semibold text-text-primary">Your Classes</h2>
         <CreateMenu onStartClass={onStartClass} onImportPlaylist={onImportPlaylist} />
       </header>
@@ -458,7 +454,7 @@ function LibraryShell({
       >
         <h2
           ref={recentsHeadingRef}
-          data-library-focus=""
+          data-dialog-focus-fallback=""
           id="class-recents-heading"
           tabIndex={-1}
           className="rounded-control font-display text-lg font-semibold text-text-primary rf-focus-ring"
@@ -516,13 +512,14 @@ function LibraryShell({
             <button
               type="button"
               onClick={() => {
+                document.getElementById(searchId)?.focus();
                 if (classes.length > 0) {
                   setQuery('');
                   setDiscipline('all');
                 }
                 if (activeTag) onClearTag();
               }}
-              className="mt-3 min-h-11 rounded-control border border-interactive px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
+              className="rf-classes-reset-filter rf-focus-ring"
             >
               {classes.length === 0 ? `Clear #${activeTag} filter` : 'Show all classes'}
             </button>
@@ -568,7 +565,7 @@ function LibraryShell({
               type="button"
               onClick={confirmDelete}
               disabled={deleting}
-              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-control bg-transparent px-3 font-ui text-sm text-state-danger hover:bg-state-danger/10 rf-focus-ring disabled:pointer-events-none disabled:opacity-40"
+              className="rf-classes-confirm-delete rf-focus-ring"
             >
               <DeleteIcon />
               {deleting ? '…' : 'Delete class'}
@@ -578,7 +575,7 @@ function LibraryShell({
               type="button"
               onClick={closeDelete}
               disabled={deleting}
-              className="min-h-11 rounded-control border border-border-subtle px-3 font-ui text-sm text-text-secondary rf-focus-ring disabled:opacity-40"
+              className="rf-classes-cancel-delete rf-focus-ring"
             >
               Cancel
             </button>
@@ -851,6 +848,7 @@ function RowMenu({
         ref={triggerRef}
         type="button"
         aria-expanded={open}
+        id={`class-actions-${cls.id}`}
         aria-label={`More actions — ${cls.title}`}
         onClick={toggle}
         className="rf-classes-row-trigger rf-focus-ring"

@@ -98,6 +98,12 @@
       "ref": "e2e/classes-navigation.spec.ts",
       "summary": "With 31 disposable classes, Playwright delayed Load more and the ensuing detail read while Rehearsal view held focus. The prior head removed the focused button. The new control retains focus, ignores activation while loading, and returns to Rehearsal on success or offers Retry details on failure. Retrying reads fresh details before opening the summary.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "Both Delete cancellation and Rehearsal dismissal lost the class menu trigger after a delayed Load more moved its class from Jump back in to Recents on d0be3251. Browser regression checks locate the moved row before dismissing the dialog and verify focus returns to its live trigger. Explicitly resetting an empty search returns focus to Search classes.",
+      "checkedOn": "2026-12-03"
     }
   ],
   "resolution": "Classes keeps each class in one shelf, preserves the Jump back in cap and QA filter, and includes visible text in control names. Toolbars scroll with the page when space is short. Keyboard and pointer menu actions work through mixed input and class deletion. When a library update removes the focused control, the resulting shelf, loading or recovery view receives focus. Surviving controls retain focus.",

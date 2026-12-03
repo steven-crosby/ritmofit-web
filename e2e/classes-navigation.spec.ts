@@ -406,6 +406,13 @@ test('deleting a class keeps keyboard focus in the current filtered list', async
   const recents = page.getByRole('region', { name: 'Recents' });
   const jump = page.getByRole('region', { name: 'Jump back in' });
   await expect(jump.getByRole('listitem')).toHaveCount(4);
+  const search = recents.getByRole('searchbox', { name: 'Search classes' });
+  await search.fill('No such class');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Show all classes' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue('');
   const beginDelete = async (title: string) => {
     const trigger = page.getByRole('button', { name: `More actions — ${title}` });
     await trigger.focus();
@@ -438,7 +445,6 @@ test('deleting a class keeps keyboard focus in the current filtered list', async
   await confirmDelete('Delta');
   await expect(classButton(jump, 'Gamma')).toBeFocused();
 
-  const search = recents.getByRole('searchbox', { name: 'Search classes' });
   await search.fill('Gamma');
   await confirmDelete('Gamma');
   await expect(recents.getByRole('heading', { name: 'Recents' })).toBeFocused();
@@ -650,3 +656,62 @@ test('a focused row detail action survives Load more and a failed or successful 
   await page.keyboard.press('Escape');
   await expect(menu).toBeFocused();
 });
+
+for (const action of ['Delete', 'Rehearsal view']) {
+  test(`closing ${action} restores its class menu after Load more moves it to Recents`, async ({
+    page,
+    browserName,
+  }) => {
+    await expect(
+      await page.request.post('/api/auth/sign-up/email', {
+        data: {
+          name: 'Shelf tester',
+          email: `e2e+shelf-${randomUUID()}@example.test`,
+          password: 'e2e-pass-1234',
+        },
+      }),
+    ).toBeOK();
+    for (const title of [
+      'A',
+      ...Array.from({ length: 30 }, (_, i) => `Ride ${String(i).padStart(2, '0')}`),
+    ]) {
+      await expect(
+        await page.request.post('/api/v1/classes', {
+          data: { title, mode: 'empty', template: 'cycle' },
+        }),
+      ).toBeOK();
+    }
+    let release!: () => void;
+    const delayed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route('**/api/v1/classes?*cursor=*', async (route) => {
+      await delayed;
+      await route.continue();
+    });
+    await page.goto('/');
+    const row = page
+      .getByRole('region', { name: 'Jump back in' })
+      .getByRole('listitem')
+      .filter({ hasText: 'Ride 03' });
+    await expect(row.getByText('No tracks', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Load more classes' }).click();
+    const name = 'More actions — Ride 03';
+    await row.getByRole('button', { name }).focus();
+    await page.keyboard.press('Enter');
+    await tabTo(
+      page,
+      row.getByRole('button', { name: `${action} — Ride 03` }),
+      browserName === 'webkit' ? 'Alt+Tab' : 'Tab',
+    );
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog')).toBeVisible();
+    release();
+    const moved = page
+      .locator('[aria-labelledby="class-recents-heading"]')
+      .getByRole('button', { name, includeHidden: true });
+    await expect(moved).toBeAttached();
+    await page.keyboard.press('Escape');
+    await expect(moved).toBeFocused();
+  });
+}
