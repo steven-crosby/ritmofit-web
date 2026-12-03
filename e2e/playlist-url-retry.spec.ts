@@ -226,8 +226,7 @@ test('keeps both dismissed writes in current membership and unmarks a deleted pl
   }
 
   async function reopenAndSubmit() {
-    await page.getByRole('button', { name: 'Music search' }).click();
-    await page.getByRole('button', { name: 'Import Playlist URL' }).click();
+    await page.getByRole('button', { name: 'Add a playlist', exact: true }).click();
     await input.fill(playlistUrl);
     await submit.click();
   }
@@ -235,6 +234,9 @@ test('keeps both dismissed writes in current membership and unmarks a deleted pl
   await input.fill(playlistUrl);
   await commitWhileClosing(() => submit.click());
   expect(await classTracks(page)).toHaveLength(1);
+  await expect(
+    page.getByRole('button', { name: /^Reorder Wake Me Up, position 1 of/, includeHidden: true }),
+  ).toHaveCount(1);
   await page.unroute('**/api/v1/classes/*/import-playlist');
   await mockPreview(page, [firstSong, secondSong], previewRequests);
 
@@ -269,4 +271,112 @@ test('keeps both dismissed writes in current membership and unmarks a deleted pl
     path: `.state/shots/${testInfo.project.name}-playlist-url-current-membership.png`,
     fullPage: true,
   });
+});
+
+test('keyboard opening a playlist from the header scrolls the focused picker into view', async ({
+  page,
+}, testInfo) => {
+  await openClassPlaylistImport(page, `e2e+${testInfo.project.name}-url-focus@example.test`);
+  await mockPreview(
+    page,
+    Array.from({ length: 12 }, () => firstSong),
+    [],
+  );
+  await page.getByLabel('Playlist URL').fill(playlistUrl);
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await expect(page.getByLabel('Playlist URL')).toHaveValue('');
+  await page.reload();
+  const header = page.getByRole('button', { name: 'Add a playlist', exact: true });
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    '**/assets/TrackSearch-*.js',
+    async (route) => {
+      await held;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await header.focus();
+  await header.press('Enter');
+  const loading = page.getByRole('status').filter({ hasText: 'Loading music search' });
+  try {
+    await expect(loading).toBeAttached();
+    expect(
+      await loading.evaluate((element) => element.getBoundingClientRect().top),
+    ).toBeGreaterThan(page.viewportSize()!.height);
+    // The chunk may arrive after the instructor has already tabbed elsewhere.
+    await header.press('Tab');
+    const next = page.locator(':focus');
+    const active = await next.elementHandle();
+    release();
+    await expect(loading).toHaveCount(0);
+    expect(await active?.evaluate((element) => document.activeElement === element)).toBe(true);
+  } finally {
+    release();
+  }
+  await page.getByRole('button', { name: 'Close music' }).click();
+  await header.focus();
+  await header.press('Enter');
+  const provider = page.getByRole('button', { name: 'SoundCloud', exact: true });
+  await expect(provider).toBeFocused();
+  await expect(provider).toBeInViewport({ ratio: 1 });
+});
+
+test('concurrent short URLs for the same song require selection after the guarded write conflicts', async ({
+  page,
+}, testInfo) => {
+  await openClassPlaylistImport(page, `e2e+${testInfo.project.name}-url-race@example.test`);
+  await mockPreview(page, [firstSong], []);
+  const input = page.getByLabel('Playlist URL');
+  const submit = page.getByRole('button', { name: 'Import', exact: true });
+  let firstArrived!: () => void;
+  const firstHeld = new Promise<void>((resolve) => {
+    firstArrived = resolve;
+  });
+  let releaseFirst!: () => void;
+  const secondArrived = new Promise<void>((resolve) => {
+    releaseFirst = resolve;
+  });
+  let firstSaved!: () => void;
+  const firstDone = new Promise<void>((resolve) => {
+    firstSaved = resolve;
+  });
+  const responses: number[] = [];
+  let requests = 0;
+  await page.route(orderedCommitPath, async (route) => {
+    const first = ++requests === 1;
+    if (first) {
+      firstArrived();
+      await secondArrived;
+    } else {
+      releaseFirst();
+      await firstDone;
+    }
+    const response = await route.fetch({ maxRetries: 0 });
+    responses.push(response.status());
+    await route.fulfill({ response });
+    if (first) firstSaved();
+  });
+  try {
+    await input.fill(playlistUrl);
+    await submit.click();
+    await firstHeld;
+    await page.getByRole('button', { name: 'Close music' }).click();
+    await page.getByRole('button', { name: 'Music search' }).click();
+    await page.getByRole('button', { name: 'Import Playlist URL' }).click();
+    await input.fill(playlistUrl + '-other');
+    await submit.click();
+    const picker = page.getByRole('dialog', { name: 'Choose songs' });
+    await expect(picker.getByRole('checkbox', { name: /already in class/ })).not.toBeChecked();
+    expect(responses[0]).toBeGreaterThanOrEqual(200);
+    expect(responses[0]).toBeLessThan(300);
+    expect(responses[1]).toBe(409);
+    expect(await classTracks(page)).toHaveLength(1);
+  } finally {
+    releaseFirst();
+    firstSaved();
+  }
 });

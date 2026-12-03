@@ -2,9 +2,10 @@ import type {
   ClassTrack,
   ImportClassTracks,
   ProviderPlaylistSummary,
+  RunPayloadTrackEntry,
   TrackSearchResult,
 } from '@ritmofit/shared';
-import { ApiError, importClassTracks, importTrack, listClassTracks } from './api.js';
+import { ApiError, getRunPayload, importClassTracks, importTrack, listClassTracks } from './api.js';
 import { errMessage } from './errors.js';
 
 /** Class membership key for provider references from the run payload. */
@@ -29,12 +30,37 @@ export function providerTrackKeysFromRun(
   return keys;
 }
 
+/** Index every placement by provider identity, including songs from another editor's library. */
+export function providerPlacements(
+  tracks: RunPayloadTrackEntry[],
+  entries: ImportOccurrence[] = [],
+) {
+  const placements = new Map<string, string[]>();
+  for (const row of tracks) {
+    const keys = new Set(
+      row.providerRefs.map((ref) => providerTrackKey(ref.provider, ref.providerTrackId)),
+    );
+    for (const { trackId, candidate } of entries) {
+      if (trackId && trackId === row.track.id)
+        keys.add(providerTrackKey(candidate.provider, candidate.providerTrackId));
+    }
+    for (const key of keys) {
+      const ids = placements.get(key) ?? [];
+      ids.push(row.classTrackId);
+      placements.set(key, ids);
+    }
+  }
+  return placements;
+}
+
 export interface ImportOccurrence {
   id: string;
   candidate: TrackSearchResult;
   trackId?: string;
   added: boolean;
   removed?: boolean;
+  /** Existing placements shown as duplicates when the instructor chose this occurrence. */
+  confirmedPlacementIds?: string[];
 }
 export interface OrderedImportSession {
   entries: ImportOccurrence[];
@@ -275,6 +301,30 @@ export async function runOrderedImport(
     for (let i = 0; i < placements.length; i += chunkSize) {
       const chunk = placements.slice(i, i + chunkSize);
       const current = await listClassTracks(classId);
+      if (fromUrl) {
+        // Compare resolved library IDs against the exact placement snapshot guarded
+        // by expectedTracks. A URL receipt owns its own source repetitions only.
+        const own = new Set(session.entries.map((entry) => entry.id));
+        const foreign = current.filter((row) => !own.has(row.id));
+        const identities = foreign.length
+          ? providerPlacements((await getRunPayload(classId)).tracks)
+          : new Map<string, string[]>();
+        const duplicate = wanted.some((entry) => {
+          const matches = identities.get(
+            providerTrackKey(entry.candidate.provider, entry.candidate.providerTrackId),
+          );
+          return foreign.some(
+            (row) =>
+              (row.trackId === entry.trackId || matches?.includes(row.id)) &&
+              !entry.confirmedPlacementIds?.includes(row.id),
+          );
+        });
+        if (duplicate)
+          return {
+            error: 'A song is already in this class. Review the remaining songs.',
+            membershipChanged: true,
+          };
+      }
       // URL imports append song blocks after any blocks that already exist.
       session.pending = {
         operationId: crypto.randomUUID(),
@@ -305,7 +355,10 @@ export async function runOrderedImport(
   } catch (error) {
     const message = errMessage(error);
     if (message.startsWith('Previously imported songs')) session.needsRecovery = true;
-    return { error: message };
+    return {
+      error: message,
+      membershipChanged: fromUrl && error instanceof ApiError && error.status === 409,
+    };
   } finally {
     persist(session);
   }

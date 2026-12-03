@@ -3,7 +3,7 @@
   "id": "RF-258",
   "title": "Retry URL imports without duplicating committed tracks",
   "kind": "task",
-  "status": "review",
+  "status": "done",
   "priority": "P2",
   "parent": "RF-115",
   "dependsOn": [],
@@ -15,7 +15,7 @@
     "After a permanent provider 404, the instructor can open a fresh preview and change the selection once any uncertain commit has been reconciled.",
     "The song picker uses current class membership across successive dismissed writes and allows selecting a deliberately deleted song again."
   ],
-  "nextAction": "The separately authorized additional round is complete. Keep #850 in draft. Use a single authoritative placement snapshot for the automatic decision and guarded write, including retries when another action added the missing song. Refresh the active class when a dismissed write succeeds and bring the lazy picker into view when its opening action owns focus. Repeat exact-head review and verification.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -71,8 +71,20 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/47188011699",
       "summary": "Full CI passed on 8be3546a. Fresh review reproduced an automatic duplicate after class membership changed between preview and write, including manually adding the unresolved song before a partial retry. Review also identified stale Builder content after a dismissed successful write and offscreen focus on a long class when opening the lazy picker.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/TrackSearch.test.tsx",
+      "summary": "The scoped Neo run passed all 172 TrackSearch, recovery and ordered-import cases. New cases covered a duplicate added from another editor library during resolution or the guarded write, and manually placing a rate-limited song before retry. The app offered the outstanding duplicate unchecked before a second placement.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/playlist-url-retry.spec.ts",
+      "summary": "Ten Chromium cases passed at 1440 and 390 with a local Worker, fresh D1 and fixtures. Two distinct URLs with the same song raced to write the empty class. The losing write returned 409, selection opened with the song unchecked, and exactly one placement remained. A late acknowledgement refreshed the closed Builder. On a twelve-song class, moving focus during chunk loading kept it on the chosen control, and opening from the header scrolled the focused provider into view. The web build measured 173.26 kB gzip against 180 kB.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": null,
+  "resolution": "URL imports replay uncertain writes exactly and check the selected recordings against the guarded class placements before adding more. The instructor can review unresolved songs and select intentional repeats. Dismissed successful writes refresh the active Builder, and opening the picker by keyboard reveals the focused control.",
   "followUps": []
 }

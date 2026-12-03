@@ -17,7 +17,7 @@ import {
   reconcileOrderedImport,
   preserveImportArrangement,
   providerTrackKey,
-  providerTrackKeysFromRun,
+  providerPlacements,
   pendingOrderedImports,
   runOrderedImport,
   URL_IMPORT_PREFIX,
@@ -205,6 +205,7 @@ export function TrackSearch({
   requestedModeKey = 0,
   existingProviderTrackKeys = EMPTY_PROVIDER_TRACK_KEYS,
   pickerRef,
+  onDetachedCommit,
 }: {
   classId: string;
   planBlockId?: string | null;
@@ -229,6 +230,7 @@ export function TrackSearch({
    * Empty when playback details are unavailable — no extra fetch.
    */
   existingProviderTrackKeys?: ReadonlySet<string>;
+  onDetachedCommit?: () => void;
   pickerRef?: (panel: HTMLDivElement | null) => void;
 }) {
   const [provider, setProvider] = useState<Provider>(DEFAULT_PROVIDER);
@@ -272,7 +274,7 @@ export function TrackSearch({
     url: string;
     generation: number;
     preview: PlaylistPreviewResponse;
-    membership: ReadonlySet<string>;
+    membership: Map<string, string[]>;
     replaceSelection: boolean;
   } | null>(null);
   const [savedSongPicker, setSavedSongPicker] = useState(false);
@@ -790,9 +792,39 @@ export function TrackSearch({
               : await prepare(isCurrent, saved);
           if (!session || !isCurrent()) return false;
           const before = session.entries.filter((entry) => entry.added).length;
-          const { error, reviewable } = await runOrderedImport(classId, session, undefined, null, {
-            source: 'url',
-          });
+          const { error, reviewable, membershipChanged } = await runOrderedImport(
+            classId,
+            session,
+            undefined,
+            null,
+            {
+              source: 'url',
+            },
+          );
+          if (
+            !isCurrent() &&
+            (!error || session.entries.filter((entry) => entry.added).length > before)
+          ) {
+            onDetachedCommit?.();
+          }
+          if (membershipChanged && isCurrent() && revision === playlistUrlRevision.current) {
+            // The write was definitively refused. Offer the unresolved selection
+            // from its receipt even when the original provider URL is unavailable.
+            setReviewKey(storageKey);
+            const placements = (await getRunPayload(classId)).tracks;
+            if (!isCurrent() || revision !== playlistUrlRevision.current) return false;
+            const entries = session.entries.filter((entry) => !entry.added && !entry.removed);
+            const membership = providerPlacements(placements, entries);
+            setUrlPreview({
+              url,
+              generation,
+              membership,
+              replaceSelection: true,
+              preview: {
+                occurrences: entries.map(({ candidate }, index) => ({ ...candidate, index })),
+              },
+            });
+          }
           if (error && isCurrent()) {
             setError(error);
             if (reviewable) setReviewKey(storageKey);
@@ -854,7 +886,8 @@ export function TrackSearch({
         if (!isCurrent()) return;
         // A receipt records the write, and the Builder may still be refreshing.
         // Use the Worker's current placements for both selection and row labels.
-        const membership = providerTrackKeysFromRun((await getRunPayload(classId)).tracks);
+        const placements = (await getRunPayload(classId)).tracks;
+        const membership = providerPlacements(placements);
         if (!isCurrent()) return;
         const hasDuplicate = preview.occurrences.some((occurrence) =>
           membership.has(providerTrackKey(occurrence.provider, occurrence.providerTrackId)),
@@ -866,7 +899,13 @@ export function TrackSearch({
           hasDuplicate
         ) {
           if (revision === playlistUrlRevision.current) {
-            setUrlPreview({ url, generation, preview, membership, replaceSelection: fresh });
+            setUrlPreview({
+              url,
+              generation,
+              preview,
+              membership,
+              replaceSelection: fresh,
+            });
             if (fresh) setReviewKey(urlImportKey(url));
           }
           return;
@@ -883,7 +922,20 @@ export function TrackSearch({
     const chosen = preview.occurrences.filter((occurrence) =>
       ids.includes(`${occurrence.providerTrackId}:${occurrence.index}`),
     );
-    await runUrlImport(url, async () => createUrlImport(url, chosen), urlPreview.replaceSelection);
+    await runUrlImport(
+      url,
+      async () => {
+        const session = createUrlImport(url, chosen);
+        for (const entry of session.entries) {
+          const { provider, providerTrackId } = entry.candidate;
+          entry.confirmedPlacementIds = urlPreview.membership.get(
+            providerTrackKey(provider, providerTrackId),
+          );
+        }
+        return session;
+      },
+      urlPreview.replaceSelection,
+    );
   };
 
   // Screen-reader summary of the browse outcome — see browseAnnouncement.

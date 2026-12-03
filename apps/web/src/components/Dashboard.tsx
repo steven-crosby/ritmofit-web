@@ -4620,6 +4620,7 @@ function ClassWorkspace({
   // in the DOM at that point (the reload hasn't landed), so the anchor query resolves.
   const trackListRef = useRef<HTMLDivElement | null>(null);
   const trackSourceRef = useRef<HTMLElement | null>(null);
+  const pickerOpener = useRef<Element | null>(null);
   const trackSourceToggleRef = useRef<HTMLButtonElement | null>(null);
   const addPlaylistRef = useRef<HTMLButtonElement>(null);
   const manualEntryRef = useRef<HTMLDetailsElement | null>(null);
@@ -4739,6 +4740,7 @@ function ClassWorkspace({
     });
   };
   const openClassMusic = (mode: 'search' | 'playlist') => {
+    pickerOpener.current = document.activeElement;
     setAssigningPlanBlock(null);
     setClassMusicMode(mode);
     setClassMusicModeKey((key) => key + 1);
@@ -4749,6 +4751,7 @@ function ClassWorkspace({
     openClassMusic('search');
   };
   const chooseMusicForBlock = (block: PlanBlockTarget, options?: { stay?: boolean }) => {
+    pickerOpener.current = document.activeElement;
     setAssigningPlanBlock(block);
     setAssignStay(Boolean(options?.stay));
     setSourceOpen(true);
@@ -4888,6 +4891,8 @@ function ClassWorkspace({
                 classTitle={cls.title}
                 assigningPlanBlock={currentAssigningPlanBlock}
                 sourcePanelId={sourcePanelId}
+                pickerOpener={pickerOpener}
+                onDetachedCommit={onTrackChanged}
                 trackSourceRef={trackSourceRef}
                 manualEntryRef={manualEntryRef}
                 connectionRevision={connectionRevision}
@@ -5082,6 +5087,8 @@ function ClassWorkspace({
               classTitle={cls.title}
               assigningPlanBlock={null}
               sourcePanelId={sourcePanelId}
+              pickerOpener={pickerOpener}
+              onDetachedCommit={onTrackChanged}
               trackSourceRef={trackSourceRef}
               manualEntryRef={manualEntryRef}
               connectionRevision={connectionRevision}
@@ -6743,6 +6750,8 @@ function BuilderMusicPicker({
   assigningPlanBlock,
   sourcePanelId,
   trackSourceRef,
+  pickerOpener,
+  onDetachedCommit,
   manualEntryRef,
   connectionRevision,
   onOpenConnections,
@@ -6757,6 +6766,8 @@ function BuilderMusicPicker({
   assigningPlanBlock: PlanBlockTarget | null;
   sourcePanelId: string;
   trackSourceRef: Ref<HTMLElement>;
+  pickerOpener: { current: Element | null };
+  onDetachedCommit: () => void;
   manualEntryRef: Ref<HTMLDetailsElement>;
   connectionRevision: number;
   onOpenConnections: () => void;
@@ -6769,11 +6780,14 @@ function BuilderMusicPicker({
   const focusSearch = assigningPlanBlock != null;
   const focusPicker = useCallback(
     (panel: HTMLDivElement | null) => {
-      if (!panel || panel.parentElement?.contains(document.activeElement)) return;
+      if (!panel) return;
+      const active = document.activeElement;
+      const opener = pickerOpener.current;
+      if (active !== opener && !(active === document.body && !opener?.isConnected)) return;
       const search = focusSearch ? panel.querySelector<HTMLElement>('input[type="search"]') : null;
-      (search ?? panel.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true });
+      (search ?? panel.querySelector<HTMLElement>('button'))?.focus({ preventScroll: focusSearch });
     },
-    [focusSearch],
+    [focusSearch, pickerOpener],
   );
 
   return (
@@ -6797,6 +6811,7 @@ function BuilderMusicPicker({
       >
         <TrackSearch
           pickerRef={focusPicker}
+          onDetachedCommit={onDetachedCommit}
           classId={classId}
           planBlockId={assigningPlanBlock?.id ?? null}
           destinationLabel={assigningPlanBlock ? planBlockOptionLabel(assigningPlanBlock) : null}
