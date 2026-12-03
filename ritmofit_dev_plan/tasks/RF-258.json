@@ -15,7 +15,7 @@
     "After a permanent provider 404, the instructor can open a fresh preview and change the selection once any uncertain commit has been reconciled.",
     "The song picker uses current class membership across successive dismissed writes and allows selecting a deliberately deleted song again."
   ],
-  "nextAction": "Fix legacy SoundCloud placement equivalence across editors, receipt updates after a deletion or class reopen, and picker loading when session storage is unavailable. Verify dismissal during an in-flight commit with a deterministic browser check, then repeat independent review.",
+  "nextAction": "On the Neo, fix duplicate detection across equivalent SoundCloud numeric IDs and URNs and stale Builder receipts after partial imports, deletion, or reopening the same class. Synchronize dismissal coverage with the actual write. Verify picker loading with storage denied and coordinate the shared loader with #851. Run independent reviews and exact-head CI before requesting merge approval.",
   "blocker": null,
   "evidence": [
     {
@@ -88,6 +88,12 @@
       "kind": "observation",
       "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/47192203606",
       "summary": "Full CI passed on 42ad8a6d. Independent correctness and acceptance reviews identified outstanding duplicate detection and Builder refresh defects; correctness review also found blocked storage could prevent picker loading.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/850",
+      "summary": "The owner approved continuing the SoundCloud and stale Builder import fixes through verification in the successor session.",
       "checkedOn": "2026-12-03"
     }
   ],
