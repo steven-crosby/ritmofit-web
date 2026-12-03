@@ -780,6 +780,7 @@ export function TrackSearch({
     const revision = playlistUrlRevision.current;
     const isCurrent = () => mounted.current && generation === playlistGeneration.current;
     const storageKey = urlImportKey(url);
+    let attempt: Promise<boolean> | undefined;
     setImportingPlaylist(true);
     setUrlPreview(null);
     setReviewKey(undefined);
@@ -797,27 +798,30 @@ export function TrackSearch({
       }
       if (!isCurrent()) return;
       if (!finished) {
-        const attempt = (async () => {
+        attempt = (async () => {
           const saved = restoreOrderedImport(storageKey);
           const session =
-            saved && (!fresh || saved.pending) ? saved : await prepare(isCurrent, saved);
+            saved && (saved.pending || (!fresh && !saved.completed))
+              ? saved
+              : await prepare(isCurrent, saved);
           if (!session || !isCurrent()) return false;
           const before = session.entries.filter((entry) => entry.added).length;
           const { error, reviewable } = await runOrderedImport(classId, session, undefined, null, {
             source: 'url',
           });
-          if (!error) clearOrderedImport(storageKey);
-          else if (isCurrent()) {
+          if (error && isCurrent()) {
             setError(error);
             if (reviewable) setReviewKey(storageKey);
             if (session.entries.filter((entry) => entry.added).length > before) onAdded();
           }
           return !error;
-        })().finally(() => urlImportAttempts.delete(storageKey));
+        })();
         urlImportAttempts.set(storageKey, attempt);
         finished = await attempt;
       }
       if (finished && isCurrent()) {
+        // Keep a late success for explicit selection while membership may be stale.
+        if (attempt) clearOrderedImport(storageKey);
         // The field stays editable while checking. Clear only the submitted draft.
         if (revision === playlistUrlRevision.current) setPlaylistUrl('');
         onAdded();
@@ -832,6 +836,7 @@ export function TrackSearch({
         setError(errMessage(e));
       }
     } finally {
+      if (attempt) urlImportAttempts.delete(storageKey);
       urlImportBusy.current = false;
       if (mounted.current) setImportingPlaylist(false);
     }
@@ -866,8 +871,9 @@ export function TrackSearch({
         const hasDuplicate = preview.occurrences.some((occurrence) =>
           trackAlreadyInClass(occurrence.provider, occurrence.providerTrackId),
         );
-        if (fresh || preview.occurrences.length > PLAYLIST_SONG_BLOCK_CAP || hasDuplicate) {
-          const committed = fresh
+        const review = fresh || saved?.completed;
+        if (review || preview.occurrences.length > PLAYLIST_SONG_BLOCK_CAP || hasDuplicate) {
+          const committed = review
             ? new Set(
                 saved?.entries
                   .filter((entry) => entry.added)

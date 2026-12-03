@@ -17,6 +17,7 @@ export interface ImportOccurrence {
 export interface OrderedImportSession {
   entries: ImportOccurrence[];
   pending?: ImportClassTracks;
+  completed?: boolean;
   storageKey?: string;
   started?: boolean;
   sourceChanged?: boolean;
@@ -277,6 +278,7 @@ export async function runOrderedImport(
         reviewable: true,
       };
     }
+    if (fromUrl) session.completed = true;
     return { error: null };
   } catch (error) {
     const message = errMessage(error);

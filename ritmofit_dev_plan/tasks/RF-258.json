@@ -9,6 +9,7 @@
   "dependsOn": [],
   "acceptance": [
     "Retrying the same URL import after a lost response reuses its existing ordered-import receipt and does not add committed occurrences twice, including when the picker is reopened before the previous attempt settles.",
+    "If a URL import succeeds after the picker closes, submitting that URL after settlement requires explicit selection and leaves committed songs unchecked while class membership is stale.",
     "Partial failures, including a 429, display an explicit error and retry only unresolved occurrences.",
     "A new intentional import can add duplicate occurrences where the instructor authored them.",
     "After a permanent provider 404, the instructor can open a fresh preview and change the selection once any uncertain commit has been reconciled."
@@ -25,7 +26,7 @@
     {
       "kind": "test",
       "ref": "e2e/playlist-url-retry.spec.ts",
-      "summary": "Before fix round 1 at 5b1387b4, desktop 1440 and emulated phone 390 Chromium fixtures passed against a fresh local Worker and D1. A lost response replayed the exact request without adding class tracks, and a new confirmed import added a distinct repeat occurrence. A partial 429 exposed the missing song and retried only that song. The conductor owns the browser rerun on the revised candidate.",
+      "summary": "All four local Chromium cases passed on the round-two implementation using fresh Worker/D1 fixtures at desktop 1440 and emulated phone 390. A lost acknowledgement replays the exact receipt with unchanged rows, an intentional selection adds a new occurrence, and a partial 429 retries only the unresolved song.",
       "checkedOn": "2026-12-03"
     },
     {
@@ -36,11 +37,17 @@
     },
     {
       "kind": "test",
+      "ref": "apps/web/src/components/TrackSearch.test.tsx",
+      "summary": "On Neo, both post-settlement cases failed at bc539ac4 before the fix. The local candidate passed 165 focused tests across TrackSearch, TrackSearch recovery and ordered import with one worker. After a write succeeds with the picker closed, a second submission of the same URL opens song selection and leaves the committed song unchecked. A second write requires selecting it and uses a fresh occurrence ID. Pending requests still replay exactly, and partial 429 retry resolves only the missing song.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
       "ref": "apps/api/test/ordered-class-import.integration.test.ts",
       "summary": "Before fix round 1 at 5b1387b4, the ordered-import, song-block and URL-preview integration suites passed 37 tests with a mounted Worker and migrated local D1.",
       "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": "URL imports serialize attempts for each class and URL across picker mounts. Retrying an uncertain response replays the exact pending receipt, and a retry of a partial provider failure appends only unresolved selections. Once the commit is reconciled, Preview playlist again lets the instructor choose a fresh selection, with previously added songs unchecked. Completing an import clears the session so a later deliberate import can add repeat occurrences.",
+  "resolution": "URL imports serialize writes across picker mounts and replay uncertain requests with the same receipt. Successful writes that finish while the picker is closed preserve enough information for a fresh confirmation and uncheck committed songs. Partial retries resolve only missing songs, and a reconciled permanent lookup failure allows the instructor to revise their selection.",
   "followUps": []
 }
