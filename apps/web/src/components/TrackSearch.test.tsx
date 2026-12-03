@@ -4,6 +4,7 @@ import { render, screen, fireEvent, waitFor, cleanup, act, within } from '@testi
 import {
   providerCapabilities,
   providerValues,
+  type ImportClassTracks,
   type MusicConnectionView,
   type Provider,
   type TrackSearchResult,
@@ -1627,7 +1628,7 @@ describe('TrackSearch playlist song picker', () => {
 
   it.each(['lost', 'confirmed'])(
     'waits for an in-flight URL commit across mounts when the response is %s',
-    async (response) => {
+    async (response: 'lost' | 'confirmed') => {
       const late = deferred<Awaited<ReturnType<typeof api.importClassTracks>>>();
       const receiptKey = `ritmo-url-import:c1:${url}`;
       const onAdded = vi.fn();
@@ -1674,18 +1675,18 @@ describe('TrackSearch playlist song picker', () => {
     vi.mocked(api.importPlaylist)
       .mockResolvedValueOnce(firstPreview)
       .mockResolvedValueOnce(preview(3));
-    vi.mocked(api.importTrack).mockImplementation(async (_provider, id) => {
+    vi.mocked(api.importTrack).mockImplementation(async (_provider: Provider, id: string) => {
       if (id === 'p-1') throw new api.ApiError('No such track at the provider.', 'NOT_FOUND', 404);
       return { ...IMPORTED_TRACK, id };
     });
     let rows: Awaited<ReturnType<typeof api.listClassTracks>> = [];
     vi.mocked(api.listClassTracks).mockImplementation(async () => rows);
     vi.mocked(api.importClassTracks)
-      .mockImplementationOnce(async (_class, body) => {
+      .mockImplementationOnce(async (_class: string, body: ImportClassTracks) => {
         rows = body.placements.map((placement) => ({ ...ADDED_CLASS_TRACK, ...placement }));
         throw new Error('Connection interrupted.');
       })
-      .mockImplementation(async (_class, body) => {
+      .mockImplementation(async (_class: string, body: ImportClassTracks) => {
         for (const placement of body.placements) {
           if (!rows.some((row) => row.id === placement.id))
             rows = [...rows, { ...ADDED_CLASS_TRACK, ...placement, position: rows.length }];
@@ -1697,17 +1698,15 @@ describe('TrackSearch playlist song picker', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Connection interrupted.');
     expect(screen.queryByRole('button', { name: 'Preview playlist again' })).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Import', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
     const review = await screen.findByRole('button', { name: 'Preview playlist again' });
     expect(screen.getByRole('alert').textContent).toContain('No such track at the provider.');
     const [first, replay] = vi.mocked(api.importClassTracks).mock.calls;
     expect(replay?.[1]).toEqual(first?.[1]);
     expect(api.importPlaylist).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(api.importTrack).mock.calls.map(([, id]) => id)).toEqual([
-      'p-0',
-      'p-1',
-      'p-1',
-    ]);
+    expect(
+      vi.mocked(api.importTrack).mock.calls.map(([, id]: Parameters<typeof api.importTrack>) => id),
+    ).toEqual(['p-0', 'p-1', 'p-1']);
 
     fireEvent.click(review);
     const picker = await screen.findByRole('dialog', { name: 'Choose songs' });
