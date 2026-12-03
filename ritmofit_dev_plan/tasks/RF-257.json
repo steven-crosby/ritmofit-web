@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-257",
+  "title": "Match the requested recording before attaching a provider ID",
+  "kind": "task",
+  "status": "in_progress",
+  "priority": "P2",
+  "parent": "RF-115",
+  "dependsOn": [],
+  "acceptance": [
+    "Exact recording titles win over instrumental, karaoke and club-mix variants while preserving safe featured-artist and remaster normalization, including non-Latin names and in-word feat boundaries.",
+    "An ambiguous candidate list requires explicit confirmation before attaching an ambiguous recording.",
+    "Legacy numeric and URN SoundCloud IDs are handled consistently at the resolver and attach entry points without overwriting an existing ID or silently linking a wrong recording."
+  ],
+  "nextAction": "December 3 Codex batch, fix/rf-257-recording-match-attach. Start an isolated builder in the qualified ritmofit-web Cloud environment from this draft branch. Scope: apps/api/src/lib/same-song*, apps/api/src/lib/resolve-provider*, apps/api/src/lib/track-import*, apps/api/src/routes/tracks* only if needed, and focused matching or attach tests. Recheck C-21/C-23 in docs/audits/codex-code-audit-2026-10-27-4e0b150/lanes/provider-music.md and the relevant cases from repro/c-followup-repro.patch before coding. Preserve the API contract. Exclude provider playback and URL-import retry changes.",
+  "blocker": null,
+  "evidence": [],
+  "resolution": null,
+  "followUps": []
+}
