@@ -113,13 +113,23 @@ describe('ordered import orchestration', () => {
     expect(api.importTrack).toHaveBeenCalledTimes(4);
     expect(api.importClassTracks).toHaveBeenCalledTimes(2);
   });
+  it('reports when every requested occurrence fails to resolve', async () => {
+    vi.mocked(api.importTrack).mockRejectedValue(new Error('Provider unavailable.'));
+    const session = createOrderedImport([candidate('A')]);
+
+    expect(
+      (await runOrderedImport('class', session, undefined, null, { source: 'url' })).error,
+    ).toBe('Couldn’t import 1 song. Provider unavailable.');
+    expect(api.importClassTracks).not.toHaveBeenCalled();
+    expect(session.entries[0]?.added).toBe(false);
+  });
   it('replays the exact uncertain commit after reload, without resolving or appending again', async () => {
     const server = vi.mocked(api.importClassTracks).getMockImplementation()!;
     let receipt: ClassTrack[] | undefined;
     vi.mocked(api.importClassTracks).mockImplementationOnce(
       async (id: string, body: ImportClassTracks) => {
         receipt = await server(id, body);
-        throw new TypeError('response lost');
+        throw new api.ApiError('response lost', 'NETWORK_ERROR', 0);
       },
     );
     const session = createOrderedImport([candidate('A'), candidate('B')], 'reload-test');

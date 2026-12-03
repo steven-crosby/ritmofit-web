@@ -11,6 +11,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import {
+  clearOrderedImport,
   createOrderedImport,
   restoreOrderedImport,
   reconcileOrderedImport,
@@ -281,7 +282,12 @@ export function TrackSearch({
   const playlistUrlRevision = useRef(0);
   const urlImportBusy = useRef(false);
   const [importingPlaylist, setImportingPlaylist] = useState(false);
-  const [urlPreview, setUrlPreview] = useState<PlaylistPreviewResponse | null>(null);
+  const urlImportSessions = useRef(new Map<string, OrderedImportSession>());
+  const [urlPreview, setUrlPreview] = useState<{
+    url: string;
+    generation: number;
+    preview: PlaylistPreviewResponse;
+  } | null>(null);
   const [savedSongPicker, setSavedSongPicker] = useState(false);
   const [savedPlaylists, setSavedPlaylists] = useState<ProviderPlaylistSummary[] | null>(null);
   const [selectedPlaylist, setSelectedPlaylist] = useState<ProviderPlaylistSummary | null>(null);
@@ -742,7 +748,9 @@ export function TrackSearch({
     }
   };
 
-  const commitPreviewOccurrences = async (occurrences: PlaylistPreviewOccurrence[]) => {
+  const urlImportKey = (url: string) => `ritmo-url-import:${classId}:${url}`;
+
+  const createUrlImport = (url: string, occurrences: PlaylistPreviewOccurrence[]) => {
     const candidates = occurrences.map((occurrence) => ({
       provider: occurrence.provider,
       providerTrackId: occurrence.providerTrackId,
@@ -752,33 +760,75 @@ export function TrackSearch({
       albumArtUrl: null,
       durationMs: occurrence.durationMs,
     }));
-    const session = createOrderedImport(candidates);
-    const outcome = await runOrderedImport(classId, session, undefined, null, { songBlocks: true });
-    if (outcome.error) throw new Error(outcome.error);
+    return createOrderedImport(candidates, urlImportKey(url));
+  };
+
+  const runUrlImport = async (
+    url: string,
+    prepare: (isCurrent: () => boolean) => Promise<OrderedImportSession | undefined>,
+  ) => {
+    if (urlImportBusy.current) return;
+    urlImportBusy.current = true;
+    const generation = playlistGeneration.current;
+    const revision = playlistUrlRevision.current;
+    const isCurrent = () => mounted.current && generation === playlistGeneration.current;
+    const storageKey = urlImportKey(url);
+    setImportingPlaylist(true);
+    setUrlPreview(null);
+    setError(null);
+    setPlaylistErrorCode(undefined);
+    try {
+      const session =
+        urlImportSessions.current.get(storageKey) ??
+        restoreOrderedImport(storageKey) ??
+        (await prepare(isCurrent));
+      if (!session || !isCurrent()) return;
+      urlImportSessions.current.set(storageKey, session);
+      const before = session.entries.filter((entry) => entry.added).length;
+      const outcome = await runOrderedImport(classId, session, undefined, null, {
+        source: 'url',
+      });
+      if (!outcome.error) {
+        urlImportSessions.current.delete(storageKey);
+        clearOrderedImport(storageKey);
+      }
+      if (!isCurrent()) return;
+      if (outcome.error) setError(outcome.error);
+      // The field stays editable while checking. Clear only the submitted draft.
+      else if (revision === playlistUrlRevision.current) setPlaylistUrl('');
+      if (!outcome.error || session.entries.filter((entry) => entry.added).length > before)
+        onAdded();
+    } catch (e) {
+      if (!isCurrent()) return;
+      if (e instanceof ApiError && (e.code === 'PROVIDER_TIMEOUT' || e.status === 504)) {
+        setError('The playlist took too long to load. Try again.');
+      } else {
+        setPlaylistErrorCode(e instanceof ApiError ? e.code : undefined);
+        setError(errMessage(e));
+      }
+    } finally {
+      urlImportBusy.current = false;
+      if (mounted.current) setImportingPlaylist(false);
+    }
   };
 
   const importList = async () => {
-    if (!playlistUrl.trim() || urlImportBusy.current) return;
+    const url = playlistUrl.trim();
+    if (!url || urlImportBusy.current) return;
     // A Spotify playlist id with the wrong shape never reaches the provider.
     // A well-shaped id, including an editorial playlist, still does: a 403
     // arrives as the ownership sentence, and a provider outage stays an outage.
-    const linkError = spotifyPlaylistLinkError(playlistUrl);
+    const linkError = spotifyPlaylistLinkError(url);
     if (linkError) {
       setUrlPreview(null);
       setPlaylistErrorCode(undefined);
       setError(linkError);
       return;
     }
-    urlImportBusy.current = true;
     const generation = playlistGeneration.current;
     const revision = playlistUrlRevision.current;
-    const isCurrent = () => mounted.current && generation === playlistGeneration.current;
-    setImportingPlaylist(true);
-    setUrlPreview(null);
-    setError(null);
-    setPlaylistErrorCode(undefined);
-    try {
-      const preview = await importPlaylist(classId, playlistUrl);
+    await runUrlImport(url, async (isCurrent) => {
+      const preview = await importPlaylist(classId, url);
       if (
         mounted.current &&
         preview.occurrences.some((occurrence) => occurrence.provider === 'spotify')
@@ -790,53 +840,20 @@ export function TrackSearch({
         trackAlreadyInClass(occurrence.provider, occurrence.providerTrackId),
       );
       if (preview.occurrences.length > PLAYLIST_SONG_BLOCK_CAP || hasDuplicate) {
-        setUrlPreview(preview);
+        if (revision === playlistUrlRevision.current) setUrlPreview({ url, generation, preview });
         return;
       }
-      await commitPreviewOccurrences(preview.occurrences);
-      if (!isCurrent()) return;
-      // The field stays editable while checking. Clear only the submitted draft.
-      if (revision === playlistUrlRevision.current) setPlaylistUrl('');
-      onAdded();
-    } catch (e) {
-      if (!isCurrent()) return;
-      if (e instanceof ApiError && (e.code === 'PROVIDER_TIMEOUT' || e.status === 504)) {
-        setPlaylistErrorCode(undefined);
-        setError('The playlist took too long to load. Try again.');
-      } else {
-        const code = e instanceof ApiError ? e.code : undefined;
-        setPlaylistErrorCode(code);
-        setError(errMessage(e));
-      }
-    } finally {
-      urlImportBusy.current = false;
-      if (mounted.current) setImportingPlaylist(false);
-    }
+      return createUrlImport(url, preview.occurrences);
+    });
   };
 
   const confirmUrlPreview = async (ids: string[]) => {
-    if (!urlPreview) return;
-    const chosen = urlPreview.occurrences.filter((occurrence) =>
+    if (!urlPreview || urlPreview.generation !== playlistGeneration.current) return;
+    const { url, preview } = urlPreview;
+    const chosen = preview.occurrences.filter((occurrence) =>
       ids.includes(`${occurrence.providerTrackId}:${occurrence.index}`),
     );
-    const generation = playlistGeneration.current;
-    const revision = playlistUrlRevision.current;
-    const isCurrent = () => mounted.current && generation === playlistGeneration.current;
-    setUrlPreview(null);
-    urlImportBusy.current = true;
-    setImportingPlaylist(true);
-    setError(null);
-    try {
-      await commitPreviewOccurrences(chosen);
-      if (!isCurrent()) return;
-      if (revision === playlistUrlRevision.current) setPlaylistUrl('');
-      onAdded();
-    } catch (e) {
-      if (isCurrent()) setError(errMessage(e));
-    } finally {
-      urlImportBusy.current = false;
-      if (mounted.current) setImportingPlaylist(false);
-    }
+    await runUrlImport(url, async () => createUrlImport(url, chosen));
   };
 
   // Screen-reader summary of the browse outcome — see browseAnnouncement.
@@ -1258,6 +1275,7 @@ export function TrackSearch({
             value={playlistUrl}
             onChange={(e) => {
               playlistUrlRevision.current++;
+              setUrlPreview(null);
               const next = e.target.value;
               setPlaylistUrl(next);
               // The chip is a hint for connection copy. Import still posts the
@@ -1521,10 +1539,10 @@ export function TrackSearch({
           }}
         />
       )}
-      {urlPreview && (
+      {urlPreview?.generation === playlistGeneration.current && (
         <PlaylistSongPicker
           mode="import"
-          items={urlPreview.occurrences.map((occurrence) => ({
+          items={urlPreview.preview.occurrences.map((occurrence) => ({
             id: `${occurrence.providerTrackId}:${occurrence.index}`,
             position: occurrence.index + 1,
             title: occurrence.title.trim() || `Song ${occurrence.index + 1}`,

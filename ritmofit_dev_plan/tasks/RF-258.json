@@ -3,7 +3,7 @@
   "id": "RF-258",
   "title": "Retry URL imports without duplicating committed tracks",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P2",
   "parent": "RF-115",
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "Partial failures, including a 429, display an explicit error and retry only unresolved occurrences.",
     "A new intentional import can add duplicate occurrences where the instructor authored them."
   ],
-  "nextAction": "December 3 Codex batch, fix/rf-258-url-import-retry. Start an isolated builder in the qualified ritmofit-web Cloud environment from this draft branch. Scope: apps/web/src/components/TrackSearch*.tsx, apps/web/src/lib/ordered-import*.ts, and a dedicated browser spec if needed. Recheck C-24/C-25 in docs/audits/codex-code-audit-2026-10-27-4e0b150/lanes/provider-music.md and their relevant repro cases. Use the existing receipt API and verify against local integration fixtures. Exclude resolver/attach code, shared contracts and schema.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -20,8 +20,26 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/850",
       "summary": "Approved web batch scope and verified draft claim.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/playlist-url-retry.spec.ts",
+      "summary": "Desktop 1440 and emulated phone 390 Chromium fixtures passed against a fresh local Worker and D1. A lost response replayed the exact request without adding class tracks, and a new confirmed import added a distinct repeat occurrence. A partial 429 exposed the missing song and retried only that song.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/TrackSearch.test.tsx",
+      "summary": "A URL import resumed its confirmed subset after the picker was remounted without requesting a new provider preview.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/ordered-class-import.integration.test.ts",
+      "summary": "The ordered-import, song-block and URL-preview integration suites passed 37 tests with a mounted Worker and migrated local D1.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": null,
+  "resolution": "URL imports retain the selected occurrences and replay the exact pending receipt after an uncertain response. Partial failures show the unresolved count and provider error. Retrying appends only outstanding song blocks to the current arrangement. Completing an import clears the session so a new import can intentionally add repeat occurrences.",
   "followUps": []
 }

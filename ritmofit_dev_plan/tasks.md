@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-254 tasks. backlog: 56 · ready: 0 · in_progress: 1 · blocked: 2 · review: 10 · done: 180 · cancelled: 5.
+254 tasks. backlog: 56 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 181 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| [RF-258](tasks/RF-258.json) Retry URL imports without duplicating committed tracks | P2 / task | parent RF-115 | December 3 Codex batch, fix/rf-258-url-import-retry. Start an isolated builder in the qualified ritmofit-web Cloud environment from this draft branch. Scope: apps/web/src/components/TrackSearch*.tsx, apps/web/src/lib/ordered-import*.ts, and a dedicated browser spec if needed. Recheck C-24/C-25 in docs/audits/codex-code-audit-2026-10-27-4e0b150/lanes/provider-music.md and their relevant repro cases. Use the existing receipt API and verify against local integration fixtures. Exclude resolver/attach code, shared contracts and schema. | checked 2026-12-03 |
+| — | — | — | — | — |
 
 ## Blocked / waiting
 
@@ -169,6 +169,7 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-252](tasks/RF-252.json) rf-ticket's publish check tells added finding records apart from edits to existing records | P2 / task | needs RF-250 | Finding identity now uses a fixed-order tuple of source and defined primitive review fields, so property insertion order cannot make the same finding eligible twice while distinct same-title findings remain separate. | checked 2026-11-24; checked 2026-11-29 |
 | [RF-253](tasks/RF-253.json) RF pipeline: record how to plan a batch (candidates, plan sitting, sizing, order, issue, running, close-out) | P2 / documentation | needs RF-248 | agent-prompts/rf-pipeline.md › Planning a batch records the method from iOS batches #233 and #241, including the lessons from RF-1122's late ineligibility, RF-1182's plan departure, the 9-minute issue timing slip and the build-machine overlaps; § 7.3 now accepts a plan the owner confirmed in the issue. | checked 2026-11-25 |
 | [RF-256](tasks/RF-256.json) Signed-out navigation and password reveal controls are accessible | P2 / task | parent RF-142 | The shared reveal control has a 44 by 44 CSS-pixel minimum. Landing navigation wraps in keyboard order at narrow widths and the narrow header scrolls with the page. RF-142 retains its remaining scope. | checked 2026-11-30 |
+| [RF-258](tasks/RF-258.json) Retry URL imports without duplicating committed tracks | P2 / task | parent RF-115 | URL imports retain the selected occurrences and replay the exact pending receipt after an uncertain response. Partial failures show the unresolved count and provider error. Retrying appends only outstanding song blocks to the current arrangement. Completing an import clears the session so a new import can intentionally add repeat occurrences. | checked 2026-12-03 |
 | [RF-100](tasks/RF-100.json) Label changes rerun only the PR gates, not the full CI job | P3 / task | needs RF-98; follow-ups RF-175, RF-176 | Label events run only owner-gate.yml, which writes the required `owner-gate` commit status; ci.yml writes no status and keys concurrency per PR, so a label edit no longer reruns or cancels CI and the required CI check fails only on real checks. The fail-closed issues #700 merged with under a one-time waiver were fixed in RF-176; remaining edge cases are in RF-175. | checked 2026-10-27; checked 2026-10-28; checked 2026-11-01; checked 2026-11-02 |
 | [RF-103](tasks/RF-103.json) Task claims stay visible from claim to merge | P3 / task | needs RF-98 | A work PR holds its primary RF claim until it closes or merges. Builders check the complete open-PR inventory before selection and after posting a claim-only draft. Only the lowest-numbered visible claimant can start implementation. Pre-approved batch queues retain their separate reservation. | checked 2026-10-27; checked 2026-12-01 |
 | [RF-104](tasks/RF-104.json) Parallel delegated agents run the e2e smoke without port collisions | P3 / task | needs RF-98 | The README documents concurrent pnpm e2e runs in separate worktrees, each with a distinct free E2E_PORT and its own build and local D1 state. Both overlapping Linux Cloud smoke suites passed. | checked 2026-10-27; checked 2026-10-28; checked 2026-11-29 |

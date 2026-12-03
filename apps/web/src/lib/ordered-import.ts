@@ -5,6 +5,7 @@ import type {
   TrackSearchResult,
 } from '@ritmofit/shared';
 import { ApiError, importClassTracks, importTrack, listClassTracks } from './api.js';
+import { errMessage } from './errors.js';
 
 export interface ImportOccurrence {
   id: string;
@@ -96,6 +97,14 @@ export function createOrderedImport(
   };
 }
 
+export function clearOrderedImport(storageKey: string) {
+  try {
+    sessionStorage.removeItem(storageKey);
+  } catch {
+    /* Storage may be unavailable. */
+  }
+}
+
 function persist(session: OrderedImportSession) {
   if (!session.storageKey) return;
   try {
@@ -175,8 +184,10 @@ export async function runOrderedImport(
   session: OrderedImportSession,
   selectedIds?: Set<string>,
   planBlockId?: string | null,
-  options: { confirmOnly?: boolean; songBlocks?: boolean } = {},
+  options: { confirmOnly?: boolean; songBlocks?: boolean; source?: 'url' } = {},
 ) {
+  const fromUrl = options.source === 'url';
+  const songBlocks = options.songBlocks || fromUrl;
   session.started = true;
   persist(session);
   const commitPending = async () => {
@@ -193,7 +204,8 @@ export async function runOrderedImport(
     } catch (error) {
       // A definitive validation/access/conflict response means no write landed.
       // Network errors and 5xx remain ambiguous and must replay the exact body.
-      if (error instanceof ApiError && error.status < 500) session.pending = undefined;
+      if (error instanceof ApiError && error.status >= 400 && error.status < 500)
+        session.pending = undefined;
       persist(session);
       throw error;
     }
@@ -205,9 +217,11 @@ export async function runOrderedImport(
       return { error: null };
     }
     await reconcileOrderedImport(classId, session);
+    // A URL retry finishes its original selection without restoring deleted songs.
     const wanted = session.entries.filter(
-      (e) => !e.added && (!selectedIds || selectedIds.has(e.id)),
+      (e) => !e.added && !(fromUrl && e.removed) && (!selectedIds || selectedIds.has(e.id)),
     );
+    const failures: unknown[] = [];
     const resolved = new Map<string, Promise<string>>();
     for (const e of session.entries) {
       if (e.trackId)
@@ -229,8 +243,8 @@ export async function runOrderedImport(
             );
           try {
             entry.trackId = await resolved.get(key)!;
-          } catch {
-            /* Retry unresolved occurrences later. */
+          } catch (error) {
+            failures.push(error);
           }
         }),
       );
@@ -240,33 +254,37 @@ export async function runOrderedImport(
     const placements = wanted
       .filter((e) => e.trackId)
       .map((e) => ({ id: e.id, trackId: e.trackId! }));
-    const chunkSize = options.songBlocks ? Math.max(placements.length, 1) : 100;
+    const chunkSize = songBlocks ? Math.max(placements.length, 1) : 100;
     for (let i = 0; i < placements.length; i += chunkSize) {
       const chunk = placements.slice(i, i + chunkSize);
       const current = await listClassTracks(classId);
+      // URL imports append song blocks after any blocks that already exist.
       session.pending = {
         operationId: crypto.randomUUID(),
         expectedTracks: current.map(({ id, position, updatedAt }) => ({ id, position, updatedAt })),
         placements: chunk,
-        orderedIds: session.keepCurrentOrder
-          ? [
-              ...current.map((row) => row.id),
-              ...chunk.filter((p) => !current.some((row) => row.id === p.id)).map((p) => p.id),
-            ]
-          : mergeImportOrder(current, session.entries, chunk),
-        ...(options.songBlocks
-          ? { songBlocks: true as const }
-          : planBlockId
-            ? { planBlockId }
-            : {}),
+        orderedIds:
+          fromUrl || session.keepCurrentOrder
+            ? [
+                ...current.map((row) => row.id),
+                ...chunk.filter((p) => !current.some((row) => row.id === p.id)).map((p) => p.id),
+              ]
+            : mergeImportOrder(current, session.entries, chunk),
+        ...(songBlocks ? { songBlocks: true as const } : planBlockId ? { planBlockId } : {}),
       };
       await commitPending();
     }
+    if (fromUrl && failures.length > 0) {
+      const rateLimit = failures.find((error) => error instanceof ApiError && error.status === 429);
+      const missed =
+        wanted.length === 1 ? '1 song' : `${failures.length} of ${wanted.length} songs`;
+      return { error: `Couldn’t import ${missed}. ${errMessage(rateLimit ?? failures[0])}` };
+    }
     return { error: null };
   } catch (error) {
-    if ((error as Error).message.startsWith('Previously imported songs'))
-      session.needsRecovery = true;
-    return { error: (error as Error).message };
+    const message = errMessage(error);
+    if (message.startsWith('Previously imported songs')) session.needsRecovery = true;
+    return { error: message };
   } finally {
     persist(session);
   }

@@ -1599,6 +1599,32 @@ describe('TrackSearch playlist song picker', () => {
     expect(vi.mocked(api.importClassTracks).mock.calls[0]![1].songBlocks).toBe(true);
   });
 
+  it('replays the selected subset after reopening the URL picker', async () => {
+    const onAdded = vi.fn();
+    vi.mocked(api.importPlaylist).mockResolvedValue(preview(16));
+    vi.mocked(api.importClassTracks).mockRejectedValueOnce(
+      new api.ApiError('Connection interrupted.', 'NETWORK_ERROR', 0),
+    );
+    const view = render(<TrackSearch classId="c1" onAdded={onAdded} />);
+    pasteUrl();
+    const dialog = await screen.findByRole('dialog', { name: 'Choose songs' });
+    fireEvent.click(within(dialog).getAllByRole('checkbox')[0]!);
+    fireEvent.click(within(dialog).getAllByRole('checkbox')[15]!);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Import 15 songs' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Connection interrupted.');
+
+    view.unmount();
+    render(<TrackSearch classId="c1" onAdded={onAdded} />);
+    pasteUrl();
+    await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(1));
+    const [first, retry] = vi.mocked(api.importClassTracks).mock.calls;
+    expect(retry?.[1]).toEqual(first?.[1]);
+    expect(api.importPlaylist).toHaveBeenCalledTimes(1);
+    expect(api.importTrack).toHaveBeenCalledTimes(15);
+    expect(api.importTrack).not.toHaveBeenCalledWith('apple_music', 'p-0');
+    expect(api.importTrack).toHaveBeenCalledWith('apple_music', 'p-15');
+  });
+
   it('opens 100 plain rows in under 2 seconds and does not commit until confirm', async () => {
     vi.mocked(api.importPlaylist).mockResolvedValue(preview(100));
     render(<TrackSearch classId="c1" onAdded={() => {}} />);
