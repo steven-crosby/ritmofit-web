@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-253 tasks. backlog: 56 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 180 · cancelled: 5.
+254 tasks. backlog: 56 · ready: 0 · in_progress: 1 · blocked: 2 · review: 10 · done: 180 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-258](tasks/RF-258.json) Retry URL imports without duplicating committed tracks | P2 / task | parent RF-115 | December 3 Codex batch, fix/rf-258-url-import-retry. Start an isolated builder in the qualified ritmofit-web Cloud environment from this draft branch. Scope: apps/web/src/components/TrackSearch*.tsx, apps/web/src/lib/ordered-import*.ts, and a dedicated browser spec if needed. Recheck C-24/C-25 in docs/audits/codex-code-audit-2026-10-27-4e0b150/lanes/provider-music.md and their relevant repro cases. Use the existing receipt API and verify against local integration fixtures. Exclude resolver/attach code, shared contracts and schema. | none |
 
 ## Blocked / waiting
 
