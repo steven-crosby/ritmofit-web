@@ -39,9 +39,6 @@ describe('normalizeForMatch', () => {
     'Levels (featuring M.I.A. + DJ Stereohead)',
     'Levels (feat.Guest)',
     'Levels (feat. P!nk)',
-    'Levels (feat. Little Mix)',
-    'Levels (feat. Guest & Little Mix)',
-    'Levels (feat. Guest, ft. Little Mix)',
     'Levels (feat. Guest, Jay-Z)',
     'Levels (feat. Guest, P!nk)',
     'Levels (feat. will.i.am & P!nk)',
@@ -151,12 +148,55 @@ describe('findSameSongMatch', () => {
   });
 
   it('prefers unchanged recording text while keeping ties within the best tier ambiguous', () => {
-    const credited = track({ id: 'credit', title: 'Levels (feat. Little Mix)' });
+    const credited = track({ id: 'credit', title: 'Levels (feat. P!nk)' });
     const exact = track({ id: 'exact', title: 'LEVELS' });
     expect(findSameSongMatch(candidate(), [credited, exact])).toBe(exact.id);
     expect(findSameSongMatch(candidate(), [credited, exact, { ...exact, id: 'other' }])).toBeNull();
     expect(findSameSongMatch(candidate(), [credited, { ...credited, id: 'other' }])).toBeNull();
   });
+
+  it.each(['Little Mix', 'Festival Mix', 'First Edit', 'Another Version'])(
+    'requires an independently credited performer for %s',
+    (name) => {
+      const title = `Levels (feat. Guest & ${name})`;
+      expect(findSameSongMatch(candidate({ title }), [track()])).toBeNull();
+      expect(
+        findSameSongMatch(candidate({ title, artist: `Avicii (feat. ${name})` }), [track()]),
+      ).toBe('t1');
+      expect(findSameSongMatch(candidate({ title }), [track({ title })])).toBe('t1');
+      const similarArtist = `Avicii & ${name} Orchestra`;
+      expect(
+        findSameSongMatch(candidate({ title, artist: similarArtist }), [
+          track({ artist: similarArtist }),
+        ]),
+      ).toBeNull();
+      const metadataVersion = `Avicii (${name})`;
+      expect(
+        findSameSongMatch(candidate({ title, artist: metadataVersion }), [
+          track({ artist: metadataVersion }),
+        ]),
+      ).toBeNull();
+    },
+  );
+
+  it('does not equate an uncorroborated credit with a recording label after punctuation folding', () => {
+    expect(
+      findSameSongMatch(candidate({ title: 'Levels (feat. Festival Mix)' }), [
+        track({ title: 'Levels [Festival Mix]' }),
+      ]),
+    ).toBeNull();
+  });
+
+  it.each(['Beyoncé', 'Beyonce', 'BEYONCÉ', 'Adele', '宇多田'])(
+    'requires the same performer evidence for an unintroduced one-word suffix %s',
+    (name) => {
+      const title = `Levels (feat. Jay-Z, ${name}) [2011 Remaster]`;
+      expect(findSameSongMatch(candidate({ title }), [track()])).toBeNull();
+      expect(
+        findSameSongMatch(candidate({ title, artist: `Avicii feat. ${name}` }), [track()]),
+      ).toBe('t1');
+    },
+  );
 
   it('avoids picking a library track when several are equally strong', () => {
     const a = track({ id: 'a' });
@@ -165,6 +205,17 @@ describe('findSameSongMatch', () => {
   });
 
   it.each([
+    'Levels (feat. Little Mix)',
+    'Levels (feat. Guest & Little Mix)',
+    'Levels (feat. Guest, ft. Little Mix)',
+    'Levels — feat. Guest & Festival Mix',
+    'Levels — feat. Guest & Festival Edit',
+    'Levels — feat. Guest & Festival Version',
+    'Levels (feat. Guest, 12 Inch)',
+    'Levels (feat. Guest 12 Inch)',
+    'Levels (feat. Guest, 12Inch)',
+    'Levels (feat. Guest 12Inch)',
+    "Levels (feat. Guest 7'')",
     'Levels (Instrumental)',
     'Levels (Live)',
     'Levels (Acoustic)',

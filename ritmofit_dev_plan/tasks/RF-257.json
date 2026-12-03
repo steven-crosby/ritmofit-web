@@ -110,6 +110,12 @@
       "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
       "summary": "148 matcher and resolver tests and 23 Worker/D1 tests passed. Import and lookup preserve format-specific mixes with asymmetric separator spacing or no separator, and reuse punctuated remasters and clearly introduced collaborators such as Guest & Little Mix. A separate 762-case separator, format and punctuation matrix passed for import and lookup.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/src/lib/same-song.test.ts",
+      "summary": "172 matcher and resolver tests, 24 Worker/D1 tests and 1,352 additional credit/format checks passed. Later evidence supersedes the earlier uncorroborated Little Mix expectation: ambiguous performer or format labels need independent, complete performer credits; unrelated annotations and substrings do not suffice. Ambiguous unintroduced one-word suffixes follow the same rule across writing systems. Exact titles and duration-compatible ties retain their separate handling.",
+      "checkedOn": "2026-12-03"
     }
   ],
   "resolution": "Recording matching retains version labels during import and catalog lookup. Ambiguous web results require confirmation on the searched track, checked against its recording snapshot. SoundCloud aliases resolve to the existing stored ref.",

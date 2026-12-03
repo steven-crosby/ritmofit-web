@@ -170,7 +170,14 @@ Among duration-compatible recordings, an exact title and artist take precedence 
 that require removing a featured credit or remaster label. Multiple distinct references at
 the best matching level require confirmation. A compact, unintroduced suffix after a comma
 or plus in a featured credit can denote either another artist or a version. The matcher
-retains that suffix, so a sole uncertain result can be confirmed in the picker.
+retains that suffix, so a sole uncertain result can be confirmed in the picker. A credited
+name that can also describe a recording, such as “Festival Mix” or “Little Mix,” requires
+independent evidence. A complete performer name listed in that recording’s artist field
+can corroborate the credit. A matching phrase in a version annotation or part of a longer
+artist name cannot. With no corroboration, a differing title requires confirmation and
+an import keeps the recordings separate. This rule also applies to plain one-word suffixes
+in a comma-separated credit across writing systems, and to number-led format clauses such
+as “12 Inch.” An explicitly listed artist can corroborate an otherwise ambiguous suffix.
 
 A resolution with candidates includes `recording` with the exact track `title`, `artist`, and
 nullable `durationMs` used for the search. Send it back unchanged with the chosen reference to

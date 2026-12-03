@@ -58,6 +58,9 @@ describe('resolveTrackProvider', () => {
   });
 
   it.each([
+    'Levels — feat. Guest & Festival Mix',
+    'Levels (feat. Guest, 12 Inch)',
+    'Levels (feat. Guest & Little Mix)',
     'Levels (Instrumental)',
     'Levels (Live)',
     'Levels [Karaoke]',
@@ -95,8 +98,6 @@ describe('resolveTrackProvider', () => {
 
   it.each([
     'Levels (feat. P!nk)',
-    'Levels (feat. Little Mix)',
-    'Levels (feat. Guest & Little Mix)',
     'Levels (feat. Guest, Jay-Z)',
     'Levels [Remastered]',
     'Levels (2011 Remaster.)',
@@ -119,6 +120,35 @@ describe('resolveTrackProvider', () => {
     expect(await resolve([credit, exact, other])).toEqual({
       kind: 'candidates',
       candidates: [exact, other, credit],
+    });
+  });
+
+  it.each(['Little Mix', 'Festival Mix', 'Winter Edit', 'Festival Version'])(
+    'resolves an ambiguous title credit for %s only if the artist metadata identifies that performer',
+    async (name) => {
+      const title = `Levels (feat. Guest & ${name})`;
+      const result = candidate('soundcloud', { title });
+      const confirmed = candidate('soundcloud', { title, artist: `Avicii (feat. ${name})` });
+      expect(
+        await resolveTrackProvider(track, ['soundcloud'], searchFrom({ soundcloud: [result] })),
+      ).toEqual({ kind: 'candidates', candidates: [result] });
+      expect(
+        await resolveTrackProvider(track, ['soundcloud'], searchFrom({ soundcloud: [confirmed] })),
+      ).toEqual({ kind: 'match', provider: 'soundcloud', candidate: confirmed });
+    },
+  );
+
+  it('uses separate performer metadata for an otherwise ambiguous single-word credit in a list', async () => {
+    const title = 'Levels (feat. Jay-Z, Beyoncé) [2011 Remaster]';
+    const plain = candidate('soundcloud', { title });
+    const credited = candidate('soundcloud', { title, artist: 'Avicii feat. Beyoncé' });
+    const resolve = (row: TrackSearchResult) =>
+      resolveTrackProvider(track, ['soundcloud'], searchFrom({ soundcloud: [row] }));
+    expect(await resolve(plain)).toEqual({ kind: 'candidates', candidates: [plain] });
+    expect(await resolve(credited)).toEqual({
+      kind: 'match',
+      provider: 'soundcloud',
+      candidate: credited,
     });
   });
 

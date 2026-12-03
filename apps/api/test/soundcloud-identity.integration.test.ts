@@ -451,7 +451,7 @@ describe('SoundCloud provider identity migration (integration)', () => {
   it.each([
     ['Levels (feat. Guest, Instrumental2024)', 'Levels (feat. Guest [2011 Remaster])'],
     ['Levels — feat. Guest /12-inch Mix', 'Levels (2011 Remaster.)'],
-    ['Levels (feat. Guest Extended Club 12-inch Mix)', 'Levels (feat. Guest & Little Mix)'],
+    ['Levels (feat. Guest Extended Club 12-inch Mix)', 'Levels (feat. Guest & P!nk)'],
   ])('imports %s separately and reuses the original for %s', async (variantTitle, creditTitle) => {
     const db = createDb(env);
     const { track } = await importTrackFromCandidate(
@@ -476,6 +476,33 @@ describe('SoundCloud provider identity migration (integration)', () => {
     );
     expect(cosmetic.created).toBe(false);
     expect(cosmetic.track.id).toBe(track.id);
+  });
+
+  it('keeps an uncorroborated Mix separate and recognizes a featured artist from catalog metadata', async () => {
+    const db = createDb(env);
+    const original = await importTrackFromCandidate(
+      db,
+      user.userId,
+      candidate({ provider: 'spotify', providerTrackId: 'sp-original' }),
+    );
+    const variant = await importTrackFromCandidate(
+      db,
+      user.userId,
+      candidate({ title: 'Levels — feat. Guest & Festival Mix', providerTrackId: 'sc-variant' }),
+    );
+    expect(variant.created).toBe(true);
+    expect(variant.track.id).not.toBe(original.track.id);
+    const credited = await importTrackFromCandidate(
+      db,
+      user.userId,
+      candidate({
+        title: 'Levels — feat. Guest & Little Mix',
+        artist: 'Avicii (feat. Little Mix)',
+        providerTrackId: 'sc-credit',
+      }),
+    );
+    expect(credited.created).toBe(false);
+    expect(credited.track.id).toBe(original.track.id);
   });
 
   it('rechecks the actual recording on tracks with historical song keys', async () => {
