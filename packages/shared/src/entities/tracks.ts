@@ -110,6 +110,7 @@ export type ImportProviderTrack = z.infer<typeof importProviderTrackSchema>;
  */
 export const resolveProviderRequestSchema = z.object({
   providers: z.array(providerSchema).min(1),
+  recording: recordingSnapshotSchema.pick({ title: true, artist: true }).optional(),
 });
 export type ResolveProviderRequest = z.infer<typeof resolveProviderRequestSchema>;
 
@@ -130,7 +131,7 @@ export const resolveProviderResultSchema = z.discriminatedUnion('resolved', [
     recording: recordingSnapshotSchema.optional(),
     recordingChanged: z
       .literal(true)
-      .describe('The track metadata changed during search. Candidates were discarded.')
+      .describe('The track metadata changed before or during search. Candidates were discarded.')
       .optional(),
   }),
 ]);

@@ -485,7 +485,11 @@ function ResolveProviderAction({
 
   const find = () => {
     setState({ kind: 'searching' });
-    resolveTrackProvider(entry.track.id, PLAYBACK_ADAPTER_PROVIDERS)
+    const { id, title, artist } = entry.track;
+    resolveTrackProvider(id, {
+      providers: PLAYBACK_ADAPTER_PROVIDERS,
+      recording: { title, artist },
+    })
       .then((result) => {
         if (result.resolved) {
           onResolved(
@@ -496,7 +500,10 @@ function ResolveProviderAction({
             })),
           );
         } else if (result.recordingChanged) {
-          setState({ kind: 'error', message: 'The track changed. Search again to find a match.' });
+          setState({
+            kind: 'error',
+            message: 'The track changed. Refresh the class to search again.',
+          });
         } else if (result.candidates.length > 0) {
           if (result.recording) {
             setState({

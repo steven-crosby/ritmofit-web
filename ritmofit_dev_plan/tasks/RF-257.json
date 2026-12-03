@@ -200,8 +200,20 @@
       "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
       "summary": "All 49 focused Neo Worker/D1 cases passed. Mounted resolution and import retain nested variant text, reject false artist evidence from nested credits, and reuse tracks with equivalent complete credits. Alias replay and guarded attachment checks also passed.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/src/lib/same-song.test.ts",
+      "summary": "The additional Neo pass covered quoted and delimited variants, apostrophes in performer names, safe remasters nested in feature credits, artist-field self-corroboration, and conflicting catalog metadata for one SoundCloud alias. All 288 matcher and resolver tests passed. The independent fixture covering 38 enclosure pairs produced no automatic matches to the shortened variant.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
+      "summary": "All 56 Neo mounted Worker/D1 checks passed, including rejection of split stored numeric and URN aliases and a stale preview title before the catalog request. Existing callers can omit the new precondition. The separate TrackPreview suite verifies that a clipped placement sends its displayed title and artist without sending the clipped duration.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": "The resolver and import match exact titles before cosmetic variants when artist metadata is compatible. Shared enclosure handling preserves nested recording annotations and literal leading words. Every omitted feature name requires corroboration by a complete explicit artist credit. Equivalent title credits and complete artist billing match across supported catalog spelling differences. Ambiguous candidates require confirmation or a separate import, with existing SoundCloud alias protection.",
+  "resolution": "The resolver and import prefer exact recording titles with compatible artist metadata. Nested and quoted recording annotations retain their full wording and cannot corroborate a feature credit. Complete billing and equivalent credited titles match across supported spellings. A stale preview cannot search for a renamed recording. SoundCloud alias conflicts require confirmation or fail without changing the stored records.",
   "followUps": []
 }

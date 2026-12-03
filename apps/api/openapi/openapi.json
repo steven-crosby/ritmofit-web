@@ -6811,6 +6811,26 @@
                 "soundcloud"
               ]
             }
+          },
+          "recording": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              "artist": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              }
+            },
+            "required": [
+              "title",
+              "artist"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -7101,7 +7121,7 @@
               "recordingChanged": {
                 "type": "boolean",
                 "const": true,
-                "description": "The track metadata changed during search. Candidates were discarded."
+                "description": "The track metadata changed before or during search. Candidates were discarded."
               }
             },
             "required": [

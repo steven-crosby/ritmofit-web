@@ -42,7 +42,31 @@ const RECORDING_TEXT = /[\p{L}\p{N}]/u;
 const REMASTER_ANNOTATION =
   /^(?:\d{4}\s*)?(?:digital(?:ly)?\s*)?remaster(?:ed)?(?:\s*\d{4})?(?:\s*version)?(?:\s*\d{4})?$/;
 const FEATURE_PREFIX = /^(?:featuring|feat|ft)(?:\.\s*|\s+)/iu;
-const ENCLOSURE = /[\p{Ps}\p{Pe}<>]/gu;
+const BRACKETS = new Map([
+  ['(', ')'],
+  ['[', ']'],
+  ['{', '}'],
+  ['<', '>'],
+]);
+const QUOTES = new Map([
+  ['“', '”'],
+  ['”', '”'],
+  ['„', '“'],
+  ['‘', '’'],
+  ['‚', '‘'],
+  ['«', '»'],
+  ['»', '«'],
+  ['‹', '›'],
+  ['›', '‹'],
+  ['"', '"'],
+  ["'", "'"],
+  ['`', '`'],
+]);
+const QUOTE_ENDS = new Set(QUOTES.values());
+const SINGLE_QUOTES = new Set(["'", '‘', '’', '‚']);
+const ENCLOSURE = /[\p{Ps}\p{Pe}<>“”„‘’‚«»‹›"'`]/gu;
+const WORD_START = /^[\p{L}\p{M}\p{N}]/u;
+const WORD_END = /[\p{L}\p{M}\p{N}]$/u;
 // These terms describe the recording even when a provider joins a year or other
 // text to the word. A name that also describes a recording needs separate
 // artist metadata before it can be treated as a cosmetic credit.
@@ -75,22 +99,28 @@ type Enclosure = { start: number; end: number; label: string; annotation: boolea
 function enclosures(text: string): Enclosure[] {
   const groups: Enclosure[] = [];
   const stack: string[] = [];
-  const asciiPairs = new Map([
-    ['(', ')'],
-    ['[', ']'],
-    ['{', '}'],
-    ['<', '>'],
-  ]);
   let start = 0;
   for (const { 0: character, index } of text.matchAll(ENCLOSURE)) {
-    if (/[\p{Ps}<]/u.test(character)) {
+    const current = stack.at(-1);
+    const expected = current && (BRACKETS.get(current) ?? QUOTES.get(current));
+    const quoteEnd = QUOTES.get(character);
+    if (quoteEnd || QUOTE_ENDS.has(character)) {
+      const single = SINGLE_QUOTES.has(character);
+      const after = text.slice(index + 1);
+      // Internal apostrophes, possessives and leading spellings like 'N Sync
+      // do not open a quote. Look for a real closing mark at a word boundary.
+      if (single && WORD_START.test(after) && WORD_END.test(text.slice(0, index))) continue;
+      if (expected !== character) {
+        if (single && WORD_END.test(text.slice(0, index))) continue;
+        if (!quoteEnd || !hasClosingQuote(after, quoteEnd, single)) continue;
+      }
+    }
+    if (expected !== character && (quoteEnd || /[\p{Ps}<]/u.test(character))) {
       if (stack.length === 0) start = index;
       stack.push(character);
       continue;
     }
-    const opener = stack.at(-1);
-    if (!opener) continue;
-    const expected = asciiPairs.get(opener);
+    if (!current) continue;
     if (expected ? character !== expected : /^[)\]}>]$/u.test(character)) break;
     stack.pop();
     if (stack.length === 0) {
@@ -98,12 +128,19 @@ function enclosures(text: string): Enclosure[] {
         start,
         end: index + 1,
         label: text.slice(start + 1, index).trim(),
-        annotation: opener === '(' || opener === '[',
+        annotation: current === '(' || current === '[',
       });
     }
   }
   if (stack.length) groups.push({ start, end: text.length, label: '', annotation: false });
   return groups;
+}
+
+function hasClosingQuote(text: string, mark: string, single: boolean) {
+  for (let end = text.indexOf(mark); end !== -1; end = text.indexOf(mark, end + 1)) {
+    if (!single || !WORD_START.test(text.slice(end + 1))) return true;
+  }
+  return false;
 }
 
 function replaceAnnotations(
@@ -121,14 +158,30 @@ function replaceAnnotations(
 }
 
 function hasEnclosure(text: string) {
-  return /[\p{Ps}\p{Pe}<>]/u.test(text);
+  return /[\p{Ps}\p{Pe}<>]/u.test(text) || enclosures(text).length > 0;
 }
 
-function normalizedParts(raw: string, creditedArtists?: ReadonlySet<string>) {
+function hasRecordingText(text: string) {
+  return RECORDING_TEXT.test(text);
+}
+
+function canCreditArtist(prefix: string): boolean {
+  if (!hasRecordingText(prefix)) return false;
+  // A delimiter can introduce a version in any catalog language. Treat text
+  // inside that trailing clause as literal, with the existing remaster exception.
+  const tail = /(?:[:|–—•]|\s[-/]\s)\s*([^:|–—•]*)$/u.exec(prefix)?.[1];
+  return !tail?.trim() || isRemasterAnnotation(tail);
+}
+
+function normalizedParts(
+  raw: string,
+  creditedArtists?: ReadonlySet<string>,
+  canCredit = hasRecordingText,
+) {
   const performers = new Set<string>();
   const cosmetic = (label: string, prefix: string) => {
     if (isRemasterAnnotation(label)) return true;
-    if (!RECORDING_TEXT.test(prefix)) return false;
+    if (!canCredit(prefix)) return false;
     const names = featureAnnotation(label, creditedArtists);
     if (!names) return false;
     for (const name of names) performers.add(name);
@@ -185,11 +238,11 @@ function foldText(text: string): string {
     .normalize('NFC');
 }
 
-function groupTrailingFeature(text: string): string {
+function groupTrailingFeature(text: string, canCredit = hasRecordingText): string {
   return text.replace(
     /(?:\s*[-–—]\s*|\s+)((?:featuring|feat|ft)(?:\.\s*|\s+)[^\p{Ps}\p{Pe}<>]+)$/iu,
     (group, credit: string, offset: number) =>
-      RECORDING_TEXT.test(text.slice(0, offset)) &&
+      canCredit(text.slice(0, offset)) &&
       !enclosures(text).some(({ start, end }) => start < offset && offset < end)
         ? ` (${credit})`
         : group,
@@ -299,6 +352,10 @@ export function findSameSongMatch(
 
 type Recording = Pick<MatchCandidate, 'title' | 'artist' | 'durationMs'>;
 
+export function sameRecordingFields(a: Recording, b: Recording): boolean {
+  return a.title === b.title && a.artist === b.artist && a.durationMs === b.durationMs;
+}
+
 function knownPerformersAgree(a: Set<string>, b: Set<string>): boolean {
   return !a.size || !b.size || (a.size === b.size && [...a].every((name) => b.has(name)));
 }
@@ -314,8 +371,11 @@ function titleWithCredits(title: string): string {
   );
   return literal(
     replaceAnnotations(grouped, (label, prefix) => {
-      if (!RECORDING_TEXT.test(prefix)) return null;
-      const names = featureNames(label);
+      if (!hasRecordingText(prefix) || !FEATURE_PREFIX.test(label)) return null;
+      const withoutRemasters = replaceAnnotations(label, (nested) =>
+        isRemasterAnnotation(nested) ? ' ' : null,
+      );
+      const names = featureNames(withoutRemasters);
       return names?.every(Boolean) ? ` (feat. ${names.join(' & ')})` : null;
     }),
   );
@@ -327,7 +387,7 @@ function artistBilling(groupedArtist: string) {
   const featureGroups: string[][] = [];
   const billed = replaceAnnotations(groupedArtist, (label, prefix) => {
     const names = featureNames(label);
-    if (!RECORDING_TEXT.test(prefix) || !names?.every(Boolean)) return null;
+    if (!canCreditArtist(prefix) || !names?.every(Boolean)) return null;
     featureGroups.push(names);
     return `, ${names.join(', ')}`;
   });
@@ -342,11 +402,11 @@ function artistBilling(groupedArtist: string) {
 }
 
 function identity(recording: Recording) {
-  const groupedArtist = groupTrailingFeature(foldText(recording.artist));
+  const groupedArtist = groupTrailingFeature(foldText(recording.artist), canCreditArtist);
   const { names, featureGroups, key: billing } = artistBilling(groupedArtist);
   const credits = new Set(names);
   const title = normalizedParts(recording.title, credits);
-  const artist = normalizedParts(groupedArtist, credits);
+  const artist = normalizedParts(groupedArtist, credits, canCreditArtist);
   return {
     title,
     artist,
@@ -371,6 +431,20 @@ function matchingPerformerCredits(a: ReturnType<typeof identity>, b: ReturnType<
     const corroborated = [...credited.artistCredits, ...other.artistCredits]
       .filter((group) => group.every((name) => credited.title.performers.has(name)))
       .flat();
+    const sharedBilling = credited.billing !== null && credited.billing === other.billing;
+    // A feature-looking suffix in an artist field cannot establish its own
+    // identity. Either the complete artist billing agrees, or the title names
+    // the performer independently of the artist field.
+    if (
+      !sharedBilling &&
+      [...credited.artist.performers].some(
+        (name) =>
+          !other.artist.performers.has(name) &&
+          !credited.title.performers.has(name) &&
+          !other.title.performers.has(name),
+      )
+    )
+      return false;
     if (
       [...credited.title.performers].some(
         (name) => !other.title.performers.has(name) && !corroborated.includes(name),

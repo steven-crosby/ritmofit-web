@@ -294,6 +294,7 @@ describe('findSameSongMatch', () => {
   it.each([
     'Levels [ft. Lady Gaga] (2011 Remaster)',
     'Levels[ft. Lady Gaga] (2011 Remaster)',
+    'Levels (feat. Lady Gaga [2011 Remaster])',
     'Levels featuring Lady Gaga',
     'Levels - featuring Lady Gaga - 2011 Remastered',
     'Levels （feat. Lady Gaga）',
@@ -330,6 +331,67 @@ describe('findSameSongMatch', () => {
           track({ artist }),
         ]),
       ).toBeNull();
+    },
+  );
+
+  it.each([
+    ['“', '”'],
+    ['‘', '’'],
+    ['"', '"'],
+    ["'", "'"],
+    ['«', '»'],
+    ['‹', '›'],
+    ['»', '«'],
+    ['›', '‹'],
+    ['`', '`'],
+    ['＂', '＂'],
+    ['＇', '＇'],
+  ])('preserves a variant with nested feature text inside %s and %s', (open, close) => {
+    const artist = `Avicii ${open}Club Mix [feat. カラオケ]${close}`;
+    expect(
+      findSameSongMatch(candidate({ artist }), [
+        track({ artist: `Avicii ${open}Club Mix${close}` }),
+      ]),
+    ).toBeNull();
+    expect(
+      findSameSongMatch(candidate({ title: 'Levels (feat. カラオケ)', artist }), [
+        track({ artist }),
+      ]),
+    ).toBeNull();
+  });
+
+  it.each(['— Karaoke', ': Instrumental', ' - Club Mix', '— カラオケ'])(
+    'retains feature wording inside a recording tail introduced by %s',
+    (version) => {
+      const artist = `Avicii ${version}`;
+      const variant = `${artist} [feat. カラオケ]`;
+      expect(findSameSongMatch(candidate({ artist: variant }), [track({ artist })])).toBeNull();
+      expect(
+        findSameSongMatch(candidate({ title: 'Levels (feat. カラオケ)', artist: variant }), [
+          track({ artist: variant }),
+        ]),
+      ).toBeNull();
+    },
+  );
+
+  it.each(["D'Angelo", 'Sinead O’Connor', "'N Sync"])(
+    'treats apostrophes in %s as part of the billed performer name',
+    (name) => {
+      expect(
+        findSameSongMatch(
+          candidate({ title: `Levels (feat. ${name})`, artist: `Avicii feat. ${name}` }),
+          [track()],
+        ),
+      ).toBe('t1');
+    },
+  );
+
+  it.each(['Instrumental', 'RadioCut'])(
+    'does not accept a feature label %s as its own evidence in the artist field',
+    (label) => {
+      const artist = `Avicii (feat. ${label})`;
+      expect(findSameSongMatch(candidate({ artist }), [track()])).toBeNull();
+      expect(findSameSongMatch(candidate(), [track({ artist })])).toBeNull();
     },
   );
 

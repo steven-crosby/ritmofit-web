@@ -182,14 +182,22 @@ name that appears in only one title needs explicit corroboration in an artist fi
 before it can be treated as cosmetic. This applies to every omitted name, even a
 single word such as “RadioCut” followed by a separately supported guest. A fragment
 of a billed act name or a feature marker nested in a recording annotation does not
-count. Matching the full artist billing across feature and comma spellings retains
-every performer. Equivalent feature markers, enclosures, and joiners can preserve
-the full credit in both titles, including when one title carries an anchored remaster
-label. An unresolved credit stays
-distinct from a recording version label regardless of dash spacing.
+count. Delimited version text and quoted recording annotations remain literal.
+Matching the full artist billing across feature and comma spellings retains every
+name. A bare comma-delimited billing cannot prove an individual feature credit
+because it can contain punctuation that belongs to an act's name. Equivalent
+feature markers, enclosures, and joiners can preserve the full credit in both
+titles, including a safe remaster nested in a feature annotation. An unresolved
+credit stays distinct from a recording version label.
 Without sufficient evidence, the resolver offers candidates for confirmation and
 import keeps the recordings separate. Reimporting that provider ID returns the
 existing separate track.
+
+A resolve request can send `recording` with the displayed `title` and `artist`.
+If they differ from the current library track, the server returns `recordingChanged: true`
+with no candidates and skips the catalog request. Source duration is checked on the server
+during lookup and confirmation because class previews can show a clipped or overridden length.
+Existing callers can omit this initial precondition.
 
 A resolution with candidates includes `recording` with the exact track `title`, `artist`, and
 nullable `durationMs` used for the search. Send it back unchanged with the chosen reference to
@@ -201,6 +209,10 @@ with an empty candidate list and `recordingChanged: true`. If the recording chan
 different link is added before confirmation, confirmation returns `409`. Search again when
 the recording changes or confirmation returns a conflict. Direct attachments without
 `recording` still return `409` for an already registered provider reference.
+
+SoundCloud numeric and URN aliases represent one candidate. Conflicting catalog
+metadata for the same alias requires confirmation. If stored aliases already identify
+different tracks, import returns `409` and leaves both references intact.
 
 > `POST /classes/:id/tracks` may inline-create a track (per its body); the inline-create sets
 > `owner_user_id` = caller and uses the **same** shared Zod shape as `POST /tracks`. Referencing an

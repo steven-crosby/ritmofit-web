@@ -280,12 +280,15 @@ export async function importTrackFromCandidate(
     candidate.provider,
     equivalentProviderTrackIds,
   ).all();
-  // Prefer the literal incoming ref if historical data somehow contains both
-  // forms; the alias is compatibility for pre-URN rows, not a replacement.
-  const existingRef =
-    existingRefs.find((ref) => ref.providerTrackId === candidate.providerTrackId) ??
-    existingRefs[0];
+  const [existingRef] = existingRefs;
   if (existingRef) {
+    if (existingRefs.some(({ trackId }) => trackId !== existingRef.trackId)) {
+      throw new HttpError(
+        409,
+        'CONFLICT',
+        'Equivalent provider IDs are registered to different tracks.',
+      );
+    }
     // Idempotent re-import — the track already exists, nothing created.
     return { track: await loadTrackWithProviders(db, existingRef.trackId), created: false };
   }

@@ -61,6 +61,7 @@ async function resolveWithCatalog(
   trackId: string,
   results: TrackSearchResult[],
   beforeResults?: () => Promise<unknown>,
+  recording?: Pick<TrackSearchResult, 'title' | 'artist'>,
 ) {
   const catalog = results.map((result) => ({
     urn: result.providerTrackId,
@@ -86,7 +87,7 @@ async function resolveWithCatalog(
       new Request(`https://test.ritmofit.studio/api/v1/tracks/${trackId}/resolve-provider`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', cookie: user.cookie },
-        body: JSON.stringify({ providers: ['soundcloud'] }),
+        body: JSON.stringify({ providers: ['soundcloud'], recording }),
       }),
       {
         ...env,
@@ -205,6 +206,43 @@ describe('SoundCloud provider identity migration (integration)', () => {
     expect(await unchanged.json()).toMatchObject({ providerIds: [{ provider: 'spotify' }] });
   });
 
+  it('rejects re-import when legacy and canonical spellings already belong to different tracks', async () => {
+    const db = createDb(env);
+    const legacy = await importTrackFromCandidate(
+      db,
+      user.userId,
+      candidate({ providerTrackId: '4242', title: 'Levels (Instrumental)' }),
+    );
+    const { track: original } = await importTrackFromCandidate(
+      db,
+      user.userId,
+      candidate({ provider: 'spotify', providerTrackId: 'sp-original' }),
+    );
+    await db.insert(trackProviderIds).values({
+      id: crypto.randomUUID(),
+      trackId: original.id,
+      ownerUserId: user.userId,
+      provider: 'soundcloud',
+      providerTrackId: 'soundcloud:tracks:4242',
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    });
+    for (const providerTrackId of ['4242', 'soundcloud:tracks:4242']) {
+      await expect(
+        importTrackFromCandidate(db, user.userId, candidate({ providerTrackId })),
+      ).rejects.toMatchObject({ status: 409 });
+    }
+    const references = await db
+      .select({ trackId: trackProviderIds.trackId, id: trackProviderIds.providerTrackId })
+      .from(trackProviderIds)
+      .where(eq(trackProviderIds.provider, 'soundcloud'))
+      .orderBy(trackProviderIds.providerTrackId);
+    expect(references).toEqual([
+      { trackId: legacy.track.id, id: '4242' },
+      { trackId: original.id, id: 'soundcloud:tracks:4242' },
+    ]);
+  });
+
   it.each([
     ['4242', 'soundcloud:tracks:4242'],
     ['soundcloud:tracks:4242', '4242'],
@@ -261,6 +299,37 @@ describe('SoundCloud provider identity migration (integration)', () => {
       expect(await current.json()).toMatchObject({ ...changes, providerIds: track.providerIds });
     },
   );
+
+  it('does not start a catalog search for a recording that changed before lookup', async () => {
+    const db = createDb(env);
+    const { track } = await importTrackFromCandidate(
+      db,
+      user.userId,
+      candidate({ provider: 'spotify', providerTrackId: 'sp-levels' }),
+    );
+    const { title, artist } = track;
+    await db.update(tracks).set({ title: 'Levels (Karaoke)' }).where(eq(tracks.id, track.id));
+    const searched = vi.fn(async () => {});
+    const response = await resolveWithCatalog(
+      user,
+      track.id,
+      [candidate({ title: 'Levels (Karaoke)' })],
+      searched,
+      { title, artist },
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      resolved: false,
+      candidates: [],
+      recordingChanged: true,
+    });
+    expect(searched).not.toHaveBeenCalled();
+    const current = await authed(user.cookie)(`/api/v1/tracks/${track.id}`);
+    expect(await current.json()).toMatchObject({
+      title: 'Levels (Karaoke)',
+      providerIds: track.providerIds,
+    });
+  });
 
   it('discards ambiguous candidates if the recording changes while the catalog is loading', async () => {
     const db = createDb(env);
@@ -544,6 +613,15 @@ describe('SoundCloud provider identity migration (integration)', () => {
       'Avicii 【Club Mix (feat. RadioCut)】',
     ],
     ['Levels', 'Avicii (Club Mix)', 'Levels', 'Avicii (Club Mix [feat. カラオケ])'],
+    ['Levels', 'Avicii “Club Mix”', 'Levels', 'Avicii “Club Mix [feat. カラオケ]”'],
+    ['Levels', 'Avicii — Karaoke', 'Levels', 'Avicii — Karaoke [feat. カラオケ]'],
+    ['Levels', 'Avicii', 'Levels', 'Avicii (feat. Instrumental)'],
+    [
+      'Levels',
+      'Avicii «Club Mix (feat. RadioCut)»',
+      'Levels (feat. RadioCut)',
+      'Avicii «Club Mix (feat. RadioCut)»',
+    ],
     ['Levels (feat. カラオケ)', 'Avicii', 'Levels', 'Avicii'],
     ['Levels', 'Avicii', 'Levels (feat. Guest & FestivalMixHD)', 'Avicii'],
     ['Levels [Club Mix]', 'Avicii', 'Levels —feat. Club Mix', 'Avicii'],
@@ -575,6 +653,7 @@ describe('SoundCloud provider identity migration (integration)', () => {
 
   it.each([
     ['Levels (feat. Lady Gaga)', 'Levels[ft. Lady Gaga] (2011 Remaster)', 'Avicii'],
+    ['Levels (feat. Lady Gaga)', 'Levels (feat. Lady Gaga [2011 Remaster])', 'Avicii'],
     ['Levels (feat. Guest & Alice)', 'Levels [ft. Guest, Alice]', 'Avicii'],
     ['Levels (ft. Lady Gaga)', 'Levels - featuring Lady Gaga - 2011 Remastered', 'Avicii'],
     ['Levels (feat. カラオケ)', 'Levels [feat. カラオケ]', 'Avicii'],

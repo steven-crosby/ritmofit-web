@@ -25,7 +25,7 @@ import { serializeTrack, serializeTrackProviderId } from '../lib/serialize.js';
 import { buildPatch } from '../lib/patch.js';
 import { lookupAndApplyBpm } from '../lib/music/bpm-lookup.js';
 import { getMusicProvider } from '../lib/music/registry.js';
-import { makeMatchKey, type MatchableTrack } from '../lib/same-song.js';
+import { makeMatchKey, sameRecordingFields, type MatchableTrack } from '../lib/same-song.js';
 import { resolveTrackProvider } from '../lib/resolve-provider.js';
 import { attachProviderId, registerTrackProviderId } from '../lib/track-import.js';
 import { classTrackMoves, classTracks, cues, tracks, trackProviderIds } from '../db/schema.js';
@@ -231,6 +231,12 @@ function recordingChanged() {
   return new HttpError(409, 'CONFLICT', 'The track changed. Search again to find a match.');
 }
 
+const staleResolveResult = {
+  resolved: false,
+  candidates: [],
+  recordingChanged: true,
+} satisfies ResolveProviderResult;
+
 /** POST /tracks/:id/provider-ids — attach a provider id (owner only). */
 trackRoutes.post('/tracks/:id/provider-ids', async (c) => {
   const db = createDb(c.env);
@@ -260,7 +266,10 @@ trackRoutes.post('/tracks/:id/resolve-provider', async (c) => {
   const trackId = c.req.param('id');
   const me = c.get('userId');
   const track = await requireOwnedTrack(db, me, trackId);
-  const { providers } = resolveProviderRequestSchema.parse(await c.req.json());
+  const { providers, recording } = resolveProviderRequestSchema.parse(await c.req.json());
+  if (recording && (track.title !== recording.title || track.artist !== recording.artist)) {
+    return c.json(staleResolveResult);
+  }
 
   const existing = await db
     .select({ provider: trackProviderIds.provider })
@@ -294,13 +303,7 @@ trackRoutes.post('/tracks/:id/resolve-provider', async (c) => {
   // Return that same snapshot for confirmation, even if the track changes again.
   const current = await requireOwnedTrack(db, me, trackId);
   const { title, artist, durationMs } = matchable;
-  if (current.title !== title || current.artist !== artist || current.durationMs !== durationMs) {
-    return c.json({
-      resolved: false,
-      candidates: [],
-      recordingChanged: true,
-    } satisfies ResolveProviderResult);
-  }
+  if (!sameRecordingFields(current, matchable)) return c.json(staleResolveResult);
   const candidates = outcome.kind === 'candidates' ? outcome.candidates : [];
   return c.json({
     resolved: false,

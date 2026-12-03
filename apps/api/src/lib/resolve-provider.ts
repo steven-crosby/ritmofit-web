@@ -11,7 +11,7 @@
  */
 import type { Provider, TrackSearchResult } from '@ritmofit/shared';
 import { providerTrackIdAliases } from '@ritmofit/music';
-import { bestRecordingMatches, type MatchableTrack } from './same-song.js';
+import { bestRecordingMatches, sameRecordingFields, type MatchableTrack } from './same-song.js';
 
 /** Search a provider's catalog. Injected so the algorithm stays testable. */
 export type ProviderSearch = (provider: Provider, query: string) => Promise<TrackSearchResult[]>;
@@ -55,10 +55,20 @@ export async function resolveTrackProvider(
     }
     const own = results.filter((r) => r.provider === provider);
     const strong = uniqueRefs(bestRecordingMatches(track, own));
+    const conflictingAlias = strong.some((match) => {
+      const aliases = providerTrackIdAliases(provider, match.providerTrackId);
+      return (
+        aliases.length > 1 &&
+        own.some(
+          (result) =>
+            aliases.includes(result.providerTrackId) && !sameRecordingFields(match, result),
+        )
+      );
+    });
+    needsConfirmation ||= strong.length > 1 || conflictingAlias;
     if (!needsConfirmation && strong.length === 1) {
       return { kind: 'match', provider, candidate: strong[0]! };
     }
-    needsConfirmation ||= strong.length > 1;
     const ranked = uniqueRefs([...strong, ...own]);
     candidates.push(...ranked.slice(0, MAX_CANDIDATES_PER_PROVIDER));
   }

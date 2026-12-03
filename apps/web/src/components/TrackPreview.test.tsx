@@ -235,12 +235,26 @@ describe('TrackPreview no_provider_ref resolve', () => {
       },
     });
 
-    render(<TrackPreview entry={noRefEntry} />);
+    const clippedEntry = {
+      ...noRefEntry,
+      clipStartMs: 30_000,
+      track: {
+        ...noRefEntry.track,
+        durationMs: 150_000,
+      },
+    };
+    render(<TrackPreview entry={clippedEntry} />);
 
     fireEvent.click(await screen.findByRole('button', { name: /Find on Spotify/i }));
 
     await waitFor(() =>
-      expect(api.resolveTrackProvider).toHaveBeenCalledWith(noRefEntry.track.id, ['spotify']),
+      expect(api.resolveTrackProvider).toHaveBeenCalledWith(noRefEntry.track.id, {
+        providers: ['spotify'],
+        recording: {
+          title: noRefEntry.track.title,
+          artist: noRefEntry.track.artist,
+        },
+      }),
     );
     expect(await screen.findByRole('button', { name: 'Play preview on Spotify' })).toBeTruthy();
     // Resolve CTA gone once the overlay makes the track playable.
@@ -369,7 +383,10 @@ describe('TrackPreview candidate confirmation', () => {
     expect(choice.isConnected).toBe(false);
     expect(screen.queryByRole('button', { name: /Manual Climb — Studio Notes/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Find on Spotify/i }));
-    expect(api.resolveTrackProvider).toHaveBeenLastCalledWith(secondEntry.track.id, ['spotify']);
+    expect(api.resolveTrackProvider).toHaveBeenLastCalledWith(secondEntry.track.id, {
+      providers: ['spotify'],
+      recording: { title: secondEntry.track.title, artist: secondEntry.track.artist },
+    });
     expect(api.attachTrackProviderId).not.toHaveBeenCalled();
     await screen.findByRole('button', { name: /Manual Climb — Studio Notes/ });
   });
@@ -430,7 +447,7 @@ describe('TrackPreview candidate confirmation', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Find on Spotify/i }));
 
     expect((await screen.findByRole('alert')).textContent).toContain(
-      'The track changed. Search again to find a match.',
+      'The track changed. Refresh the class to search again.',
     );
     expect(screen.getByRole('button', { name: /Find on Spotify/i })).toBeTruthy();
     expect(api.attachTrackProviderId).not.toHaveBeenCalled();

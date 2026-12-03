@@ -22,6 +22,7 @@ import type {
   TrackSearchResult,
   TrackProviderId,
   CreateTrackProviderId,
+  ResolveProviderRequest,
   ResolveProviderResult,
   Provider,
   MusicConnectionView,
@@ -398,10 +399,10 @@ export const lookupBpm = (trackId: string) =>
  * same-song match is attached (`resolved: true`); otherwise candidates come back
  * to confirm. `providers` is the ordered set of playable providers to try.
  */
-export const resolveTrackProvider = (trackId: string, providers: Provider[]) =>
+export const resolveTrackProvider = (trackId: string, request: ResolveProviderRequest) =>
   api<ResolveProviderResult>(`/tracks/${trackId}/resolve-provider`, {
     method: 'POST',
-    body: JSON.stringify({ providers }),
+    body: JSON.stringify(request),
   });
 /** Owner-only: attach a chosen provider ref onto a track (the confirm path). */
 export const attachTrackProviderId = (trackId: string, ref: CreateTrackProviderId) =>
