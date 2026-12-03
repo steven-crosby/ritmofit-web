@@ -37,6 +37,10 @@ export interface MatchCandidate {
 /** Durations within this gap count as the same recording (encodes/edits drift a little). */
 export const DURATION_TOLERANCE_MS = 4000;
 
+const MATCH_PUNCTUATION = /[^\p{L}\p{M}\p{N}]+/gu;
+const RECORDING_QUALIFIER =
+  /\b(?:a ?capp?ella|instrumental|karaoke|live|acoustic|mix|remix|edit|version|demo|mono|stereo)\b/;
+
 /**
  * The existing song key groups cosmetic and version labels into the same
  * bucket for playlist deduplication and indexed `tracks.match_key` lookups.
@@ -67,7 +71,7 @@ export function normalizeForMatch(raw: string): string {
         isMatchAnnotation(annotation.trim()) ? ' ' : tail,
       )
       .replace(/(?<![\p{L}\p{M}\p{N}])(?:featuring|feat|ft)\.?(?=\s+[\p{L}\p{N}])/gu, ' ')
-      .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
+      .replace(MATCH_PUNCTUATION, ' ')
       .trim()
       .replace(/\s+/g, ' ')
   );
@@ -77,9 +81,7 @@ function isMatchAnnotation(text: string): boolean {
   return (
     (/^(?:featuring|feat|ft)\.?\s+[\p{L}\p{N}]/u.test(text) &&
       !/[()[\]/]|\s[-–—]\s/.test(text) &&
-      !/\b(?:instrumental|karaoke|live|acoustic|mix|remix|edit|version|demo|mono|stereo)\b/.test(
-        text,
-      )) ||
+      !RECORDING_QUALIFIER.test(text.replace(MATCH_PUNCTUATION, ' '))) ||
     /^(?:\d{4}\s+)?(?:digital(?:ly)?\s+)?remaster(?:ed)?(?:\s+\d{4})?$/.test(text)
   );
 }

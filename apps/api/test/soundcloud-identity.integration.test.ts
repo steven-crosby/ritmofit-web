@@ -29,6 +29,33 @@ function postTrackRequest(user: TestUser, trackId: string, action: string, body:
   });
 }
 
+/** Inject a real D1 write just before the automatic attach statement executes. */
+function beforeAutomaticAttach(write: () => Promise<unknown>) {
+  let injected = false;
+  const database = new Proxy(env.DB, {
+    get(target, key) {
+      if (key === 'prepare') {
+        return (query: string) => {
+          const statement = target.prepare(query);
+          if (!query.startsWith('insert into "track_provider_ids"') || injected) return statement;
+          return {
+            bind: (...params: unknown[]) => ({
+              raw: async () => {
+                injected = true;
+                await write();
+                return statement.bind(...params).raw();
+              },
+            }),
+          };
+        };
+      }
+      const value = Reflect.get(target, key);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  return createDb({ ...env, DB: database });
+}
+
 async function resolveWithCatalog(
   user: TestUser,
   trackId: string,
@@ -295,6 +322,63 @@ describe('SoundCloud provider identity migration (integration)', () => {
     expect(owned).toEqual([{ id: track.id }]);
   });
 
+  it.each([
+    { winningId: 'soundcloud:tracks:4243', created: true },
+    { winningId: '4242', created: false },
+  ])(
+    'handles a concurrent import with ID $winningId before automatic attachment',
+    async ({ winningId, created }) => {
+      const db = createDb(env);
+      const { track } = await importTrackFromCandidate(
+        db,
+        user.userId,
+        candidate({ provider: 'spotify', providerTrackId: 'sp-levels' }),
+      );
+      const competingDb = beforeAutomaticAttach(async () => {
+        const winner = await importTrackFromCandidate(
+          db,
+          user.userId,
+          candidate({ providerTrackId: winningId }),
+        );
+        expect(winner.created).toBe(false);
+        expect(winner.track.id).toBe(track.id);
+      });
+      const incoming = candidate();
+      const result = await importTrackFromCandidate(competingDb, user.userId, incoming);
+      expect(result.created).toBe(created);
+      expect(result.track.providerIds.filter(({ provider }) => provider === 'soundcloud')).toEqual([
+        expect.objectContaining({
+          providerTrackId: created ? incoming.providerTrackId : winningId,
+        }),
+      ]);
+      if (created) {
+        expect(result.track.id).not.toBe(track.id);
+        expect(result.track.providerIds).toHaveLength(1);
+      } else {
+        expect(result.track.id).toBe(track.id);
+      }
+      const refs = await db
+        .select({
+          trackId: trackProviderIds.trackId,
+          providerTrackId: trackProviderIds.providerTrackId,
+        })
+        .from(trackProviderIds)
+        .where(
+          and(
+            eq(trackProviderIds.ownerUserId, user.userId),
+            eq(trackProviderIds.provider, 'soundcloud'),
+          ),
+        )
+        .orderBy(trackProviderIds.providerTrackId);
+      const winnerRef = { trackId: track.id, providerTrackId: winningId };
+      expect(refs).toEqual(
+        created
+          ? [{ trackId: result.track.id, providerTrackId: incoming.providerTrackId }, winnerRef]
+          : [winnerRef],
+      );
+    },
+  );
+
   it('rechecks the actual recording on tracks with historical song keys', async () => {
     const db = createDb(env);
     const { track: legacyVariant } = await importTrackFromCandidate(
@@ -372,37 +456,10 @@ describe('SoundCloud provider identity migration (integration)', () => {
       user.userId,
       candidate({ provider: 'spotify', providerTrackId: 'sp-levels' }),
     );
-    let edited = false;
-    const database = new Proxy(env.DB, {
-      get(target, key) {
-        if (key === 'prepare') {
-          return (query: string) => {
-            const statement = target.prepare(query);
-            if (!query.startsWith('insert into "track_provider_ids"') || edited) return statement;
-            return {
-              bind: (...params: unknown[]) => ({
-                raw: async () => {
-                  edited = true;
-                  await db
-                    .update(tracks)
-                    .set({ durationMs: 220_000 })
-                    .where(eq(tracks.id, track.id));
-                  return statement.bind(...params).raw();
-                },
-              }),
-            };
-          };
-        }
-        const value = Reflect.get(target, key);
-        return typeof value === 'function' ? value.bind(target) : value;
-      },
-    });
-    const result = await importTrackFromCandidate(
-      createDb({ ...env, DB: database }),
-      user.userId,
-      candidate(),
+    const competingDb = beforeAutomaticAttach(() =>
+      db.update(tracks).set({ durationMs: 220_000 }).where(eq(tracks.id, track.id)),
     );
-    expect(edited).toBe(true);
+    const result = await importTrackFromCandidate(competingDb, user.userId, candidate());
     expect(result.created).toBe(true);
     const previous = await authed(user.cookie)(`/api/v1/tracks/${track.id}`);
     expect(await previous.json()).toMatchObject({

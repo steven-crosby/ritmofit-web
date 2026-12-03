@@ -53,7 +53,8 @@ async function loadTrackWithProviders(db: Db, trackId: string): Promise<TrackWit
 
 /**
  * Attach a new provider id row to an existing track and return the merged track —
- * or `null` if it was deleted or its recording metadata changed after matching.
+ * or `null` if the recording changed, disappeared, or gained a different ID
+ * from this provider after matching.
  */
 export async function attachProviderId(
   db: Db,
@@ -130,10 +131,14 @@ export async function registerTrackProviderId(
   if (!track) return null;
 
   const refs = await equivalentRefs.all();
-  // Historical libraries can already have both spellings. If either spelling
-  // belongs to another track, reject even if the other already exists here.
-  if (recording && refs.length > 0 && refs.every((ref) => ref.trackId === trackId)) {
-    return refs.find((ref) => ref.providerTrackId === providerTrackId) ?? refs[0]!;
+  if (recording) {
+    // The recording may have gained a different ID from this provider.
+    // An import can still create a fresh track for the unregistered ID.
+    if (refs.length === 0) return null;
+    // If either historical spelling belongs elsewhere, reject the conflict.
+    if (refs.every((ref) => ref.trackId === trackId)) {
+      return refs.find((ref) => ref.providerTrackId === providerTrackId) ?? refs[0]!;
+    }
   }
   throw new HttpError(409, 'CONFLICT', 'That provider id is already registered.');
 }
@@ -299,6 +304,6 @@ export async function importTrackFromCandidate(
     }
   }
 
-  // 3. New song — create the track and its first provider id.
+  // 3. No eligible match — create the track and its first provider id.
   return { track: await createNewTrack(db, ownerUserId, candidate), created: true };
 }

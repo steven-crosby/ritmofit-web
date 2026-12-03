@@ -30,6 +30,13 @@ describe('normalizeForMatch', () => {
   it('drops parenthetical and bracket noise', () => {
     expect(normalizeForMatch('Song (feat. Drake) [Remastered]')).toBe('song');
   });
+  it.each([
+    'Levels (feat. Guest, Another Guest) [2004 Remaster]',
+    'Levels [ft. Guest & Another Guest] (Remastered)',
+    'Levels (Remastered) — featuring Guest',
+  ])('drops safe featured credits and remasters from %s', (title) => {
+    expect(normalizeForMatch(title)).toBe('levels');
+  });
   it('drops only a standalone remaster annotation after a dash', () => {
     expect(normalizeForMatch('Dreams - 2004 Remaster')).toBe('dreams');
     expect(normalizeForMatch('A - B - 2004 Remaster')).toBe('a b');
@@ -134,6 +141,14 @@ describe('findSameSongMatch', () => {
     'Levels - feat. Guest (Instrumental)',
     'Levels - feat. Guest (Club Mix)',
     'Levels (feat. Guest / Club Mix)',
+    'Levels (feat. Guest, A Cappella)',
+    'Levels [ft. Guest; A-Capella]',
+    'Levels (featuring Guest: Acappella)',
+    'Levels — feat. Guest | A.Cappella',
+    'Levels (feat. Guest, Club_Mix)',
+    'Levels [ft. Guest+Radio_Edit]',
+    'Levels - featuring Guest—Club–Mix',
+    'Levels (feat. 宇多田ヒカルLive)',
     'Levels (Radio Edit)',
   ])('distinguishes %s from the original recording', (title) => {
     expect(normalizeForMatch(title)).not.toBe(normalizeForMatch('Levels'));

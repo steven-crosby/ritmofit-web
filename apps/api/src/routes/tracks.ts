@@ -281,7 +281,7 @@ trackRoutes.post('/tracks/:id/resolve-provider', async (c) => {
         track: attached,
       } satisfies ResolveProviderResult);
     }
-    // The track was deleted or edited during search. Discard the stale result.
+    // The track changed, was deleted, or gained another ID during resolution.
   }
   const candidates = outcome.kind === 'candidates' ? outcome.candidates : [];
   return c.json({ resolved: false, candidates } satisfies ResolveProviderResult);
