@@ -6,6 +6,8 @@ import {
   useMemo,
   useRef,
   useState,
+  type FocusEvent as ReactFocusEvent,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from 'react';
 import type { ClassListItem } from '@ritmofit/shared';
@@ -258,7 +260,8 @@ function LibraryShell({
   useLayoutEffect(() => {
     const shell = shellRef.current;
     const appToolbar = shell?.closest('main')?.querySelector<HTMLElement>('.rf-topbar');
-    if (!shell || !appToolbar) return;
+    const classesToolbar = classesToolbarRef.current;
+    if (!shell || !appToolbar || !classesToolbar) return;
     appToolbarRef.current = appToolbar;
     // Keep the inner sticky toolbar below the app bar, including when navigation wraps.
     const updateOffset = () => {
@@ -266,11 +269,16 @@ function LibraryShell({
         '--classes-app-toolbar-height',
         `${appToolbar.getBoundingClientRect().height}px`,
       );
+      shell.style.setProperty(
+        '--classes-toolbar-height',
+        `${classesToolbar.getBoundingClientRect().height}px`,
+      );
     };
     updateOffset();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(updateOffset);
     observer.observe(appToolbar, { box: 'border-box' });
+    observer.observe(classesToolbar, { box: 'border-box' });
     return () => observer.disconnect();
   }, []);
 
@@ -562,17 +570,10 @@ function LibraryShell({
   );
 }
 
-function CreateMenu({
-  onStartClass,
-  onImportPlaylist,
-}: {
-  onStartClass: (mode?: CreateClassMode) => void;
-  onImportPlaylist: () => void;
-}) {
+function useClassActionsMenu() {
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const menuId = useId();
 
   useEffect(() => {
     if (!open) return;
@@ -592,26 +593,53 @@ function CreateMenu({
     };
   }, [open]);
 
-  const choose = (action: () => void) => {
-    triggerRef.current?.focus({ preventScroll: true });
-    setOpen(false);
-    action();
+  return {
+    open,
+    toggle: () => setOpen((current) => !current),
+    choose(action: () => void) {
+      // A menu item unmounts after activation. Keep a surviving focus target
+      // for in-place actions and dialogs that restore their opener.
+      triggerRef.current?.focus({ preventScroll: true });
+      setOpen(false);
+      action();
+    },
+    triggerRef,
+    menuProps: {
+      ref: menuRef,
+      onBlur(event: ReactFocusEvent<HTMLDivElement>) {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      },
+      onMouseDown(event: ReactMouseEvent<HTMLDivElement>) {
+        if (event.button !== 0 || !(event.target instanceof Element)) return;
+        const button = event.target.closest('button');
+        if (!button) return;
+        // Safari can blur the old button to body on mousedown, hiding the new
+        // action before click. Move focus directly and leave click to activate it.
+        event.preventDefault();
+        button.focus({ preventScroll: true });
+      },
+    },
   };
+}
+
+function CreateMenu({
+  onStartClass,
+  onImportPlaylist,
+}: {
+  onStartClass: (mode?: CreateClassMode) => void;
+  onImportPlaylist: () => void;
+}) {
+  const { open, toggle, choose, menuProps, triggerRef } = useClassActionsMenu();
+  const menuId = useId();
 
   return (
-    <div
-      ref={menuRef}
-      className="relative"
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
-      }}
-    >
+    <div {...menuProps} className="relative">
       <button
         ref={triggerRef}
         type="button"
         aria-expanded={open}
         aria-controls={menuId}
-        onClick={() => setOpen((current) => !current)}
+        onClick={toggle}
         className="inline-flex min-h-11 items-center gap-1 rounded-pill rf-btn-primary px-4 font-ui text-sm font-semibold text-text-on-accent rf-focus-ring"
       >
         <span aria-hidden="true">+</span>
@@ -622,7 +650,7 @@ function CreateMenu({
           id={menuId}
           role="group"
           aria-label="Create a class"
-          className="absolute right-0 z-30 mt-2 flex w-56 flex-col rounded-card border border-border-subtle bg-bg-raised p-1 shadow-lifted"
+          className="absolute right-0 z-30 mt-2 flex max-h-[calc(100dvh-var(--classes-app-toolbar-height,0px)-var(--classes-toolbar-height,0px))] w-56 flex-col overflow-y-auto rounded-card border border-border-subtle bg-bg-raised p-1 shadow-lifted"
         >
           <MenuButton onClick={() => choose(() => onStartClass('empty'))}>New class</MenuButton>
           <MenuButton onClick={() => choose(() => onStartClass('scaffold'))}>
@@ -795,42 +823,16 @@ function RowMenu({
   onAskDelete: (menuButton: HTMLButtonElement) => void;
   onRetryDetails: () => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointer = (event: MouseEvent) => {
-      if (!menuRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      setOpen(false);
-      if (menuRef.current?.contains(document.activeElement)) triggerRef.current?.focus();
-    };
-    document.addEventListener('mousedown', onPointer);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onPointer);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
+  const { open, toggle, choose, menuProps, triggerRef } = useClassActionsMenu();
 
   return (
-    <div
-      ref={menuRef}
-      className="relative"
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
-      }}
-    >
+    <div {...menuProps} className="relative">
       <button
         ref={triggerRef}
         type="button"
         aria-expanded={open}
         aria-label={`More actions — ${cls.title}`}
-        onClick={() => setOpen((current) => !current)}
+        onClick={toggle}
         className="flex min-h-11 min-w-11 items-center justify-center rounded-control font-ui text-lg text-text-tertiary hover:text-text-primary rf-focus-ring"
       >
         <span aria-hidden="true">⋯</span>
@@ -840,13 +842,7 @@ function RowMenu({
           {canPreview && (
             <button
               type="button"
-              onClick={() => {
-                // The menu item unmounts when the dialog opens. Give the dialog
-                // a persistent trigger to restore when it closes.
-                triggerRef.current?.focus({ preventScroll: true });
-                setOpen(false);
-                onPreview(cls);
-              }}
+              onClick={() => choose(() => onPreview(cls))}
               aria-label={`Rehearsal view — ${cls.title}`}
               className="flex min-h-11 w-full items-center rounded-control px-3 text-left font-ui text-sm text-text-secondary hover:bg-bg-sunken hover:text-text-primary rf-focus-ring"
             >
@@ -856,10 +852,7 @@ function RowMenu({
           {cls.accessLevel === 'owner' && (
             <button
               type="button"
-              onClick={() => {
-                setOpen(false);
-                void onDuplicate(cls);
-              }}
+              onClick={() => choose(() => void onDuplicate(cls))}
               aria-label={`Duplicate — ${cls.title}`}
               className="flex min-h-11 w-full items-center rounded-control px-3 text-left font-ui text-sm text-text-secondary hover:bg-bg-sunken hover:text-text-primary rf-focus-ring"
             >
@@ -869,11 +862,11 @@ function RowMenu({
           {cls.accessLevel === 'owner' && (
             <button
               type="button"
-              onClick={() => {
-                setOpen(false);
-                const menuButton = triggerRef.current;
-                if (menuButton) onAskDelete(menuButton);
-              }}
+              onClick={() =>
+                choose(() => {
+                  if (triggerRef.current) onAskDelete(triggerRef.current);
+                })
+              }
               aria-label={`Delete — ${cls.title}`}
               className="flex min-h-11 w-full items-center gap-1.5 rounded-control px-3 text-left font-ui text-sm text-state-danger hover:bg-state-danger/10 rf-focus-ring"
             >
@@ -884,10 +877,7 @@ function RowMenu({
           {failed && (
             <button
               type="button"
-              onClick={() => {
-                setOpen(false);
-                onRetryDetails();
-              }}
+              onClick={() => choose(onRetryDetails)}
               aria-label={`Retry details — ${cls.title}`}
               className="flex min-h-11 w-full items-center rounded-control px-3 text-left font-ui text-sm text-text-secondary hover:bg-bg-sunken hover:text-text-primary rf-focus-ring"
             >

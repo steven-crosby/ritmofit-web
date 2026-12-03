@@ -264,3 +264,77 @@ test('Classes shows each class once and opens classes and templates by keyboard'
     });
   }
 });
+
+test('short Classes viewports keep Create actions reachable with keyboard and pointer', async ({
+  page,
+  browserName,
+}, info) => {
+  await page.setViewportSize({ width: 390, height: 256 });
+  const signup = await page.request.post('/api/auth/sign-up/email', {
+    data: {
+      name: 'Alexandria Marie Catherine Parker Robinson, Rhythm Fitness Lead Instructor',
+      email: `e2e+short-classes-${randomUUID()}@example.test`,
+      password: 'e2e-pass-1234',
+    },
+  });
+  await expect(signup).toBeOK();
+  const response = await page.request.post('/api/v1/classes', {
+    data: { title: 'Short viewport ride', mode: 'empty', template: 'cycle' },
+  });
+  await expect(response).toBeOK();
+  const { id }: { id: string } = await response.json();
+  await expect(await page.request.post(`/api/v1/classes/${id}/opened`)).toBeOK();
+  const detailsURL = `**/api/v1/classes/${id}/run-payload`;
+  await page.route(detailsURL, (route) => route.fulfill({ status: 503 }));
+  await page.goto('/');
+  const create = page.getByRole('button', { name: 'Create', exact: true });
+  await create.focus();
+  await page.keyboard.press('Enter');
+  await create.evaluate((button) => button.blur());
+  await expect(create).toHaveAttribute('aria-expanded', 'false');
+  await create.focus();
+  await page.evaluate(() => window.scrollBy(0, 240));
+  await page.keyboard.press('Enter');
+  const importer = page.getByRole('button', { name: 'Import a playlist' });
+  // macOS WebKit uses Option-Tab to include every control in keyboard navigation.
+  const tabKey = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+  for (const name of ['New class', 'From a template', 'Import a playlist']) {
+    await page.keyboard.press(tabKey);
+    await expect(page.getByRole('button', { name, exact: true })).toBeFocused();
+  }
+  await expectBelowToolbars(importer, appToolbar(page));
+  await expect
+    .poll(() => importer.evaluate((el) => el.getBoundingClientRect().bottom))
+    .toBeLessThanOrEqual(256);
+  await page.screenshot({ path: `.state/shots/${info.project.name}-rf-259-short-create.png` });
+  await page.keyboard.press('Escape');
+  await expect(create).toBeFocused();
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'New class', exact: true }).click();
+  const creator = page.getByRole('dialog', { name: 'Create a class' });
+  await expect(creator.getByRole('heading', { name: 'Start with an empty class' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(create).toBeFocused();
+
+  const actions = page
+    .getByRole('region', { name: 'Jump back in' })
+    .getByRole('button', { name: 'More actions — Short viewport ride' });
+  await expect(page.getByText('Unavailable', { exact: true })).toBeVisible();
+  await page.unroute(detailsURL);
+  await actions.focus();
+  await page.keyboard.press('Enter');
+  for (const name of ['Duplicate', 'Delete', 'Retry details']) {
+    await page.keyboard.press(tabKey);
+    await expect(page.getByRole('button', { name: `${name} — Short viewport ride` })).toBeFocused();
+  }
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Unavailable', { exact: true })).toHaveCount(0);
+  await expect(actions).toBeFocused();
+
+  await actions.focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Rehearsal view — Short viewport ride' }).click();
+  await expect(page.getByRole('dialog', { name: 'Class Summary' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(actions).toBeFocused();
+});

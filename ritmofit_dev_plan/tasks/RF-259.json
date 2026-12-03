@@ -62,8 +62,14 @@
       "ref": "e2e/classes-navigation.spec.ts",
       "summary": "Neo Chromium exercises forward and backward exits from Create, Escape on a menu item, New class activation and focus return, and hit-tests the focused template after closing the popup. The browser test captures the focused control at 390, 640 and 1440 pixels.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "The pinned Create menu obscured the final action before the fix at 390 by 256 CSS pixels. On the Neo, Chromium and Playwright WebKit exercised the corrected short viewport, keyboard-opened actions activated by pointer, dismissal on genuine focus departure and the focus return after retrying a failed featured class detail request. Focused unit checks also cover Duplicate and Retry returning focus to the surviving row trigger.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": "Classes shows each visible class in one shelf, preserves the four-class cap and QA-title filter in Jump back in, and names controls with their visible label. The measured toolbar height keeps Create and focused Classes controls visible, and closing Rehearsal returns focus to its row action. Row actions close when focus leaves the menu so the next class remains reachable. The Create menu also dismisses when focus leaves and restores focus to its trigger after Escape or closing the New class dialog.",
+  "resolution": "Classes shows each visible class in one shelf, preserves the four-class cap and QA-title filter in Jump back in, and names controls with their visible label. The measured toolbar height keeps Create and focused Classes controls visible, and closing Rehearsal returns focus to its row action. Row actions close when focus leaves the menu so the next class remains reachable. The Create menu also dismisses when focus leaves and restores focus to its trigger after Escape or closing the New class dialog. Create actions scroll within the available viewport height, both menus support keyboard-to-pointer activation, and retrying row details retains focus.",
   "followUps": []
 }
