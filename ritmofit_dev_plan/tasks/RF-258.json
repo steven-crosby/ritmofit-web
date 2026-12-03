@@ -3,7 +3,7 @@
   "id": "RF-258",
   "title": "Retry URL imports without duplicating committed tracks",
   "kind": "task",
-  "status": "done",
+  "status": "review",
   "priority": "P2",
   "parent": "RF-115",
   "dependsOn": [],
@@ -14,7 +14,7 @@
     "A new intentional import can add duplicate occurrences where the instructor authored them.",
     "After a permanent provider 404, the instructor can open a fresh preview and change the selection once any uncertain commit has been reconciled."
   ],
-  "nextAction": null,
+  "nextAction": "The two RF pipeline fix rounds completed. Keep PR #850 in draft until continuation is authorized. Preserve acknowledged receipt history until current membership is confirmed, including across more than one dismissed picker. Add regressions for immediate resubmission before refresh and two successive late successes, then rerun focused and full checks.",
   "blocker": null,
   "evidence": [
     {
@@ -46,8 +46,14 @@
       "ref": "apps/api/test/ordered-class-import.integration.test.ts",
       "summary": "Before fix round 1 at 5b1387b4, the ordered-import, song-block and URL-preview integration suites passed 37 tests with a mounted Worker and migrated local D1.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/850",
+      "summary": "Fresh review of be41d09b traced automatic duplication after a successful receipt replay while class refresh is pending, and automatic preselection of a committed song after two dismissed imports. Both remain open after the second fix round.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": "URL imports serialize writes across picker mounts and replay uncertain requests with the same receipt. Successful writes that finish while the picker is closed preserve enough information for a fresh confirmation and uncheck committed songs. Partial retries resolve only missing songs, and a reconciled permanent lookup failure allows the instructor to revise their selection.",
+  "resolution": null,
   "followUps": []
 }
