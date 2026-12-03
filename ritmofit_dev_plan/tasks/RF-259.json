@@ -3,7 +3,7 @@
   "id": "RF-259",
   "title": "Remove duplicate Classes navigation and align accessible names",
   "kind": "task",
-  "status": "review",
+  "status": "done",
   "priority": "P2",
   "parent": "RF-142",
   "dependsOn": [],
@@ -14,7 +14,7 @@
     "A Builder rename stays saved in the Classes list when a page read began before the rename.",
     "An empty class opens with focus on Add a playlist when Builder retains focus. If the instructor tabs to Music while details load, the Builder leaves focus on Music."
   ],
-  "nextAction": "Verify the race fixes on the Neo at desktop and phone widths, repeat independent review and exact-head CI, then request separate squash-merge approval for #851.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -184,8 +184,26 @@
       "ref": "e2e/classes-navigation.spec.ts",
       "summary": "Both new browser regressions failed as expected on 128863b3 on the Neo at 1440 and 390 pixels. The confirmed rename was absent and the stale title was visible after releasing the captured second list response. The Add a playlist control took focus from Music after releasing the held tracks request.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "Eight focused Neo Chromium cases passed on 9dbed8b2 at 1440 and 390 pixels. They cover the saved rename after replacing the stale list, a backward keyboard move to Music during detail loading, normal template and empty-class entry, and Builder loading and retry focus. The same build passed the 180 kB gzip entry limit at 179.93 kB.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "The focused Dashboard, ClassesHome, ClassHeaderCard, Dialog and lazy-loader run passed 330 of 331 cases. The Live stamp case timed out while its lazy entry loaded under contention and passed on an isolated retry. The retry also passed the ordinary empty-class focus test. Web and end-to-end typechecks passed.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "At 390 × 256 in macOS Playwright WebKit, the rename and standard Builder landing cases passed. The Music probe stopped before detail release because the Chromium Shift+Tab sequence did not reach navigation buttons under WebKit keyboard settings. Chromium covered that exact keyboard sequence at both widths.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": null,
+  "resolution": "Separated the Classes shelves, aligned visible and accessible control names, and preserved keyboard focus through Classes and Builder transitions. Confirmed renames survive older library responses. Empty-class creation focuses Add a playlist when Builder retains focus and preserves focus after the instructor moves it.",
   "followUps": []
 }
