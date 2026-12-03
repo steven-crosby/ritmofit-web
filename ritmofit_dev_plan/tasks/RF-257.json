@@ -3,7 +3,7 @@
   "id": "RF-257",
   "title": "Match the requested recording before attaching a provider ID",
   "kind": "task",
-  "status": "done",
+  "status": "review",
   "priority": "P2",
   "parent": "RF-115",
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "An ambiguous candidate list requires explicit confirmation before attaching an ambiguous recording.",
     "Legacy numeric and URN SoundCloud IDs are handled consistently at the resolver and attach entry points without overwriting an existing ID or silently linking a wrong recording."
   ],
-  "nextAction": null,
+  "nextAction": "The separately authorized additional round is complete. Keep #849 in draft. Bind lookup and confirmation to the searched track ID across preview changes. Preserve compact recording variants such as VIPClubMix and combined qualifier strings without treating ordinary feat.Guest and Remaster Version suffixes as distinct recordings. Repeat focused and full exact-head checks.",
   "blocker": null,
   "evidence": [
     {
@@ -62,8 +62,14 @@
       "ref": "apps/web/src/components/TrackPreview.test.tsx",
       "summary": "All 26 preview tests passed, including returning the searched recording, using the stored provider reference, and retrying stale or unverified searches.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/849",
+      "summary": "Fresh reviews of c580ef28 reproduced a wrong automatic match for compact variant labels, a candidate from track A being submitted after changing to track B with identical metadata, and safe feature/remaster spellings that no longer receive automatic matching. The added recording snapshot checks current metadata but does not bind preview state to the searched track ID.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": "The resolver distinguishes recording variants, requires explicit confirmation for ambiguous results, and handles numeric and URN SoundCloud aliases. Web confirmation uses searched metadata as an atomic attach precondition. A recording edit during search discards candidates and gives web users a retry, while legacy clients retain the empty-result response.",
+  "resolution": null,
   "followUps": []
 }
