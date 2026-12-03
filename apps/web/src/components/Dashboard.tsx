@@ -1164,7 +1164,9 @@ export function Dashboard({
         {/* Primary destinations — the same map on every viewport. Mobile compresses
             the rail horizontally; desktop breathes it into the top shell. */}
         <nav className="flex w-full items-center gap-2 overflow-x-auto pb-1 sm:w-auto sm:flex-1 sm:flex-wrap sm:justify-end sm:overflow-visible sm:pb-0">
-          <p className="hidden font-ui text-sm text-text-secondary sm:block">{profileName}</p>
+          {destination !== 'account' && (
+            <p className="hidden font-ui text-sm text-text-secondary sm:block">{profileName}</p>
+          )}
           {(
             [
               ['classes', 'Classes'],
@@ -3688,6 +3690,7 @@ function AccountWorkspace({
   };
 
   const profileTrusted = profile !== null;
+  const accountName = profile ? (profile.displayName ?? profile.email) : profileName;
   const connectionFreshness =
     connectionsStatus === 'ready'
       ? 'verified'
@@ -3699,7 +3702,10 @@ function AccountWorkspace({
     <section className="grid w-full min-w-0 gap-5 xl:grid-cols-[220px_minmax(0,1fr)] xl:items-start">
       <aside className="min-w-0 border-b border-border-subtle pb-4 xl:sticky xl:top-6 xl:border-r xl:border-b-0 xl:pr-4 xl:pb-0">
         <p className="rf-eyebrow">Account</p>
-        <nav className="mt-3 flex max-w-full gap-2 overflow-x-auto xl:flex-col xl:overflow-visible">
+        <nav
+          aria-label="Account sections"
+          className="mt-3 flex max-w-full gap-2 overflow-x-auto xl:flex-col xl:overflow-visible"
+        >
           {['Profile', 'Music connections', 'Security'].map((item) => (
             <a
               key={item}
@@ -3716,17 +3722,36 @@ function AccountWorkspace({
         <header className="border-b border-border-subtle p-5 sm:p-6">
           <p className="rf-eyebrow">Your account</p>
           <div className="mt-3 flex min-w-0 flex-wrap items-end justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="break-words font-display text-3xl font-semibold text-text-primary">
-                {profile?.displayName ?? profileName}
-              </h2>
-              {profileStatus === 'loading' ? (
-                <LoadingSkeleton label="Loading profile" shape="line" className="mt-2" />
-              ) : (
-                <p className="mt-1 break-all font-ui text-xs text-text-tertiary">
-                  {profile?.email ?? 'Profile details unavailable'}
-                </p>
-              )}
+            <div className="flex min-w-0 items-center gap-3">
+              <div
+                aria-hidden="true"
+                className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border-subtle bg-bg-base font-display text-xl font-semibold text-text-primary"
+              >
+                {profile?.imageUrl ? (
+                  <img
+                    src={profile.imageUrl}
+                    alt=""
+                    className="h-full w-full object-cover"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  accountName.slice(0, 1).toUpperCase()
+                )}
+              </div>
+              <div className="min-w-0">
+                <h2 className="break-words font-display text-3xl font-semibold text-text-primary">
+                  {accountName}
+                </h2>
+                {profileStatus === 'loading' ? (
+                  <LoadingSkeleton label="Loading profile" shape="line" className="mt-2" />
+                ) : (
+                  profile?.email !== accountName && (
+                    <p className="mt-1 break-all font-ui text-xs text-text-tertiary">
+                      {profile?.email ?? 'Profile details unavailable'}
+                    </p>
+                  )
+                )}
+              </div>
             </div>
             {/* This measures whether the profile payload loaded — nothing here
                 verifies an identity or an email address (P1-05). A loaded profile
@@ -3780,12 +3805,16 @@ function AccountWorkspace({
 
         <section
           id="account-profile"
+          aria-labelledby="account-profile-heading"
           className="rf-anchor-offset min-w-0 border-b border-border-subtle p-5 sm:p-6"
         >
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="font-ui text-xs uppercase tracking-wide text-text-tertiary">Profile</p>
-              <h3 className="mt-2 font-display text-xl font-semibold text-text-primary">
+              <h3
+                id="account-profile-heading"
+                className="mt-2 font-display text-xl font-semibold text-text-primary"
+              >
                 Identity
               </h3>
             </div>
@@ -3813,12 +3842,8 @@ function AccountWorkspace({
             </div>
           )}
 
-          <form
-            className="mt-5 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_220px]"
-            onSubmit={submit}
-            aria-busy={saving}
-          >
-            <div className="flex min-w-0 flex-col gap-4">
+          <form className="mt-5 flex min-w-0 flex-col gap-4" onSubmit={submit} aria-busy={saving}>
+            <div className="grid min-w-0 gap-4 lg:grid-cols-2">
               <label className="flex min-w-0 flex-col gap-1.5 font-ui text-sm text-text-secondary">
                 Display name
                 <input
@@ -3842,50 +3867,22 @@ function AccountWorkspace({
                   disabled={!profileTrusted}
                 />
               </label>
-              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-4">
-                <button
-                  type="button"
-                  className="min-h-11 rounded-control border border-border-subtle px-4 font-ui text-sm text-text-secondary transition-colors hover:text-text-primary sm:rounded-pill"
-                  onClick={() => void signOutByUser()}
-                >
-                  Sign out
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving || !profileTrusted}
-                  className="min-h-11 rounded-control rf-btn-primary px-4 font-ui text-sm font-semibold text-text-on-accent disabled:opacity-50 sm:rounded-pill"
-                >
-                  {saving ? 'Saving…' : 'Save profile'}
-                </button>
-              </div>
             </div>
-            <div className="min-w-0 rounded-card border border-border-subtle bg-bg-base p-4">
-              <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full border border-border-subtle bg-bg-raised font-display text-xl font-semibold text-text-primary">
-                {profile?.imageUrl ? (
-                  <img
-                    src={profile.imageUrl}
-                    alt=""
-                    className="h-full w-full object-cover"
-                    referrerPolicy="no-referrer"
-                  />
-                ) : (
-                  (profile?.displayName ?? profile?.email ?? profileName).slice(0, 1).toUpperCase()
-                )}
-              </div>
-              <p className="mt-3 truncate font-ui text-sm font-semibold text-text-primary">
-                {profile?.displayName ?? profileName ?? 'Unnamed instructor'}
-              </p>
-              {profileStatus !== 'loading' && (
-                <p className="break-all font-ui text-xs text-text-tertiary">
-                  {profile?.email ?? 'Profile details unavailable'}
-                </p>
-              )}
+            <div className="flex justify-end border-t border-border-subtle pt-4">
+              <button
+                type="submit"
+                disabled={saving || !profileTrusted}
+                className="min-h-11 rounded-control rf-btn-primary px-4 font-ui text-sm font-semibold text-text-on-accent disabled:opacity-50 sm:rounded-pill"
+              >
+                {saving ? 'Saving…' : 'Save profile'}
+              </button>
             </div>
           </form>
         </section>
 
         <section
           id="account-music-connections"
+          aria-labelledby="account-music-connections-heading"
           className="rf-anchor-offset min-w-0 border-b border-border-subtle p-5 sm:p-6"
         >
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -3893,7 +3890,10 @@ function AccountWorkspace({
               <p className="font-ui text-xs uppercase tracking-wide text-text-tertiary">
                 Music connections
               </p>
-              <h3 className="mt-2 font-display text-xl font-semibold text-text-primary">
+              <h3
+                id="account-music-connections-heading"
+                className="mt-2 font-display text-xl font-semibold text-text-primary"
+              >
                 Provider accounts
               </h3>
               <p className="mt-1 font-ui text-xs leading-5 text-text-tertiary">
@@ -3951,18 +3951,36 @@ function AccountWorkspace({
           </div>
         </section>
 
-        <section id="account-security" className="rf-anchor-offset p-5 sm:p-6">
-          <p className="font-ui text-xs uppercase tracking-wide text-text-tertiary">Security</p>
+        <section
+          id="account-security"
+          aria-labelledby="account-security-heading"
+          className="rf-anchor-offset p-5 sm:p-6"
+        >
+          <h3
+            id="account-security-heading"
+            className="font-display text-xl font-semibold text-text-primary"
+          >
+            Security
+          </h3>
           <p className="mt-2 font-ui text-sm leading-6 text-text-secondary">
             Email, password, and social sign-in remain with the active sign-in provider. Sign in
             with Apple is separate from an Apple Music connection.
           </p>
-          <a
-            href="/privacy"
-            className="mt-3 inline-flex min-h-11 items-center rounded-control border border-interactive/35 px-4 font-ui text-sm font-semibold text-interactive hover:bg-interactive/10 rf-focus-ring sm:rounded-pill"
-          >
-            Privacy and data notice
-          </a>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <a
+              href="/privacy"
+              className="inline-flex min-h-11 items-center rounded-control border border-interactive/35 px-4 font-ui text-sm font-semibold text-interactive hover:bg-interactive/10 rf-focus-ring sm:rounded-pill"
+            >
+              Privacy and data notice
+            </a>
+            <button
+              type="button"
+              className="min-h-11 rounded-control border border-border-subtle px-4 font-ui text-sm text-text-secondary transition-colors hover:text-text-primary rf-focus-ring sm:rounded-pill"
+              onClick={() => void signOutByUser()}
+            >
+              Sign out
+            </button>
+          </div>
         </section>
       </div>
     </section>

@@ -2939,6 +2939,32 @@ describe('Dashboard Account status ledger', () => {
     expect(screen.queryByText('Profile verified')).toBeNull();
   });
 
+  it('shows one account identity and places Sign out in the named Security section', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.getMe).mockResolvedValue(profile);
+    vi.mocked(api.listConnections).mockResolvedValue([]);
+
+    renderDashboard();
+    fireEvent.click(await screen.findByRole('button', { name: 'Account' }));
+
+    expect(await screen.findByText(profile.email)).toBeTruthy();
+    expect(screen.getAllByText(profile.displayName, { exact: true })).toEqual([
+      screen.getByRole('heading', { name: profile.displayName, level: 2 }),
+    ]);
+    const identity = screen.getByRole('region', { name: 'Identity' });
+    const providers = screen.getByRole('region', { name: 'Provider accounts' });
+    expect(
+      within(providers).getByRole('heading', { name: 'Provider accounts', level: 3 }),
+    ).toBeTruthy();
+    const security = screen.getByRole('region', { name: 'Security' });
+    expect(within(security).getByRole('heading', { name: 'Security', level: 3 })).toBeTruthy();
+    expect(within(identity).getByRole('button', { name: 'Save profile' })).toHaveProperty(
+      'form',
+      identity.querySelector('form'),
+    );
+    expect(within(security).getByRole('button', { name: 'Sign out' })).toHaveProperty('form', null);
+  });
+
   it('says only "Loading profile…" while the profile loads', async () => {
     vi.mocked(api.listClasses).mockResolvedValue(page([]));
     vi.mocked(api.getMe).mockReturnValue(new Promise(() => {}));
@@ -3062,9 +3088,11 @@ describe('Dashboard Account status ledger', () => {
       }),
     );
     expect(await screen.findByText('Profile updated.')).toBeTruthy();
-    // The shell header reads `profileName`, which only the save callback updates.
-    expect(screen.getAllByText('Coach Two').length).toBeGreaterThan(1);
+    expect(screen.getByRole('heading', { name: 'Coach Two', level: 2 })).toBeTruthy();
     expect(screen.queryByText('Tester')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Classes' }));
+    expect(screen.getByText('Coach Two')).toBeTruthy();
   });
 
   it('normalizes blank optional profile fields to null', async () => {
@@ -3083,6 +3111,8 @@ describe('Dashboard Account status ledger', () => {
     await waitFor(() =>
       expect(api.updateMe).toHaveBeenCalledWith({ displayName: null, imageUrl: null }),
     );
+    expect(await screen.findByRole('heading', { name: profile.email, level: 2 })).toBeTruthy();
+    expect(screen.getAllByText(profile.email, { exact: true })).toHaveLength(1);
   });
 
   it('recovers provider status without reloading or changing the profile', async () => {
