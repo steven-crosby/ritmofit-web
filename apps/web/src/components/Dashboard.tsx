@@ -330,7 +330,7 @@ type ClassMetadataPatch = Partial<
 type ApplyClassUpdate = (classId: string, patch: ClassMetadataPatch, renameOrder?: number) => void;
 type ClassReadState = {
   published: number;
-  countPublished: number;
+  partial?: { read: number; layout: string };
   mutation: number;
   version: number;
   title?: string;
@@ -340,7 +340,7 @@ type ClassReadState = {
 function classReadState(reads: Map<string, ClassReadState>, classId: string): ClassReadState {
   const existing = reads.get(classId);
   if (existing) return existing;
-  const state = { published: 0, countPublished: 0, mutation: 0, version: 0 };
+  const state = { published: 0, mutation: 0, version: 0 };
   reads.set(classId, state);
   return state;
 }
@@ -548,7 +548,6 @@ export function Dashboard({
             members.add(cls.id);
             const card = classReadState(account.cardReads, cls.id);
             card.published = Math.max(card.published, read);
-            card.countPublished = Math.max(card.countPublished, read);
             card.signature = JSON.stringify({
               trackCount: cls.trackCount,
               totalDurationMs: cls.totalDurationMs,
@@ -659,16 +658,14 @@ export function Dashboard({
         owner === detailWorkspace.current &&
         requestId === detailRequestId.current;
       // A newer accepted page or known mutation can supersede this result.
-      const canPublishCard = () =>
+      const canPublishCard = (at = read) =>
         account.active &&
-        card.published < read &&
-        card.mutation <= read &&
+        card.published < at &&
+        card.mutation <= at &&
         account.cardReads.get(classId) === card;
-      const publishCard = (summary: Partial<ClassListItem>) => {
-        if (!canPublishCard()) return;
-        card.published = read;
-        if (read < card.countPublished) delete summary.trackCount;
-        else card.countPublished = read;
+      const publishCard = (summary: Partial<ClassListItem>, at = read) => {
+        if (!canPublishCard(at)) return;
+        card.published = at;
         const signature = JSON.stringify(summary);
         if (card.signature !== signature) {
           card.signature = signature;
@@ -676,45 +673,53 @@ export function Dashboard({
         }
         updateCard(classId, summary);
       };
+      // A track-only result cannot establish the class runtime. Read the
+      // authoritative card without changing the instructor's page or tag.
+      const refreshCardFromLibrary = (at: number) => {
+        void (async () => {
+          let cursor: string | undefined;
+          do {
+            const page = await listClasses(undefined, cursor);
+            if (!canPublishCard(at)) return;
+            const cls = page.items.find(
+              (item) => item.id === classId && item.ownerUserId === userId,
+            );
+            if (cls) {
+              publishCard(
+                {
+                  trackCount: cls.trackCount,
+                  totalDurationMs: cls.totalDurationMs,
+                  albumArtUrls: cls.albumArtUrls,
+                },
+                at,
+              );
+              return;
+            }
+            if (page.nextCursor === cursor) return;
+            cursor = page.nextCursor ?? undefined;
+          } while (cursor && canPublishCard(at));
+        })().catch(() => undefined);
+      };
       // Only known aggregate changes can update the card after Builder leaves.
       if (
         (ownsCurrentDetail || opts?.refreshCard) &&
         canPublishCard() &&
         tracksResult.status === 'fulfilled'
       ) {
-        if (payload) {
+        const layout = JSON.stringify(
+          tracksResult.value.map(({ id, updatedAt }) => [id, updatedAt]),
+        );
+        // Never combine a count from one layout with a runtime from another.
+        // A newer partial read can still let an earlier complete read publish
+        // if they describe the same saved layout.
+        if (card.partial && card.partial.read > read && card.partial.layout !== layout) {
+          refreshCardFromLibrary(card.partial.read);
+        } else if (payload) {
           publishCard(cardSummaryFromPayload(payload));
         } else if (opts?.refreshCard) {
-          // A track-only result cannot establish the class runtime. Read the
-          // authoritative cards without changing the instructor's page or tag.
-          void (async () => {
-            let cursor: string | undefined;
-            do {
-              const page = await listClasses(undefined, cursor);
-              if (!canPublishCard()) return;
-              const cls = page.items.find(
-                (item) => item.id === classId && item.ownerUserId === userId,
-              );
-              if (cls) {
-                publishCard({
-                  trackCount: cls.trackCount,
-                  totalDurationMs: cls.totalDurationMs,
-                  albumArtUrls: cls.albumArtUrls,
-                });
-                return;
-              }
-              if (page.nextCursor === cursor) return;
-              cursor = page.nextCursor ?? undefined;
-            } while (cursor && canPublishCard());
-          })().catch(() => undefined);
-        } else {
-          // A partial read can update the count while an earlier complete
-          // response is still responsible for duration and artwork.
-          if (read >= card.countPublished) {
-            card.countPublished = read;
-            account.revision++;
-            updateCard(classId, { trackCount: tracksResult.value.length });
-          }
+          refreshCardFromLibrary(read);
+        } else if (!card.partial || card.partial.read < read) {
+          card.partial = { read, layout };
         }
       }
 

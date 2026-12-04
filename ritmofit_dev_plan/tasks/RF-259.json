@@ -308,8 +308,14 @@
       "ref": "apps/web/src/components/Dashboard.test.tsx",
       "summary": "On the Neo, the new focused tests passed for a partial reopen and for both orders of a rename acknowledgment and History class read. Chromium at 1440 and 390 passed Music Connections and Rehearsal deferral, the stale-list rename, and Music focus through empty and template Builder loading.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "The focused Neo run passed all six cases, including an overlapping older saved runtime and newer partial read after an independent deletion. The differing layouts trigger an authoritative full card read rather than combining data from separate snapshots.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": "The signup tutorial waits for foreground dialogs. A partial class read can update its count while a complete response still publishes duration and artwork. Builder and Classes reconcile title reads and acknowledged renames through the same version state.",
+  "resolution": "The signup tutorial waits for foreground dialogs. Class cards publish coherent aggregates and use an authoritative refresh whenever a newer partial read contradicts an earlier complete layout. Builder and Classes share the versioned title.",
   "followUps": []
 }

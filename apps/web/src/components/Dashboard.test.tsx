@@ -3491,6 +3491,7 @@ describe('Dashboard class detail', () => {
     'save after exit',
     'reopen and exit',
     'active partial reopen',
+    'active partial reopen after deletion',
     'newer accepted page',
     'failed run payload',
   ] as const;
@@ -3553,14 +3554,19 @@ describe('Dashboard class detail', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
         await act(async () => reopened.resolve([]));
       }
-      if (sequence === 'active partial reopen') {
-        vi.mocked(api.listClassTracks).mockResolvedValueOnce([track]);
+      if (
+        sequence === 'active partial reopen' ||
+        sequence === 'active partial reopen after deletion'
+      ) {
+        const deleted = sequence === 'active partial reopen after deletion';
+        if (deleted) vi.mocked(api.listClasses).mockResolvedValueOnce(page([source, copy]));
+        vi.mocked(api.listClassTracks).mockResolvedValueOnce(deleted ? [] : [track]);
         vi.mocked(api.getRunPayload).mockRejectedValueOnce(new Error('Run payload unavailable'));
         await openClassFromClasses(copy.title);
         await screen.findByRole('heading', { name: copy.title });
         await act(async () => {});
         fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
-        await screen.findByRole('button', { name: copy.title + ' Cycle · 1 track · 0:00' });
+        await screen.findByRole('button', { name: copy.title + ' Cycle · 0 tracks · 0:00' });
       }
       if (sequence === 'newer accepted page') {
         vi.mocked(api.listClasses).mockResolvedValueOnce(
@@ -3574,7 +3580,9 @@ describe('Dashboard class detail', () => {
         copy.title +
         (sequence === 'newer accepted page'
           ? ' Cycle · 2 tracks · 6:00'
-          : ' Cycle · 1 track · 3:00');
+          : sequence === 'active partial reopen after deletion'
+            ? ' Cycle · 0 tracks · 0:00'
+            : ' Cycle · 1 track · 3:00');
       if (sequence === 'page after save')
         expect(await screen.findByRole('button', { name })).toBeTruthy();
       await act(async () => {
@@ -3583,6 +3591,8 @@ describe('Dashboard class detail', () => {
         else run.resolve(payload);
       });
       expect(await screen.findByRole('button', { name })).toBeTruthy();
+      if (sequence === 'active partial reopen after deletion')
+        expect(api.listClasses).toHaveBeenCalledTimes(4);
     },
   );
 
