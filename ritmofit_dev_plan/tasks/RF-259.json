@@ -22,7 +22,7 @@
     "A newer accepted Classes page or class read preserves its title and card against older acknowledgments and Builder reads.",
     "A successful track save recovers authoritative card runtime after a partial detail response, and a delayed tutorial waits for Create to close."
   ],
-  "nextAction": "Run fresh independent verification, correctness and acceptance reviews, and hosted CI on the exact head before requesting separate squash-merge approval.",
+  "nextAction": "Parked after the owner-authorized additional round at product head f70bd11a1e800cfd43add034cddaa9f08cdc26b9. Further work needs an owner decision. Give existing Music Connections and Rehearsal dialogs priority over the cold tutorial. Preserve completed card aggregates across partial reopens and reconcile class titles between Builder and Classes in both response orders. Rerun independent verification, correctness and acceptance reviews, and exact-head CI.",
   "blocker": null,
   "evidence": [
     {
@@ -275,6 +275,24 @@
       "kind": "test",
       "ref": "apps/web/src/components/Dashboard.test.tsx",
       "summary": "A deterministic deferred-module probe reproduced both Create and the late onboarding tutorial claiming focus when the deferral guard was removed. With the guard, Create holds focus while the chunk resolves, closing Create opens the tutorial on Skip, and dismissal succeeds. The core browser smoke exercises real signup and tutorial dismissal at desktop and phone widths.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "Independent verification of f70bd11a passed 290 Dashboard and App tests, the static gate, and six positive Chromium cases across 1440 and 390 pixels. The production entry used 176,345 of 180,000 gzip bytes.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/851",
+      "summary": "Independent Chromium verification at f70bd11a held the cold tutorial download until Music Connections was open. Both dialogs appeared together and competed for focus at 1440 and 390 pixels. Independent component probes also reproduced tutorial overlap with Rehearsal, a partial Builder reopen masking a saved runtime, and an older class snapshot restoring the previous Builder title. Acceptance review separately traced a newer history read that can leave the Classes card title stale.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "A detached Neo integration checkout composed product heads 9421f66b and f70bd11a. The generated board validated, the production entry measured 171.85 kB gzip, and all 24 focused Chromium cases passed at both widths for saved rename, Builder and Music focus, blocked storage, dismissed imports, reopen and refresh, and guarded retry. The individual findings still apply.",
       "checkedOn": "2026-12-03"
     }
   ],
