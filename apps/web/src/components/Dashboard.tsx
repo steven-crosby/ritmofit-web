@@ -184,7 +184,6 @@ import {
   consumeOnboardingVideoPending,
   markOnboardingVideoDismissed,
 } from '../lib/onboarding-video.js';
-import { OnboardingVideoDialog } from './OnboardingVideoDialog.js';
 import { DestructiveErrorIcon } from './DestructiveErrorIcon.js';
 import { observeViewportLayout } from '../lib/viewport-layout.js';
 import { BuilderWorkspace } from './BuilderWorkspace.js';
@@ -207,6 +206,9 @@ const liveWorkspaceChunk = lazyWithReloadAndPreload(() =>
   import('./LiveWorkspace.js').then((m) => ({ default: m.LiveWorkspace })),
 );
 const LiveWorkspace = liveWorkspaceChunk.Component;
+const OnboardingVideoDialog = lazyWithReload(() =>
+  import('./OnboardingVideoDialog.js').then((m) => ({ default: m.OnboardingVideoDialog })),
+);
 // Form failures belong to the initiating dialog. A late rejection must not
 // reload a workspace the instructor has already returned to.
 const CreateClassDialog = lazy<typeof import('./CreateClassDialog.js').CreateClassDialog>(() =>
@@ -320,7 +322,7 @@ function LoadingScreen() {
   );
 }
 
-type DetailWorkspaceOwner = { classId: string; session: { summary?: string } };
+type DetailWorkspaceOwner = { classId: string; session: object };
 type DetailRefreshOrigin = 'mutation' | 'live-return';
 
 export function Dashboard({
@@ -384,7 +386,13 @@ export function Dashboard({
   // Reads crossing a confirmed class update need a fresh page.
   const listRequest = useRef<{ cursor: string | null; tag?: string }>({ cursor: null });
   const account = useMemo(
-    () => ({ active: true, revision: 0, opened: new Map<string, number>() }),
+    () => ({
+      active: true,
+      revision: 0,
+      opened: new Map<string, number>(),
+      cardReads: new Map<string, { signature?: string }>(),
+      renames: new Map<string, { updatedAt: number; order: number }>(),
+    }),
     [userId],
   );
   const [knownTags, setKnownTags] = useState<string[]>([]);
@@ -563,6 +571,7 @@ export function Dashboard({
         silent?: boolean;
         owner?: DetailWorkspaceOwner | null;
         origin?: DetailRefreshOrigin;
+        refreshCard?: boolean;
       },
     ): Promise<RunPayload | null | undefined> => {
       const requestedOwner = opts?.silent ? opts.owner : detailWorkspace.current;
@@ -570,27 +579,43 @@ export function Dashboard({
       // A successful mutation from the session suspended by Live may complete
       // after Exit. Reconcile through its current presentation, never revive an
       // old class-opening session or publish a response from an old presentation.
-      if (
-        !requestedOwner ||
-        !owner ||
-        requestedOwner.session !== owner.session ||
-        owner.classId !== classId
-      )
-        return;
-      const requestId = ++detailRequestId.current;
-      if (!opts?.silent) dispatchDetail({ type: 'begin', classId, requestId });
-      setRefreshWarning((current) =>
-        current?.owner === owner ? { ...current, retrying: true } : current,
-      );
+      const ownsDetail =
+        owner && requestedOwner?.session === owner.session && owner.classId === classId;
+      if (!account.active || (!ownsDetail && !opts?.refreshCard)) return;
+      const requestId = ownsDetail ? ++detailRequestId.current : null;
+      const cardRead = { signature: account.cardReads.get(classId)?.signature };
+      account.cardReads.set(classId, cardRead);
+      if (requestId !== null) {
+        if (!opts?.silent) dispatchDetail({ type: 'begin', classId, requestId });
+        setRefreshWarning((current) =>
+          current?.owner === owner ? { ...current, retrying: true } : current,
+        );
+      }
       const [tracksResult, payloadResult] = await Promise.allSettled([
         listClassTracks(classId),
         getRunPayload(classId),
       ]);
 
-      // Silent reads do not dispatch begin, so the reducer alone cannot know that
-      // a newer read is pending. Guard every presentation effect, including cards.
+      if (!account.active) return;
+      const payload = payloadResult.status === 'fulfilled' ? payloadResult.value : null;
+      // A class card outlives Builder. The latest read for this account and
+      // class can publish its aggregates even after the presentation changes.
+      if (account.cardReads.get(classId) === cardRead && tracksResult.status === 'fulfilled') {
+        const summary = payload
+          ? cardSummaryFromPayload(payload)
+          : { trackCount: tracksResult.value.length };
+        const signature = JSON.stringify(summary);
+        if (cardRead.signature !== signature) {
+          cardRead.signature = signature;
+          account.revision++;
+        }
+        updateCard(classId, summary);
+      }
+
+      // Detail and its focus are owned by the current Builder presentation.
       if (
-        !account.active ||
+        requestId === null ||
+        !owner ||
         owner !== detailWorkspace.current ||
         requestId !== detailRequestId.current
       )
@@ -624,7 +649,6 @@ export function Dashboard({
       // may disappear from the authoritative response, so the old DOM is unsafe.
       if (document.activeElement === refreshRetryRef.current) restoreRefreshFocus.current = true;
       setRefreshWarning((current) => (current?.owner === owner ? null : current));
-      const payload = payloadResult.status === 'fulfilled' ? payloadResult.value : null;
       dispatchDetail({
         type: 'success',
         classId,
@@ -633,20 +657,6 @@ export function Dashboard({
         payload,
       });
 
-      // Keep this class's Library card in sync with its freshly loaded detail, so a
-      // track add/remove/edit updates the rail's count/runtime/collage immediately
-      // instead of waiting for the next full list reload. The run-payload yields the
-      // exact aggregates GET /classes computes; without it (a non-runnable class, e.g.
-      // a track missing duration) the track count is still authoritative.
-      const summary = payload
-        ? cardSummaryFromPayload(payload)
-        : { trackCount: tracksResult.value.length };
-      const signature = JSON.stringify(summary);
-      if (owner.session.summary !== signature) {
-        owner.session.summary = signature;
-        account.revision++;
-      }
-      updateCard(classId, summary);
       return payload;
     },
     [account, updateCard],
@@ -727,7 +737,11 @@ export function Dashboard({
     // The write can outlive this workspace, so invalidate older library reads
     // before the presentation-owned detail refresh has a chance to settle.
     account.revision++;
-    void loadDetail(workspaceOwner.classId, { silent: true, owner: workspaceOwner });
+    void loadDetail(workspaceOwner.classId, {
+      silent: true,
+      owner: workspaceOwner,
+      refreshCard: true,
+    });
   };
 
   const openFromLibrary = (cls: ClassWithAccess, preferAddMusic = false) => {
@@ -1062,16 +1076,28 @@ export function Dashboard({
   // Merge an updated class into the list + the open detail pane (preserving the
   // caller's access level, which PATCH responses don't carry).
   const applyClassUpdate = useCallback(
-    (updated: Class) => {
+    (updated: Class, renameOrder?: number) => {
       if (!account.active) return;
+      if (renameOrder !== undefined) {
+        const previous = account.renames.get(updated.id);
+        if (
+          previous &&
+          (updated.updatedAt < previous.updatedAt ||
+            (updated.updatedAt === previous.updatedAt && renameOrder < previous.order))
+        )
+          return;
+        account.renames.set(updated.id, { updatedAt: updated.updatedAt, order: renameOrder });
+      }
       account.revision++;
       // A PATCH response carries only class metadata, so overlay it on the existing
       // list item to preserve the caller's access level AND the card aggregates
       // (track count / total runtime / art), which a metadata edit doesn't change.
-      updateCard(updated.id, updated);
-      setSelected((prev) =>
-        prev && prev.id === updated.id ? { ...updated, accessLevel: prev.accessLevel } : prev,
-      );
+      const patch =
+        renameOrder === undefined
+          ? updated
+          : { title: updated.title, updatedAt: updated.updatedAt };
+      updateCard(updated.id, patch);
+      setSelected((prev) => (prev?.id === updated.id ? { ...prev, ...patch } : prev));
     },
     [account, updateCard],
   );
@@ -1081,6 +1107,7 @@ export function Dashboard({
   const handleClassDeleted = useCallback(
     (classId: string) => {
       if (!account.active) return;
+      account.cardReads.delete(classId);
       const ownsPresentation = detailWorkspace.current?.classId === classId;
       const ownsSuspension = suspendedWorkspace.current?.classId === classId;
       const ownsLiveRequest =
@@ -4693,7 +4720,7 @@ function ClassWorkspace({
   /** Silent refresh after cue/move mutations so inspector focus stays in place. */
   onChoreographyChanged: () => Promise<RunPayload | null | undefined>;
   onRun: () => void;
-  onClassUpdated: (cls: Class) => void;
+  onClassUpdated: (cls: Class, renameOrder?: number) => void;
   onClassDeleted: (classId: string) => void;
   /** Open the Songs-by-Move dialog (the top-bar dialog, reused in the builder). */
   onOpenSongsByMove: () => void;
@@ -5323,6 +5350,7 @@ function DestructiveControl({
  * number, never color alone.
  */
 const CLASS_DETAILS_NOT_LOADED = "Class details didn't load.";
+let classRenameOrder = 0;
 
 export function ClassHeaderCard({
   cls,
@@ -5353,7 +5381,7 @@ export function ClassHeaderCard({
   onSelectTrack: (classTrackId: string) => void;
   /** Send the instructor to the first track's cue entry (readiness action). */
   onStartChoreography: () => void;
-  onClassUpdated: (cls: Class) => void;
+  onClassUpdated: (cls: Class, renameOrder?: number) => void;
   onDeleted: () => void;
   /** Plan-block next step, shown ahead of Live-readiness when the class can already run. */
   planLead?: Pick<PlanGap, 'kind' | 'lead'> | null;
@@ -5464,9 +5492,10 @@ export function ClassHeaderCard({
       document.activeElement,
     );
     renameFailureReturnFocusRef.current = false;
+    const order = ++classRenameOrder;
     void runRename(async () => {
       try {
-        onClassUpdated(await updateClass(cls.id, { title: next }));
+        onClassUpdated(await updateClass(cls.id, { title: next }), order);
         finishRename();
       } catch (error) {
         renameFailureReturnFocusRef.current =

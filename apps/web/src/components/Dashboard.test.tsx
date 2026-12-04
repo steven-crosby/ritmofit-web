@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StrictMode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type {
+  Class,
   ClassPlanBlock,
   ClassTrack,
   ClassWithAccess,
@@ -3259,15 +3260,19 @@ describe('Dashboard Account status ledger', () => {
 });
 
 describe('Dashboard onboarding video', () => {
-  it('opens the guided tutorial after first signup and dismisses it once', async () => {
+  it('opens and focuses the signup tutorial through early navigation and dismisses it once', async () => {
     vi.mocked(api.listClasses).mockResolvedValue(page([]));
     markOnboardingVideoPending();
 
     renderDashboard();
+    fireEvent.click(screen.getByRole('button', { name: 'Music' }));
 
     const dialog = await screen.findByRole('dialog', {
       name: 'New instructor four-count tutorial',
     });
+    expect(document.activeElement).toBe(
+      within(dialog).getByRole('button', { name: 'Skip tutorial' }),
+    );
     expect(within(dialog).getByText('Build your first class in four counts')).toBeTruthy();
     expect(within(dialog).getByText('3 · Score')).toBeTruthy();
     expect(within(dialog).queryByText(/Teams/i)).toBeNull();
@@ -3281,9 +3286,8 @@ describe('Dashboard onboarding video', () => {
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Start building' }));
 
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog', { name: 'New instructor tutorial video' })).toBeNull(),
-    );
+    await waitFor(() => expect(dialog.isConnected).toBe(false));
+    expect(await screen.findByRole('heading', { name: 'Your library' })).toBeTruthy();
     expect(hasDismissedOnboardingVideo()).toBe(true);
   });
 
@@ -3434,47 +3438,190 @@ describe('Dashboard class detail', () => {
     expect(screen.queryByRole('navigation', { name: 'Class chooser' })).toBeNull();
   });
 
-  it('keeps a saved track in the Classes card when Builder closes before its refresh', async () => {
-    const source = makeClass('Original ride');
-    const copy = { ...makeClass('Copy of Original ride'), lastOpenedAt: 5_000 };
-    const fresh = { ...copy, trackCount: 1, totalDurationMs: 180_000 };
-    const first = deferred<ClassListPage>();
-    const stale = deferred<ClassListPage>();
-    const detail = deferred<ClassTrack[]>();
-    const track = { ...makeClassTrack('added-track', 0), classId: copy.id };
-    vi.mocked(api.copyClass).mockResolvedValue(copy);
-    vi.mocked(api.markClassOpened).mockResolvedValue(copy);
-    vi.mocked(api.addTrack).mockResolvedValue(track);
-    vi.mocked(api.listClassTracks).mockResolvedValueOnce([]).mockReturnValueOnce(detail.promise);
-    vi.mocked(api.getRunPayload).mockRejectedValue(new Error('no payload'));
-    vi.mocked(api.listClasses)
-      .mockResolvedValueOnce(page([source]))
-      .mockReturnValueOnce(first.promise)
-      .mockReturnValueOnce(stale.promise)
-      .mockResolvedValue(page([source, fresh]));
+  it.each(['page before save', 'page after save', 'save after exit'] as const)(
+    'keeps a saved track when Builder closes with %s',
+    async (sequence: 'page before save' | 'page after save' | 'save after exit') => {
+      const source = makeClass('Original ride');
+      const copy = { ...makeClass('Copy of Original ride'), lastOpenedAt: 5_000 };
+      const fresh = { ...copy, trackCount: 1, totalDurationMs: 180_000 };
+      const first = deferred<ClassListPage>();
+      const stale = deferred<ClassListPage>();
+      const detail = deferred<ClassTrack[]>();
+      const track = { ...makeClassTrack('added-track', 0), classId: copy.id };
+      const save = deferred<ClassTrack>();
+      const run = deferred<RunPayload>();
+      const payload = liveRunPayload([{ classTrackId: track.id, durationMs: 180_000 }]);
+      payload.class.totalDurationMs = 180_000;
+      vi.mocked(api.copyClass).mockResolvedValue(copy);
+      vi.mocked(api.markClassOpened).mockResolvedValue(copy);
+      vi.mocked(api.addTrack).mockReturnValueOnce(save.promise);
+      vi.mocked(api.listClassTracks).mockResolvedValueOnce([]).mockReturnValueOnce(detail.promise);
+      vi.mocked(api.getRunPayload)
+        .mockRejectedValueOnce(new Error('no payload'))
+        .mockReturnValueOnce(run.promise);
+      vi.mocked(api.listClasses)
+        .mockResolvedValueOnce(page([source]))
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(stale.promise)
+        .mockResolvedValue(page([source, fresh]));
+      renderDashboard();
+
+      fireEvent.click(await screen.findByRole('button', { name: 'More actions — Original ride' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Duplicate — Original ride' }));
+      await screen.findByRole('heading', { name: copy.title });
+      await act(async () => first.resolve(page([source, copy])));
+      await waitFor(() => expect(api.listClasses).toHaveBeenCalledTimes(3));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Manual track' }));
+      fireEvent.change(await screen.findByLabelText('Track title'), {
+        target: { value: 'New song' },
+      });
+      fireEvent.change(screen.getByLabelText('Track artist'), { target: { value: 'Instructor' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add track' }));
+      await waitFor(() => expect(api.addTrack).toHaveBeenCalledTimes(1));
+      if (sequence !== 'page after save')
+        await act(async () => stale.resolve(page([source, copy])));
+      const back = screen.getByRole('button', { name: 'Back to Classes' });
+      if (sequence === 'save after exit') fireEvent.click(back);
+      await act(async () => save.resolve(track));
+      await waitFor(() => expect(api.listClassTracks).toHaveBeenCalledTimes(2));
+      if (sequence !== 'save after exit') fireEvent.click(back);
+      if (sequence === 'page after save')
+        await act(async () => stale.resolve(page([source, copy])));
+
+      const name = 'Copy of Original ride Cycle · 1 track · 3:00';
+      if (sequence === 'page after save')
+        expect(await screen.findByRole('button', { name })).toBeTruthy();
+      await act(async () => {
+        detail.resolve([track]);
+        run.resolve(payload);
+      });
+      expect(screen.getByRole('button', { name })).toBeTruthy();
+    },
+  );
+
+  it('keeps the newer Classes card after an earlier read of the same class returns', async () => {
+    const ride = makeClass('Reopened ride');
+    const older = deferred<ClassTrack[]>();
+    const track = { ...makeClassTrack('first-song', 0), classId: ride.id };
+    const payload = liveRunPayload([{ classTrackId: track.id, durationMs: 180_000 }]);
+    payload.class.totalDurationMs = 180_000;
+    vi.mocked(api.listClasses).mockResolvedValue(page([ride]));
+    vi.mocked(api.markClassOpened).mockResolvedValue(ride);
+    vi.mocked(api.listClassTracks).mockReturnValueOnce(older.promise).mockResolvedValue([track]);
+    vi.mocked(api.getRunPayload)
+      .mockRejectedValueOnce(new Error('no payload'))
+      .mockResolvedValue(payload);
     renderDashboard();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'More actions — Original ride' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Duplicate — Original ride' }));
-    await screen.findByRole('heading', { name: copy.title });
-    await act(async () => first.resolve(page([source, copy])));
-    await waitFor(() => expect(api.listClasses).toHaveBeenCalledTimes(3));
+    await openClassFromClasses(ride.title);
+    await waitFor(() => expect(api.listClassTracks).toHaveBeenCalledTimes(1));
+    await openClassFromClasses(ride.title);
+    await screen.findByText('3:00 total');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+    await act(async () => older.resolve([]));
+    expect(
+      screen.getByRole('button', { name: ride.title + ' Cycle · 1 track · 3:00' }),
+    ).toBeTruthy();
+  });
 
+  it('updates a seen Classes card after a pending append and Builder close', async () => {
+    const copy = makeClass('Empty duplicate');
+    const older = makeClass('Older ride');
+    const stale = deferred<ClassListPage>();
+    const save = deferred<ClassTrack>();
+    const detail = deferred<ClassTrack[]>();
+    const refreshed = deferred<RunPayload>();
+    const track = { ...makeClassTrack('first-song', 0), classId: copy.id };
+    const payload = liveRunPayload([{ classTrackId: track.id, durationMs: 180_000 }]);
+    payload.class.totalDurationMs = 180_000;
+    vi.mocked(api.markClassOpened).mockResolvedValue(copy);
+    vi.mocked(api.addTrack).mockReturnValueOnce(save.promise);
+    vi.mocked(api.listClassTracks).mockResolvedValueOnce([]).mockReturnValueOnce(detail.promise);
+    vi.mocked(api.getRunPayload)
+      .mockRejectedValueOnce(new Error('no payload'))
+      .mockReturnValueOnce(refreshed.promise);
+    vi.mocked(api.listClasses)
+      .mockResolvedValueOnce({ items: [copy], nextCursor: 'older' })
+      .mockReturnValueOnce(stale.promise)
+      .mockResolvedValue(page([older]));
+    renderDashboard();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more classes' }));
+    await openClassFromClasses(copy.title);
+    await screen.findByRole('heading', { name: copy.title });
     fireEvent.click(screen.getByRole('button', { name: 'Manual track' }));
     fireEvent.change(await screen.findByLabelText('Track title'), {
       target: { value: 'New song' },
     });
     fireEvent.change(screen.getByLabelText('Track artist'), { target: { value: 'Instructor' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add track' }));
+    await waitFor(() => expect(api.addTrack).toHaveBeenCalledTimes(1));
+    await act(async () => save.resolve(track));
     await waitFor(() => expect(api.listClassTracks).toHaveBeenCalledTimes(2));
     fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
-    await act(async () => stale.resolve(page([source, copy])));
-
-    const name = 'Copy of Original ride Cycle · 1 track · 3:00';
-    expect(await screen.findByRole('button', { name })).toBeTruthy();
-    await act(async () => detail.resolve([track]));
-    expect(screen.getByRole('button', { name })).toBeTruthy();
+    await act(async () => stale.resolve(page([older])));
+    await screen.findByRole('button', { name: classRowName(older.title) });
+    expect(
+      screen.getByRole('button', { name: copy.title + ' Cycle · 0 tracks · 0:00' }),
+    ).toBeTruthy();
+    await act(async () => {
+      detail.resolve([track]);
+      refreshed.resolve(payload);
+    });
+    expect(
+      screen.getByRole('button', { name: copy.title + ' Cycle · 1 track · 3:00' }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Class builder' })).toBeNull();
   });
+
+  it.each(['newer server version', 'tied server version', 'newer rename fails'] as const)(
+    'orders rename acknowledgments across a reopen when %s',
+    async (scenario: 'newer server version' | 'tied server version' | 'newer rename fails') => {
+      const ride = makeClass('Original name');
+      const first = deferred<Class>();
+      const second = deferred<Class>();
+      vi.mocked(api.listClasses).mockResolvedValue(page([ride]));
+      vi.mocked(api.listClassTracks).mockResolvedValue([]);
+      vi.mocked(api.getRunPayload).mockRejectedValue(new Error('no payload'));
+      vi.mocked(api.markClassOpened).mockResolvedValue(ride);
+      vi.mocked(api.updateClass)
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(second.promise);
+      renderDashboard();
+      async function rename(name: string) {
+        await screen.findByRole('heading', { name: ride.title });
+        fireEvent.click(screen.getByText('Class details'));
+        fireEvent.click(screen.getByRole('button', { name: 'Rename class' }));
+        fireEvent.change(screen.getByLabelText('Class name'), { target: { value: name } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      }
+
+      await openClassFromClasses(ride.title);
+      await rename('First name');
+      fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+      await openClassFromClasses(ride.title);
+      await rename('Second name');
+
+      if (scenario === 'newer rename fails') {
+        await act(async () => second.reject(new Error('Save rejected')));
+      } else {
+        await act(async () => second.resolve({ ...ride, title: 'Second name', updatedAt: 30 }));
+        await screen.findByRole('heading', { name: 'Second name' });
+      }
+      await act(async () =>
+        first.resolve({
+          ...ride,
+          title: 'First name',
+          updatedAt: scenario === 'tied server version' ? 30 : 20,
+        }),
+      );
+      const expected = scenario === 'newer rename fails' ? 'First name' : 'Second name';
+      expect(screen.getByRole('heading', { name: expected })).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+      expect(screen.getByRole('button', { name: classRowName(expected) })).toBeTruthy();
+    },
+  );
 
   it('submits manually added track durations as parsed minutes and seconds', async () => {
     const ride = makeClass('Manual ride');
