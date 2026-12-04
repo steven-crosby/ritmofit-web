@@ -1,0 +1,231 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-258",
+  "title": "Retry URL imports without duplicating committed tracks",
+  "kind": "task",
+  "status": "done",
+  "priority": "P2",
+  "parent": "RF-115",
+  "dependsOn": [],
+  "acceptance": [
+    "Retrying the same URL import after a lost response reuses its existing ordered-import receipt and does not add committed occurrences twice, including when the picker is reopened before the previous attempt settles.",
+    "Submitting a completed URL after an acknowledgement or a dismissed picker opens explicit selection when a song remains in the class, even before the Builder refreshes.",
+    "Partial failures, including a 429, display an explicit error and retry only unresolved occurrences.",
+    "A new intentional import can add duplicate occurrences where the instructor authored them.",
+    "After a permanent provider 404, the instructor can open a fresh preview and change the selection once any uncertain commit has been reconciled.",
+    "The song picker uses current class membership across successive dismissed writes and allows selecting a deliberately deleted song again.",
+    "SoundCloud numeric IDs and equivalent track URNs identify the same class membership for preview, confirmation, and the final write guard. Apple Music and Spotify use their exact provider IDs in the same guard.",
+    "A partial retry updates Builder when a committed placement replaces a deleted one without changing the count. A write that finishes after dismissal updates the same class if it was reopened.",
+    "The Builder music picker loads when browser policy blocks access to session storage.",
+    "If a write commits but the response is lost after dismissal, the reopened Builder refreshes and retry replays the original operation.",
+    "Authentication and access failures before receipt lookup leave an uncertain operation available for exact retry. Reconciliation never recreates a placement deliberately deleted after the original write.",
+    "An exact retry still gets its receipt if the original operation commits while the retry is reading. A receipt saved by a Worker without duplicateGuard can be replayed with the same placement request and optional guard.",
+    "If Music interrupts an in-place import refresh, Back reopens Builder with current class details.",
+    "A rate-limited occurrence placed elsewhere cannot block unrelated resolved occurrences. URL import reads current provider membership on a class with more than 100 placements.",
+    "A shared class and URL retain independent pending operations for different accounts. A direct account change remounts the workspace, and a former account cannot start additional URL placement writes.",
+    "A guarded request is never sent to the legacy route. If a Worker rollback makes the guarded endpoint unavailable, the pending request survives its 404 and replays exactly after the route returns.",
+    "If the browser switches accounts before Dashboard observes the session change, an older URL import cannot write to the newly signed-in account’s library or class.",
+    "A submitted URL write refreshes the same class after reauthentication by its originating account, including across a Dashboard remount.",
+    "A definitive fresh placement conflict during a partial 429 rechecks the class once. If the resolved songs are still safe to place, it commits them and reports the 429; a newly duplicated resolved song still requires confirmation.",
+    "If a dismissed Picker loses the placement response before the Worker commits, the exact guarded operation can settle without another click and refresh the reopened Builder.",
+    "A definitively stale replay of a partially resolved import can save the originally resolved subset after a fresh duplicate check and preserve the original provider feedback."
+  ],
+  "nextAction": null,
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/850",
+      "summary": "Approved web batch scope and verified draft claim.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/playlist-url-retry.spec.ts",
+      "summary": "All four local Chromium cases passed on the round-two implementation using fresh Worker/D1 fixtures at desktop 1440 and emulated phone 390. A lost acknowledgement replays the exact receipt with unchanged rows, an intentional selection adds a new occurrence, and a partial 429 retries only the unresolved song.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/TrackSearch.test.tsx",
+      "summary": "Fix round 1 passed all 153 focused TrackSearch and ordered-import tests, including picker remounts with late confirmed and lost responses, exact receipt replay, and fresh selection after reconciling a pending commit with a permanent provider 404.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/TrackSearch.test.tsx",
+      "summary": "On Neo, both post-settlement cases failed at bc539ac4 before the fix. The local candidate passed 165 focused tests across TrackSearch, TrackSearch recovery and ordered import with one worker. After a write succeeds with the picker closed, a second submission of the same URL opens song selection and leaves the committed song unchecked. A second write requires selecting it and uses a fresh occurrence ID. Pending requests still replay exactly, and partial 429 retry resolves only the missing song.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/ordered-class-import.integration.test.ts",
+      "summary": "Before fix round 1 at 5b1387b4, the ordered-import, song-block and URL-preview integration suites passed 37 tests with a mounted Worker and migrated local D1.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/850",
+      "summary": "Fresh reviews of be41d09b reproduced an automatic duplicate while class refresh is pending, loss of earlier completion history after successive dismissed imports, and retained receipts marking a deleted placement as still present. These remain open after the second fix round.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/playlist-url-retry.spec.ts",
+      "summary": "The owner-authorized continuation passed all six Chromium cases with one worker at 1440 and 390 against a fresh local Worker and D1. An exact lost-response replay leaves placements unchanged; resubmission while the Builder refresh is held requires selection; two dismissed writes leave both songs unchecked; deleting one makes it selectable again. Partial 429 retries only the unresolved song. Cold-opening music search focuses the provider control at both widths.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "apps/web/src/components/Dashboard.tsx",
+      "summary": "Loading Builder music search on demand reduced the startup entry from 179.79 kB gzip to 172.89 kB in the production web build, measured by the 180 kB startup budget check.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/47188011699",
+      "summary": "Full CI passed on 8be3546a. Fresh review reproduced an automatic duplicate after class membership changed between preview and write, including manually adding the unresolved song before a partial retry. Review also identified stale Builder content after a dismissed successful write and offscreen focus on a long class when opening the lazy picker.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/TrackSearch.test.tsx",
+      "summary": "The scoped Neo run passed all 172 TrackSearch, recovery and ordered-import cases. New cases covered a duplicate added from another editor library during resolution or the guarded write, and manually placing a rate-limited song before retry. The app offered the outstanding duplicate unchecked before a second placement.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/playlist-url-retry.spec.ts",
+      "summary": "Ten Chromium cases passed at 1440 and 390 with a local Worker, fresh D1 and fixtures. Two distinct URLs with the same song raced to write the empty class. The losing write returned 409, selection opened with the song unchecked, and exactly one placement remained. A late acknowledgement refreshed the closed Builder. On a twelve-song class, moving focus during chunk loading kept it on the chosen control, and opening from the header scrolled the focused provider into view. The web build measured 173.26 kB gzip against 180 kB.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/47192203606",
+      "summary": "Full CI passed on 42ad8a6d. Independent correctness and acceptance reviews identified outstanding duplicate detection and Builder refresh defects; correctness review also found blocked storage could prevent picker loading.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/850",
+      "summary": "The owner approved continuing the SoundCloud and stale Builder import fixes through verification in the successor session.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/TrackSearch.test.tsx",
+      "summary": "On the Neo, all 184 focused TrackSearch, recovery, ordered import, and lazy loader tests passed. Both SoundCloud alias directions opened explicit selection before provider lookup. The guarded write also detected a numeric alias added from a different library during provider resolution.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/playlist-url-retry.spec.ts",
+      "summary": "All 16 fixture-backed Chromium cases passed at 1440 and 390 on the Neo. A partial retry replaced a removed placement while its total stayed at one. A pending write updated the reopened class after its initial read. Dismissal followed the start of the intercepted write, and the cold picker loaded with the session storage getter blocked.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "An isolated rerun passed five Live and history cases, including a test that exceeded five seconds during the crowded initial run. The production build passed at 174.07 kB gzip against the 180 kB startup budget.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/lib/ordered-import.test.ts",
+      "summary": "All 188 focused Neo cases passed. A URL commit whose response was lost replays the original request after 401, 403, or 404. If a placement was deliberately deleted before access returned, authenticated replay leaves the placement deleted. SoundCloud duplicate confirmation approves only the existing placement shown in the picker.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/ordered-class-import.integration.test.ts",
+      "summary": "All 14 mounted Worker and D1 cases passed on the Neo. A second editor attached a legacy SoundCloud numeric reference after the ordered-import handler had read class membership. The transaction refused the equivalent URN, preserved the original placements, and left no receipt. Explicitly confirming the existing placement allowed the duplicate and replay returned the same receipt.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/TrackSearch.test.tsx",
+      "summary": "All 188 focused Neo cases passed after the second review round. The attached picker refreshes after an uncertain commit without reporting an addition or discarding the receipt. The client sends existing-placement confirmation with the provider identity and excludes unconfirmed occurrences.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/playlist-url-retry.spec.ts",
+      "summary": "Exact 20afe5a3 passed 188 focused units, five focused Dashboard cases, 18 mounted Worker/D1 cases and 20 Chromium cases at 1440 and 390 on the Neo. Covered all-provider final write guard, pending receipt race, active and detached acknowledgement loss and Back from Music. Entry gzip was 174.25 kB against the 180 kB limit.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/850",
+      "summary": "Second-round reviews of 20afe5a3 reproduced a blocked valid partial commit when an unresolved song is placed concurrently, a kept-open client losing a guarded receipt across Worker rollback, and receipt reuse across accounts. Review also traced account ownership in cached Builder history and the D1 bound parameter limit in the new mandatory run-payload membership read. Kept For review.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/lib/ordered-import.test.ts",
+      "summary": "Neo red tests reproduced a hidden 429 with no partial write and a retained Dashboard on direct account change. The repaired code passed 214 focused unit cases, including same-class account isolation, provider work paused at account change, and authenticated receipt recovery.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/ordered-class-import.integration.test.ts",
+      "summary": "The Neo mounted Worker suites passed 25 cases, including 101 placements with provider refs, cues and moves, guarded-route validation, and legacy import compatibility. A detached mounted fixture at deployed base f5bdf246 returned 404 for the guarded route without writing a placement or receipt, and committed the legacy request normally.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/playlist-url-retry.spec.ts",
+      "summary": "All 22 Chromium cases passed at 1440 and 390 with disposable Worker/D1 state. The rollback case lost acknowledgement, deleted the saved placement, received 404 with the guarded endpoint unavailable, then replayed the original request without restoring the song or using the legacy route. Startup gzip was 174.58 kB against the 180 kB limit.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/ordered-class-import.integration.test.ts",
+      "summary": "All 26 mounted Worker and D1 cases passed. Both guarded write routes refused a different signed-in editor even when that editor had class access and owned the candidate library track. The refused library call did not spend rate quota or write a provider reference, and the class call created no receipt or placement.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "Both deferred remount cases passed. A pending authorized write refreshes the same account after remount and leaves a different account’s workspace untouched. The 217 focused units also passed, including exact retry after rejected authentication and one fresh conflict retry for a safe partial 429 subset.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/850",
+      "summary": "The verifier’s two-tab fixture passed against the repaired build on the Neo. The first tab retained its old Builder while the second authenticated as a different editor. The resulting guarded library call returned 403, and no legacy call, library track or class placement was written.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/playlist-url-retry.spec.ts",
+      "summary": "The final Neo Chromium run passed all 24 cases at 1440 and 390. A real Worker 409 caused by a concurrent placement of the rate-limited song was followed by a 201 for the same resolved occurrence under a fresh operation, with 429 feedback preserved. The close-and-reopen picker focus checks also passed after guarding the deferred focus return. Entry gzip was 174.72 kB against 180 kB.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/playlist-url-retry.spec.ts",
+      "summary": "Independent verification at 9421f66b passed 24 Chromium cases at 1440 and 390 plus the two-tab account-switch probe. With account A still displayed and B authenticated, the guarded server refused the mismatched write with zero library or class changes. The focused ordered-import Worker/D1 file passed 21 cases.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/850",
+      "summary": "Final review at 9421f66b source-traced two remaining timing gaps: a lost acknowledgment before a delayed commit can leave the reopened Builder stale, and a stale-snapshot refusal on exact replay after a never-committed partial 429 goes straight to conflict instead of recovering the healthy subset. Kept For review.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/lib/ordered-import.test.ts",
+      "summary": "Neo focused ordered import tests passed 29 cases including a dismissed exact replay and stale partial replay guarded against a new duplicate and an operation ID collision.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/lib/ordered-import.test.ts",
+      "summary": "Independent review reproduced a lost response during restored replay and a detached gateway timeout after Dashboard retired. The bounded same-body replay covers fetch and response-body errors and ambiguous server failures. Focused Neo tests passed all 31 cases including guarded account identity on the retired-Dashboard retry.",
+      "checkedOn": "2026-12-03"
+    }
+  ],
+  "resolution": "A detached Picker can settle a lost guarded placement response once, including while restoring a receipt or returning to the initiating account. A definitively stale partial replay preserves the provider feedback and saves the resolved subset only after checking current membership.",
+  "followUps": []
+}

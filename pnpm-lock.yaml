@@ -79,6 +79,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@ritmofit/music':
+        specifier: workspace:*
+        version: link:../../packages/music
       '@ritmofit/shared':
         specifier: workspace:*
         version: link:../../packages/shared

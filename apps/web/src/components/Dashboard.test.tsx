@@ -3220,10 +3220,73 @@ describe('Dashboard class detail', () => {
 
     const region = await screen.findByRole('region', { name: /Add music to Sunset climb/ });
     expect(
-      within(region).getByRole('button', { name: 'Import Playlist URL', pressed: true }),
+      await within(region).findByRole('button', { name: 'Import Playlist URL', pressed: true }),
     ).toBeTruthy();
     expect(screen.getAllByRole('button', { name: 'Add a playlist' })).toHaveLength(1);
   });
+
+  it.each(['me', 'other-editor'])(
+    'reconciles a previously submitted URL write only for its originating account (%s remount)',
+    async (reopenedUserId: string) => {
+      const ride = makeClass('Reopened playlist Builder');
+      const track = makeClassTrack('playlist-placement', 0);
+      let stored: ClassTrack[] = [];
+      const commit = deferred<ClassTrack[]>();
+      vi.mocked(api.listClasses).mockResolvedValue(page([ride]));
+      vi.mocked(api.getClass).mockResolvedValue(ride);
+      vi.mocked(api.listConnections).mockResolvedValue([]);
+      vi.mocked(api.listClassTracks).mockImplementation(async () => stored);
+      vi.mocked(api.getRunPayload).mockImplementation(async () =>
+        liveRunPayload(
+          stored.length ? [{ classTrackId: track.id, durationMs: 120000, title: 'Late song' }] : [],
+        ),
+      );
+      vi.mocked(api.importPlaylist).mockResolvedValue({
+        occurrences: [
+          {
+            index: 0,
+            provider: 'apple_music',
+            providerTrackId: 'late-song',
+            title: 'Late song',
+            artist: 'Artist',
+            durationMs: 120000,
+          },
+        ],
+      });
+      vi.mocked(api.importTrack).mockResolvedValue({ id: track.trackId } as Awaited<
+        ReturnType<typeof api.importTrack>
+      >);
+      vi.mocked(api.importClassTracks).mockReturnValueOnce(commit.promise);
+
+      const oldDashboard = renderDashboard();
+      fireEvent.click(await screen.findByRole('button', { name: /^Reopened playlist Builder$/ }));
+      fireEvent.click(await screen.findByRole('button', { name: /^Add a playlist$/ }));
+      const input = await screen.findByLabelText('Playlist URL');
+      fireEvent.change(input, {
+        target: { value: 'https://music.apple.com/us/playlist/fixture/pl.late' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
+      await waitFor(() => expect(api.importClassTracks).toHaveBeenCalledOnce());
+      oldDashboard.unmount();
+
+      window.history.replaceState({}, '', `/classes/${ride.id}`);
+      render(<Dashboard userId={reopenedUserId} userName="Reopened editor" />);
+      await screen.findByRole('button', { name: 'Music search' });
+      const readsBeforeCommit = vi.mocked(api.listClassTracks).mock.calls.length;
+      stored = [track];
+      await act(async () => {
+        commit.resolve(stored);
+        await commit.promise;
+      });
+      if (reopenedUserId === 'me') {
+        await screen.findByRole('button', { name: /Reorder Late song/ });
+        expect(api.listClassTracks).toHaveBeenCalledTimes(readsBeforeCommit + 1);
+      } else {
+        expect(screen.queryByRole('button', { name: /Reorder Late song/ })).toBeNull();
+        expect(api.listClassTracks).toHaveBeenCalledTimes(readsBeforeCommit);
+      }
+    },
+  );
 
   it('keeps the newly selected class when a slower prior load resolves late', async () => {
     const first = makeClass('First ride');
@@ -5068,7 +5131,7 @@ describe('Dashboard plan-first next step', () => {
     const picker = await within(destCard as HTMLElement).findByRole('region', {
       name: /Choose music for Block 1 · Arrive/,
     });
-    expect(within(picker).getByLabelText('Track destination').textContent).toMatch(
+    expect((await within(picker).findByLabelText('Track destination')).textContent).toMatch(
       /Block 1 · Arrive/,
     );
     expect(scrollIntoView).toHaveBeenCalled();
@@ -5099,7 +5162,7 @@ describe('Dashboard plan-first next step', () => {
     fireEvent.click(open);
     const region = await screen.findByRole('region', { name: /Add music to Plan ride/ });
     expect(
-      within(region).getByRole('button', { name: 'Import Playlist URL', pressed: true }),
+      await within(region).findByRole('button', { name: 'Import Playlist URL', pressed: true }),
     ).toBeTruthy();
     expect(within(region).getByLabelText('Playlist URL')).toBeTruthy();
     expect(within(region).getByRole('button', { name: 'Search' })).toBeTruthy();
@@ -5218,7 +5281,7 @@ describe('Dashboard plan-first next step', () => {
     const picker = await screen.findByRole('region', {
       name: /Choose music for Block 1 · Cadence climb/,
     });
-    expect(within(picker).getByLabelText('Track destination').textContent).toMatch(
+    expect((await within(picker).findByLabelText('Track destination')).textContent).toMatch(
       /Block 1 · Cadence climb/,
     );
   });
@@ -5296,7 +5359,9 @@ describe('Dashboard plan-first next step', () => {
     const picker = await within(destCard as HTMLElement).findByRole('region', {
       name: /Choose music for Block 2 · Climb/,
     });
-    fireEvent.change(within(picker).getByRole('searchbox'), { target: { value: 'instinct' } });
+    const search = await within(picker).findByRole('searchbox');
+    expect(document.activeElement).toBe(search);
+    fireEvent.change(search, { target: { value: 'instinct' } });
     fireEvent.click(await within(picker).findByRole('button', { name: 'Add Instinct by Artist' }));
 
     await waitFor(() => expect(api.addTrack).toHaveBeenCalled());

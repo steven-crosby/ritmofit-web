@@ -102,6 +102,10 @@ export const importProviderTrackSchema = z.object({
 });
 export type ImportProviderTrack = z.infer<typeof importProviderTrackSchema>;
 
+export const guardedImportProviderTrackSchema = importProviderTrackSchema.extend({
+  expectedUserId: z.string().min(1),
+});
+
 /**
  * Resolve a track to an in-app-*playable* provider it lacks (cross-provider
  * resolution): the server searches each requested provider's catalog for the

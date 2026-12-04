@@ -74,6 +74,7 @@ import {
 import {
   createOrderedImport,
   preserveImportArrangement,
+  providerTrackKeysFromRun,
   runOrderedImport,
   type OrderedImportSession,
 } from '../lib/ordered-import.js';
@@ -172,7 +173,6 @@ import { loadSongRowPreview, preloadSongRowPreview } from './song-row-preview-lo
 import { IntensityReadout } from './IntensityReadout.js';
 import { IntensitySegmentedControl } from './IntensitySegmentedControl.js';
 import { ClassReadinessSummary } from './ClassReadinessSummary.js';
-import { TrackSearch, providerTrackKeysFromRun } from './TrackSearch.js';
 import { PlaylistCautionAlert } from './PlaylistCautionAlert.js';
 import { CreateClassDialog, type CreateClassMode } from './CreateClassDialog.js';
 import { ClassPlanBlocks, planBlockOptionLabel, type PlanBlockTarget } from './ClassPlanBlocks.js';
@@ -202,6 +202,9 @@ const liveWorkspaceChunk = lazyWithReloadAndPreload(() =>
   import('./LiveWorkspace.js').then((m) => ({ default: m.LiveWorkspace })),
 );
 const LiveWorkspace = liveWorkspaceChunk.Component;
+const TrackSearch = lazyWithReload(() =>
+  import('./TrackSearch.js').then((m) => ({ default: m.TrackSearch })),
+);
 const ConnectionsDialog = lazyWithReload(() =>
   import('./ConnectionsDialog.js').then((m) => ({ default: m.ConnectionsDialog })),
 );
@@ -286,7 +289,10 @@ function LoadingScreen() {
 }
 
 type DetailWorkspaceOwner = { classId: string; session: object };
-type DetailRefreshOrigin = 'mutation' | 'live-return';
+type DetailRefreshOrigin = 'mutation' | 'live-return' | 'playlist-import';
+
+// An authorized request can settle after signing out and remounting Dashboard.
+const playlistImportListeners = new Set<(userId: string, classId: string) => void>();
 
 export function Dashboard({
   userId,
@@ -314,6 +320,15 @@ export function Dashboard({
   // The URL names the screen (RF-129): read once here, then kept in sync below.
   const pathname = usePathname();
   const [initialRoute] = useState(() => parseRoute(window.location.pathname));
+  const accountMounted = useRef(true);
+  useLayoutEffect(() => {
+    accountMounted.current = true;
+    return () => {
+      accountMounted.current = false;
+    };
+  }, []);
+  const isAccountCurrent = useCallback(() => accountMounted.current, []);
+
   const [destination, setDestination] = useState<DashboardDestination>(() =>
     destinationForRoute(initialRoute),
   );
@@ -354,6 +369,8 @@ export function Dashboard({
   // Reopening A after visiting B creates another session, while returning from
   // Live must still reconcile legitimate writes from the suspended session.
   const detailWorkspace = useRef<DetailWorkspaceOwner | null>(null);
+  const readyWorkspace = useRef<DetailWorkspaceOwner | null>(null);
+  const detailCacheIsFresh = useRef(false);
   const suspendedWorkspace = useRef<DetailWorkspaceOwner | null>(null);
   const workspaceOwner = detailWorkspace.current;
   const [refreshWarning, setRefreshWarning] = useState<{
@@ -520,7 +537,13 @@ export function Dashboard({
       )
         return;
       const requestId = ++detailRequestId.current;
-      if (!opts?.silent) dispatchDetail({ type: 'begin', classId, requestId });
+      // A silent refresh leaves the mounted Builder usable. If navigation
+      // invalidates this read, History still needs to reload its cached detail.
+      detailCacheIsFresh.current = false;
+      if (!opts?.silent) {
+        readyWorkspace.current = null;
+        dispatchDetail({ type: 'begin', classId, requestId });
+      }
       setRefreshWarning((current) =>
         current?.owner === owner ? { ...current, retrying: true } : current,
       );
@@ -543,7 +566,10 @@ export function Dashboard({
           setRefreshWarning({
             owner,
             origin: opts.origin ?? 'mutation',
-            message: `${opts.origin === 'live-return' ? 'Back in Builder' : 'Saved'}, but the latest class details could not be refreshed: ${message}`,
+            message:
+              opts.origin === 'playlist-import'
+                ? `Couldn’t refresh class details after the playlist import. ${message}`
+                : `${opts.origin === 'live-return' ? 'Back in Builder' : 'Saved'}, but the latest class details could not be refreshed: ${message}`,
             retrying: false,
           });
           return;
@@ -562,6 +588,8 @@ export function Dashboard({
       if (document.activeElement === refreshRetryRef.current) restoreRefreshFocus.current = true;
       setRefreshWarning((current) => (current?.owner === owner ? null : current));
       const payload = payloadResult.status === 'fulfilled' ? payloadResult.value : null;
+      readyWorkspace.current = owner;
+      detailCacheIsFresh.current = true;
       dispatchDetail({
         type: 'success',
         classId,
@@ -584,6 +612,38 @@ export function Dashboard({
     [],
   );
 
+  const reconcilePlaylistImport = useCallback(
+    (classId: string) => {
+      if (!isAccountCurrent()) return;
+      const owner = detailWorkspace.current;
+      if (owner?.classId === classId) {
+        void loadDetail(classId, {
+          silent: readyWorkspace.current === owner,
+          owner,
+          origin: 'playlist-import',
+        });
+      } else if (readyWorkspace.current?.classId === classId) {
+        // History can reopen the cached Builder after a write finishes offscreen.
+        detailCacheIsFresh.current = false;
+      }
+    },
+    [isAccountCurrent, loadDetail],
+  );
+
+  useLayoutEffect(() => {
+    const receive = (importUserId: string, classId: string) => {
+      if (importUserId === userId) reconcilePlaylistImport(classId);
+    };
+    playlistImportListeners.add(receive);
+    return () => {
+      playlistImportListeners.delete(receive);
+    };
+  }, [reconcilePlaylistImport, userId]);
+
+  const refreshAfterPlaylistImport = (classId: string) => {
+    for (const receive of playlistImportListeners) receive(userId, classId);
+  };
+
   const exitLive = useCallback(() => {
     liveRequestId.current += 1;
     restoreFocusOnExitRef.current = true;
@@ -594,6 +654,7 @@ export function Dashboard({
         ? { classId: suspended.classId, session: suspended.session }
         : null;
     detailWorkspace.current = owner;
+    if (readyWorkspace.current === suspended) readyWorkspace.current = owner;
     setLive(null);
     if (owner) void loadDetail(owner.classId, { silent: true, owner, origin: 'live-return' });
   }, [selected, loadDetail]);
@@ -901,12 +962,20 @@ export function Dashboard({
         // Back/Forward to the class still selected and loaded (from Music or
         // Account, say): show it again as it is, with no refetch (RF-195). A newer
         // Live or restore request is dropped, as a nav click would drop it.
-        if (detail.classId === classId && detail.status === 'ready') {
+        if (
+          detail.classId === classId &&
+          detail.status === 'ready' &&
+          readyWorkspace.current?.classId === classId &&
+          detailCacheIsFresh.current
+        ) {
           restoreRequest.current += 1;
           restoringRoute.current = false;
           liveRequestId.current += 1;
-          if (detailWorkspace.current?.classId !== classId)
-            detailWorkspace.current = { classId, session: {} };
+          if (detailWorkspace.current?.classId !== classId) {
+            const owner = { classId, session: {} };
+            detailWorkspace.current = owner;
+            readyWorkspace.current = owner;
+          }
           setDestination('classes');
           return;
         }
@@ -1420,6 +1489,8 @@ export function Dashboard({
               >
                 {detail.classId === selected.id && detail.status === 'ready' ? (
                   <ClassWorkspace
+                    userId={userId}
+                    isAccountCurrent={isAccountCurrent}
                     key={selected.id}
                     cls={selected}
                     tracks={detail.tracks}
@@ -1428,6 +1499,7 @@ export function Dashboard({
                     onTrackChanged={() =>
                       void loadDetail(selected.id, { silent: true, owner: workspaceOwner })
                     }
+                    onPlaylistImportRefresh={() => refreshAfterPlaylistImport(selected.id)}
                     onTrackAdded={() =>
                       void loadDetail(selected.id, { silent: true, owner: workspaceOwner })
                     }
@@ -4511,11 +4583,14 @@ function PlaylistBrowserDialog({
  * class remounts it — clearing the track selection without an effect.
  */
 function ClassWorkspace({
+  userId,
+  isAccountCurrent,
   cls,
   tracks,
   payload,
   onError,
   onTrackChanged,
+  onPlaylistImportRefresh,
   onTrackAdded,
   onChoreographyChanged,
   onReordered,
@@ -4531,11 +4606,14 @@ function ClassWorkspace({
   onBackToClasses,
   onRetryDetails,
 }: {
+  userId: string;
+  isAccountCurrent: () => boolean;
   cls: ClassWithAccess;
   tracks: ClassTrack[];
   payload: RunPayload | null;
   onError: (msg: string | null) => void;
   onTrackChanged: () => void;
+  onPlaylistImportRefresh: () => void;
   onTrackAdded: (classTrackId: string) => void;
   /** Silent refresh after cue/move mutations so inspector focus stays in place. */
   onChoreographyChanged: () => Promise<RunPayload | null | undefined>;
@@ -4617,6 +4695,7 @@ function ClassWorkspace({
   // in the DOM at that point (the reload hasn't landed), so the anchor query resolves.
   const trackListRef = useRef<HTMLDivElement | null>(null);
   const trackSourceRef = useRef<HTMLElement | null>(null);
+  const pickerOpener = useRef<Element | null>(null);
   const trackSourceToggleRef = useRef<HTMLButtonElement | null>(null);
   const addPlaylistRef = useRef<HTMLButtonElement>(null);
   const manualEntryRef = useRef<HTMLDetailsElement | null>(null);
@@ -4719,19 +4798,7 @@ function ClassWorkspace({
   };
 
   useLayoutEffect(() => {
-    if (!sourceOpen) return;
-    const target = trackSourceRef.current?.querySelector<HTMLElement>(
-      'input:not([type="hidden"]), button, summary',
-    );
-    if (assigningPlanBlock) {
-      // The job is adding a song. Search is the work; dest is already named.
-      const search =
-        trackSourceRef.current?.querySelector<HTMLInputElement>('input[type="search"]');
-      (search ?? target)?.focus({ preventScroll: true });
-      revealPlanDest(assigningPlanBlock.id);
-      return;
-    }
-    target?.focus();
+    if (sourceOpen && assigningPlanBlock) revealPlanDest(assigningPlanBlock.id);
   }, [sourceOpen, assigningPlanBlock]);
 
   const focusPickerSearch = (blockId?: string) => {
@@ -4748,6 +4815,7 @@ function ClassWorkspace({
     });
   };
   const openClassMusic = (mode: 'search' | 'playlist') => {
+    pickerOpener.current = document.activeElement;
     setAssigningPlanBlock(null);
     setClassMusicMode(mode);
     setClassMusicModeKey((key) => key + 1);
@@ -4758,16 +4826,23 @@ function ClassWorkspace({
     openClassMusic('search');
   };
   const chooseMusicForBlock = (block: PlanBlockTarget, options?: { stay?: boolean }) => {
+    pickerOpener.current = document.activeElement;
     setAssigningPlanBlock(block);
     setAssignStay(Boolean(options?.stay));
     setSourceOpen(true);
   };
   const closeMusicSources = () => {
     const closingPlanDest = assigningPlanBlock != null;
+    const closingFocus = document.activeElement;
     setSourceOpen(false);
     setAssigningPlanBlock(null);
     if (closingPlanDest) return;
-    requestAnimationFrame(() => trackSourceToggleRef.current?.focus());
+    requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (!trackSourceRef.current && (active === document.body || active === closingFocus)) {
+        trackSourceToggleRef.current?.focus();
+      }
+    });
   };
   const continuePlanAfterAdd = () => {
     let destId = assigningPlanBlock?.id;
@@ -4893,10 +4968,14 @@ function ClassWorkspace({
           musicPicker={
             sourceOpen && assigningPlanBlock ? (
               <BuilderMusicPicker
+                userId={userId}
+                isAccountCurrent={isAccountCurrent}
                 classId={cls.id}
                 classTitle={cls.title}
                 assigningPlanBlock={currentAssigningPlanBlock}
                 sourcePanelId={sourcePanelId}
+                pickerOpener={pickerOpener}
+                onPlaylistImportRefresh={onPlaylistImportRefresh}
                 trackSourceRef={trackSourceRef}
                 manualEntryRef={manualEntryRef}
                 connectionRevision={connectionRevision}
@@ -5087,10 +5166,14 @@ function ClassWorkspace({
             ))}
           {sourceOpen && !assigningPlanBlock ? (
             <BuilderMusicPicker
+              userId={userId}
+              isAccountCurrent={isAccountCurrent}
               classId={cls.id}
               classTitle={cls.title}
               assigningPlanBlock={null}
               sourcePanelId={sourcePanelId}
+              pickerOpener={pickerOpener}
+              onPlaylistImportRefresh={onPlaylistImportRefresh}
               trackSourceRef={trackSourceRef}
               manualEntryRef={manualEntryRef}
               connectionRevision={connectionRevision}
@@ -6747,11 +6830,15 @@ function TrackInspector({
 }
 
 function BuilderMusicPicker({
+  userId,
+  isAccountCurrent,
   classId,
   classTitle,
   assigningPlanBlock,
   sourcePanelId,
   trackSourceRef,
+  pickerOpener,
+  onPlaylistImportRefresh,
   manualEntryRef,
   connectionRevision,
   onOpenConnections,
@@ -6761,11 +6848,15 @@ function BuilderMusicPicker({
   requestedModeKey = 0,
   existingProviderTrackKeys,
 }: {
+  userId: string;
+  isAccountCurrent: () => boolean;
   classId: string;
   classTitle: string;
   assigningPlanBlock: PlanBlockTarget | null;
   sourcePanelId: string;
   trackSourceRef: Ref<HTMLElement>;
+  pickerOpener: { current: Element | null };
+  onPlaylistImportRefresh: () => void;
   manualEntryRef: Ref<HTMLDetailsElement>;
   connectionRevision: number;
   onOpenConnections: () => void;
@@ -6775,6 +6866,19 @@ function BuilderMusicPicker({
   requestedModeKey?: number;
   existingProviderTrackKeys: ReadonlySet<string>;
 }) {
+  const focusSearch = assigningPlanBlock != null;
+  const focusPicker = useCallback(
+    (panel: HTMLDivElement | null) => {
+      if (!panel) return;
+      const active = document.activeElement;
+      const opener = pickerOpener.current;
+      if (active !== opener && !(active === document.body && !opener?.isConnected)) return;
+      const search = focusSearch ? panel.querySelector<HTMLElement>('input[type="search"]') : null;
+      (search ?? panel.querySelector<HTMLElement>('button'))?.focus({ preventScroll: focusSearch });
+    },
+    [focusSearch, pickerOpener],
+  );
+
   return (
     <section
       id={sourcePanelId}
@@ -6787,17 +6891,29 @@ function BuilderMusicPicker({
       }
       className="rounded-card border border-border-subtle bg-bg-sunken p-3 outline-none rf-focus-ring"
     >
-      <TrackSearch
-        classId={classId}
-        planBlockId={assigningPlanBlock?.id ?? null}
-        destinationLabel={assigningPlanBlock ? planBlockOptionLabel(assigningPlanBlock) : null}
-        onOpenConnections={onOpenConnections}
-        connectionRevision={connectionRevision}
-        onAdded={onAdded}
-        requestedMode={assigningPlanBlock ? null : requestedMode}
-        requestedModeKey={requestedModeKey}
-        existingProviderTrackKeys={existingProviderTrackKeys}
-      />
+      <Suspense
+        fallback={
+          <p role="status" className="font-ui text-sm text-text-secondary">
+            Loading music search…
+          </p>
+        }
+      >
+        <TrackSearch
+          userId={userId}
+          isAccountCurrent={isAccountCurrent}
+          pickerRef={focusPicker}
+          onPlaylistImportRefresh={onPlaylistImportRefresh}
+          classId={classId}
+          planBlockId={assigningPlanBlock?.id ?? null}
+          destinationLabel={assigningPlanBlock ? planBlockOptionLabel(assigningPlanBlock) : null}
+          onOpenConnections={onOpenConnections}
+          connectionRevision={connectionRevision}
+          onAdded={onAdded}
+          requestedMode={assigningPlanBlock ? null : requestedMode}
+          requestedModeKey={requestedModeKey}
+          existingProviderTrackKeys={existingProviderTrackKeys}
+        />
+      </Suspense>
       {/* Manual entry stays available but de-emphasized (search/import is the
           primary path; 09). For a track a provider can't return, or no creds. */}
       <details ref={manualEntryRef} className="mt-3 border-t border-border-subtle pt-3">

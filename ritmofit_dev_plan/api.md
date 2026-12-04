@@ -428,6 +428,20 @@ body with the same operation ID, or a stale class snapshot, returns 409. After a
 definitive conflict, refresh the class and use a fresh operation ID with the same
 occurrence IDs. Foreign library tracks or blocks retain hidden-resource 404 behavior.
 
+URL imports use `POST /classes/:id/tracks/import-guarded`. This edit-authorized
+route requires a `songBlocks` request and `duplicateGuard` on each placement.
+The guard carries its `provider`, `providerTrackId`, and `allowedPlacementIds`
+for existing occurrences confirmed by the instructor or written by the same
+import. The transaction compares exact provider references, including equivalent
+SoundCloud numeric IDs and URNs, and returns 409 for an unconfirmed match.
+
+The browser resolves URL songs through `POST /providers/track-import-guarded`.
+Both guarded requests carry the `expectedUserId` of the initiating account.
+A changed session returns 403 before provider or write work. The browser retains
+the exact pending placement request and its guarded route for authenticated replay.
+An older Worker returns 404 for the guarded routes. Legacy and native imports
+continue to use `POST /providers/track-import` and `POST /classes/:id/tracks/import`.
+
 Sequential offsets are derived from effective durations. Free timelines preserve
 existing authored offsets: new placements append or fit available gaps, and an
 import that would overlap or reorder existing free placements returns 409. No Live
@@ -443,4 +457,6 @@ confirmation replays the exact request without resolving more provider songs. Ca
 completion is reconciled against current class placement IDs. If an instructor changed
 the arrangement during a partial import, the explicit "Add remaining songs at end"
 action preserves existing order, notes, and cues instead of restoring playlist order.
-Storage loss or closing the browser tab is outside this recovery guarantee.
+For pasted links, receipts are scoped to the signed-in account. Retry appends only
+unresolved songs in source order after the current class placements. Storage loss or closing the browser tab is outside this
+recovery guarantee.

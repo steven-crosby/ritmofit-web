@@ -11,6 +11,7 @@ import type {
   ExploreClass,
   ClassTrack,
   AddClassTrack,
+  GuardedImportClassTracks,
   ImportClassTracks,
   UpdateClassTrack,
   ClassPlanBlock,
@@ -79,7 +80,11 @@ export class ApiError extends Error {
 
 export const NETWORK_ERROR_MESSAGE = "Can't reach Ritmo. Check your connection, then try again.";
 
-async function apiResponse(path: string, init?: RequestInit): Promise<Response> {
+async function apiResponse(
+  path: string,
+  init?: RequestInit,
+  preserveSession = false,
+): Promise<Response> {
   let res: Response;
   try {
     res = await fetch(`${API_BASE_URL}/api/v1${path}`, {
@@ -96,8 +101,10 @@ async function apiResponse(path: string, init?: RequestInit): Promise<Response> 
   if (!res.ok) {
     // Session expired or was revoked mid-use: clear it so App's useSession() flips
     // back to <Login> rather than dead-ending every action with a generic error.
+    // An account-bound import is different: its 401 can arrive after another
+    // account signs in. Return that failure to the caller without signing out.
     // signOut goes through Better Auth (not this wrapper), so there's no recursion.
-    if (res.status === 401) void authClient.signOut();
+    if (res.status === 401 && !preserveSession) void authClient.signOut();
     let code: string | undefined;
     let details: unknown;
     let message = `Request failed (${res.status})`;
@@ -116,8 +123,8 @@ async function apiResponse(path: string, init?: RequestInit): Promise<Response> 
   return res;
 }
 
-async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await apiResponse(path, init);
+async function api<T>(path: string, init?: RequestInit, preserveSession?: boolean): Promise<T> {
+  const res = await apiResponse(path, init, preserveSession);
   if (res.status === 204) {
     // Drain the empty body; an unread response is logged by Chromium as net::ERR_ABORTED.
     await res.text();
@@ -209,11 +216,19 @@ export const copyClass = (classId: string, title?: string) =>
 export const listClassTracks = (classId: string) => api<ClassTrack[]>(`/classes/${classId}/tracks`);
 export const addTrack = (classId: string, body: AddClassTrack) =>
   api<ClassTrack>(`/classes/${classId}/tracks`, { method: 'POST', body: JSON.stringify(body) });
-export const importClassTracks = (classId: string, body: ImportClassTracks) =>
-  api<ClassTrack[]>(`/classes/${classId}/tracks/import`, {
-    method: 'POST',
-    body: JSON.stringify(body),
-  });
+export const importClassTracks = (
+  classId: string,
+  body: ImportClassTracks | GuardedImportClassTracks,
+  endpoint?: 'guarded',
+) =>
+  api<ClassTrack[]>(
+    `/classes/${classId}/tracks/${endpoint === 'guarded' ? 'import-guarded' : 'import'}`,
+    {
+      method: 'POST',
+      body: JSON.stringify(body),
+    },
+    endpoint === 'guarded',
+  );
 export const updateClassTrack = (classTrackId: string, body: UpdateClassTrack) =>
   api<ClassTrack>(`/class-tracks/${classTrackId}`, { method: 'PATCH', body: JSON.stringify(body) });
 export const deleteClassTrack = (classTrackId: string) =>
@@ -312,11 +327,15 @@ export const listPlaylistTracks = (provider: Provider, playlistId: string) =>
     `/providers/${provider}/playlists/${encodeURIComponent(playlistId)}/tracks`,
   );
 /** Import a candidate by provider reference → the owned track (created or matched). */
-export const importTrack = (provider: Provider, providerTrackId: string) =>
-  api<Track>('/providers/track-import', {
-    method: 'POST',
-    body: JSON.stringify({ provider, providerTrackId }),
-  });
+export const importTrack = (provider: Provider, providerTrackId: string, expectedUserId?: string) =>
+  api<Track>(
+    expectedUserId == null ? '/providers/track-import' : '/providers/track-import-guarded',
+    {
+      method: 'POST',
+      body: JSON.stringify({ provider, providerTrackId, expectedUserId }),
+    },
+    expectedUserId != null,
+  );
 
 // ── Provider connections (per-user OAuth) ─────────────────────────────────────
 /** The caller's provider connections (token blobs stripped server-side). */
