@@ -299,6 +299,27 @@ describe('ordered import orchestration', () => {
     expect(rows).toHaveLength(1);
   });
 
+  it('settles a guarded gateway timeout after the old Dashboard retires', async () => {
+    let active = true;
+    vi.mocked(api.importClassTracks).mockImplementationOnce(async () => {
+      active = false;
+      throw new api.ApiError('Gateway timeout', undefined, 504);
+    });
+    const session = createOrderedImport([candidate('A')]);
+    const result = await runOrderedImport('class', session, undefined, null, {
+      source: 'url',
+      expectedUserId: 'user-a',
+      isAccountCurrent: () => active,
+      recoverTransport: () => !active,
+    });
+    expect(result.error).toBeNull();
+    const writes = vi.mocked(api.importClassTracks).mock.calls;
+    expect(writes).toEqual([writes[0], writes[0]]);
+    expect(writes[1]?.[1]).toMatchObject({ expectedUserId: 'user-a' });
+    expect(writes[1]?.[2]).toBe('guarded');
+    expect(rows).toHaveLength(1);
+  });
+
   it.each(['unrelated', 'resolved duplicate', 'operation collision'])(
     'recovers a stale partial replay only when the concurrent change is safe: %s',
     async (change: string) => {

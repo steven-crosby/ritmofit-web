@@ -218,8 +218,14 @@
       "ref": "apps/web/src/lib/ordered-import.test.ts",
       "summary": "Neo focused ordered import tests passed 29 cases including a dismissed exact replay and stale partial replay guarded against a new duplicate and an operation ID collision.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/lib/ordered-import.test.ts",
+      "summary": "Independent review reproduced a lost response during restored replay and a detached gateway timeout after Dashboard retired. The bounded same-body replay covers fetch and response-body errors and ambiguous server failures. Focused Neo tests passed all 31 cases including guarded account identity on the retired-Dashboard retry.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": "A dismissed URL import can replay its exact guarded placement after a lost connection. A definitively stale partial replay can publish the resolved subset against current membership and retains the original provider feedback.",
+  "resolution": "A detached Picker can settle a lost guarded placement response once, including while restoring a receipt or returning to the initiating account. A definitively stale partial replay preserves the provider feedback and saves the resolved subset only after checking current membership.",
   "followUps": []
 }

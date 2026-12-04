@@ -260,7 +260,7 @@ export async function runOrderedImport(
     if (options.isAccountCurrent?.() === false)
       throw new Error('The active account changed. Sign in to resume this import.');
   };
-  const commitPending = async (replaying = false) => {
+  const commitPending = async (replaying: boolean, allowRetiredAccount = false) => {
     const pending = session.pending!;
     persist(session);
     const clearPending = () => {
@@ -269,7 +269,10 @@ export async function runOrderedImport(
       session.pendingPartialError = undefined;
     };
     try {
-      ensureCurrentAccount();
+      // A retired Dashboard may only replay a previously submitted guarded
+      // body. The Worker binds that body to its original account before lookup
+      // or placement, including when another account is now authenticated.
+      if (!allowRetiredAccount) ensureCurrentAccount();
       if (session.pendingEndpoint === 'guarded')
         await importClassTracks(classId, pending, 'guarded');
       else await importClassTracks(classId, pending);
@@ -299,16 +302,17 @@ export async function runOrderedImport(
       if (
         !fromUrl ||
         !session.pending ||
+        session.pendingEndpoint !== 'guarded' ||
         !options.recoverTransport?.() ||
         !(
           error instanceof TypeError ||
-          (error instanceof ApiError && error.code === 'NETWORK_ERROR')
+          (error instanceof ApiError && (error.code === 'NETWORK_ERROR' || error.status >= 500))
         )
       )
         throw error;
       // The submitted placement can still commit after either a failed fetch
       // or a failed response body. Retry the same guarded operation once.
-      await commitPending(true);
+      await commitPending(true, true);
     }
   };
   try {
