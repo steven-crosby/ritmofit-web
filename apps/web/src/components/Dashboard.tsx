@@ -9,6 +9,7 @@ import {
   useState,
   Suspense,
   Component,
+  lazy,
   type ButtonHTMLAttributes,
   type FormEvent,
   type ReactNode,
@@ -163,7 +164,8 @@ import {
   type MusicLibraryKind,
   type MusicView,
 } from '../lib/music-library.js';
-import { Dialog } from './Dialog.js';
+import { flushSync } from 'react-dom';
+import { DIALOG_FOCUS_FALLBACK_ATTR, Dialog } from './Dialog.js';
 import { ErrorBoundary } from './ErrorBoundary.js';
 import { ClassPulse } from './ClassPulse.js';
 import { TimelineStrip } from './TimelineStrip.js';
@@ -174,7 +176,7 @@ import { IntensityReadout } from './IntensityReadout.js';
 import { IntensitySegmentedControl } from './IntensitySegmentedControl.js';
 import { ClassReadinessSummary } from './ClassReadinessSummary.js';
 import { PlaylistCautionAlert } from './PlaylistCautionAlert.js';
-import { CreateClassDialog, type CreateClassMode } from './CreateClassDialog.js';
+import type { CreateClassMode } from './CreateClassDialog.js';
 import { ClassPlanBlocks, planBlockOptionLabel, type PlanBlockTarget } from './ClassPlanBlocks.js';
 import { SourceList, sourceCandidateKey } from './SourceList.js';
 import { orderPicks, songPickKey, songPickScope, useSongPicks } from '../lib/song-picks.js';
@@ -182,7 +184,9 @@ import {
   consumeOnboardingVideoPending,
   markOnboardingVideoDismissed,
 } from '../lib/onboarding-video.js';
-import { OnboardingVideoDialog } from './OnboardingVideoDialog.js';
+import { DestructiveErrorIcon } from './DestructiveErrorIcon.js';
+import { observeViewportLayout } from '../lib/viewport-layout.js';
+import { BuilderWorkspace } from './BuilderWorkspace.js';
 import { ClassesHome } from './ClassesHome.js';
 import { LibraryOrganizeControls, TagFilter } from './LibraryOrganize.js';
 import { LoadingSkeleton, RecoveryState, RETRY_BUTTON_CLASS, StatusLabel } from './SharedState.js';
@@ -205,6 +209,42 @@ const LiveWorkspace = liveWorkspaceChunk.Component;
 const TrackSearch = lazyWithReload(() =>
   import('./TrackSearch.js').then((m) => ({ default: m.TrackSearch })),
 );
+const OnboardingVideoDialog = lazyWithReload(() =>
+  import('./OnboardingVideoDialog.js').then((m) => ({ default: m.OnboardingVideoDialog })),
+);
+// Form failures belong to the initiating dialog. A late rejection must not
+// reload a workspace the instructor has already returned to.
+const CreateClassDialog = lazy<typeof import('./CreateClassDialog.js').CreateClassDialog>(() =>
+  import('./CreateClassDialog.js').then(
+    (m) => ({ default: m.CreateClassDialog }),
+    () => ({ default: CreateFormStatus }),
+  ),
+);
+function CreateFormStatus({ onClose, loading }: { onClose: () => void; loading?: boolean }) {
+  return (
+    <Dialog
+      label="Create a class"
+      onClose={onClose}
+      panelClassName="rounded-panel bg-bg-raised p-4"
+    >
+      <p role={loading ? 'status' : 'alert'}>
+        {loading ? 'Loading class form…' : 'The class form could not load.'}
+      </p>
+      <button type="button" className="min-h-11 px-2 rf-focus-ring" onClick={onClose}>
+        Cancel
+      </button>
+      {!loading && (
+        <button
+          type="button"
+          className="min-h-11 px-2 rf-focus-ring"
+          onClick={() => window.location.reload()}
+        >
+          Reload app
+        </button>
+      )}
+    </Dialog>
+  );
+}
 const ConnectionsDialog = lazyWithReload(() =>
   import('./ConnectionsDialog.js').then((m) => ({ default: m.ConnectionsDialog })),
 );
@@ -254,11 +294,8 @@ function destinationForRoute(route: AppRoute): DashboardDestination {
   return 'classes';
 }
 
-const DESTINATION_PATH: Record<Exclude<DashboardDestination, 'classes'>, string> = {
-  music: '/music',
-  live: '/live',
-  account: '/account',
-};
+const destinationLabels = { classes: 'Classes', music: 'Music', live: 'Live', account: 'Account' };
+const destinations = Object.keys(destinationLabels) as DashboardDestination[];
 
 /** A class path that could not be opened: a wrong or dead link, or a failed load. */
 interface RouteProblem {
@@ -293,6 +330,42 @@ type DetailRefreshOrigin = 'mutation' | 'live-return' | 'playlist-import';
 
 // An authorized request can settle after signing out and remounting Dashboard.
 const playlistImportListeners = new Set<(userId: string, classId: string) => void>();
+type ClassMetadataPatch = Partial<
+  Pick<Class, 'title' | 'updatedAt' | 'tags' | 'coverImageUrl' | 'timelineMode'>
+>;
+type ApplyClassUpdate = (classId: string, patch: ClassMetadataPatch, renameOrder?: number) => void;
+type ClassReadState = {
+  published: number;
+  partial?: number;
+  detailed?: boolean;
+  mutation: number;
+  version: number;
+  title?: string;
+  signature?: string;
+};
+
+function classReadState(reads: Map<string, ClassReadState>, classId: string): ClassReadState {
+  const existing = reads.get(classId);
+  if (existing) return existing;
+  const state = { published: 0, mutation: 0, version: 0 };
+  reads.set(classId, state);
+  return state;
+}
+
+function mergeClassPatch<T extends Class>(cls: T, patch: Partial<NoInfer<T>>): T {
+  return { ...cls, ...patch, updatedAt: Math.max(cls.updatedAt, patch.updatedAt ?? 0) };
+}
+
+/** Builder and Classes share the newest known title for each class. */
+function reconcileClassTitle<T extends Class>(card: ClassReadState, cls: T): T {
+  if (card.title === undefined || cls.updatedAt > card.version) {
+    card.title = cls.title;
+    card.version = cls.updatedAt;
+  }
+  return cls.title === card.title && cls.updatedAt >= card.version
+    ? cls
+    : { ...cls, title: card.title, updatedAt: Math.max(cls.updatedAt, card.version) };
+}
 
 export function Dashboard({
   userId,
@@ -320,15 +393,6 @@ export function Dashboard({
   // The URL names the screen (RF-129): read once here, then kept in sync below.
   const pathname = usePathname();
   const [initialRoute] = useState(() => parseRoute(window.location.pathname));
-  const accountMounted = useRef(true);
-  useLayoutEffect(() => {
-    accountMounted.current = true;
-    return () => {
-      accountMounted.current = false;
-    };
-  }, []);
-  const isAccountCurrent = useCallback(() => accountMounted.current, []);
-
   const [destination, setDestination] = useState<DashboardDestination>(() =>
     destinationForRoute(initialRoute),
   );
@@ -349,8 +413,13 @@ export function Dashboard({
     [userId],
   );
   const [classes, setClasses] = useState<ClassListItem[]>([]);
+  const updateCard = useCallback((id: string, patch: Partial<ClassListItem>) => {
+    setClasses((items) =>
+      items.map((item) => (item.id === id ? mergeClassPatch(item, patch) : item)),
+    );
+  }, []);
   const [listStatus, setListStatus] = useState<ListStatus>('loading');
-  const [nextClassCursor, setNextClassCursor] = useState<string | null>(null);
+  const [hasMoreClasses, setHasMoreClasses] = useState(false);
   const [loadingMoreClasses, setLoadingMoreClasses] = useState(false);
   // Server-side tag (theme) search. `activeTag` drives the UI; the ref lets the
   // memoized loaders read the current filter without re-creating on every change.
@@ -358,9 +427,24 @@ export function Dashboard({
   // pills persist even while a filter narrows the list to one tag.
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const activeTagRef = useRef<string | null>(null);
+  // Reads crossing a confirmed class update need a fresh page.
+  const listRequest = useRef<{ cursor: string | null; tag?: string; members?: Set<string> }>({
+    cursor: null,
+  });
+  const account = useMemo(
+    () => ({
+      active: true,
+      revision: 0,
+      opened: new Map<string, number>(),
+      readSequence: 0,
+      cardReads: new Map<string, ClassReadState>(),
+      renames: new Map<string, { updatedAt: number; order: number }>(),
+    }),
+    [userId],
+  );
+  const isAccountCurrent = useCallback(() => account.active, [account]);
   const [knownTags, setKnownTags] = useState<string[]>([]);
   const [selected, setSelected] = useState<ClassWithAccess | null>(null);
-  const [newEmptyClassId, setNewEmptyClassId] = useState<string | null>(null);
   const [detail, dispatchDetail] = useReducer(classDetailReducer, initialClassDetailState);
   const detailRequestId = useRef(0);
   const liveRequestId = useRef(0);
@@ -382,6 +466,10 @@ export function Dashboard({
   const refreshRetryRef = useRef<HTMLButtonElement>(null);
   const restoreRefreshFocus = useRef(false);
   const workspaceRef = useRef<HTMLDivElement>(null);
+  const builderEntry = useRef<{ classId: string; preferAddMusic: boolean } | null>(null);
+  const libraryRef = useRef<ClassesHome>(null);
+  const copyRequest = useRef<object | null>(null);
+  const [copyBusy, setCopyBusy] = useState(false);
   const [live, setLive] = useState<RunPayload | null>(null);
   useEffect(() => setLiveActive(live != null), [live]);
   useEffect(() => () => setLiveActive(false), []);
@@ -390,6 +478,7 @@ export function Dashboard({
   // control that opened it never survives to be refocused on exit — the dashboard
   // remounts fresh. Restore focus to the primary heading instead, the same
   // deterministic-landmark discipline as #250's preflight entry-focus fix.
+  const focusMusicOnImport = useRef(false);
   const dashboardHeadingRef = useRef<HTMLHeadingElement>(null);
   const restoreFocusOnExitRef = useRef(false);
   useEffect(() => {
@@ -407,6 +496,16 @@ export function Dashboard({
     playlists: ProviderPlaylistSummary[];
     playlistId: string;
   } | null>(null);
+  useLayoutEffect(() => {
+    account.active = true;
+    setCopyBusy(false);
+    setPlaylistBrowse(null);
+    return () => {
+      copyRequest.current = null;
+      account.active = false;
+      listRequest.current = { cursor: null };
+    };
+  }, [account]);
   const [onboardingVideoOpen, setOnboardingVideoOpen] = useState(false);
   const [oauthResult, setOauthResult] = useState<{ connected?: string; error?: string } | null>(
     null,
@@ -415,93 +514,106 @@ export function Dashboard({
   const [importResult, setImportResult] = useState<CollectionImportResult | null>(null);
   const [retryingImport, setRetryingImport] = useState(false);
 
-  const [createDialogMode, setCreateDialogMode] = useState<CreateClassMode | null>(null);
-  const [createDiscipline, setCreateDiscipline] = useState<ScaffoldDiscipline | null>(null);
-  const createDialogOpen = createDialogMode != null;
-  const focusClassCreator = useCallback(
-    (mode: CreateClassMode = 'scaffold', discipline: ScaffoldDiscipline | null = null) => {
-      setCreateDiscipline(discipline);
-      setCreateDialogMode(mode);
-    },
-    [],
-  );
+  const [creator, setCreator] = useState<{
+    mode: CreateClassMode;
+    discipline: ScaffoldDiscipline | null;
+  } | null>(null);
+  const libraryActive = destination === 'classes' && !selected && !live;
+  const closeCreator = () => setCreator(null);
+  useLayoutEffect(() => {
+    if (!libraryActive) setCreator(null);
+  }, [libraryActive]);
+  const focusClassCreator = (
+    mode: CreateClassMode = 'scaffold',
+    discipline: ScaffoldDiscipline | null = null,
+  ) => setCreator({ mode, discipline });
 
-  // Merge a page's tags into the known-tags set (only an unfiltered page widens
-  // it; a filtered page only re-adds the active tag, which is harmless).
-  const mergeKnownTags = useCallback((items: ClassListItem[]) => {
-    setKnownTags((prev) => {
-      const set = new Set(prev);
-      for (const cls of items) for (const t of cls.tags) set.add(t);
-      return [...set].sort();
-    });
-  }, []);
-
-  const refreshClasses = useCallback(async () => {
-    try {
-      const page = await listClasses(undefined, undefined, activeTagRef.current ?? undefined);
-      const ownedItems = page.items.filter((cls) => cls.ownerUserId === userId);
-      setClasses(ownedItems);
-      setNextClassCursor(page.nextCursor);
-      mergeKnownTags(ownedItems);
-      setListStatus('ready');
+  const loadClassPage = useCallback(
+    async (append = false) => {
+      if (!account.active) return;
+      if (!append) {
+        listRequest.current = { cursor: null, tag: activeTagRef.current ?? undefined };
+        setHasMoreClasses(false);
+      }
+      const request = listRequest.current;
+      const cursor = request.cursor;
+      if (append && !cursor) return;
+      // Consume the cursor synchronously. Only this request can publish its
+      // successor or return it for retry after a pagination failure.
+      request.cursor = null;
+      setLoadingMoreClasses(append);
       setError(null);
-    } catch (e) {
-      setListStatus('error');
-      setError(errMessage(e));
-    }
-  }, [mergeKnownTags, userId]);
+      try {
+        while (request === listRequest.current) {
+          const revision = account.revision;
+          const read = ++account.readSequence;
+          const page = await listClasses(undefined, cursor ?? undefined, request.tag);
+          if (request !== listRequest.current) return;
+          if (revision !== account.revision) continue;
+          const members = (request.members ??= new Set());
+          const items = page.items
+            .filter((cls) => cls.ownerUserId === userId && !members.has(cls.id))
+            .map((cls) => reconcileClassTitle(classReadState(account.cardReads, cls.id), cls));
+          for (const cls of items) {
+            members.add(cls.id);
+            const card = classReadState(account.cardReads, cls.id);
+            card.published = Math.max(card.published, read);
+            card.signature = JSON.stringify({
+              trackCount: cls.trackCount,
+              totalDurationMs: cls.totalDurationMs,
+              albumArtUrls: cls.albumArtUrls,
+            });
+          }
+          setClasses((current) => (append ? [...current, ...items] : items));
+          setSelected((current) => {
+            const listed = current && items.find(({ id }) => id === current.id);
+            return current && listed && current.title !== listed.title
+              ? mergeClassPatch(current, { title: listed.title, updatedAt: listed.updatedAt })
+              : current;
+          });
+          request.cursor = page.nextCursor;
+          setHasMoreClasses(!!page.nextCursor);
+          setKnownTags((previous) =>
+            [...new Set([...previous, ...items.flatMap((cls) => cls.tags)])].sort(),
+          );
+          setListStatus('ready');
+          return;
+        }
+      } catch (e) {
+        if (request !== listRequest.current) return;
+        request.cursor = cursor;
+        if (!append) setListStatus('error');
+        setError(errMessage(e));
+      } finally {
+        if (request === listRequest.current) setLoadingMoreClasses(false);
+      }
+    },
+    [account, userId],
+  );
 
   // Switch the server-side tag filter (null clears it) and reload from page 1.
   const applyTagFilter = useCallback(
     async (tag: string | null) => {
+      if (!account.active) return;
       activeTagRef.current = tag;
       setActiveTag(tag);
       setListStatus('loading');
-      await refreshClasses();
+      await loadClassPage();
     },
-    [refreshClasses],
+    [account, loadClassPage],
   );
 
-  const loadMoreClasses = useCallback(async () => {
-    if (!nextClassCursor || loadingMoreClasses) return;
-    setLoadingMoreClasses(true);
-    setError(null);
-    try {
-      const page = await listClasses(undefined, nextClassCursor, activeTagRef.current ?? undefined);
-      const ownedItems = page.items.filter((cls) => cls.ownerUserId === userId);
-      setClasses((current) => {
-        const seen = new Set(current.map((cls) => cls.id));
-        return [...current, ...ownedItems.filter((cls) => !seen.has(cls.id))];
-      });
-      setNextClassCursor(page.nextCursor);
-      mergeKnownTags(ownedItems);
-    } catch (e) {
-      setError(errMessage(e));
-    } finally {
-      setLoadingMoreClasses(false);
-    }
-  }, [loadingMoreClasses, nextClassCursor, mergeKnownTags, userId]);
-
   useEffect(() => {
-    void refreshClasses();
-  }, [refreshClasses]);
+    void loadClassPage();
+  }, [loadClassPage]);
 
   useEffect(() => {
     if (consumeOnboardingVideoPending()) setOnboardingVideoOpen(true);
   }, []);
 
   useEffect(() => {
-    if (destination === 'classes' && selected) {
-      document.title = `${selected.title} - Ritmo Studio`;
-    } else if (destination === 'music') {
-      document.title = 'Music - Ritmo Studio';
-    } else if (destination === 'live') {
-      document.title = 'Live - Ritmo Studio';
-    } else if (destination === 'account') {
-      document.title = 'Account - Ritmo Studio';
-    } else {
-      document.title = 'Ritmo Studio';
-    }
+    const title = destination === 'classes' ? selected?.title : destinationLabels[destination];
+    document.title = title == null ? 'Ritmo Studio' : `${title} - Ritmo Studio`;
   }, [destination, selected]);
 
   // Load (or reload) one class detail under a monotonic request generation. The
@@ -522,6 +634,7 @@ export function Dashboard({
         silent?: boolean;
         owner?: DetailWorkspaceOwner | null;
         origin?: DetailRefreshOrigin;
+        refreshCard?: boolean;
       },
     ): Promise<RunPayload | null | undefined> => {
       const requestedOwner = opts?.silent ? opts.owner : detailWorkspace.current;
@@ -529,32 +642,95 @@ export function Dashboard({
       // A successful mutation from the session suspended by Live may complete
       // after Exit. Reconcile through its current presentation, never revive an
       // old class-opening session or publish a response from an old presentation.
-      if (
-        !requestedOwner ||
-        !owner ||
-        requestedOwner.session !== owner.session ||
-        owner.classId !== classId
-      )
-        return;
-      const requestId = ++detailRequestId.current;
-      // A silent refresh leaves the mounted Builder usable. If navigation
-      // invalidates this read, History still needs to reload its cached detail.
-      detailCacheIsFresh.current = false;
-      if (!opts?.silent) {
-        readyWorkspace.current = null;
-        dispatchDetail({ type: 'begin', classId, requestId });
+      const ownsDetail =
+        owner && requestedOwner?.session === owner.session && owner.classId === classId;
+      if (!account.active || (!ownsDetail && !opts?.refreshCard)) return;
+      const requestId = ownsDetail ? ++detailRequestId.current : null;
+      const read = ++account.readSequence;
+      const card = classReadState(account.cardReads, classId);
+      if (opts?.refreshCard) card.mutation = read;
+      if (requestId !== null) {
+        detailCacheIsFresh.current = false;
+        if (!opts?.silent) {
+          readyWorkspace.current = null;
+          dispatchDetail({ type: 'begin', classId, requestId });
+        }
+        setRefreshWarning((current) =>
+          current?.owner === owner ? { ...current, retrying: true } : current,
+        );
       }
-      setRefreshWarning((current) =>
-        current?.owner === owner ? { ...current, retrying: true } : current,
-      );
       const [tracksResult, payloadResult] = await Promise.allSettled([
         listClassTracks(classId),
         getRunPayload(classId),
       ]);
 
-      // Silent reads do not dispatch begin, so the reducer alone cannot know that
-      // a newer read is pending. Guard every presentation effect, including cards.
-      if (owner !== detailWorkspace.current || requestId !== detailRequestId.current) return;
+      if (!account.active) return;
+      const payload = payloadResult.status === 'fulfilled' ? payloadResult.value : null;
+      const ownsCurrentDetail =
+        requestId !== null &&
+        owner &&
+        owner === detailWorkspace.current &&
+        requestId === detailRequestId.current;
+      // A newer accepted page or known mutation can supersede this result.
+      const canPublishCard = () =>
+        account.active &&
+        card.published < read &&
+        card.mutation <= read &&
+        (!card.partial || card.partial <= read) &&
+        account.cardReads.get(classId) === card;
+      const publishCard = (summary: Partial<ClassListItem>) => {
+        if (!canPublishCard()) return;
+        card.published = read;
+        const signature = JSON.stringify(summary);
+        if (card.signature !== signature) {
+          card.signature = signature;
+          account.revision++;
+        }
+        updateCard(classId, summary);
+      };
+      // A track-only result cannot establish the class runtime. Read the
+      // authoritative card without changing the instructor's page or tag.
+      const refreshCardFromLibrary = () => {
+        void (async () => {
+          let cursor: string | undefined;
+          do {
+            const page = await listClasses(undefined, cursor);
+            if (!canPublishCard()) return;
+            const cls = page.items.find(
+              (item) => item.id === classId && item.ownerUserId === userId,
+            );
+            if (cls) {
+              publishCard({
+                trackCount: cls.trackCount,
+                totalDurationMs: cls.totalDurationMs,
+                albumArtUrls: cls.albumArtUrls,
+              });
+              return;
+            }
+            if (page.nextCursor === cursor) return;
+            cursor = page.nextCursor ?? undefined;
+          } while (cursor && canPublishCard());
+        })().catch(() => undefined);
+      };
+      // Only known aggregate changes can update the card after Builder leaves.
+      if (
+        (ownsCurrentDetail || opts?.refreshCard) &&
+        canPublishCard() &&
+        tracksResult.status === 'fulfilled'
+      ) {
+        if (payload) {
+          // A newer partial detail read delegates its aggregate to the
+          // authoritative card. The paired GETs need not see the same layout.
+          publishCard(cardSummaryFromPayload(payload));
+          card.detailed = true;
+        } else if (opts?.refreshCard || card.detailed || card.mutation > 0) {
+          card.partial = read;
+          refreshCardFromLibrary();
+        }
+      }
+
+      // Detail and its focus are owned by the current Builder presentation.
+      if (!ownsCurrentDetail) return;
 
       if (tracksResult.status === 'rejected') {
         const message = errMessage(tracksResult.reason, 'Could not load this class.');
@@ -587,7 +763,6 @@ export function Dashboard({
       // may disappear from the authoritative response, so the old DOM is unsafe.
       if (document.activeElement === refreshRetryRef.current) restoreRefreshFocus.current = true;
       setRefreshWarning((current) => (current?.owner === owner ? null : current));
-      const payload = payloadResult.status === 'fulfilled' ? payloadResult.value : null;
       readyWorkspace.current = owner;
       detailCacheIsFresh.current = true;
       dispatchDetail({
@@ -598,36 +773,26 @@ export function Dashboard({
         payload,
       });
 
-      // Keep this class's Library card in sync with its freshly loaded detail, so a
-      // track add/remove/edit updates the rail's count/runtime/collage immediately
-      // instead of waiting for the next full list reload. The run-payload yields the
-      // exact aggregates GET /classes computes; without it (a non-runnable class, e.g.
-      // a track missing duration) the track count is still authoritative.
-      const summary = payload
-        ? cardSummaryFromPayload(payload)
-        : { trackCount: tracksResult.value.length };
-      setClasses((prev) => prev.map((c) => (c.id === classId ? { ...c, ...summary } : c)));
       return payload;
     },
-    [],
+    [account, updateCard, userId],
   );
 
   const reconcilePlaylistImport = useCallback(
     (classId: string) => {
       if (!isAccountCurrent()) return;
-      const owner = detailWorkspace.current;
-      if (owner?.classId === classId) {
-        void loadDetail(classId, {
-          silent: readyWorkspace.current === owner,
-          owner,
-          origin: 'playlist-import',
-        });
-      } else if (readyWorkspace.current?.classId === classId) {
-        // History can reopen the cached Builder after a write finishes offscreen.
-        detailCacheIsFresh.current = false;
-      }
+      account.revision++;
+      const current = detailWorkspace.current;
+      const owner = current?.classId === classId ? current : null;
+      if (readyWorkspace.current?.classId === classId) detailCacheIsFresh.current = false;
+      void loadDetail(classId, {
+        silent: !owner || readyWorkspace.current === owner,
+        owner,
+        origin: 'playlist-import',
+        refreshCard: true,
+      });
     },
-    [isAccountCurrent, loadDetail],
+    [account, isAccountCurrent, loadDetail],
   );
 
   useLayoutEffect(() => {
@@ -660,21 +825,22 @@ export function Dashboard({
   }, [selected, loadDetail]);
 
   // Open and Live start share one clock. The write does not bump updatedAt.
-  const noteClassOpened = useCallback((classId: string) => {
-    const at = Date.now();
-    setClasses((prev) => prev.map((c) => (c.id === classId ? { ...c, lastOpenedAt: at } : c)));
-    void Promise.resolve()
-      .then(() => markClassOpened(classId))
-      .then((updated) => {
-        if (updated?.lastOpenedAt == null) return;
-        setClasses((prev) =>
-          prev.map((c) => (c.id === classId ? { ...c, lastOpenedAt: updated.lastOpenedAt } : c)),
-        );
-      })
-      .catch(() => {
+  const noteClassOpened = useCallback(
+    async (classId: string) => {
+      updateCard(classId, { lastOpenedAt: Date.now() });
+      try {
+        const updated = await markClassOpened(classId);
+        if (updated?.lastOpenedAt == null || !account.active) return;
+        const lastOpenedAt = Math.max(account.opened.get(classId) ?? 0, updated.lastOpenedAt);
+        account.opened.set(classId, lastOpenedAt);
+        account.revision++;
+        updateCard(classId, { lastOpenedAt });
+      } catch {
         /* The optimistic stamp stands until the next list load. */
-      });
-  }, []);
+      }
+    },
+    [account, updateCard],
+  );
 
   const enterLive = useCallback(
     (payload: RunPayload, resumeBuilder = true) => {
@@ -703,25 +869,90 @@ export function Dashboard({
   }, [detail]);
 
   const openClass = useCallback(
-    async (cls: ClassWithAccess) => {
+    async (cls: ClassWithAccess, readFromServer = false) => {
+      if (!account.active) return;
+      const card = classReadState(account.cardReads, cls.id);
+      const previousTitle = card.title;
+      const reconciled = reconcileClassTitle(card, cls);
+      if (readFromServer && reconciled.title !== previousTitle) {
+        account.revision++;
+        updateCard(cls.id, { title: reconciled.title, updatedAt: reconciled.updatedAt });
+      }
       noteClassOpened(cls.id);
       liveRequestId.current += 1;
       detailWorkspace.current = { classId: cls.id, session: {} };
       setRefreshWarning(null);
-      setSelected(cls);
+      setSelected(reconciled);
       return loadDetail(cls.id);
     },
-    [loadDetail, noteClassOpened],
+    [account, loadDetail, noteClassOpened, updateCard],
   );
+
+  const refreshAfterTrackChange = (changesAggregates = false) => {
+    if (!account.active || !workspaceOwner) return;
+    // The write can outlive this workspace, so invalidate older library reads
+    // before the presentation-owned detail refresh has a chance to settle.
+    if (changesAggregates) account.revision++;
+    void loadDetail(workspaceOwner.classId, {
+      silent: true,
+      owner: workspaceOwner,
+      refreshCard: changesAggregates,
+    });
+  };
+
+  const openFromLibrary = (cls: ClassWithAccess, preferAddMusic = false) => {
+    builderEntry.current = { classId: cls.id, preferAddMusic };
+    return openClass(cls);
+  };
+
+  const duplicateFromLibrary = async (cls: ClassListItem) => {
+    if (copyRequest.current) return;
+    const request = {};
+    copyRequest.current = request;
+    setCopyBusy(true);
+    const origin = libraryRef.current;
+    const tag = activeTagRef.current;
+    try {
+      const copy = await copyClass(cls.id);
+      if (copyRequest.current !== request) return;
+      const openCopy =
+        origin &&
+        libraryRef.current === origin &&
+        activeTagRef.current === tag &&
+        document.activeElement?.id === `class-actions-${cls.id}`;
+      // POST /copy returns the class but not its track aggregates. Refresh
+      // the current query even if the instructor has since moved elsewhere.
+      if (openCopy && tag) void applyTagFilter(null);
+      else void loadClassPage();
+      if (openCopy) void openFromLibrary({ ...copy, accessLevel: 'owner' });
+    } catch (error) {
+      if (copyRequest.current === request) throw error;
+    } finally {
+      if (copyRequest.current === request) {
+        copyRequest.current = null;
+        setCopyBusy(false);
+      }
+    }
+  };
 
   // Leave the full-focus builder for the Classes library. Bump the live and
   // detail generations so a response still in flight cannot reopen this class.
   const closeBuilder = useCallback(() => {
+    const classId = detailWorkspace.current?.classId;
     liveRequestId.current += 1;
     detailWorkspace.current = null;
-    setRefreshWarning(null);
-    setSelected(null);
-    dispatchDetail({ type: 'reset', requestId: ++detailRequestId.current });
+    flushSync(() => {
+      setRefreshWarning(null);
+      setSelected(null);
+      dispatchDetail({ type: 'reset', requestId: ++detailRequestId.current });
+    });
+    if (classId && document.activeElement === document.body) {
+      const row =
+        document.getElementById(`class-open-${classId}`) ??
+        document.querySelector<HTMLElement>(`[${DIALOG_FOCUS_FALLBACK_ATTR}]`);
+      row?.focus();
+      row?.scrollIntoView?.({ block: 'center' });
+    }
   }, []);
 
   // A provider OAuth round-trip returns the browser to "/?connected=…" or
@@ -741,7 +972,7 @@ export function Dashboard({
       if (origin.classId) {
         void getClass(origin.classId)
           .then((cls) => {
-            void openClass(cls);
+            void openClass(cls, true);
             if (origin.destination === 'live') {
               const requestId = ++liveRequestId.current;
               pendingLiveRequest.current = { classId: cls.id, requestId };
@@ -787,10 +1018,12 @@ export function Dashboard({
   // Songs-by-Move results, where a match may be on a library page we haven't
   // loaded). Prefer the in-memory list; otherwise fetch it.
   const openClassById = useCallback(
-    async (classId: string) => {
+    async (classId: string, fromLibrary = false) => {
       const known = classes.find((c) => c.id === classId);
       try {
-        await openClass(known ?? (await getClass(classId)));
+        const cls = known ?? (await getClass(classId));
+        if (fromLibrary) builderEntry.current = { classId, preferAddMusic: false };
+        await openClass(cls, !known);
       } catch (e) {
         setError(errMessage(e));
       }
@@ -844,7 +1077,7 @@ export function Dashboard({
   const restoreClass = useCallback(
     async (classId: string, toLive: boolean) => {
       const request = ++restoreRequest.current;
-      const stale = () => request !== restoreRequest.current;
+      const stale = () => !account.active || request !== restoreRequest.current;
       restoringRoute.current = true;
       setRouteProblem(null);
       setDestination('classes');
@@ -864,7 +1097,7 @@ export function Dashboard({
           return;
         }
         if (stale()) return;
-        const loaded = await openClass(cls);
+        const loaded = await openClass(cls, true);
         if (stale() || !toLive) return;
         const requestId = ++liveRequestId.current;
         pendingLiveRequest.current = { classId, requestId };
@@ -884,7 +1117,8 @@ export function Dashboard({
           restoringRoute.current = false;
           enterLive(payload);
         } catch (e) {
-          if (stale()) return;
+          if (stale() || requestId !== liveRequestId.current || owner !== detailWorkspace.current)
+            return;
           setError(errMessage(e));
           navigate(`/classes/${classId}`, { replace: true });
         } finally {
@@ -898,7 +1132,7 @@ export function Dashboard({
         }
       }
     },
-    [openClass, enterLive],
+    [account, openClass, enterLive],
   );
 
   // A top-level destination (the nav, Back/Forward, a dead link's way out).
@@ -932,7 +1166,7 @@ export function Dashboard({
     // A dead link keeps its path, so it can be read and retried.
     if (routeProblem) return;
     if (destination === 'classes') return stepTo(selectedId ? `/classes/${selectedId}` : '/');
-    stepTo(DESTINATION_PATH[destination]);
+    stepTo(`/${destination}`);
   }, [destination, selectedId, liveClassId, routeProblem, restoreEpoch]);
 
   // The reader: a path this component did not write (Back/Forward).
@@ -943,6 +1177,14 @@ export function Dashboard({
     // Our own Back landed. State may have moved on meanwhile (Back to Classes, then
     // another class at once), so let the writer bring the path up to date.
     if (takeSelfPop()) {
+      // A history traversal can restore the old scroll position after Back has
+      // focused its row. Let the browser finish before revealing it again.
+      const row = document.activeElement;
+      if (pathname === '/' && row?.matches('[data-class-open]')) {
+        requestAnimationFrame(() => {
+          if (document.activeElement === row) row.scrollIntoView?.({ block: 'center' });
+        });
+      }
       settleRestore();
       return;
     }
@@ -998,22 +1240,39 @@ export function Dashboard({
     goDestination,
   ]);
 
-  // Merge an updated class into the list + the open detail pane (preserving the
-  // caller's access level, which PATCH responses don't carry).
-  const applyClassUpdate = useCallback((updated: Class) => {
-    // A PATCH response carries only class metadata, so overlay it on the existing
-    // list item to preserve the caller's access level AND the card aggregates
-    // (track count / total runtime / art), which a metadata edit doesn't change.
-    setClasses((prev) => prev.map((c) => (c.id === updated.id ? { ...c, ...updated } : c)));
-    setSelected((prev) =>
-      prev && prev.id === updated.id ? { ...updated, accessLevel: prev.accessLevel } : prev,
-    );
-  }, []);
+  // Publish only the fields changed by the acknowledged write. A response for
+  // a cover, tag or timeline edit can cross a later rename.
+  const applyClassUpdate = useCallback<ApplyClassUpdate>(
+    (classId, patch, renameOrder) => {
+      if (!account.active) return;
+      const { updatedAt } = patch;
+      if (renameOrder !== undefined && updatedAt !== undefined) {
+        const card = classReadState(account.cardReads, classId);
+        if (updatedAt < card.version) return;
+        const previous = account.renames.get(classId);
+        if (
+          previous &&
+          (updatedAt < previous.updatedAt ||
+            (updatedAt === previous.updatedAt && renameOrder < previous.order))
+        )
+          return;
+        account.renames.set(classId, { updatedAt, order: renameOrder });
+        card.version = updatedAt;
+        card.title = patch.title;
+      }
+      account.revision++;
+      updateCard(classId, patch);
+      setSelected((prev) => (prev?.id === classId ? mergeClassPatch(prev, patch) : prev));
+    },
+    [account, updateCard],
+  );
 
   // A deleted class closes its workspace (clearing the detail panes) and refreshes
   // the library list.
   const handleClassDeleted = useCallback(
     (classId: string) => {
+      if (!account.active) return;
+      account.cardReads.delete(classId);
       const ownsPresentation = detailWorkspace.current?.classId === classId;
       const ownsSuspension = suspendedWorkspace.current?.classId === classId;
       const ownsLiveRequest =
@@ -1030,9 +1289,9 @@ export function Dashboard({
       if (ownsPresentation || ownsSuspension)
         dispatchDetail({ type: 'reset', requestId: ++detailRequestId.current });
       setClasses((prev) => prev.filter((c) => c.id !== classId));
-      void refreshClasses();
+      void loadClassPage();
     },
-    [refreshClasses],
+    [account, loadClassPage],
   );
 
   const importCollectionTracks = useCallback(
@@ -1046,10 +1305,19 @@ export function Dashboard({
         confirmOnly,
         songBlocks,
       });
-      setError(result.error);
+      if (account.active) setError(result.error);
       return session.entries.filter((e) => !e.added).map((e) => e.candidate);
     },
-    [],
+    [account],
+  );
+
+  const createClassForMusicImport = useCallback(
+    async (title: string, template: ClassTemplate) => {
+      const cls = await createClass({ title, template });
+      await applyTagFilter(null);
+      return cls;
+    },
+    [applyTagFilter],
   );
 
   /** Keep source occurrences through partial resolution and ambiguous commits. */
@@ -1066,8 +1334,8 @@ export function Dashboard({
           'No tracks found in this playlist. Choose another playlist to start a class.',
         );
       }
-      const cls = await createClass({ title: playlistName, template });
-      await applyTagFilter(null);
+      const cls = await createClassForMusicImport(playlistName, template);
+      if (!account.active) return;
       const session = createOrderedImport(
         tracks,
         `ritmo-import:${cls.id}:class:${provider}:${playlistId}`,
@@ -1082,6 +1350,7 @@ export function Dashboard({
         coverImageUrl: null,
       };
       const failed = await importCollectionTracks(cls.id, session, false, true);
+      if (!account.active) return;
       setImportResult({
         classId: cls.id,
         classTitle: cls.title,
@@ -1096,7 +1365,7 @@ export function Dashboard({
       setDestination('classes');
       await openClass({ ...cls, accessLevel: 'owner' });
     },
-    [applyTagFilter, importCollectionTracks, openClass],
+    [account, createClassForMusicImport, importCollectionTracks, openClass],
   );
 
   /**
@@ -1112,10 +1381,11 @@ export function Dashboard({
       template: ClassTemplate,
       songBlocks = false,
     ) => {
-      const cls = await createClass({ title, template });
-      await applyTagFilter(null);
+      const cls = await createClassForMusicImport(title, template);
+      if (!account.active) return;
       const session = createOrderedImport(tracks);
       const failed = await importCollectionTracks(cls.id, session, false, songBlocks);
+      if (!account.active) return;
       setImportResult({
         classId: cls.id,
         classTitle: cls.title,
@@ -1128,7 +1398,7 @@ export function Dashboard({
       setDestination('classes');
       await openClass({ ...cls, accessLevel: 'owner' });
     },
-    [applyTagFilter, importCollectionTracks, openClass],
+    [account, createClassForMusicImport, importCollectionTracks, openClass],
   );
 
   const retryFailedImport = useCallback(async () => {
@@ -1232,18 +1502,11 @@ export function Dashboard({
         </div>
         {/* Primary destinations — the same map on every viewport. Mobile compresses
             the rail horizontally; desktop breathes it into the top shell. */}
-        <nav className="flex w-full items-center gap-2 overflow-x-auto pb-1 sm:w-auto sm:flex-1 sm:flex-wrap sm:justify-end sm:overflow-visible sm:pb-0">
+        <nav className="rf-destination-nav">
           {destination !== 'account' && (
             <p className="hidden font-ui text-sm text-text-secondary sm:block">{profileName}</p>
           )}
-          {(
-            [
-              ['classes', 'Classes'],
-              ['music', 'Music'],
-              ['live', 'Live'],
-              ['account', 'Account'],
-            ] as const
-          ).map(([value, label]) => {
+          {destinations.map((value) => {
             const active = destination === value;
             return (
               <button
@@ -1257,7 +1520,7 @@ export function Dashboard({
                 }`}
                 onClick={() => goDestination(value)}
               >
-                {label}
+                {destinationLabels[value]}
               </button>
             );
           })}
@@ -1292,30 +1555,6 @@ export function Dashboard({
             onStartClass={startClassFromPlacement}
           />
         )}
-        {onboardingVideoOpen && (
-          <OnboardingVideoDialog
-            onClose={() => {
-              markOnboardingVideoDismissed();
-              setOnboardingVideoOpen(false);
-            }}
-          />
-        )}
-        {createDialogOpen && (
-          <CreateClassDialog
-            mode={createDialogMode ?? 'scaffold'}
-            discipline={createDiscipline}
-            onClose={() => {
-              setCreateDialogMode(null);
-              setCreateDiscipline(null);
-            }}
-            onError={setError}
-            onCreated={async (cls) => {
-              if (cls.scaffoldRecipeId == null) setNewEmptyClassId(cls.id);
-              await applyTagFilter(null);
-              await openClass({ ...cls, accessLevel: 'owner' });
-            }}
-          />
-        )}
         {playlistBrowse && (
           <PlaylistBrowserDialog
             provider={playlistBrowse.provider}
@@ -1334,19 +1573,57 @@ export function Dashboard({
             classId={cardPreview.id}
             onClose={() => setCardPreview(null)}
             onOpenInBuilder={() => {
-              const cls = cardPreview;
-              setCardPreview(null);
-              void openClass(cls);
+              const classId = cardPreview.id;
+              // Release the modal's inert background and restore its row before
+              // Builder takes focus away from the library.
+              flushSync(() => setCardPreview(null));
+              void openClassById(classId, true);
             }}
           />
         )}
       </Suspense>
+      {/* The cold tutorial waits for the dialog the instructor opened. */}
+      <Suspense fallback={null}>
+        {onboardingVideoOpen &&
+          !creator &&
+          !connectionsOpen &&
+          !songsByMoveOpen &&
+          !playlistBrowse &&
+          !cardPreview &&
+          !live && (
+            <OnboardingVideoDialog
+              onClose={() => {
+                markOnboardingVideoDismissed();
+                setOnboardingVideoOpen(false);
+              }}
+            />
+          )}
+      </Suspense>
+
+      {libraryActive && creator && (
+        <Suspense fallback={<CreateFormStatus loading onClose={closeCreator} />}>
+          <CreateClassDialog
+            {...creator}
+            onClose={closeCreator}
+            onError={setError}
+            onCreated={(cls, dismissed) => {
+              if (!account.active) return;
+              if (dismissed) {
+                void loadClassPage();
+                return;
+              }
+              flushSync(closeCreator);
+              void applyTagFilter(null);
+              void openFromLibrary({ ...cls, accessLevel: 'owner' }, cls.scaffoldRecipeId == null);
+            }}
+          />
+        </Suspense>
+      )}
 
       <div className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6">
-        {error &&
-          !(destination === 'classes' && listStatus === 'error' && classes.length === 0) && (
-            <p className="mb-4 font-ui text-sm text-state-danger">{error}</p>
-          )}
+        {error && !(libraryActive && listStatus === 'error') && (
+          <p className="mb-4 font-ui text-sm text-state-danger">{error}</p>
+        )}
         {refreshWarning && refreshWarning.owner === workspaceOwner && destination === 'classes' && (
           <section
             role="status"
@@ -1483,9 +1760,11 @@ export function Dashboard({
             ) : selected ? (
               /* Full-focus builder: the class and its inspector. The Classes library
               stays on its own page, reached by the back link. */
-              <div
-                ref={workspaceRef}
-                className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start"
+              <BuilderWorkspace
+                workspace={workspaceRef}
+                requested={builderEntry}
+                classId={selected.id}
+                ready={detail.classId === selected.id && detail.status === 'ready'}
               >
                 {detail.classId === selected.id && detail.status === 'ready' ? (
                   <ClassWorkspace
@@ -1496,21 +1775,10 @@ export function Dashboard({
                     tracks={detail.tracks}
                     payload={detail.payload}
                     onError={setError}
-                    onTrackChanged={() =>
-                      void loadDetail(selected.id, { silent: true, owner: workspaceOwner })
-                    }
+                    onTrackChanged={refreshAfterTrackChange}
                     onPlaylistImportRefresh={() => refreshAfterPlaylistImport(selected.id)}
-                    onTrackAdded={() =>
-                      void loadDetail(selected.id, { silent: true, owner: workspaceOwner })
-                    }
                     onChoreographyChanged={() =>
                       loadDetail(selected.id, { silent: true, owner: workspaceOwner })
-                    }
-                    onReordered={() =>
-                      void loadDetail(selected.id, { silent: true, owner: workspaceOwner })
-                    }
-                    onTrackRemoved={() =>
-                      void loadDetail(selected.id, { silent: true, owner: workspaceOwner })
                     }
                     onRun={() => runClass(selected.id)}
                     onClassUpdated={applyClassUpdate}
@@ -1518,8 +1786,6 @@ export function Dashboard({
                     onOpenSongsByMove={() => setSongsByMoveOpen(true)}
                     onOpenConnections={() => setConnectionsOpen(true)}
                     connectionRevision={connectionRevision}
-                    focusAddMusic={newEmptyClassId === selected.id}
-                    onFocusedAddMusic={() => setNewEmptyClassId(null)}
                     onBackToClasses={closeBuilder}
                     onRetryDetails={() => void loadDetail(selected.id)}
                   />
@@ -1537,6 +1803,7 @@ export function Dashboard({
                         <button
                           type="button"
                           className={RETRY_BUTTON_CLASS}
+                          data-builder-entry=""
                           onClick={() => void loadDetail(selected.id)}
                         >
                           Retry
@@ -1545,47 +1812,46 @@ export function Dashboard({
                     />
                   </section>
                 ) : (
-                  <section className="flex min-w-0 flex-col gap-4">
-                    <BackToClassesButton onClick={closeBuilder} />
+                  <section key="loading" className="flex min-w-0 flex-col gap-4">
+                    <BackToClassesButton entry onClick={closeBuilder} />
                     <LoadingSkeleton label="Loading class" shape="card" />
                   </section>
                 )}
-              </div>
+              </BuilderWorkspace>
             ) : (
               <ClassesHome
+                key={userId}
+                ref={libraryRef}
+                copyBusy={copyBusy}
                 classes={classes}
                 status={listStatus}
                 libraryError={error}
                 activeTag={activeTag}
                 knownTags={knownTags}
-                hasMore={nextClassCursor !== null}
+                hasMore={hasMoreClasses}
                 loadingMore={loadingMoreClasses}
-                onOpen={openClass}
+                onOpen={openFromLibrary}
                 onPreview={(cls) => setCardPreview(cls)}
-                onDuplicate={async (cls) => {
-                  const copy = await copyClass(cls.id);
-                  await applyTagFilter(null);
-                  await refreshClasses();
-                  await openClass({ ...copy, accessLevel: 'owner' });
-                }}
+                onDuplicate={duplicateFromLibrary}
                 onDelete={async (cls) => {
                   await deleteClass(cls.id);
                   handleClassDeleted(cls.id);
                 }}
                 onSelectTag={applyTagFilter}
                 onClearTag={() => void applyTagFilter(null)}
-                onRetry={() => {
-                  setListStatus('loading');
-                  void refreshClasses();
-                }}
-                onLoadMore={loadMoreClasses}
+                onRetry={() => applyTagFilter(activeTag)}
+                onLoadMore={() => loadClassPage(true)}
                 onStartClass={focusClassCreator}
                 onStartTemplate={(template) => focusClassCreator('scaffold', template)}
-                onImportPlaylist={() => setDestination('music')}
+                onImportPlaylist={() => {
+                  focusMusicOnImport.current = true;
+                  setDestination('music');
+                }}
               />
             )
           ) : destination === 'music' ? (
             <MusicWorkspace
+              focusHeading={focusMusicOnImport}
               userId={userId}
               autoLoadSentAt={songAutoLoadSentAt}
               connectionRevision={connectionRevision}
@@ -1606,7 +1872,7 @@ export function Dashboard({
                   status={listStatus}
                   onRetry={() => {
                     setListStatus('loading');
-                    void refreshClasses();
+                    void loadClassPage();
                   }}
                   onRunClass={runClass}
                   onOpenClass={async (cls) => {
@@ -1699,11 +1965,12 @@ class LiveChunkBoundary extends Component<{ children: ReactNode }, { failed: boo
 }
 
 /** Leaves the full-focus builder for the Classes library. */
-function BackToClassesButton({ onClick }: { onClick: () => void }) {
+function BackToClassesButton({ onClick, entry }: { onClick: () => void; entry?: boolean }) {
   return (
     <button
       type="button"
       onClick={onClick}
+      data-builder-entry={entry ? '' : undefined}
       className="min-h-11 self-start rounded-control px-1 font-ui text-sm font-semibold text-interactive hover:text-interactive-hover rf-focus-ring"
     >
       <span aria-hidden="true">← </span>
@@ -1717,14 +1984,12 @@ function BackToClassesButton({ onClick }: { onClick: () => void }) {
  * has songs. New songs append; this control does not stretch blocks.
  */
 function AddPlaylistControl({
-  buttonRef,
   expanded,
   note,
   noteId,
   onClick,
   prominent = false,
 }: {
-  buttonRef?: Ref<HTMLButtonElement>;
   expanded: boolean;
   note: string | null;
   noteId: string;
@@ -1734,7 +1999,7 @@ function AddPlaylistControl({
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <button
-        ref={buttonRef}
+        data-builder-empty-action={prominent ? '' : undefined}
         type="button"
         onClick={onClick}
         aria-expanded={expanded}
@@ -2428,6 +2693,7 @@ function ProviderConnectionsLoadState({
 }
 
 function MusicWorkspace({
+  focusHeading,
   userId,
   autoLoadSentAt: songAutoLoadSentAt,
   connectionRevision,
@@ -2439,6 +2705,7 @@ function MusicWorkspace({
   onCreateClass,
 }: {
   userId: string;
+  focusHeading: { current: boolean };
   /** RF-152: search autoload send times, owned by Dashboard (see there). */
   autoLoadSentAt: { current: number[] };
   connectionRevision: number;
@@ -2458,6 +2725,29 @@ function MusicWorkspace({
     songBlocks?: boolean,
   ) => Promise<void>;
 }) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    const heading = headingRef.current;
+    const toolbar = heading?.closest('main')?.querySelector<HTMLElement>('.rf-topbar');
+    if (!heading || !toolbar) return;
+    const fit = () => {
+      // Wrapped navigation can leave too little room for the heading at high zoom.
+      const barHeight = toolbar.getBoundingClientRect().height;
+      const headingHeight = heading.getBoundingClientRect().height;
+      toolbar.style.position = barHeight + headingHeight > window.innerHeight ? 'static' : '';
+      if (heading === document.activeElement) heading.scrollIntoView?.({ block: 'end' });
+    };
+    if (focusHeading.current) {
+      focusHeading.current = false;
+      heading.focus({ preventScroll: true });
+    }
+    const stop = observeViewportLayout(fit, toolbar, heading);
+    return () => {
+      stop();
+      toolbar.style.removeProperty('position');
+    };
+  }, [focusHeading]);
+
   const {
     connections,
     connectionsStatus,
@@ -2937,11 +3227,11 @@ function MusicWorkspace({
   };
 
   return (
-    <section data-music-layout="stack" className="flex w-full min-w-0 flex-col gap-4 lg:gap-5">
-      <header className="flex min-w-0 items-end justify-between gap-3">
+    <section data-music-layout="stack" className="flex flex-col">
+      <header>
         <div className="min-w-0">
           <p className="rf-eyebrow">Music</p>
-          <h2 className="mt-2 font-display text-3xl font-bold tracking-[-0.03em] text-text-primary sm:text-4xl">
+          <h2 ref={headingRef} tabIndex={-1} className="rf-focus-ring">
             Your library
           </h2>
         </div>
@@ -2949,7 +3239,7 @@ function MusicWorkspace({
           type="button"
           onClick={onOpenConnections}
           disabled={connectBusy}
-          className="min-h-11 shrink-0 rounded-control px-2 font-ui text-sm font-semibold text-interactive hover:bg-interactive/10 rf-focus-ring disabled:opacity-50"
+          className="rf-focus-ring"
         >
           Manage connections
         </button>
@@ -4591,18 +4881,13 @@ function ClassWorkspace({
   onError,
   onTrackChanged,
   onPlaylistImportRefresh,
-  onTrackAdded,
   onChoreographyChanged,
-  onReordered,
-  onTrackRemoved,
   onRun,
   onClassUpdated,
   onClassDeleted,
   onOpenSongsByMove,
   onOpenConnections,
   connectionRevision,
-  focusAddMusic,
-  onFocusedAddMusic,
   onBackToClasses,
   onRetryDetails,
 }: {
@@ -4612,20 +4897,13 @@ function ClassWorkspace({
   tracks: ClassTrack[];
   payload: RunPayload | null;
   onError: (msg: string | null) => void;
-  onTrackChanged: () => void;
+  /** Refresh after track changes without unmounting the list or inspector. */
+  onTrackChanged: (changesAggregates?: boolean) => void;
   onPlaylistImportRefresh: () => void;
-  onTrackAdded: (classTrackId: string) => void;
   /** Silent refresh after cue/move mutations so inspector focus stays in place. */
   onChoreographyChanged: () => Promise<RunPayload | null | undefined>;
-  /** Refresh after a reorder without the loading mask, so the track list stays
-   *  mounted (grip focus + the reorder announcement survive). */
-  onReordered: () => void;
-  /** Refresh after a track removal without the loading mask — same reason as
-   *  `onReordered`: the workspace must stay mounted so focus can return to the
-   *  nearest remaining track's row instead of falling to <body>. */
-  onTrackRemoved: () => void;
   onRun: () => void;
-  onClassUpdated: (cls: Class) => void;
+  onClassUpdated: ApplyClassUpdate;
   onClassDeleted: (classId: string) => void;
   /** Open the Songs-by-Move dialog (the top-bar dialog, reused in the builder). */
   onOpenSongsByMove: () => void;
@@ -4633,9 +4911,6 @@ function ClassWorkspace({
   onOpenConnections: () => void;
   /** Refresh picker connection truth after the recovery dialog changes it. */
   connectionRevision: number;
-  /** A newly created empty class should land on its first useful action. */
-  focusAddMusic: boolean;
-  onFocusedAddMusic: () => void;
   /** Return from the full-focus builder to the Classes library. */
   onBackToClasses: () => void;
   /** Reload the whole class after its details failed to load. */
@@ -4697,16 +4972,8 @@ function ClassWorkspace({
   const trackSourceRef = useRef<HTMLElement | null>(null);
   const pickerOpener = useRef<Element | null>(null);
   const trackSourceToggleRef = useRef<HTMLButtonElement | null>(null);
-  const addPlaylistRef = useRef<HTMLButtonElement>(null);
   const manualEntryRef = useRef<HTMLDetailsElement | null>(null);
   const inspectorPlaceholderRef = useRef<HTMLDivElement | null>(null);
-  useLayoutEffect(() => {
-    if (!focusAddMusic || tracks.length !== 0) return;
-    const addPlaylist = addPlaylistRef.current;
-    if (!addPlaylist) return;
-    addPlaylist.focus();
-    onFocusedAddMusic();
-  }, [focusAddMusic, tracks.length, onFocusedAddMusic, playlistInEmptyState, playlistInHeader]);
   const [pendingRowFocus, setPendingRowFocus] = useState<string | 'placeholder' | null>(null);
   useLayoutEffect(() => {
     if (pendingRowFocus === null) return;
@@ -4751,8 +5018,8 @@ function ClassWorkspace({
       const updated = await updateClass(cls.id, {
         timelineMode: isFree ? 'sequential' : 'free',
       });
-      onClassUpdated(updated);
-      onTrackChanged();
+      onClassUpdated(cls.id, { timelineMode: updated.timelineMode, updatedAt: updated.updatedAt });
+      onTrackChanged(true);
     } catch (e) {
       onError(errMessage(e));
     }
@@ -4861,18 +5128,15 @@ function ClassWorkspace({
   };
   const handleMusicAdded = (id?: string) => {
     if (assigningPlanBlock) {
-      if (id) onTrackAdded(id);
-      else onTrackChanged();
+      onTrackChanged(true);
       continuePlanAfterAdd();
       return;
     }
     if (id) {
       setSelectedTrackId(id);
       setPendingRowFocus(id);
-      onTrackAdded(id);
-    } else {
-      onTrackChanged();
     }
+    onTrackChanged(true);
     revealAssignedBlock(assigningPlanBlockId);
   };
   const revealAssignedBlock = (blockId: string | null) => {
@@ -4911,7 +5175,6 @@ function ClassWorkspace({
         note: playlistAppendNote,
         noteId: playlistAppendNoteId,
         onClick: () => openClassMusic('playlist'),
-        buttonRef: addPlaylistRef,
       }
     : null;
 
@@ -5035,7 +5298,7 @@ function ClassWorkspace({
                   canEdit && isFree
                     ? async (classTrackId, startOffsetMs) => {
                         await updateClassTrack(classTrackId, { startOffsetMs });
-                        onTrackChanged();
+                        onTrackChanged(true);
                       }
                     : undefined
                 }
@@ -5155,7 +5418,7 @@ function ClassWorkspace({
                 canReorder={canEdit && !isFree}
                 selectedTrackId={selectedTrackId}
                 onSelect={(id) => setSelectedTrackId((cur) => (cur === id ? null : id))}
-                onReordered={onReordered}
+                onReordered={onTrackChanged}
               />
             ) : (
               <ol className="flex flex-col gap-2">
@@ -5213,10 +5476,8 @@ function ClassWorkspace({
                   setPendingRowFocus(focusAnchorAfterRemoving(selectedTrackId));
                 }
                 setSelectedTrackId(null);
-                // Silent refresh (not onTrackChanged) so the workspace stays mounted
-                // and the focus-restoration effect above can run — a non-silent reload
-                // would swap in the "Loading class…" mask and drop focus to <body>.
-                onTrackRemoved();
+                // Keep the workspace mounted so focus can return to a surviving row.
+                onTrackChanged(true);
               }}
               onOpenSongsByMove={onOpenSongsByMove}
             />
@@ -5247,13 +5508,6 @@ function ClassWorkspace({
  * ember text, mandatory `error` icon. Hover tints ember; press depresses;
  * disabled drops opacity and removes pointer. Color never carries meaning alone.
  */
-function DestructiveErrorIcon() {
-  return (
-    <svg aria-hidden viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0" fill="currentColor">
-      <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" />
-    </svg>
-  );
-}
 
 const destructiveControlClass =
   'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-control bg-transparent px-3 font-ui text-sm text-state-danger hover:bg-state-danger/10 active:translate-y-px rf-focus-ring disabled:pointer-events-none disabled:opacity-40 sm:px-4';
@@ -5284,6 +5538,7 @@ function DestructiveControl({
  * number, never color alone.
  */
 const CLASS_DETAILS_NOT_LOADED = "Class details didn't load.";
+let classRenameOrder = 0;
 
 export function ClassHeaderCard({
   cls,
@@ -5314,7 +5569,7 @@ export function ClassHeaderCard({
   onSelectTrack: (classTrackId: string) => void;
   /** Send the instructor to the first track's cue entry (readiness action). */
   onStartChoreography: () => void;
-  onClassUpdated: (cls: Class) => void;
+  onClassUpdated: ApplyClassUpdate;
   onDeleted: () => void;
   /** Plan-block next step, shown ahead of Live-readiness when the class can already run. */
   planLead?: Pick<PlanGap, 'kind' | 'lead'> | null;
@@ -5324,7 +5579,6 @@ export function ClassHeaderCard({
     note: string | null;
     noteId: string;
     onClick: () => void;
-    buttonRef: Ref<HTMLButtonElement>;
   } | null;
   /** The run payload or the plan blocks failed to load, so readiness is unknown. */
   detailsFailed?: boolean;
@@ -5426,9 +5680,11 @@ export function ClassHeaderCard({
       document.activeElement,
     );
     renameFailureReturnFocusRef.current = false;
+    const order = ++classRenameOrder;
     void runRename(async () => {
       try {
-        onClassUpdated(await updateClass(cls.id, { title: next }));
+        const { title, updatedAt } = await updateClass(cls.id, { title: next });
+        onClassUpdated(cls.id, { title, updatedAt }, order);
         finishRename();
       } catch (error) {
         renameFailureReturnFocusRef.current =
@@ -5458,7 +5714,7 @@ export function ClassHeaderCard({
     }
     void run(async () => {
       await addClassTag(cls.id, tag);
-      onClassUpdated({ ...cls, tags: [...cls.tags, tag] });
+      onClassUpdated(cls.id, { tags: [...cls.tags, tag] });
       setTagInput('');
     });
   };
@@ -5466,7 +5722,7 @@ export function ClassHeaderCard({
   const removeTag = (tag: string) => {
     void run(async () => {
       await removeClassTag(cls.id, tag);
-      onClassUpdated({ ...cls, tags: cls.tags.filter((t) => t !== tag) });
+      onClassUpdated(cls.id, { tags: cls.tags.filter((t) => t !== tag) });
     });
   };
 
@@ -5476,8 +5732,8 @@ export function ClassHeaderCard({
     // Permit choosing the same file again after a validation/network failure.
     e.target.value = '';
     void run(async () => {
-      const updatedClass = await uploadClassCover(cls.id, file);
-      onClassUpdated(updatedClass);
+      const { coverImageUrl, updatedAt } = await uploadClassCover(cls.id, file);
+      onClassUpdated(cls.id, { coverImageUrl, updatedAt });
     });
   };
 
@@ -5503,7 +5759,11 @@ export function ClassHeaderCard({
             )}
           </div>
           <div className="min-w-0 max-w-full">
-            <h2 className="truncate font-display text-xl font-semibold text-text-primary">
+            <h2
+              data-builder-entry=""
+              tabIndex={-1}
+              className="truncate font-display text-xl font-semibold text-text-primary rf-focus-ring"
+            >
               {cls.title}
             </h2>
             {templateLabel && (
@@ -5512,15 +5772,7 @@ export function ClassHeaderCard({
           </div>
         </div>
         <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:shrink-0 sm:items-end">
-          {addPlaylist && (
-            <AddPlaylistControl
-              buttonRef={addPlaylist.buttonRef}
-              expanded={addPlaylist.expanded}
-              note={addPlaylist.note}
-              noteId={addPlaylist.noteId}
-              onClick={addPlaylist.onClick}
-            />
-          )}
+          {addPlaylist && <AddPlaylistControl {...addPlaylist} />}
           <button
             // Enabled whenever durations allow (RF-133). Copper only when it is the
             // surface’s one primary: an editable music placement/fill step leads over Run.
@@ -5552,6 +5804,7 @@ export function ClassHeaderCard({
           {runBlockedReason === CLASS_DETAILS_NOT_LOADED && onRetryDetails && (
             <button
               type="button"
+              data-builder-entry=""
               onClick={onRetryDetails}
               className="ml-1 min-h-11 rounded-control px-2 font-ui text-xs font-semibold text-interactive hover:text-interactive-hover rf-focus-ring"
             >
@@ -6132,7 +6385,7 @@ function TrackInspector({
   focus: { kind: 'cue' | 'move'; id: string; anchorMs: number; nonce: number } | null;
   /** Bumped when readiness sends the instructor here to write the first cue. */
   startCueEntry: number;
-  onSaved: () => void;
+  onSaved: (changesAggregates?: boolean) => void;
   onChoreographyChanged: () => Promise<RunPayload | null | undefined>;
   onRemoved: () => void;
   /** Open the Songs-by-Move dialog from the Moves section. */
@@ -6407,12 +6660,14 @@ function TrackInspector({
       const trimmedBpm = bpm.trim();
       const trimmedRpm = rpm.trim();
       const trimmedHolds = holdCountVal.trim();
+      const durationMsOverride =
+        parsedDuration !== roundedBaseDurationMs ? parsedDuration : undefined;
       const updated = await updateClassTrack(track.id, {
         intensity,
         displayBpmOverride: trimmedBpm === '' ? null : Number(trimmedBpm),
         displayRpm: trimmedRpm === '' ? null : Number(trimmedRpm),
         holdCount: trimmedHolds === '' ? null : Number(trimmedHolds),
-        ...(parsedDuration !== roundedBaseDurationMs ? { durationMsOverride: parsedDuration } : {}),
+        ...(durationMsOverride !== undefined ? { durationMsOverride } : {}),
         clipStartMs,
         clipEndMs,
         beatAnchorMs,
@@ -6430,7 +6685,12 @@ function TrackInspector({
         setSavedDraft(draft);
       }
       setJustSaved(true);
-      onSaved();
+      onSaved(
+        (durationMsOverride !== undefined && durationMsOverride !== track.durationMsOverride) ||
+          clipStartMs !== track.clipStartMs ||
+          clipEndMs !== track.clipEndMs ||
+          startOffsetMs !== undefined,
+      );
     } catch (e) {
       setError(errMessage(e, 'Could not save the track. Try again.'));
     } finally {

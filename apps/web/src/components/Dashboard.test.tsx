@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StrictMode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type {
+  Class,
   ClassPlanBlock,
   ClassTrack,
   ClassWithAccess,
@@ -27,6 +28,18 @@ import {
 vi.mock('../lib/api.js', async (original) => {
   const actual = await original<typeof import('../lib/api.js')>();
   return { ...vi.mockObject(actual), ApiError: actual.ApiError };
+});
+const onboardingChunk = vi.hoisted(() => ({
+  gate: undefined as Promise<void> | undefined,
+  requested: undefined as (() => void) | undefined,
+  loaded: undefined as (() => void) | undefined,
+}));
+vi.mock('./OnboardingVideoDialog.js', async (original) => {
+  onboardingChunk.requested?.();
+  await onboardingChunk.gate;
+  const module = await original();
+  onboardingChunk.loaded?.();
+  return module;
 });
 // RF-172: the Songs inline player, replaced so tests can count its mounts (each
 // mount is one play() in the real component).
@@ -111,11 +124,17 @@ function page(items: ClassListItem[]): ClassListPage {
   return { items, nextCursor: null };
 }
 
+function classRowName(title: string) {
+  return (name: string) =>
+    name.startsWith(`${title} `) &&
+    /^(Cycle|Pilates|HIIT|Class) · \d+ tracks? · [\d:]+$/.test(name.slice(title.length + 1));
+}
+
 /** Leave the full-focus builder when it is open, then open a class from Classes. */
 async function openClassFromClasses(title: string) {
   const back = screen.queryByRole('button', { name: 'Back to Classes' });
   if (back) fireEvent.click(back);
-  fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${title}$`) }));
+  fireEvent.click(await screen.findByRole('button', { name: classRowName(title) }));
 }
 
 /**
@@ -345,11 +364,12 @@ describe('Dashboard class library states', () => {
     ).closest('section');
     const recents = screen.getByRole('heading', { name: 'Recents' }).closest('section');
     const create = screen.getByRole('button', { name: 'Create' });
-    expect(create.closest('header')?.className).toContain('order-1');
-    expect(templates?.className).toContain('order-2');
-    expect(recents?.className).toContain('order-3');
-    expect(create.closest('header')?.className).toContain('sticky');
-    expect(screen.getByRole('button', { name: 'Morning ride' })).toBeTruthy();
+    const toolbar = create.closest('header');
+    expect(toolbar?.nextElementSibling).toBe(templates?.parentElement);
+    expect(templates?.parentElement?.nextElementSibling).toBe(recents);
+    expect(toolbar?.className).toContain('sticky');
+    const jump = screen.getByRole('region', { name: 'Jump back in' });
+    expect(within(jump).getByRole('button', { name: classRowName('Morning ride') })).toBeTruthy();
   });
 
   it('opens the create dialog from the empty Classes home', async () => {
@@ -375,13 +395,14 @@ describe('Dashboard class library states', () => {
     vi.mocked(api.getRunPayload).mockRejectedValue(new Error('no payload'));
     renderDashboard();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Start from the HIIT template' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'HIIT Blocks for intervals.' }));
+    const title = await screen.findByLabelText('Class title');
     const dialog = screen.getByRole('dialog', { name: 'Create a class' });
     const disciplines = within(dialog).getByRole('group', { name: 'Class discipline' });
     expect(
       within(disciplines).getByRole('button', { name: 'HIIT' }).getAttribute('aria-pressed'),
     ).toBe('true');
-    fireEvent.change(screen.getByLabelText('Class title'), { target: { value: 'Tabata Tuesday' } });
+    fireEvent.change(title, { target: { value: 'Tabata Tuesday' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create class' }));
 
     await waitFor(() =>
@@ -405,7 +426,9 @@ describe('Dashboard class library states', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Create' }));
     fireEvent.click(screen.getByRole('button', { name: 'From a template' }));
-    fireEvent.change(screen.getByLabelText('Class title'), { target: { value: 'Saturday ride' } });
+    fireEvent.change(await screen.findByLabelText('Class title'), {
+      target: { value: 'Saturday ride' },
+    });
     const dialog = screen.getByRole('dialog', { name: 'Create a class' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cycle' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create class' }));
@@ -431,7 +454,9 @@ describe('Dashboard class library states', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Create' }));
     fireEvent.click(screen.getByRole('button', { name: 'New class' }));
-    fireEvent.change(screen.getByLabelText('Class title'), { target: { value: 'Blank ride' } });
+    fireEvent.change(await screen.findByLabelText('Class title'), {
+      target: { value: 'Blank ride' },
+    });
     const dialog = screen.getByRole('dialog', { name: 'Create a class' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cycle' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create empty class' }));
@@ -447,7 +472,7 @@ describe('Dashboard class library states', () => {
     vi.mocked(api.listClassTracks).mockResolvedValue([]);
     renderDashboard();
 
-    fireEvent.click((await screen.findAllByRole('button', { name: /^Morning ride$/ }))[0]!);
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('Morning ride') }));
     const header = await screen.findByRole('region', { name: 'Class builder' });
     expect(within(header).getByRole('heading', { name: 'Morning ride' })).toBeTruthy();
     expect(within(header).getByText('Cycle')).toBeTruthy();
@@ -468,7 +493,7 @@ describe('Dashboard class library states', () => {
     // does, so the owner can still correlate it with logs (P1-05).
     expect(screen.queryByText(/network down/)).toBeNull();
     expect(screen.getByText(/Reference CLS-[0-9A-Z]+\./)).toBeTruthy();
-    expect(screen.getByText(/This is not an empty account/)).toBeTruthy();
+    expect(screen.getByText('Reading the list leaves saved classes unchanged.')).toBeTruthy();
 
     // Retry actually re-fetches and recovers — not just dead-end "try again" copy.
     vi.mocked(api.listClasses).mockResolvedValueOnce(page([makeClass('Recovered ride')]));
@@ -493,9 +518,9 @@ describe('Dashboard class library states', () => {
 
     expect(await screen.findByText('There are no classes yet.')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Start from a template' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Start from the Cycle template' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Start from the Pilates template' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Start from the HIIT template' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cycle Blocks for a ride.' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Pilates Blocks for the mat.' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'HIIT Blocks for intervals.' })).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Jump back in' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Create' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Find a track or source/ })).toBeNull();
@@ -1183,6 +1208,62 @@ describe('Dashboard class library states', () => {
     expect(api.importClassTracks).toHaveBeenCalledTimes(2);
   });
 
+  it('ignores a previous account’s delayed class creation from a Music playlist', async () => {
+    const current = makeClass('Current ride', 'owner', 'another');
+    const creation = deferred<Awaited<ReturnType<typeof api.createClass>>>();
+    const loading = deferred<ClassListPage>();
+    vi.mocked(api.listClasses)
+      .mockResolvedValueOnce(page([]))
+      .mockReturnValueOnce(loading.promise)
+      .mockResolvedValue(page([current]));
+    vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection()]);
+    vi.mocked(api.listPlaylists).mockResolvedValue([
+      {
+        provider: 'spotify',
+        playlistId: 'late',
+        providerUri: null,
+        name: 'Late playlist',
+        ownerName: null,
+        trackCount: 1,
+        coverImageUrl: null,
+      },
+    ]);
+    vi.mocked(api.listPlaylistTracks).mockResolvedValue([
+      {
+        provider: 'spotify',
+        providerTrackId: 'song',
+        providerUri: null,
+        title: 'Track',
+        artist: 'Instructor',
+        durationMs: 180_000,
+        albumArtUrl: null,
+      },
+    ]);
+    vi.mocked(api.createClass).mockReturnValueOnce(creation.promise);
+    vi.mocked(api.importTrack).mockResolvedValue({ id: 'imported' } as Awaited<
+      ReturnType<typeof api.importTrack>
+    >);
+    vi.mocked(api.listClassTracks).mockResolvedValue([]);
+    vi.mocked(api.getRunPayload).mockRejectedValue(new Error('no payload'));
+
+    const view = renderDashboard();
+    fireEvent.click(screen.getByRole('button', { name: 'Music' }));
+    await openSavedPlaylist('Spotify', 'Late playlist');
+    fireEvent.click(await screen.findByRole('button', { name: 'Start class from Late playlist' }));
+    await waitFor(() => expect(api.createClass).toHaveBeenCalledTimes(1));
+    view.rerender(<Dashboard userId="another" userName="Other" />);
+    await waitFor(() => expect(api.listClasses).toHaveBeenCalledTimes(2));
+
+    await act(async () => creation.resolve(makeClass('Late playlist')));
+    await act(async () => loading.resolve(page([current])));
+
+    expect(api.listClasses).toHaveBeenCalledTimes(2);
+    expect(api.importTrack).not.toHaveBeenCalled();
+    expect(screen.queryByRole('region', { name: 'Class builder' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Classes' }));
+    expect(screen.getByRole('button', { name: classRowName('Current ride') })).toBeTruthy();
+  });
+
   it('describes a response-lost Music playlist import as unconfirmed and confirms its exact operation', async () => {
     const tracks = ['One', 'Two'].map((title) => ({
       provider: 'apple_music' as const,
@@ -1566,22 +1647,75 @@ describe('Dashboard class library states', () => {
     vi.mocked(api.markClassOpened).mockResolvedValue({ ...quiet, lastOpenedAt: 50_000 });
     renderDashboard();
 
-    const recentsTitles = () => {
-      const recents = screen.getByRole('region', { name: 'Recents' });
-      return within(recents)
-        .getAllByRole('button')
-        .map((button) => button.getAttribute('aria-label'))
-        .filter((name) => name === 'Edited ride' || name === 'Quiet ride');
-    };
-
-    expect(await screen.findByRole('button', { name: 'Edited ride' })).toBeTruthy();
-    expect(recentsTitles()).toEqual(['Edited ride', 'Quiet ride']);
-    fireEvent.click(screen.getByRole('button', { name: 'Quiet ride' }));
+    const jump = within(await screen.findByRole('region', { name: 'Jump back in' }));
+    const editedRow = jump.getByRole('button', { name: classRowName('Edited ride') });
+    const quietRow = jump.getByRole('button', { name: classRowName('Quiet ride') });
+    expect(jump.getAllByRole('listitem')).toEqual([
+      editedRow.closest('li'),
+      quietRow.closest('li'),
+    ]);
+    fireEvent.click(quietRow);
     expect(await screen.findByRole('heading', { name: 'Quiet ride' })).toBeTruthy();
     expect(api.markClassOpened).toHaveBeenCalledWith(quiet.id);
     fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
     expect(await screen.findByRole('heading', { name: 'Your Classes' })).toBeTruthy();
-    expect(recentsTitles()).toEqual(['Quiet ride', 'Edited ride']);
+    const jumpAfter = within(screen.getByRole('region', { name: 'Jump back in' }));
+    expect(jumpAfter.getAllByRole('listitem')).toEqual([
+      jumpAfter.getByRole('button', { name: classRowName('Quiet ride') }).closest('li'),
+      jumpAfter.getByRole('button', { name: classRowName('Edited ride') }).closest('li'),
+    ]);
+  });
+
+  it('ignores a previous account’s delayed opened timestamp', async () => {
+    vi.mocked(api.listClassTracks).mockResolvedValue([]);
+    vi.mocked(api.getRunPayload).mockRejectedValue(new Error('no payload'));
+    const previous = makeClass('Old class');
+    const reused = { ...makeClass('Other account', 'owner', 'another'), id: previous.id };
+    const recent = { ...makeClass('Most recent', 'owner', 'another'), lastOpenedAt: 100 };
+    const write = deferred<Awaited<ReturnType<typeof api.markClassOpened>>>();
+    vi.mocked(api.markClassOpened).mockReturnValueOnce(write.promise);
+    vi.mocked(api.listClasses)
+      .mockResolvedValueOnce(page([previous]))
+      .mockResolvedValue(page([reused, recent]));
+    const view = renderDashboard();
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('Old class') }));
+    await screen.findByRole('heading', { name: 'Old class' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Back to Classes' }));
+    await screen.findByRole('heading', { name: 'Your Classes' });
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+    view.rerender(<Dashboard userId="another" userName="Other" />);
+    await screen.findByRole('button', { name: classRowName('Other account') });
+    await act(async () => write.resolve({ ...previous, lastOpenedAt: 200 }));
+    const jump = within(screen.getByRole('region', { name: 'Jump back in' }));
+    expect(jump.getAllByRole('listitem')[0]).toBe(
+      jump.getByRole('button', { name: classRowName('Most recent') }).closest('li'),
+    );
+  });
+
+  it('keeps the current account’s list request after a previous account deletes', async () => {
+    const previous = makeClass('Previous ride');
+    const current = makeClass('Current ride', 'owner', 'another');
+    const deletion = deferred<void>();
+    const loading = deferred<ClassListPage>();
+    vi.mocked(api.deleteClass).mockReturnValueOnce(deletion.promise);
+    vi.mocked(api.listClasses)
+      .mockResolvedValueOnce(page([previous]))
+      .mockReturnValueOnce(loading.promise)
+      .mockResolvedValue(page([current]));
+
+    const view = renderDashboard();
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions — Previous ride' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete — Previous ride' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete class' }));
+    await waitFor(() => expect(api.deleteClass).toHaveBeenCalledWith(previous.id));
+    view.rerender(<Dashboard userId="another" userName="Other" />);
+    await waitFor(() => expect(api.listClasses).toHaveBeenCalledTimes(2));
+
+    await act(async () => deletion.resolve());
+    await act(async () => loading.resolve(page([current])));
+
+    expect(screen.getByRole('button', { name: classRowName('Current ride') })).toBeTruthy();
+    expect(api.listClasses).toHaveBeenCalledTimes(2);
   });
 
   it('gives copper to one Live queue card only, the one leading the queue (RF-135)', async () => {
@@ -1755,12 +1889,11 @@ describe('Dashboard class library states', () => {
     await waitFor(() => expect(api.markClassOpened).toHaveBeenCalledWith(alpha.id));
     fireEvent.click(await screen.findByRole('button', { name: 'Exit' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Classes' }));
-    const recents = await screen.findByRole('region', { name: 'Recents' });
-    const titles = within(recents)
-      .getAllByRole('button')
-      .map((button) => button.getAttribute('aria-label'))
-      .filter((name) => name === 'Alpha ride' || name === 'Beta ride');
-    expect(titles).toEqual(['Alpha ride', 'Beta ride']);
+    const jump = within(await screen.findByRole('region', { name: 'Jump back in' }));
+    expect(jump.getAllByRole('listitem')).toEqual([
+      jump.getByRole('button', { name: classRowName('Alpha ride') }).closest('li'),
+      jump.getByRole('button', { name: classRowName('Beta ride') }).closest('li'),
+    ]);
   });
 
   it('surfaces classes with tracks from the Live destination and runs a ready one', async () => {
@@ -1805,7 +1938,7 @@ describe('Dashboard class library states', () => {
     await waitFor(() => expect(api.getRunPayload).toHaveBeenCalledWith(ready.id));
   });
 
-  it('removes a deleted class from Recents and the Live list', async () => {
+  it('removes a deleted class from Jump back in and the Live list', async () => {
     const morning = {
       ...makeClass('Morning Climb', 'owner', 'me'),
       trackCount: 2,
@@ -1824,9 +1957,9 @@ describe('Dashboard class library states', () => {
 
     renderDashboard();
 
-    const recents = await screen.findByRole('region', { name: 'Recents' });
-    expect(within(recents).getByRole('button', { name: 'Morning Climb' })).toBeTruthy();
-    expect(within(recents).getByRole('button', { name: 'Evening Ride' })).toBeTruthy();
+    const jump = await screen.findByRole('region', { name: 'Jump back in' });
+    expect(within(jump).getByRole('button', { name: classRowName('Morning Climb') })).toBeTruthy();
+    expect(within(jump).getByRole('button', { name: classRowName('Evening Ride') })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Live' }));
     expect(await screen.findByRole('heading', { name: 'Morning Climb' })).toBeTruthy();
@@ -1848,11 +1981,15 @@ describe('Dashboard class library states', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete class' }));
     await waitFor(() => expect(api.deleteClass).toHaveBeenCalledWith(morning.id));
 
-    const recentsAfter = await screen.findByRole('region', { name: 'Recents' });
+    const jumpAfter = await screen.findByRole('region', { name: 'Jump back in' });
     await waitFor(() =>
-      expect(within(recentsAfter).queryByRole('button', { name: 'Morning Climb' })).toBeNull(),
+      expect(
+        within(jumpAfter).queryByRole('button', { name: classRowName('Morning Climb') }),
+      ).toBeNull(),
     );
-    expect(within(recentsAfter).getByRole('button', { name: 'Evening Ride' })).toBeTruthy();
+    expect(
+      within(jumpAfter).getByRole('button', { name: classRowName('Evening Ride') }),
+    ).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Live' }));
     await waitFor(() =>
@@ -2172,7 +2309,7 @@ describe('Dashboard class library states', () => {
 
     crash.planBlocks = false;
     fireEvent.click(back);
-    expect(await screen.findByRole('button', { name: 'Crashing ride' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: classRowName('Crashing ride') })).toBeTruthy();
     expect(screen.queryByText('This page lost the beat.')).toBeNull();
     consoleError.mockRestore();
   });
@@ -3135,15 +3272,54 @@ describe('Dashboard Account status ledger', () => {
 });
 
 describe('Dashboard onboarding video', () => {
-  it('opens the guided tutorial after first signup and dismisses it once', async () => {
+  it('lets the Create dialog release focus before showing a delayed signup tutorial', async () => {
+    const chunk = deferred<void>();
+    const requested = deferred<void>();
+    const loaded = deferred<void>();
+    onboardingChunk.gate = chunk.promise;
+    onboardingChunk.requested = () => requested.resolve();
+    onboardingChunk.loaded = () => loaded.resolve();
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    markOnboardingVideoPending();
+    renderDashboard();
+    await requested.promise;
+    fireEvent.click(await screen.findByRole('button', { name: 'Cycle Blocks for a ride.' }));
+    const title = await screen.findByRole('textbox', { name: 'Class title' });
+    const creator = screen.getByRole('dialog', { name: 'Create a class' });
+    expect(document.activeElement).toBe(title);
+    await act(async () => {
+      chunk.resolve();
+      await loaded.promise;
+    });
+    onboardingChunk.gate = undefined;
+    onboardingChunk.requested = undefined;
+    onboardingChunk.loaded = undefined;
+    expect(screen.getAllByRole('dialog')).toEqual([creator]);
+    expect(document.activeElement).toBe(title);
+
+    fireEvent.click(within(creator).getByRole('button', { name: 'Close create class dialog' }));
+    const tutorial = await screen.findByRole('dialog', {
+      name: 'New instructor four-count tutorial',
+    });
+    const skip = within(tutorial).getByRole('button', { name: 'Skip tutorial' });
+    expect(document.activeElement).toBe(skip);
+    fireEvent.click(skip);
+    await waitFor(() => expect(tutorial.isConnected).toBe(false));
+  });
+
+  it('opens and focuses the signup tutorial through early navigation and dismisses it once', async () => {
     vi.mocked(api.listClasses).mockResolvedValue(page([]));
     markOnboardingVideoPending();
 
     renderDashboard();
+    fireEvent.click(screen.getByRole('button', { name: 'Music' }));
 
     const dialog = await screen.findByRole('dialog', {
       name: 'New instructor four-count tutorial',
     });
+    expect(document.activeElement).toBe(
+      within(dialog).getByRole('button', { name: 'Skip tutorial' }),
+    );
     expect(within(dialog).getByText('Build your first class in four counts')).toBeTruthy();
     expect(within(dialog).getByText('3 · Score')).toBeTruthy();
     expect(within(dialog).queryByText(/Teams/i)).toBeNull();
@@ -3157,9 +3333,8 @@ describe('Dashboard onboarding video', () => {
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Start building' }));
 
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog', { name: 'New instructor tutorial video' })).toBeNull(),
-    );
+    await waitFor(() => expect(dialog.isConnected).toBe(false));
+    expect(await screen.findByRole('heading', { name: 'Your library' })).toBeTruthy();
     expect(hasDismissedOnboardingVideo()).toBe(true);
   });
 
@@ -3200,7 +3375,7 @@ describe('Dashboard class detail', () => {
     vi.mocked(api.listConnections).mockResolvedValue([]);
 
     renderDashboard();
-    fireEvent.click(await screen.findByRole('button', { name: /^Sunset climb$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('Sunset climb') }));
 
     const header = await screen.findByRole('region', { name: 'Class builder' });
     expect(within(header).getByRole('heading', { name: 'Sunset climb' })).toBeTruthy();
@@ -3259,7 +3434,7 @@ describe('Dashboard class detail', () => {
       vi.mocked(api.importClassTracks).mockReturnValueOnce(commit.promise);
 
       const oldDashboard = renderDashboard();
-      fireEvent.click(await screen.findByRole('button', { name: /^Reopened playlist Builder$/ }));
+      await openClassFromClasses(ride.title);
       fireEvent.click(await screen.findByRole('button', { name: /^Add a playlist$/ }));
       const input = await screen.findByLabelText('Playlist URL');
       fireEvent.change(input, {
@@ -3301,7 +3476,7 @@ describe('Dashboard class detail', () => {
 
     renderDashboard();
     // Select the slow class, then immediately switch to the fast one.
-    fireEvent.click(await screen.findByRole('button', { name: /^First ride$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('First ride') }));
     await openClassFromClasses('Second ride');
 
     expect(await screen.findByRole('heading', { name: 'Second ride' })).toBeTruthy();
@@ -3358,11 +3533,8 @@ describe('Dashboard class detail', () => {
 
     renderDashboard();
     // Initially the home row shows 0 tracks (the list response's aggregate).
-    // Jump back in repeats the same row, so the meta is on both surfaces.
-    expect(await screen.findByRole('button', { name: 'Stale card' })).toBeTruthy();
-    expect(screen.getAllByText(/0 tracks/).length).toBeGreaterThan(0);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Stale card' }));
+    const row = await screen.findByRole('button', { name: 'Stale card Cycle · 0 tracks · 0:00' });
+    fireEvent.click(row);
 
     // The builder header shows the loaded shape. Back on Classes, the row keeps
     // those aggregates without a builder class list.
@@ -3370,8 +3542,391 @@ describe('Dashboard class detail', () => {
     expect(screen.getByText('2 tracks')).toBeTruthy();
     expect(screen.getByText('7:00 total')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
-    expect((await screen.findAllByText('Cycle · 2 tracks · 7:00')).length).toBeGreaterThan(0);
+    expect(
+      await screen.findByRole('button', { name: 'Stale card Cycle · 2 tracks · 7:00' }),
+    ).toBeTruthy();
     expect(screen.queryByRole('navigation', { name: 'Class chooser' })).toBeNull();
+  });
+
+  const pendingCardCases = [
+    'page before save',
+    'page after save',
+    'save after exit',
+    'reopen and exit',
+    'active partial reopen',
+    'active partial reopen after deletion',
+    'newer accepted page',
+    'failed run payload',
+  ] as const;
+  it.each(pendingCardCases)(
+    'keeps a saved track when Builder closes with %s',
+    async (sequence: (typeof pendingCardCases)[number]) => {
+      const source = makeClass('Original ride');
+      const copy = { ...makeClass('Copy of Original ride'), lastOpenedAt: 5_000, tags: ['warmup'] };
+      const fresh = { ...copy, trackCount: 1, totalDurationMs: 180_000 };
+      const first = deferred<ClassListPage>();
+      const stale = deferred<ClassListPage>();
+      const detail = deferred<ClassTrack[]>();
+      const track = { ...makeClassTrack('added-track', 0), classId: copy.id };
+      const save = deferred<ClassTrack>();
+      const run = deferred<RunPayload>();
+      const payload = liveRunPayload([{ classTrackId: track.id, durationMs: 180_000 }]);
+      payload.class.totalDurationMs = 180_000;
+      vi.mocked(api.copyClass).mockResolvedValue(copy);
+      vi.mocked(api.markClassOpened).mockResolvedValue(copy);
+      vi.mocked(api.addTrack).mockReturnValueOnce(save.promise);
+      vi.mocked(api.listClassTracks).mockResolvedValueOnce([]).mockReturnValueOnce(detail.promise);
+      vi.mocked(api.getRunPayload)
+        .mockRejectedValueOnce(new Error('no payload'))
+        .mockReturnValueOnce(run.promise);
+      vi.mocked(api.listClasses)
+        .mockResolvedValueOnce(page([source]))
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(stale.promise)
+        .mockResolvedValue(page([source, fresh]));
+      renderDashboard();
+
+      fireEvent.click(await screen.findByRole('button', { name: 'More actions — Original ride' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Duplicate — Original ride' }));
+      await screen.findByRole('heading', { name: copy.title });
+      await act(async () => first.resolve(page([source, copy])));
+      await waitFor(() => expect(api.listClasses).toHaveBeenCalledTimes(3));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Manual track' }));
+      fireEvent.change(await screen.findByLabelText('Track title'), {
+        target: { value: 'New song' },
+      });
+      fireEvent.change(screen.getByLabelText('Track artist'), { target: { value: 'Instructor' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add track' }));
+      await waitFor(() => expect(api.addTrack).toHaveBeenCalledTimes(1));
+      if (sequence !== 'page after save')
+        await act(async () => stale.resolve(page([source, copy])));
+      const back = screen.getByRole('button', { name: 'Back to Classes' });
+      if (sequence === 'save after exit') fireEvent.click(back);
+      await act(async () => save.resolve(track));
+      await waitFor(() => expect(api.listClassTracks).toHaveBeenCalledTimes(2));
+      if (sequence !== 'save after exit') fireEvent.click(back);
+      if (sequence === 'page after save')
+        await act(async () => stale.resolve(page([source, copy])));
+      if (sequence === 'reopen and exit') {
+        const reopened = deferred<ClassTrack[]>();
+        vi.mocked(api.listClassTracks).mockReturnValueOnce(reopened.promise);
+        vi.mocked(api.getRunPayload).mockRejectedValueOnce(new Error('no payload'));
+        await openClassFromClasses(copy.title);
+        await waitFor(() => expect(api.listClassTracks).toHaveBeenCalledTimes(3));
+        fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+        await act(async () => reopened.resolve([]));
+      }
+      if (
+        sequence === 'active partial reopen' ||
+        sequence === 'active partial reopen after deletion'
+      ) {
+        const deleted = sequence === 'active partial reopen after deletion';
+        if (deleted) vi.mocked(api.listClasses).mockResolvedValueOnce(page([source, copy]));
+        vi.mocked(api.listClassTracks).mockResolvedValueOnce(deleted ? [] : [track]);
+        vi.mocked(api.getRunPayload).mockRejectedValueOnce(new Error('Run payload unavailable'));
+        await openClassFromClasses(copy.title);
+        await screen.findByRole('heading', { name: copy.title });
+        await act(async () => {});
+        fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+        await screen.findByRole('button', {
+          name: copy.title + (deleted ? ' Cycle · 0 tracks · 0:00' : ' Cycle · 1 track · 3:00'),
+        });
+      }
+      if (sequence === 'newer accepted page') {
+        vi.mocked(api.listClasses).mockResolvedValueOnce(
+          page([{ ...fresh, trackCount: 2, totalDurationMs: 360_000 }]),
+        );
+        fireEvent.click(screen.getByRole('button', { name: '#warmup' }));
+        await screen.findByRole('button', { name: copy.title + ' Cycle · 2 tracks · 6:00' });
+      }
+
+      const name =
+        copy.title +
+        (sequence === 'newer accepted page'
+          ? ' Cycle · 2 tracks · 6:00'
+          : sequence === 'active partial reopen after deletion'
+            ? ' Cycle · 0 tracks · 0:00'
+            : ' Cycle · 1 track · 3:00');
+      if (sequence === 'page after save')
+        expect(await screen.findByRole('button', { name })).toBeTruthy();
+      await act(async () => {
+        detail.resolve(sequence === 'active partial reopen after deletion' ? [] : [track]);
+        if (sequence === 'failed run payload') run.reject(new Error('Run payload unavailable'));
+        else run.resolve(payload);
+      });
+      expect(await screen.findByRole('button', { name })).toBeTruthy();
+      if (sequence === 'active partial reopen after deletion')
+        expect(api.listClasses).toHaveBeenCalledTimes(4);
+    },
+  );
+
+  it('keeps the newer Classes card after an earlier read of the same class returns', async () => {
+    const ride = makeClass('Reopened ride');
+    const older = deferred<ClassTrack[]>();
+    const track = { ...makeClassTrack('first-song', 0), classId: ride.id };
+    const payload = liveRunPayload([{ classTrackId: track.id, durationMs: 180_000 }]);
+    payload.class.totalDurationMs = 180_000;
+    vi.mocked(api.listClasses).mockResolvedValue(page([ride]));
+    vi.mocked(api.markClassOpened).mockResolvedValue(ride);
+    vi.mocked(api.listClassTracks).mockReturnValueOnce(older.promise).mockResolvedValue([track]);
+    vi.mocked(api.getRunPayload)
+      .mockRejectedValueOnce(new Error('no payload'))
+      .mockResolvedValue(payload);
+    renderDashboard();
+
+    await openClassFromClasses(ride.title);
+    await waitFor(() => expect(api.listClassTracks).toHaveBeenCalledTimes(1));
+    await openClassFromClasses(ride.title);
+    await screen.findByText('3:00 total');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+    await act(async () => older.resolve([]));
+    expect(
+      screen.getByRole('button', { name: ride.title + ' Cycle · 1 track · 3:00' }),
+    ).toBeTruthy();
+  });
+
+  it('repairs a complete card when a later partial reopen observes an independent deletion', async () => {
+    const ride = makeClass('Ride with a deleted song');
+    const track = { ...makeClassTrack('deleted-song', 0), classId: ride.id };
+    const payload = liveRunPayload([{ classTrackId: track.id, durationMs: 180_000 }]);
+    payload.class.totalDurationMs = 180_000;
+    vi.mocked(api.listClasses).mockResolvedValue(page([ride]));
+    vi.mocked(api.markClassOpened).mockResolvedValue(ride);
+    vi.mocked(api.listClassTracks).mockResolvedValueOnce([track]).mockResolvedValueOnce([]);
+    vi.mocked(api.getRunPayload)
+      .mockResolvedValueOnce(payload)
+      .mockRejectedValueOnce(new Error('Run payload unavailable'));
+    renderDashboard();
+
+    await openClassFromClasses(ride.title);
+    await screen.findByText('3:00 total');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+    expect(
+      await screen.findByRole('button', { name: ride.title + ' Cycle · 1 track · 3:00' }),
+    ).toBeTruthy();
+    await openClassFromClasses(ride.title);
+    await waitFor(() => expect(api.listClasses).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+    expect(
+      await screen.findByRole('button', { name: ride.title + ' Cycle · 0 tracks · 0:00' }),
+    ).toBeTruthy();
+  });
+
+  it('updates a seen Classes card after a pending append and Builder close', async () => {
+    const copy = makeClass('Empty duplicate');
+    const older = makeClass('Older ride');
+    const stale = deferred<ClassListPage>();
+    const save = deferred<ClassTrack>();
+    const detail = deferred<ClassTrack[]>();
+    const refreshed = deferred<RunPayload>();
+    const track = { ...makeClassTrack('first-song', 0), classId: copy.id };
+    const payload = liveRunPayload([{ classTrackId: track.id, durationMs: 180_000 }]);
+    payload.class.totalDurationMs = 180_000;
+    vi.mocked(api.markClassOpened).mockResolvedValue(copy);
+    vi.mocked(api.addTrack).mockReturnValueOnce(save.promise);
+    vi.mocked(api.listClassTracks).mockResolvedValueOnce([]).mockReturnValueOnce(detail.promise);
+    vi.mocked(api.getRunPayload)
+      .mockRejectedValueOnce(new Error('no payload'))
+      .mockReturnValueOnce(refreshed.promise);
+    vi.mocked(api.listClasses)
+      .mockResolvedValueOnce({ items: [copy], nextCursor: 'older' })
+      .mockReturnValueOnce(stale.promise)
+      .mockResolvedValue(page([older]));
+    renderDashboard();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more classes' }));
+    await openClassFromClasses(copy.title);
+    await screen.findByRole('heading', { name: copy.title });
+    fireEvent.click(screen.getByRole('button', { name: 'Manual track' }));
+    fireEvent.change(await screen.findByLabelText('Track title'), {
+      target: { value: 'New song' },
+    });
+    fireEvent.change(screen.getByLabelText('Track artist'), { target: { value: 'Instructor' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add track' }));
+    await waitFor(() => expect(api.addTrack).toHaveBeenCalledTimes(1));
+    await act(async () => save.resolve(track));
+    await waitFor(() => expect(api.listClassTracks).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+    await act(async () => stale.resolve(page([older])));
+    await screen.findByRole('button', { name: classRowName(older.title) });
+    expect(
+      screen.getByRole('button', { name: copy.title + ' Cycle · 0 tracks · 0:00' }),
+    ).toBeTruthy();
+    await act(async () => {
+      detail.resolve([track]);
+      refreshed.resolve(payload);
+    });
+    expect(
+      screen.getByRole('button', { name: copy.title + ' Cycle · 1 track · 3:00' }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Class builder' })).toBeNull();
+  });
+
+  const renameCases = [
+    'newer server version',
+    'tied server version',
+    'newer rename fails',
+    'newer accepted page',
+    'Rehearsal opened between acknowledgments',
+  ] as const;
+  it.each(renameCases)(
+    'orders rename acknowledgments across a reopen when %s',
+    async (scenario: (typeof renameCases)[number]) => {
+      const ride = { ...makeClass('Original name'), updatedAt: 1, tags: ['warmup'] };
+      const first = deferred<Class>();
+      const second = deferred<Class>();
+      vi.mocked(api.listClasses).mockResolvedValue(page([ride]));
+      vi.mocked(api.listClassTracks).mockResolvedValue([]);
+      vi.mocked(api.getRunPayload).mockRejectedValue(new Error('no payload'));
+      vi.mocked(api.markClassOpened).mockResolvedValue(ride);
+      vi.mocked(api.updateClass)
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(second.promise);
+      renderDashboard();
+      async function rename(name: string) {
+        await screen.findByRole('heading', { name: ride.title });
+        fireEvent.click(screen.getByText('Class details'));
+        fireEvent.click(screen.getByRole('button', { name: 'Rename class' }));
+        fireEvent.change(screen.getByLabelText('Class name'), { target: { value: name } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      }
+
+      await openClassFromClasses(ride.title);
+      await rename('First name');
+      fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+      await openClassFromClasses(ride.title);
+      await rename('Second name');
+
+      const saved = { ...ride, title: 'Second name', updatedAt: 30 };
+      if (scenario === 'newer accepted page') {
+        fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+        vi.mocked(api.listClasses).mockResolvedValueOnce(page([saved]));
+        fireEvent.click(screen.getByRole('button', { name: '#warmup' }));
+        await openClassFromClasses(saved.title);
+        await screen.findByRole('heading', { name: saved.title });
+      } else if (scenario === 'Rehearsal opened between acknowledgments') {
+        const rehearsal = liveRunPayload([]);
+        rehearsal.class = { ...rehearsal.class, id: ride.id, title: ride.title };
+        rehearsal.sections = [];
+        vi.mocked(api.getClassShelfPayload).mockResolvedValueOnce(rehearsal);
+        vi.mocked(api.getRunPayload).mockResolvedValue(rehearsal);
+        fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+        fireEvent.click(screen.getByRole('button', { name: 'More actions — Original name' }));
+        const preview = await screen.findByRole('button', {
+          name: 'Rehearsal view — Original name',
+        });
+        await waitFor(() => expect(preview.getAttribute('aria-disabled')).toBe('false'));
+        fireEvent.click(preview);
+        await screen.findByRole('button', { name: 'Open in Builder' });
+        await act(async () => second.resolve(saved));
+        fireEvent.click(screen.getByRole('button', { name: 'Open in Builder' }));
+        await screen.findByRole('heading', { name: saved.title });
+      } else if (scenario === 'newer rename fails') {
+        await act(async () => second.reject(new Error('Save rejected')));
+      } else {
+        await act(async () => second.resolve(saved));
+        await screen.findByRole('heading', { name: 'Second name' });
+      }
+      await act(async () =>
+        first.resolve({
+          ...ride,
+          title: 'First name',
+          updatedAt: scenario === 'tied server version' ? 30 : 20,
+        }),
+      );
+      const expected = scenario === 'newer rename fails' ? 'First name' : 'Second name';
+      expect(screen.getByRole('heading', { name: expected })).toBeTruthy();
+      if (scenario === 'newer accepted page') await act(async () => second.resolve(saved));
+      fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+      expect(screen.getByRole('button', { name: classRowName(expected) })).toBeTruthy();
+    },
+  );
+
+  it.each(['older class read', 'newer class read'])(
+    'reconciles Builder and Classes when Forward gets an %s',
+    async (ordering: string) => {
+      const ride = { ...makeClass('Original title'), updatedAt: 1 };
+      const rename = deferred<Class>();
+      const historyRead = deferred<Awaited<ReturnType<typeof api.getClass>>>();
+      const first = { ...ride, title: 'First saved title', updatedAt: 2 };
+      const newest = { ...ride, title: 'Latest saved title', updatedAt: 3 };
+      vi.mocked(api.listClasses).mockResolvedValue(page([ride]));
+      vi.mocked(api.listClassTracks).mockResolvedValue([]);
+      vi.mocked(api.markClassOpened).mockResolvedValue(ride);
+      vi.mocked(api.getRunPayload).mockRejectedValue(new Error('no payload'));
+      vi.mocked(api.updateClass).mockReturnValueOnce(rename.promise);
+      vi.mocked(api.getClass).mockReturnValueOnce(historyRead.promise);
+      renderDashboard();
+
+      await openClassFromClasses(ride.title);
+      fireEvent.click(await screen.findByText('Class details'));
+      fireEvent.click(screen.getByRole('button', { name: 'Rename class' }));
+      fireEvent.change(screen.getByLabelText('Class name'), { target: { value: first.title } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(api.updateClass).toHaveBeenCalledOnce());
+      // Simulate a Builder history entry with no Classes parent. App Back
+      // writes Classes synchronously, then the visitor's Forward is a popstate.
+      window.history.replaceState(null, '', window.location.pathname);
+      fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+      await waitFor(() => expect(window.location.pathname).toBe('/'));
+      act(() => {
+        window.history.replaceState(null, '', `/classes/${ride.id}`);
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      });
+      await waitFor(() => expect(api.getClass).toHaveBeenCalledWith(ride.id));
+      if (ordering === 'older class read') {
+        await act(async () => rename.resolve(first));
+        await act(async () => historyRead.resolve(ride));
+      } else {
+        await act(async () => historyRead.resolve(newest));
+        await screen.findByRole('heading', { name: newest.title });
+        await act(async () => rename.resolve(first));
+      }
+      const expected = ordering === 'older class read' ? first : newest;
+      expect(await screen.findByRole('heading', { name: expected.title })).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+      expect(
+        await screen.findByRole('button', { name: classRowName(expected.title) }),
+      ).toBeTruthy();
+      await openClassFromClasses(expected.title);
+      expect(await screen.findByRole('heading', { name: expected.title })).toBeTruthy();
+    },
+  );
+
+  it('keeps a saved rename when an earlier tag write returns after reopening', async () => {
+    const ride = makeClass('Original name');
+    const tagWrite = deferred<Awaited<ReturnType<typeof api.addClassTag>>>();
+    vi.mocked(api.listClasses).mockResolvedValue(page([ride]));
+    vi.mocked(api.listClassTracks).mockResolvedValue([]);
+    vi.mocked(api.getRunPayload).mockRejectedValue(new Error('no payload'));
+    vi.mocked(api.markClassOpened).mockResolvedValue(ride);
+    vi.mocked(api.addClassTag).mockReturnValueOnce(tagWrite.promise);
+    vi.mocked(api.updateClass).mockResolvedValue({ ...ride, title: 'Saved name' });
+    renderDashboard();
+
+    await openClassFromClasses(ride.title);
+    await screen.findByRole('heading', { name: ride.title });
+    fireEvent.click(screen.getByText('Class details'));
+    const input = screen.getByLabelText('Add tag');
+    fireEvent.change(input, { target: { value: 'sprint' } });
+    fireEvent.submit(input.closest('form')!);
+    await waitFor(() => expect(api.addClassTag).toHaveBeenCalledWith(ride.id, 'sprint'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+    await openClassFromClasses(ride.title);
+    await screen.findByRole('heading', { name: ride.title });
+    fireEvent.click(screen.getByText('Class details'));
+    fireEvent.click(screen.getByRole('button', { name: 'Rename class' }));
+    fireEvent.change(screen.getByLabelText('Class name'), { target: { value: 'Saved name' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByRole('heading', { name: 'Saved name' });
+    await act(async () => tagWrite.resolve({ success: true, tag: 'sprint' }));
+
+    expect(screen.getByRole('heading', { name: 'Saved name' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Remove tag sprint' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+    expect(screen.getByRole('button', { name: classRowName('Saved name') })).toBeTruthy();
   });
 
   it('submits manually added track durations as parsed minutes and seconds', async () => {
@@ -3920,7 +4475,7 @@ describe('Dashboard track focus management', () => {
     vi.mocked(api.listClasses).mockResolvedValue(page([first, second]));
 
     renderDashboard();
-    fireEvent.click(await screen.findByRole('button', { name: /^Saturday Heat$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('Saturday Heat') }));
 
     const header = await screen.findByRole('region', { name: 'Class builder' });
     expect(within(header).getByRole('heading', { name: 'Saturday Heat' })).toBeTruthy();
@@ -3931,8 +4486,8 @@ describe('Dashboard track focus management', () => {
     fireEvent.click(within(header).getByRole('button', { name: 'Back to Classes' }));
     expect(await screen.findByRole('heading', { name: 'Your Classes' })).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Class builder' })).toBeNull();
-    expect(screen.getByRole('button', { name: /^Saturday Heat$/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /^Sunrise Source$/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: classRowName('Saturday Heat') })).toBeTruthy();
+    expect(screen.getByRole('button', { name: classRowName('Sunrise Source') })).toBeTruthy();
   });
 
   it('keeps the selected track and draft stable through an optimistic reorder refresh', async () => {
@@ -5109,7 +5664,7 @@ describe('Dashboard plan-first next step', () => {
     HTMLElement.prototype.scrollIntoView = scrollIntoView;
 
     renderDashboard();
-    fireEvent.click(await screen.findByRole('button', { name: /^Plan ride$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('Plan ride') }));
     await screen.findByRole('heading', { name: 'Plan ride' });
 
     const choose = await screen.findByRole('button', {
@@ -5152,7 +5707,7 @@ describe('Dashboard plan-first next step', () => {
     HTMLElement.prototype.scrollIntoView = vi.fn();
 
     renderDashboard();
-    fireEvent.click(await screen.findByRole('button', { name: /^Plan ride$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('Plan ride') }));
     const header = await screen.findByRole('region', { name: 'Class builder' });
     const open = within(header).getByRole('button', { name: 'Add a playlist' });
     expect(screen.getAllByRole('button', { name: 'Add a playlist' })).toHaveLength(1);
@@ -5181,7 +5736,7 @@ describe('Dashboard plan-first next step', () => {
     vi.mocked(api.listConnections).mockResolvedValue([]);
 
     renderDashboard();
-    fireEvent.click(await screen.findByRole('button', { name: /^Imported ride$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('Imported ride') }));
     await screen.findByRole('heading', { name: 'Imported ride' });
     const header = await screen.findByRole('region', { name: 'Class builder' });
     const playlist = await within(header).findByRole('button', { name: 'Add a playlist' });
@@ -5218,7 +5773,7 @@ describe('Dashboard plan-first next step', () => {
     vi.mocked(api.listConnections).mockResolvedValue([]);
 
     renderDashboard();
-    fireEvent.click(await screen.findByRole('button', { name: /^Recipe ride$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('Recipe ride') }));
     await screen.findByRole('heading', { name: 'Recipe ride' });
     const header = await screen.findByRole('region', { name: 'Class builder' });
     const playlist = within(header).getByRole('button', { name: 'Add a playlist' });
@@ -5240,7 +5795,7 @@ describe('Dashboard plan-first next step', () => {
     vi.mocked(api.listClassPlanBlocks).mockResolvedValue([firstBlock]);
 
     renderDashboard();
-    fireEvent.click(await screen.findByRole('button', { name: /^View ride$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('View ride') }));
     await screen.findByRole('heading', { name: 'View ride' });
     expect(screen.queryByRole('button', { name: 'Add a playlist' })).toBeNull();
     expect(screen.queryByText(/Adds after your current/)).toBeNull();
@@ -5261,7 +5816,7 @@ describe('Dashboard plan-first next step', () => {
     HTMLElement.prototype.scrollIntoView = vi.fn();
 
     renderDashboard();
-    fireEvent.click(await screen.findByRole('button', { name: /^Plan ride$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('Plan ride') }));
     fireEvent.click(
       await screen.findByRole('button', { name: 'Choose music for Block 1 · Arrive' }),
     );
@@ -5298,7 +5853,7 @@ describe('Dashboard plan-first next step', () => {
     vi.mocked(api.listConnections).mockResolvedValue([]);
 
     renderDashboard();
-    fireEvent.click(await screen.findByRole('button', { name: 'Over-time ride' }));
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('Over-time ride') }));
     await screen.findByText('Block 1 is 3:00 over');
     const run = screen.getByRole('button', { name: /run live/i });
     expect(run).toHaveProperty('disabled', false);
@@ -5340,7 +5895,7 @@ describe('Dashboard plan-first next step', () => {
     HTMLElement.prototype.scrollIntoView = scrollIntoView;
 
     renderDashboard();
-    fireEvent.click(await screen.findByRole('button', { name: /^Mid-build ride$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('Mid-build ride') }));
     await screen.findByRole('heading', { name: 'Mid-build ride' });
     expect((await screen.findAllByText('Block 2 still needs music')).length).toBeGreaterThanOrEqual(
       1,
@@ -6284,6 +6839,27 @@ describe('Music Songs paging and search (RF-132)', () => {
 });
 
 describe('Dashboard URLs (RF-129)', () => {
+  it('keeps a new account’s route when the prior Live preflight fails after unmount', async () => {
+    const ride = makeClass('Previous ride');
+    const preflight = deferred<RunPayload>();
+    window.history.replaceState(null, '', `/classes/${ride.id}/live`);
+    vi.mocked(api.getClass).mockResolvedValue(ride);
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listClassTracks).mockResolvedValue([]);
+    vi.mocked(api.getRunPayload)
+      .mockRejectedValueOnce(new Error('First payload unavailable'))
+      .mockReturnValueOnce(preflight.promise);
+    const old = renderDashboard();
+    await waitFor(() => expect(api.getRunPayload).toHaveBeenCalledTimes(2));
+    old.unmount();
+    window.history.replaceState(null, '', '/music');
+    render(<Dashboard userId="another" userName="Other" />);
+    await screen.findByRole('heading', { name: 'Your library' });
+    await act(async () => preflight.reject(new Error('Old preflight unavailable')));
+    expect(window.location.pathname).toBe('/music');
+    expect(screen.getByRole('heading', { name: 'Your library' })).toBeTruthy();
+  });
+
   const ME = {
     id: 'me',
     name: 'Tester',
@@ -6378,7 +6954,7 @@ describe('Dashboard URLs (RF-129)', () => {
     expect(await screen.findByText("This class isn't available.")).toBeTruthy();
     expect(window.location.pathname).toBe(deadPath);
     fireEvent.click(screen.getByRole('button', { name: 'Go to Classes' }));
-    expect(await screen.findByRole('button', { name: /^Sunset climb$/ })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: classRowName('Sunset climb') })).toBeTruthy();
     expect(window.location.pathname).toBe('/');
   });
 
@@ -6403,7 +6979,7 @@ describe('Dashboard URLs (RF-129)', () => {
     stubClass(ride);
     vi.mocked(api.getRunPayload).mockRejectedValue(new Error('no payload'));
     renderDashboard();
-    fireEvent.click(await screen.findByRole('button', { name: /^Sunset climb$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('Sunset climb') }));
     await screen.findByRole('heading', { name: 'Sunset climb' });
     expect(window.location.pathname).toBe(`/classes/${ride.id}`);
 
@@ -6425,7 +7001,7 @@ describe('Dashboard URLs (RF-129)', () => {
     stubClass(ride);
     vi.mocked(api.getRunPayload).mockRejectedValue(new Error('no payload'));
     renderDashboard();
-    fireEvent.click(await screen.findByRole('button', { name: /^Sunset climb$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('Sunset climb') }));
     await screen.findByRole('heading', { name: 'Sunset climb' });
     await waitFor(() => expect(api.listClassTracks).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByRole('button', { name: 'Account' }));

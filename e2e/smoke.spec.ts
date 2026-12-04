@@ -271,27 +271,14 @@ async function checkPhoneField(page: Page, field: Locator, surface: string) {
   }
 }
 
-// Violations that are tracked but not fixed yet, by page. An entry that stops firing fails the
-// smoke too, so the list can only shrink.
-const KNOWN_AXE: Record<string, string[]> = {
-  // WCAG 2.5.3 Label in Name: the class row, Jump back in card, and template tile buttons set an
-  // aria-label that leaves out part of their visible text. axe 4.14 enables this rule by default.
-  Classes: ['label-content-name-mismatch'],
-};
-
 async function expectNoAxeViolations(page: Page, where: string) {
   const { violations } = await new AxeBuilder({ page }).withTags(WCAG_22_AA).analyze();
-  const known = KNOWN_AXE[where] ?? [];
-  const summary = violations
-    .filter((v) => !known.includes(v.id))
-    .map(
-      (v) =>
-        `${v.id} (${v.impact}): ${v.help} — ` +
-        v.nodes.map((n) => `${n.target.join(' ')} ${n.html.slice(0, 160)}`).join(', '),
-    );
+  const summary = violations.map(
+    (v) =>
+      `${v.id} (${v.impact}): ${v.help} — ` +
+      v.nodes.map((n) => `${n.target.join(' ')} ${n.html.slice(0, 160)}`).join(', '),
+  );
   expect(summary, `${where}: axe WCAG 2.2 AA violations`).toEqual([]);
-  const fixed = known.filter((id) => !violations.some((v) => v.id === id));
-  expect(fixed, `${where}: fixed, so remove from KNOWN_AXE`).toEqual([]);
 }
 
 async function checkPage(page: Page, where: string) {

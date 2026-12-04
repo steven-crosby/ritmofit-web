@@ -1,10 +1,27 @@
 import type { CreateClassMode } from './CreateClassDialog.js';
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  Component,
+  createRef,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+  type FocusEvent as ReactFocusEvent,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from 'react';
 import type { ClassListItem } from '@ritmofit/shared';
 import { getClassShelfPayload, listClassPlanBlocks, listClassTracks } from '../lib/api.js';
 import { deleteClassConfirmMessage } from '../lib/class-delete.js';
+import { observeViewportLayout } from '../lib/viewport-layout.js';
 import { errMessage } from '../lib/errors.js';
-import { Dialog } from './Dialog.js';
+import { DestructiveErrorIcon } from './DestructiveErrorIcon.js';
+import { DIALOG_FOCUS_FALLBACK_ATTR, Dialog } from './Dialog.js';
 import type { ClassDetailState } from '../lib/class-ordering.js';
 import { creationNextStep, type CreationPlanContext } from '../lib/creation-next-step.js';
 import { formatDuration, formatTemplateLabel } from '../lib/class-summary.js';
@@ -18,7 +35,7 @@ import {
   recentClasses,
   type LibraryTemplate,
 } from '../lib/library-shell.js';
-import { LoadingSkeleton, RecoveryState } from './SharedState.js';
+import { LoadingSkeleton, RecoveryState, RETRY_BUTTON_CLASS } from './SharedState.js';
 
 const DETAIL_CONCURRENCY = 2;
 
@@ -28,26 +45,7 @@ const DETAIL_CONCURRENCY = 2;
  */
 type DisciplineFilter = 'all' | 'cycle' | 'sculpt';
 
-export function ClassesHome({
-  classes,
-  status,
-  libraryError,
-  activeTag,
-  knownTags,
-  hasMore,
-  loadingMore,
-  onOpen,
-  onPreview,
-  onDuplicate,
-  onDelete,
-  onSelectTag,
-  onClearTag,
-  onRetry,
-  onLoadMore,
-  onStartClass,
-  onStartTemplate,
-  onImportPlaylist,
-}: {
+type ClassesHomeProps = {
   classes: ClassListItem[];
   status: ListStatus;
   libraryError: string | null;
@@ -55,6 +53,7 @@ export function ClassesHome({
   knownTags: string[];
   hasMore: boolean;
   loadingMore: boolean;
+  copyBusy?: boolean;
   onOpen: (cls: ClassListItem) => void;
   onPreview: (cls: ClassListItem) => void;
   onDuplicate: (cls: ClassListItem) => Promise<void>;
@@ -66,70 +65,100 @@ export function ClassesHome({
   onStartClass: (mode?: CreateClassMode) => void;
   onStartTemplate: (template: LibraryTemplate) => void;
   onImportPlaylist: () => void;
-}) {
-  const view = libraryView(status, classes.length);
+};
 
-  if (view === 'loading') {
+// React replaces the shelf, loading and recovery subtrees during library reads.
+// Capture focus before that DOM mutation: the user may have moved anywhere since
+// the request started. Only replace focus when this commit removed its owner.
+export class ClassesHome extends Component<ClassesHomeProps> {
+  private region = createRef<HTMLDivElement>();
+
+  getSnapshotBeforeUpdate() {
+    const active = document.activeElement;
+    return this.region.current?.contains(active) ? active : null;
+  }
+
+  componentDidUpdate(_prev: ClassesHomeProps, _state: unknown, focused: Element | null) {
+    if (focused && !focused.isConnected && document.activeElement === document.body) {
+      const replacement = document.getElementById(focused.id);
+      (
+        replacement ??
+        this.region.current?.querySelector<HTMLElement>(`[${DIALOG_FOCUS_FALLBACK_ATTR}]`)
+      )?.focus();
+    }
+  }
+
+  private library() {
+    const { classes, status, libraryError, onRetry, onStartClass } = this.props;
+    const view = libraryView(status, classes.length);
+
+    if (view === 'loading') {
+      return (
+        <div data-dialog-focus-fallback="" tabIndex={-1}>
+          <LoadingSkeleton label="Loading your classes" className="mx-auto w-full max-w-3xl" />
+        </div>
+      );
+    }
+
+    if (view === 'error') {
+      return (
+        <div className="mx-auto min-w-0 w-full max-w-3xl">
+          <RecoveryState
+            kind="unavailable"
+            role="alert"
+            statusLabel="Class library unavailable"
+            title="Your library is temporarily unavailable."
+            event={`Ritmo could not read the class list. Reference ${errorReference(
+              'CLS',
+              libraryError,
+            )}.`}
+            safety="Reading the list leaves saved classes unchanged."
+            primaryAction={
+              <button
+                type="button"
+                data-dialog-focus-fallback=""
+                onClick={onRetry}
+                className={RETRY_BUTTON_CLASS}
+              >
+                Try the library again
+              </button>
+            }
+            secondaryAction={
+              <button
+                type="button"
+                onClick={() => onStartClass()}
+                className="min-h-11 rounded-control border border-interactive/50 px-4 font-ui text-sm font-semibold text-interactive sm:rounded-pill"
+              >
+                Start a new draft
+              </button>
+            }
+          />
+        </div>
+      );
+    }
+
     return (
-      <LoadingSkeleton label="Loading your classes" rows={3} className="mx-auto w-full max-w-3xl" />
+      <>
+        {status === 'error' && (
+          <div className="mb-4 font-ui text-sm text-state-danger">
+            <p role="alert">{libraryError}</p>
+            <button type="button" className={RETRY_BUTTON_CLASS} onClick={onRetry}>
+              Retry library
+            </button>
+          </div>
+        )}
+        <LibraryShell {...this.props} />
+      </>
     );
   }
 
-  if (view === 'error') {
+  render() {
     return (
-      <div className="mx-auto min-w-0 w-full max-w-3xl">
-        <RecoveryState
-          kind="unavailable"
-          role="alert"
-          statusLabel="Class library unavailable"
-          title="Your library is temporarily unavailable."
-          event={`Ritmo could not read the class list. This is not an empty account. Reference ${errorReference(
-            'CLS',
-            libraryError,
-          )}.`}
-          safety="No class was removed. A new draft remains a separate, safe starting point."
-          primaryAction={
-            <button
-              type="button"
-              onClick={onRetry}
-              className="min-h-11 rounded-control rf-btn-primary px-4 font-ui text-sm font-semibold text-text-on-accent sm:rounded-pill"
-            >
-              Try the library again
-            </button>
-          }
-          secondaryAction={
-            <button
-              type="button"
-              onClick={() => onStartClass()}
-              className="min-h-11 rounded-control border border-interactive/50 px-4 font-ui text-sm font-semibold text-interactive sm:rounded-pill"
-            >
-              Start a new draft
-            </button>
-          }
-        />
+      <div ref={this.region} className="contents">
+        {this.library()}
       </div>
     );
   }
-
-  return (
-    <LibraryShell
-      classes={classes}
-      activeTag={activeTag}
-      knownTags={knownTags}
-      hasMore={hasMore}
-      loadingMore={loadingMore}
-      onOpen={onOpen}
-      onPreview={onPreview}
-      onDuplicate={onDuplicate}
-      onDelete={onDelete}
-      onSelectTag={onSelectTag}
-      onClearTag={onClearTag}
-      onLoadMore={onLoadMore}
-      onStartClass={onStartClass}
-      onStartTemplate={onStartTemplate}
-      onImportPlaylist={onImportPlaylist}
-    />
-  );
 }
 
 function LibraryShell({
@@ -138,6 +167,7 @@ function LibraryShell({
   knownTags,
   hasMore,
   loadingMore,
+  copyBusy,
   onOpen,
   onPreview,
   onDuplicate,
@@ -154,6 +184,7 @@ function LibraryShell({
   knownTags: string[];
   hasMore: boolean;
   loadingMore: boolean;
+  copyBusy?: boolean;
   onOpen: (cls: ClassListItem) => void;
   onPreview: (cls: ClassListItem) => void;
   onDuplicate: (cls: ClassListItem) => Promise<void>;
@@ -166,13 +197,19 @@ function LibraryShell({
   onImportPlaylist: () => void;
 }) {
   const searchId = useId();
-  const recentsRef = useRef<HTMLElement>(null);
+  const recentsHeadingRef = useRef<HTMLHeadingElement>(null);
+  const shellRef = useRef<HTMLDivElement>(null);
+  const pinnedAppHeight = useRef(0);
+  const keyboardNavigation = useRef(false);
+  const classesToolbarRef = useRef<HTMLElement>(null);
   const cancelDeleteRef = useRef<HTMLButtonElement>(null);
-  const deleteMenuButtonRef = useRef<HTMLButtonElement | null>(null);
-  const restoreDeleteFocusRef = useRef(false);
+  const deletedRowIndex = useRef<number | null>(null);
+  const rowMenus = useState<string | null>(null);
+  const [openRow, setOpenRow] = rowMenus;
   const [query, setQuery] = useState('');
   const [pendingDelete, setPendingDelete] = useState<ClassListItem | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [copyError, setCopyError] = useState<{ id: string; message: string } | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [discipline, setDiscipline] = useState<DisciplineFilter>('all');
   const [details, setDetails] = useState<Record<string, ClassDetailState>>({});
@@ -224,16 +261,20 @@ function LibraryShell({
     };
   }, [candidateKey, retryRevision]);
 
-  const visible = useMemo(() => {
+  const { jumpBack, recents } = useMemo(() => {
     const byDiscipline =
       discipline === 'all' || activeTag
         ? classes
         : classes.filter((cls) => cls.template === discipline);
-    const matched = organizeClasses(byDiscipline, { query, sort: 'recently_updated' });
-    return recentClasses(matched);
+    const visible = recentClasses(
+      organizeClasses(byDiscipline, { query, sort: 'recently_updated' }),
+    );
+    const filtering = discipline !== 'all' || activeTag !== null || query.trim() !== '';
+    const jumpBack = filtering ? [] : jumpBackInClasses(visible);
+    const recents = visible.filter(({ id }) => !jumpBack.some((cls) => cls.id === id));
+    return { jumpBack, recents };
   }, [activeTag, classes, discipline, query]);
-
-  const jumpBack = useMemo(() => jumpBackInClasses(classes), [classes]);
+  if (openRow && ![...jumpBack, ...recents].some((row) => row.id === openRow)) setOpenRow(null);
   const tagChips = [...new Set(activeTag ? [activeTag, ...knownTags] : knownTags)];
 
   const chooseDiscipline = (next: DisciplineFilter) => {
@@ -241,15 +282,81 @@ function LibraryShell({
     if (activeTag) onSelectTag(null);
   };
 
-  const showAll = () => {
-    const heading = recentsRef.current?.querySelector('h2');
-    recentsRef.current?.scrollIntoView({ block: 'start' });
-    if (heading instanceof HTMLElement) heading.focus();
+  const revealFocus = (target: HTMLElement, alignToTop = false) => {
+    const { top, height } = target.getBoundingClientRect();
+    if (!height) return;
+    const toolbar = classesToolbarRef.current;
+    const classesHeight =
+      toolbar && !toolbar.contains(target) && getComputedStyle(toolbar).position === 'sticky'
+        ? toolbar.getBoundingClientRect().height
+        : 0;
+    const offset = top - (pinnedAppHeight.current + classesHeight + 8);
+    if (alignToTop || offset < 0) window.scrollBy(0, offset);
+  };
+
+  useLayoutEffect(() => {
+    const shell = shellRef.current;
+    const appToolbar = shell?.closest('main')?.querySelector<HTMLElement>('.rf-topbar');
+    const classesToolbar = classesToolbarRef.current;
+    if (!shell || !appToolbar || !classesToolbar) return;
+    let previousOffset = -1;
+    const updateOffset = () => {
+      const appHeight = appToolbar.getBoundingClientRect().height;
+      const classesHeight = classesToolbar.getBoundingClientRect().height;
+      // Leave at least half of the viewport for class content. When the bars
+      // would dominate it (zoom, short windows, wrapped navigation), scroll both.
+      const pin = (appHeight + classesHeight) * 2 <= window.innerHeight;
+      appToolbar.style.position = pin ? '' : 'static';
+      classesToolbar.style.position = pin ? '' : 'static';
+      const oldAppHeight = pinnedAppHeight.current;
+      pinnedAppHeight.current = pin ? appHeight : 0;
+      shell.style.setProperty('--classes-app-toolbar-height', `${pinnedAppHeight.current}px`);
+      shell.style.setProperty('--classes-toolbar-height', `${pin ? classesHeight : 0}px`);
+      const offset = pin ? appHeight + classesHeight : 0;
+      const active = document.activeElement;
+      if (
+        (offset !== previousOffset || oldAppHeight !== pinnedAppHeight.current) &&
+        keyboardNavigation.current &&
+        active instanceof HTMLElement &&
+        shell.contains(active)
+      ) {
+        revealFocus(active);
+      }
+      previousOffset = offset;
+    };
+    const stop = observeViewportLayout(updateOffset, appToolbar, classesToolbar);
+    return () => {
+      stop();
+      // The app toolbar survives when Classes is replaced by another destination.
+      appToolbar.style.removeProperty('position');
+    };
+  }, []);
+
+  useEffect(() => {
+    // Keyboard focus can enter from the app navigation outside this component.
+    const onKey = () => {
+      keyboardNavigation.current = true;
+    };
+    const onPointer = () => {
+      keyboardNavigation.current = false;
+    };
+    document.addEventListener('keydown', onKey, true);
+    document.addEventListener('pointerdown', onPointer, true);
+    return () => {
+      document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('pointerdown', onPointer, true);
+    };
+  }, []);
+
+  const focusRecents = () => {
+    const heading = recentsHeadingRef.current;
+    if (!heading) return;
+    revealFocus(heading, true);
+    heading.focus({ preventScroll: true });
   };
 
   const closeDelete = () => {
     if (deleting) return;
-    restoreDeleteFocusRef.current = true;
     setPendingDelete(null);
     setDeleteError(null);
   };
@@ -262,8 +369,9 @@ function LibraryShell({
     void (async () => {
       try {
         await onDelete(target);
-        restoreDeleteFocusRef.current = false;
-        deleteMenuButtonRef.current = null;
+        deletedRowIndex.current = [...jumpBack, ...recents].findIndex(
+          (cls) => cls.id === target.id,
+        );
         setPendingDelete(null);
       } catch (error) {
         setDeleteError(errMessage(error));
@@ -273,182 +381,101 @@ function LibraryShell({
     })();
   };
 
-  // Dialog restores whatever was focused when it opened (the menu item, which
-  // unmounts with the menu). After that cleanup, put focus back on the row's ⋯.
+  // Dialog restores the surviving opener on cancellation. On success its row is
+  // gone; after dialog cleanup, select the neighbor in the newly rendered list.
   useEffect(() => {
-    if (pendingDelete || !restoreDeleteFocusRef.current) return;
-    restoreDeleteFocusRef.current = false;
-    const button = deleteMenuButtonRef.current;
-    deleteMenuButtonRef.current = null;
-    if (button?.isConnected) button.focus();
+    const index = deletedRowIndex.current;
+    if (pendingDelete || index === null) return;
+    deletedRowIndex.current = null;
+    const rows = shellRef.current?.querySelectorAll<HTMLButtonElement>('[data-class-open]');
+    const neighbor = rows?.[Math.min(index, rows.length - 1)] ?? recentsHeadingRef.current;
+    neighbor?.focus();
   }, [pendingDelete]);
+
+  const renderClassRow = (cls: ClassListItem, featured = false) => (
+    <ClassRow
+      key={cls.id}
+      cls={cls}
+      featured={featured}
+      copyError={copyError?.id === cls.id ? copyError.message : null}
+      detail={details[cls.id]}
+      plan={plans[cls.id]}
+      onOpen={onOpen}
+    >
+      <RowMenu
+        cls={cls}
+        menus={rowMenus}
+        detailStatus={details[cls.id]?.status}
+        onPreview={onPreview}
+        copyBusy={copyBusy}
+        onDuplicate={async () => {
+          setCopyError(null);
+          try {
+            await onDuplicate(cls);
+          } catch (e) {
+            setCopyError({
+              id: cls.id,
+              message: `Could not duplicate ${cls.title}. ${errMessage(e)}`,
+            });
+          }
+        }}
+        onAskDelete={() => {
+          setDeleteError(null);
+          setPendingDelete(cls);
+        }}
+        onRetryDetails={() => setRetryRevision((revision) => revision + 1)}
+      />
+    </ClassRow>
+  );
 
   return (
     <div
+      ref={shellRef}
       data-library-shell=""
-      className="flex flex-col gap-8 lg:grid lg:grid-cols-[minmax(17.5rem,22rem)_minmax(0,1fr)] lg:items-start"
+      className="flex-col lg:grid"
+      onFocus={(event) => {
+        const { target, currentTarget } = event;
+        if (!keyboardNavigation.current || !currentTarget.contains(target)) return;
+        // Let native focus scrolling finish before correcting for the sticky headers.
+        requestAnimationFrame(() => {
+          if (keyboardNavigation.current && document.activeElement === target) revealFocus(target);
+        });
+      }}
     >
-      <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-6">
-        <header className="sticky top-0 z-20 order-1 flex items-center justify-between gap-3 bg-bg-base py-2 lg:order-none">
-          <h2 className="font-display text-xl font-semibold text-text-primary">Your Classes</h2>
-          <CreateMenu onStartClass={onStartClass} onImportPlaylist={onImportPlaylist} />
-        </header>
+      <header ref={classesToolbarRef} className="sticky lg:static">
+        <h2 className="font-display text-xl font-semibold text-text-primary">Your Classes</h2>
+        <CreateMenu onStartClass={onStartClass} onImportPlaylist={onImportPlaylist} />
+      </header>
 
-        <section
-          ref={recentsRef}
-          aria-labelledby="class-recents-heading"
-          className="order-3 min-w-0 lg:order-none"
-        >
-          <div role="group" aria-label="Filter classes" className="flex flex-wrap gap-2">
-            <FilterChip
-              pressed={!activeTag && discipline === 'all'}
-              onClick={() => chooseDiscipline('all')}
-            >
-              All
-            </FilterChip>
-            <FilterChip
-              pressed={!activeTag && discipline === 'cycle'}
-              onClick={() => chooseDiscipline('cycle')}
-            >
-              Cycle
-            </FilterChip>
-            <FilterChip
-              pressed={!activeTag && discipline === 'sculpt'}
-              onClick={() => chooseDiscipline('sculpt')}
-            >
-              Pilates
-            </FilterChip>
-            {tagChips.map((tag) => (
-              <FilterChip
-                key={tag}
-                pressed={activeTag === tag}
-                onClick={() => {
-                  setDiscipline('all');
-                  onSelectTag(tag);
-                }}
+      <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+        <section aria-labelledby="template-heading">
+          <h2
+            id="template-heading"
+            tabIndex={-1}
+            className="font-display text-2xl font-semibold tracking-[-0.02em] text-text-primary focus:outline-none"
+          >
+            Start from a template
+          </h2>
+          <div
+            role="group"
+            aria-label="Class templates"
+            className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3"
+          >
+            {LIBRARY_TEMPLATES.map((tile) => (
+              <button
+                key={tile.template}
+                type="button"
+                onClick={() => onStartTemplate(tile.template)}
+                className="flex min-h-24 flex-col items-start justify-between rounded-card border border-border-subtle bg-bg-raised p-4 text-left rf-focus-ring hover:border-border"
               >
-                #{tag}
-              </FilterChip>
+                <span className="font-display text-xl font-semibold text-text-primary">
+                  {tile.label}
+                </span>{' '}
+                <span className="mt-2 font-ui text-sm text-text-secondary">{tile.detail}</span>
+              </button>
             ))}
           </div>
-
-          <div className="mt-4">
-            <label htmlFor={searchId} className="font-ui text-xs font-semibold text-text-secondary">
-              Search classes
-            </label>
-            <input
-              id={searchId}
-              type="text"
-              role="searchbox"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search by name"
-              className="mt-1.5 min-h-11 w-full rounded-control border border-border bg-bg-raised px-3 font-ui text-sm text-text-primary rf-focus-ring"
-            />
-          </div>
-
-          <h2
-            id="class-recents-heading"
-            tabIndex={-1}
-            className="mt-6 font-display text-lg font-semibold text-text-primary focus:outline-none"
-          >
-            Recents
-          </h2>
-
-          {classes.length === 0 && !activeTag ? (
-            <p className="mt-3 font-ui text-sm text-text-secondary">There are no classes yet.</p>
-          ) : classes.length === 0 && activeTag ? (
-            <div className="mt-3">
-              <p className="font-ui text-sm text-text-secondary">No classes tagged #{activeTag}.</p>
-              <button
-                type="button"
-                onClick={onClearTag}
-                className="mt-3 min-h-11 rounded-control border border-interactive px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
-              >
-                Clear #{activeTag} filter
-              </button>
-            </div>
-          ) : visible.length === 0 ? (
-            <div className="mt-3">
-              <p className="font-ui text-sm text-text-secondary">No classes match this filter.</p>
-              <button
-                type="button"
-                onClick={() => {
-                  setQuery('');
-                  setDiscipline('all');
-                  if (activeTag) onClearTag();
-                }}
-                className="mt-3 min-h-11 rounded-control border border-interactive px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
-              >
-                Show all classes
-              </button>
-            </div>
-          ) : (
-            <ol className="mt-2 divide-y divide-border-subtle">
-              {visible.map((cls) => (
-                <ClassRow
-                  key={cls.id}
-                  cls={cls}
-                  detail={details[cls.id]}
-                  plan={plans[cls.id]}
-                  onOpen={onOpen}
-                  onPreview={onPreview}
-                  onDuplicate={onDuplicate}
-                  onAskDelete={(target, menuButton) => {
-                    deleteMenuButtonRef.current = menuButton;
-                    restoreDeleteFocusRef.current = false;
-                    setDeleteError(null);
-                    setPendingDelete(target);
-                  }}
-                  onRetryDetails={() => setRetryRevision((revision) => revision + 1)}
-                />
-              ))}
-            </ol>
-          )}
-
-          {hasMore && (
-            <div className="mt-4">
-              <button
-                type="button"
-                className="min-h-11 rounded-control border border-interactive px-4 font-ui text-sm text-interactive disabled:opacity-40 rf-focus-ring"
-                onClick={onLoadMore}
-                disabled={loadingMore}
-              >
-                {loadingMore ? 'Loading…' : 'Load more classes'}
-              </button>
-            </div>
-          )}
         </section>
-      </div>
-
-      <section aria-labelledby="template-heading" className="order-2 min-w-0 lg:order-none">
-        <h2
-          id="template-heading"
-          tabIndex={-1}
-          className="font-display text-2xl font-semibold tracking-[-0.02em] text-text-primary focus:outline-none"
-        >
-          Start from a template
-        </h2>
-        <div
-          role="group"
-          aria-label="Class templates"
-          className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3"
-        >
-          {LIBRARY_TEMPLATES.map((tile) => (
-            <button
-              key={tile.template}
-              type="button"
-              aria-label={`Start from the ${tile.label} template`}
-              onClick={() => onStartTemplate(tile.template)}
-              className="flex min-h-24 flex-col items-start justify-between rounded-card border border-border-subtle bg-bg-raised p-4 text-left rf-focus-ring hover:border-border"
-            >
-              <span className="font-display text-xl font-semibold text-text-primary">
-                {tile.label}
-              </span>
-              <span className="mt-2 font-ui text-sm text-text-secondary">{tile.detail}</span>
-            </button>
-          ))}
-        </div>
 
         {jumpBack.length > 0 && (
           <section aria-labelledby="jump-back-heading" className="mt-8">
@@ -461,35 +488,114 @@ function LibraryShell({
               </h2>
               <button
                 type="button"
-                onClick={showAll}
+                onClick={focusRecents}
                 className="min-h-11 shrink-0 rounded-control px-2 font-ui text-sm font-semibold text-interactive rf-focus-ring"
               >
-                Show all
+                Go to Recents
               </button>
             </div>
-            <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {jumpBack.map((cls) => (
-                <li key={cls.id} className="min-w-0">
-                  <button
-                    type="button"
-                    aria-label={`Jump back in to ${cls.title}`}
-                    onClick={() => onOpen(cls)}
-                    className="flex min-h-11 w-full items-center gap-3 rounded-card border border-border-subtle bg-bg-raised p-3 text-left rf-focus-ring"
-                  >
-                    <ClassCover cls={cls} />
-                    <span className="min-w-0">
-                      <span className="block truncate font-display text-base font-semibold text-text-primary">
-                        {cls.title}
-                      </span>
-                      <span className="block truncate font-data text-xs text-text-tertiary">
-                        {classMeta(cls)}
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              ))}
+            <ul className="mt-4 grid grid-cols-1 gap-3 xl:grid-cols-2">
+              {jumpBack.map((cls) => renderClassRow(cls, true))}
             </ul>
           </section>
+        )}
+      </div>
+
+      <section
+        aria-labelledby="class-recents-heading"
+        className="min-w-0 lg:col-start-1 lg:row-start-2"
+      >
+        <h2
+          ref={recentsHeadingRef}
+          data-dialog-focus-fallback=""
+          id="class-recents-heading"
+          tabIndex={-1}
+          className="rounded-control font-display text-lg font-semibold text-text-primary rf-focus-ring"
+        >
+          Recents
+        </h2>
+        <div role="group" aria-label="Filter classes" className="mt-3 flex flex-wrap gap-2">
+          {(['all', 'cycle', 'sculpt'] as const).map((filter) => (
+            <FilterChip
+              key={filter}
+              pressed={!activeTag && discipline === filter}
+              onClick={() => chooseDiscipline(filter)}
+            >
+              {filter === 'all' ? 'All' : formatTemplateLabel(filter)}
+            </FilterChip>
+          ))}
+          {tagChips.map((tag) => (
+            <FilterChip
+              key={tag}
+              pressed={activeTag === tag}
+              onClick={() => {
+                setDiscipline('all');
+                onSelectTag(tag);
+              }}
+            >
+              #{tag}
+            </FilterChip>
+          ))}
+        </div>
+
+        <div className="mt-4">
+          <label htmlFor={searchId} className="font-ui text-xs font-semibold text-text-secondary">
+            Search classes
+          </label>
+          <input
+            id={searchId}
+            type="text"
+            role="searchbox"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search by name"
+            className="mt-1.5 min-h-11 w-full rounded-control border border-border bg-bg-raised px-3 font-ui text-sm text-text-primary rf-focus-ring"
+          />
+        </div>
+
+        {classes.length === 0 && !activeTag ? (
+          <p className="mt-3 font-ui text-sm text-text-secondary">There are no classes yet.</p>
+        ) : recents.length === 0 && jumpBack.length === 0 ? (
+          <div className="mt-3">
+            <p className="font-ui text-sm text-text-secondary">
+              {classes.length === 0
+                ? `No classes tagged #${activeTag}.`
+                : 'No classes match this filter.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                document.getElementById(searchId)?.focus();
+                if (classes.length > 0) {
+                  setQuery('');
+                  setDiscipline('all');
+                }
+                if (activeTag) onClearTag();
+              }}
+              className="rf-classes-reset-filter rf-focus-ring"
+            >
+              {classes.length === 0 ? `Clear #${activeTag} filter` : 'Show all classes'}
+            </button>
+          </div>
+        ) : recents.length === 0 ? (
+          <p className="mt-3 font-ui text-sm text-text-secondary">No other classes.</p>
+        ) : (
+          <ol className="mt-2 divide-y divide-border-subtle">
+            {recents.map((cls) => renderClassRow(cls))}
+          </ol>
+        )}
+
+        {hasMore && (
+          <div className="mt-4">
+            <button
+              type="button"
+              className="min-h-11 rounded-control border border-interactive px-4 font-ui text-sm text-interactive aria-disabled:opacity-40 rf-focus-ring"
+              onClick={loadingMore ? undefined : onLoadMore}
+              aria-disabled={loadingMore}
+            >
+              {loadingMore ? 'Loading…' : 'Load more classes'}
+            </button>
+          </div>
         )}
       </section>
       {pendingDelete && (
@@ -512,9 +618,9 @@ function LibraryShell({
               type="button"
               onClick={confirmDelete}
               disabled={deleting}
-              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-control bg-transparent px-3 font-ui text-sm text-state-danger hover:bg-state-danger/10 rf-focus-ring disabled:pointer-events-none disabled:opacity-40"
+              className="rf-classes-confirm-delete rf-focus-ring"
             >
-              <DeleteIcon />
+              <DestructiveErrorIcon />
               {deleting ? '…' : 'Delete class'}
             </button>
             <button
@@ -522,7 +628,7 @@ function LibraryShell({
               type="button"
               onClick={closeDelete}
               disabled={deleting}
-              className="min-h-11 rounded-control border border-border-subtle px-3 font-ui text-sm text-text-secondary rf-focus-ring disabled:opacity-40"
+              className="rf-classes-cancel-delete rf-focus-ring"
             >
               Cancel
             </button>
@@ -533,24 +639,26 @@ function LibraryShell({
   );
 }
 
-function CreateMenu({
-  onStartClass,
-  onImportPlaylist,
-}: {
-  onStartClass: (mode?: CreateClassMode) => void;
-  onImportPlaylist: () => void;
-}) {
-  const [open, setOpen] = useState(false);
+type MenuState = [string | null, Dispatch<SetStateAction<string | null>>];
+
+function useClassActionsMenu(id: string, [openId, setOpenId]: MenuState) {
+  const open = id === openId;
+  const close = useCallback(
+    () => setOpenId((current) => (current === id ? null : current)),
+    [id, setOpenId],
+  );
   const menuRef = useRef<HTMLDivElement>(null);
-  const menuId = useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) return;
     const onPointer = (event: MouseEvent) => {
-      if (!menuRef.current?.contains(event.target as Node)) setOpen(false);
+      if (!menuRef.current?.contains(event.target as Node)) close();
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key !== 'Escape') return;
+      close();
+      if (menuRef.current?.contains(document.activeElement)) triggerRef.current?.focus();
     };
     document.addEventListener('mousedown', onPointer);
     document.addEventListener('keydown', onKey);
@@ -558,20 +666,56 @@ function CreateMenu({
       document.removeEventListener('mousedown', onPointer);
       document.removeEventListener('keydown', onKey);
     };
-  }, [open]);
+  }, [open, close]);
 
-  const choose = (action: () => void) => {
-    setOpen(false);
-    action();
+  return {
+    open,
+    toggle: () => setOpenId(open ? null : id),
+    choose(action: () => void) {
+      // A menu item unmounts after activation. Keep a surviving focus target
+      // for in-place actions and dialogs that restore their opener.
+      triggerRef.current?.focus({ preventScroll: true });
+      close();
+      action();
+    },
+    triggerRef,
+    menuProps: {
+      ref: menuRef,
+      onBlur(event: ReactFocusEvent<HTMLDivElement>) {
+        if (!event.currentTarget.contains(event.relatedTarget)) close();
+      },
+      onMouseDown(event: ReactMouseEvent<HTMLDivElement>) {
+        if (event.button !== 0 || !(event.target instanceof Element)) return;
+        const button = event.target.closest('button');
+        if (!button) return;
+        // Safari can blur the old button to body on mousedown, hiding the new
+        // action before click. Move focus directly and leave click to activate it.
+        event.preventDefault();
+        button.focus({ preventScroll: true });
+      },
+    },
   };
+}
+
+function CreateMenu({
+  onStartClass,
+  onImportPlaylist,
+}: {
+  onStartClass: (mode?: CreateClassMode) => void;
+  onImportPlaylist: () => void;
+}) {
+  const menuId = useId();
+  const menus = useState<string | null>(null);
+  const { open, toggle, choose, menuProps, triggerRef } = useClassActionsMenu(menuId, menus);
 
   return (
-    <div ref={menuRef} className="relative">
+    <div {...menuProps} className="relative">
       <button
+        ref={triggerRef}
         type="button"
         aria-expanded={open}
         aria-controls={menuId}
-        onClick={() => setOpen((current) => !current)}
+        onClick={toggle}
         className="inline-flex min-h-11 items-center gap-1 rounded-pill rf-btn-primary px-4 font-ui text-sm font-semibold text-text-on-accent rf-focus-ring"
       >
         <span aria-hidden="true">+</span>
@@ -582,7 +726,7 @@ function CreateMenu({
           id={menuId}
           role="group"
           aria-label="Create a class"
-          className="absolute right-0 z-30 mt-2 flex w-56 flex-col rounded-card border border-border-subtle bg-bg-raised p-1 shadow-lifted"
+          className="rf-classes-create-menu"
         >
           <MenuButton onClick={() => choose(() => onStartClass('empty'))}>New class</MenuButton>
           <MenuButton onClick={() => choose(() => onStartClass('scaffold'))}>
@@ -597,11 +741,7 @@ function CreateMenu({
 
 function MenuButton({ children, onClick }: { children: string; onClick: () => void }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="min-h-11 rounded-control px-3 text-left font-ui text-sm text-text-primary hover:bg-bg-sunken rf-focus-ring"
-    >
+    <button type="button" onClick={onClick} className="rf-focus-ring">
       {children}
     </button>
   );
@@ -662,36 +802,37 @@ function ClassCover({ cls }: { cls: Pick<ClassListItem, 'coverImageUrl' | 'templ
 
 function ClassRow({
   cls,
+  featured,
   detail,
   plan,
   onOpen,
-  onPreview,
-  onDuplicate,
-  onAskDelete,
-  onRetryDetails,
+  children,
+  copyError,
 }: {
   cls: ClassListItem;
+  featured: boolean;
   detail: ClassDetailState | undefined;
   plan: CreationPlanContext | null | undefined;
   onOpen: (cls: ClassListItem) => void;
-  onPreview: (cls: ClassListItem) => void;
-  onDuplicate: (cls: ClassListItem) => Promise<void>;
-  onAskDelete: (cls: ClassListItem, menuButton: HTMLButtonElement) => void;
-  onRetryDetails: () => void;
+  children: ReactNode;
+  copyError: string | null;
 }) {
   const step = creationNextStep(cls, detail, plan);
   const mark = readinessMark(step);
-  const metaId = `${cls.id}-meta`;
   const readinessId = `${cls.id}-readiness`;
-  const payload = detail?.status === 'ready' ? detail.payload : null;
 
   return (
-    <li className="py-1">
+    <li
+      className={
+        featured ? 'min-w-0 rounded-card border border-border-subtle bg-bg-raised p-2' : 'py-1'
+      }
+    >
       <div className="flex items-center gap-2">
         <button
           type="button"
-          aria-label={cls.title}
-          aria-describedby={`${metaId} ${readinessId}`}
+          data-class-open=""
+          id={`class-open-${cls.id}`}
+          aria-describedby={readinessId}
           onClick={() => onOpen(cls)}
           className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-control py-1 text-left rf-focus-ring"
         >
@@ -699,8 +840,10 @@ function ClassRow({
           <span className="min-w-0">
             <span className="block truncate font-display text-base font-semibold text-text-primary">
               {cls.title}
-            </span>
-            <span id={metaId} className="block truncate font-data text-xs text-text-tertiary">
+            </span>{' '}
+            <span
+              className={`block font-data text-xs text-text-tertiary ${featured ? 'break-words' : 'truncate'}`}
+            >
               {classMeta(cls)}
             </span>
           </span>
@@ -718,135 +861,97 @@ function ClassRow({
           ) : null}
           {mark.label}
         </span>
-        <RowMenu
-          cls={cls}
-          canPreview={payload != null}
-          failed={detail?.status === 'error'}
-          onPreview={onPreview}
-          onDuplicate={onDuplicate}
-          onAskDelete={(menuButton) => onAskDelete(cls, menuButton)}
-          onRetryDetails={onRetryDetails}
-        />
+        {children}
       </div>
+      {copyError && (
+        <p className="font-ui text-sm text-state-danger" role="alert">
+          {copyError}
+        </p>
+      )}
     </li>
   );
 }
 
 function RowMenu({
   cls,
-  canPreview,
-  failed,
+  menus,
+  detailStatus,
   onPreview,
   onDuplicate,
+  copyBusy,
   onAskDelete,
   onRetryDetails,
 }: {
   cls: ClassListItem;
-  canPreview: boolean;
-  failed: boolean;
+  menus: MenuState;
+  detailStatus: ClassDetailState['status'] | undefined;
   onPreview: (cls: ClassListItem) => void;
-  onDuplicate: (cls: ClassListItem) => Promise<void>;
-  onAskDelete: (menuButton: HTMLButtonElement) => void;
+  onDuplicate: () => Promise<void>;
+  copyBusy?: boolean;
+  onAskDelete: () => void;
   onRetryDetails: () => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const { open, toggle, choose, menuProps, triggerRef } = useClassActionsMenu(cls.id, menus);
 
-  useEffect(() => {
-    if (!open) return;
-    const onPointer = (event: MouseEvent) => {
-      if (!menuRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('mousedown', onPointer);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onPointer);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
+  const detailAction = detailStatus === 'error' ? 'Retry details' : 'Rehearsal view';
+  const activateDetail =
+    detailStatus === 'error'
+      ? onRetryDetails
+      : detailStatus === 'ready'
+        ? () => onPreview(cls)
+        : undefined;
 
   return (
-    <div ref={menuRef} className="relative">
+    <div {...menuProps} className="relative">
       <button
         ref={triggerRef}
         type="button"
         aria-expanded={open}
+        id={`class-actions-${cls.id}`}
         aria-label={`More actions — ${cls.title}`}
-        onClick={() => setOpen((current) => !current)}
-        className="flex min-h-11 min-w-11 items-center justify-center rounded-control font-ui text-lg text-text-tertiary hover:text-text-primary rf-focus-ring"
+        onClick={toggle}
+        className="rf-classes-row-trigger rf-focus-ring"
       >
-        ⋯
+        <span aria-hidden="true">⋯</span>
       </button>
       {open && (
-        <div className="absolute right-0 z-10 mt-1 min-w-44 rounded-control border border-border-subtle bg-bg-raised p-1 shadow-lifted">
-          {canPreview && (
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                onPreview(cls);
-              }}
-              aria-label={`Rehearsal view — ${cls.title}`}
-              className="flex min-h-11 w-full items-center rounded-control px-3 text-left font-ui text-sm text-text-secondary hover:bg-bg-sunken hover:text-text-primary"
-            >
-              Rehearsal view
-            </button>
-          )}
+        <div className="rf-classes-row-menu">
+          <button
+            type="button"
+            id={`class-detail-${cls.id}`}
+            aria-disabled={!activateDetail}
+            onClick={activateDetail && (() => choose(activateDetail))}
+            aria-label={`${detailAction} — ${cls.title}`}
+            className="rf-focus-ring"
+          >
+            {detailAction}
+          </button>
           {cls.accessLevel === 'owner' && (
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                void onDuplicate(cls);
-              }}
-              aria-label={`Duplicate — ${cls.title}`}
-              className="flex min-h-11 w-full items-center rounded-control px-3 text-left font-ui text-sm text-text-secondary hover:bg-bg-sunken hover:text-text-primary"
-            >
-              Duplicate
-            </button>
-          )}
-          {cls.accessLevel === 'owner' && (
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                const menuButton = triggerRef.current;
-                if (menuButton) onAskDelete(menuButton);
-              }}
-              aria-label={`Delete — ${cls.title}`}
-              className="flex min-h-11 w-full items-center gap-1.5 rounded-control px-3 text-left font-ui text-sm text-state-danger hover:bg-state-danger/10"
-            >
-              <DeleteIcon />
-              Delete
-            </button>
-          )}
-          {failed && (
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                onRetryDetails();
-              }}
-              aria-label={`Retry details — ${cls.title}`}
-              className="flex min-h-11 w-full items-center rounded-control px-3 text-left font-ui text-sm text-text-secondary hover:bg-bg-sunken hover:text-text-primary"
-            >
-              Retry details
-            </button>
+            <>
+              <button
+                type="button"
+                aria-disabled={copyBusy}
+                onClick={copyBusy ? undefined : () => choose(() => void onDuplicate())}
+                id={`class-duplicate-${cls.id}`}
+                aria-label={`Duplicate — ${cls.title}`}
+                className="rf-focus-ring"
+              >
+                Duplicate
+              </button>
+              <button
+                type="button"
+                onClick={() => choose(onAskDelete)}
+                id={`class-delete-${cls.id}`}
+                aria-label={`Delete — ${cls.title}`}
+                className="rf-classes-danger rf-focus-ring"
+              >
+                <DestructiveErrorIcon />
+                Delete
+              </button>
+            </>
           )}
         </div>
       )}
     </div>
-  );
-}
-
-function DeleteIcon() {
-  return (
-    <svg aria-hidden viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0" fill="currentColor">
-      <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" />
-    </svg>
   );
 }

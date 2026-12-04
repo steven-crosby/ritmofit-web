@@ -60,7 +60,9 @@ import {
 } from '../lib/class-scaffold.js';
 import { canRunPayload } from '../lib/duration.js';
 import { formatDuration } from '../lib/class-summary.js';
+import { focusBuilderTarget } from '../lib/viewport-layout.js';
 import { errMessage } from '../lib/errors.js';
+import { DestructiveErrorIcon } from './DestructiveErrorIcon.js';
 import { IntensityReadout } from './IntensityReadout.js';
 import { IntensitySegmentedControl } from './IntensitySegmentedControl.js';
 import { PendingList } from './PendingList.js';
@@ -71,15 +73,6 @@ export type PlanBlockTarget = { id: string; label: string; position: number };
 
 export const planBlockOptionLabel = (block: { label: string; position: number }) =>
   `Block ${block.position + 1} · ${block.label}`;
-
-/** Error glyph for destructive actions (05 · Buttons). Paired with the action name. */
-function DestructiveErrorIcon() {
-  return (
-    <svg aria-hidden viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0" fill="currentColor">
-      <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" />
-    </svg>
-  );
-}
 
 /**
  * A Cooldown label stays where the instructor left it. Once that block is no
@@ -249,11 +242,13 @@ export function ClassPlanBlocks({
     if (focusAfterMutationRef.current) return;
     if (choseFocusRef.current) return;
     choseFocusRef.current = true;
+    // Continue the Builder landing only while it still owns focus.
+    if (!document.activeElement?.matches('body, [data-builder-entry]')) return;
     const firstBlock = [...blocks].sort((a, b) => a.position - b.position)[0]!;
     const first = document.querySelector<HTMLButtonElement>(
       `#plan-block-card-${firstBlock.id} button[aria-label^="Choose music"]`,
     );
-    first?.focus();
+    focusBuilderTarget(first);
   }, [focusFirstChoose, canEdit, blocks, tracks.length, classId]);
 
   useLayoutEffect(() => {
