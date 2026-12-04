@@ -8,8 +8,15 @@ import type {
   Provider,
   ImportClassTracks,
 } from '@ritmofit/shared';
-import { TrackSearch } from './TrackSearch.js';
+import { TrackSearch as AccountTrackSearch } from './TrackSearch.js';
 import * as api from '../lib/api.js';
+function TrackSearch({
+  userId = 'user-a',
+  ...props
+}: Omit<Parameters<typeof AccountTrackSearch>[0], 'userId'> & { userId?: string }) {
+  return <AccountTrackSearch userId={userId} {...props} />;
+}
+
 vi.mock('../lib/api.js');
 const songs: TrackSearchResult[] = ['One', 'Two', 'Three'].map((title) => ({
   provider: 'apple_music',

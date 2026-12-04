@@ -166,6 +166,55 @@ update/delete/attach are **owner-only** (a simple ownership check, *not* `requir
 | POST | `/tracks/:id/resolve-provider` | Resolve the track to a **playable** provider (cross-provider same-song search; owner only). Auto-attaches a strong match, else returns candidates to confirm via `POST /tracks/:id/provider-ids`. See `provider-playback-implementation.md`. |
 | DELETE | `/track-provider-ids/:id` | Remove a provider ID (owner of the parent track only). |
 
+Among duration-compatible recordings, an exact title and artist take precedence.
+An exact title with compatible artist billing ranks above matches that remove a
+featured credit or remaster label. Multiple distinct references at the best matching
+level require confirmation. An anchored remaster label may differ across catalogs. Its optional four-digit year can appear before or after the label,
+with or without a space.
+A dash introducing a standalone remaster suffix can have asymmetric spacing.
+When both recordings identify featured performers, conflicting performer lists prevent
+automatic matching, even with matching lead artists and compatible durations. A title can
+credit only part of a shared lineup when the artist fields support the differing credits
+without breaking up a billed act.
+
+A title can use the same syntax for a performer and a production label. A feature
+name that appears in only one title needs explicit corroboration in an artist field
+before it can be treated as cosmetic. This applies to every omitted name, even a
+single word such as “RadioCut” followed by a separately supported guest. A fragment
+of a billed act name or a feature marker nested in a recording annotation does not
+count. Delimited version text and quoted recording annotations remain literal.
+Matching the full artist billing across feature and comma spellings retains every
+name. A bare comma-delimited billing cannot prove an individual feature credit
+because it can contain punctuation that belongs to an act's name. Equivalent
+feature markers, enclosures, and joiners can preserve the full credit in both
+titles, including a safe remaster nested in a feature annotation. An unresolved
+credit stays distinct from a recording version label.
+Without sufficient evidence, the resolver offers candidates for confirmation and
+import keeps the recordings separate. Reimporting that provider ID returns the
+existing separate track.
+
+A resolve request can send `recording` with the displayed `title` and `artist`.
+If they differ from the current library track, the server returns `recordingChanged: true`
+with no candidates and skips the catalog request. Source duration is checked on the server
+during lookup and confirmation because class previews can show a clipped or overridden length.
+Existing callers can omit this initial precondition.
+
+A resolution with candidates includes `recording` with the exact track `title`, `artist`, and
+nullable `durationMs` used for the search. Send it back unchanged with the chosen reference to
+`POST /tracks/:id/provider-ids`. With this precondition, the server attaches only while those
+fields still match and the track has no different link from that provider. If the chosen
+reference is already linked to this track, the response returns the stored link, including its
+original ID spelling and URI. If the recording changes during search, resolution returns `200`
+with an empty candidate list and `recordingChanged: true`. If the recording changes or a
+different link is added before confirmation, confirmation returns `409`. Search again when
+the recording changes or confirmation returns a conflict. Direct attachments without
+`recording` still return `409` for an already registered provider reference.
+
+SoundCloud numeric and URN aliases represent one candidate. Conflicting catalog
+metadata for the same alias omits both spellings from lookup results. Independent
+choices can still be offered for confirmation. If stored aliases already identify
+different tracks, import returns `409` and leaves both references intact.
+
 > `POST /classes/:id/tracks` may inline-create a track (per its body); the inline-create sets
 > `owner_user_id` = caller and uses the **same** shared Zod shape as `POST /tracks`. Referencing an
 > *existing* track in that route requires the caller to own it.
@@ -379,6 +428,20 @@ body with the same operation ID, or a stale class snapshot, returns 409. After a
 definitive conflict, refresh the class and use a fresh operation ID with the same
 occurrence IDs. Foreign library tracks or blocks retain hidden-resource 404 behavior.
 
+URL imports use `POST /classes/:id/tracks/import-guarded`. This edit-authorized
+route requires a `songBlocks` request and `duplicateGuard` on each placement.
+The guard carries its `provider`, `providerTrackId`, and `allowedPlacementIds`
+for existing occurrences confirmed by the instructor or written by the same
+import. The transaction compares exact provider references, including equivalent
+SoundCloud numeric IDs and URNs, and returns 409 for an unconfirmed match.
+
+The browser resolves URL songs through `POST /providers/track-import-guarded`.
+Both guarded requests carry the `expectedUserId` of the initiating account.
+A changed session returns 403 before provider or write work. The browser retains
+the exact pending placement request and its guarded route for authenticated replay.
+An older Worker returns 404 for the guarded routes. Legacy and native imports
+continue to use `POST /providers/track-import` and `POST /classes/:id/tracks/import`.
+
 Sequential offsets are derived from effective durations. Free timelines preserve
 existing authored offsets: new placements append or fit available gaps, and an
 import that would overlap or reorder existing free placements returns 409. No Live
@@ -394,4 +457,6 @@ confirmation replays the exact request without resolving more provider songs. Ca
 completion is reconciled against current class placement IDs. If an instructor changed
 the arrangement during a partial import, the explicit "Add remaining songs at end"
 action preserves existing order, notes, and cues instead of restoring playlist order.
-Storage loss or closing the browser tab is outside this recovery guarantee.
+For pasted links, receipts are scoped to the signed-in account. Retry appends only
+unresolved songs in source order after the current class placements. Storage loss or closing the browser tab is outside this
+recovery guarantee.

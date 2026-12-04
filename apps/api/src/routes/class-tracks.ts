@@ -7,6 +7,7 @@ import { Hono } from 'hono';
 import { and, eq, gte, inArray, lt, notExists, or, sql } from 'drizzle-orm';
 import {
   addClassTrackSchema,
+  guardedImportClassTracksSchema,
   importClassTracksSchema,
   updateClassTrackSchema,
   reorderClassTracksSchema,
@@ -47,6 +48,7 @@ import {
 } from '../lib/duration.js';
 import { touchClassUpdatedAt } from '../lib/class-recency.js';
 import { commitOrderedClassImport } from '../lib/ordered-class-import.js';
+import { assertImportAccount } from '../lib/track-import.js';
 import { isTrackPlanOrderValid, orderTrackIdsByPlan } from '../lib/plan-block-ordering.js';
 
 export const classTrackRoutes = new Hono<AppEnv>();
@@ -158,6 +160,15 @@ classTrackRoutes.post('/classes/:id/tracks/import', async (c) => {
   await requireAccess(createDb(c.env), c.get('userId'), classId, 'edit');
   const body = importClassTracksSchema.parse(await c.req.json());
   return c.json(await commitOrderedClassImport(c.env, classId, c.get('userId'), body), 201);
+});
+
+classTrackRoutes.post('/classes/:id/tracks/import-guarded', async (c) => {
+  const classId = c.req.param('id');
+  const userId = c.get('userId');
+  const body = guardedImportClassTracksSchema.parse(await c.req.json());
+  assertImportAccount(body.expectedUserId, userId);
+  await requireAccess(createDb(c.env), userId, classId, 'edit');
+  return c.json(await commitOrderedClassImport(c.env, classId, userId, body), 201);
 });
 
 classTrackRoutes.post('/classes/:id/tracks', async (c) => {

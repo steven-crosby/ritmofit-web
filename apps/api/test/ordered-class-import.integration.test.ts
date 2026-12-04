@@ -1,9 +1,14 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import worker from '../src/index.js';
-import type { ClassTrack, ImportClassTracks } from '@ritmofit/shared';
+import type {
+  ClassTrack,
+  GuardedImportClassTracks,
+  ImportClassTracks,
+  Provider,
+} from '@ritmofit/shared';
 import { commitOrderedClassImport } from '../src/lib/ordered-class-import.js';
-import { authed, signUpUser, type TestUser } from './helpers.js';
+import { authed, signUpUser, verifyUserEmail, type TestUser } from './helpers.js';
 
 describe('ordered class import (mounted Worker + migrated D1)', () => {
   let owner: TestUser;
@@ -47,11 +52,151 @@ describe('ordered class import (mounted Worker + migrated D1)', () => {
     placements: ids.map((id, i) => ({ id, trackId: trackIds[i] })),
     orderedIds,
   });
-  const commit = (id: string, request: ImportClassTracks, cookie = owner.cookie) =>
-    authed(cookie)(`/api/v1/classes/${id}/tracks/import`, {
+  const commit = (
+    id: string,
+    request: ImportClassTracks | GuardedImportClassTracks,
+    cookie = owner.cookie,
+    endpoint = 'import',
+  ) =>
+    authed(cookie)(`/api/v1/classes/${id}/tracks/${endpoint}`, {
       method: 'POST',
       body: JSON.stringify(request),
     });
+
+  const commitGuarded = (id: string, request: GuardedImportClassTracks) =>
+    commit(id, request, owner.cookie, 'import-guarded');
+
+  it('keeps the guarded endpoint separate from legacy imports and requires every guard', async () => {
+    const id = await newClass();
+    const request = { ...body([], [crypto.randomUUID()], [a]), songBlocks: true as const };
+    expect((await commit(id, request, owner.cookie, 'import-guarded')).status).toBe(422);
+    expect(await list(id)).toEqual([]);
+    expect((await commit(id, request)).status).toBe(201);
+    expect((await list(id)).map((row) => row.trackId)).toEqual([a]);
+  });
+
+  it('rejects guarded library and placement writes under a different editor account', async () => {
+    const id = await newClass();
+    await verifyUserEmail(stranger.userId);
+    expect(
+      (
+        await api('/api/v1/shares', {
+          method: 'POST',
+          body: JSON.stringify({
+            resourceId: id,
+            targetUserId: stranger.userId,
+            permission: 'edit',
+          }),
+        })
+      ).status,
+    ).toBe(201);
+    const editor = authed(stranger.cookie);
+    const providerTrackId = 'am-wakeme';
+    const libraryPath = '/api/v1/providers/track-import-guarded';
+    const fixture = { provider: 'apple_music', providerTrackId, expectedUserId: owner.userId };
+    const importAsEditor = (path: string, request: unknown) =>
+      editor(path, { method: 'POST', body: JSON.stringify(request) });
+    expect((await importAsEditor(libraryPath, fixture)).status).toBe(403);
+    expect(
+      await env.DB.prepare(
+        'SELECT id FROM track_provider_ids WHERE owner_user_id = ? AND provider_track_id = ?',
+      )
+        .bind(stranger.userId, providerTrackId)
+        .first(),
+    ).toBeNull();
+    expect(
+      await env.DB.prepare('SELECT count FROM rate_limit WHERE key = ?')
+        .bind(`provider-track-import:${stranger.userId}`)
+        .first(),
+    ).toBeNull();
+
+    const owned = await importAsEditor(libraryPath, {
+      ...fixture,
+      expectedUserId: stranger.userId,
+    });
+    expect(owned.status).toBe(201);
+    const { id: editorTrackId } = (await owned.json()) as { id: string };
+    const request = body([], [crypto.randomUUID()], [editorTrackId]);
+    const guarded: GuardedImportClassTracks = {
+      ...request,
+      expectedUserId: owner.userId,
+      songBlocks: true,
+      placements: request.placements.map((placement) => ({
+        ...placement,
+        duplicateGuard: { provider: 'apple_music', providerTrackId, allowedPlacementIds: [] },
+      })),
+    };
+    expect((await commit(id, guarded, stranger.cookie, 'import-guarded')).status).toBe(403);
+    expect(await list(id)).toEqual([]);
+    expect(
+      await env.DB.prepare('SELECT id FROM class_track_import_operations WHERE id = ?')
+        .bind(guarded.operationId)
+        .first(),
+    ).toBeNull();
+    expect(
+      (
+        await commit(
+          id,
+          { ...guarded, expectedUserId: stranger.userId },
+          stranger.cookie,
+          'import-guarded',
+        )
+      ).status,
+    ).toBe(201);
+  });
+
+  it('serves provider membership, cues and moves for a class with over 100 placements', async () => {
+    const id = await newClass();
+    const first = Array.from({ length: 100 }, () => crypto.randomUUID());
+    expect(
+      (
+        await commit(
+          id,
+          body(
+            [],
+            first,
+            first.map(() => a),
+          ),
+        )
+      ).status,
+    ).toBe(201);
+    const last = crypto.randomUUID();
+    expect((await commit(id, body(await list(id), [last], [b]))).status).toBe(201);
+    expect(
+      (
+        await api(`/api/v1/tracks/${b}/provider-ids`, {
+          method: 'POST',
+          body: JSON.stringify({ provider: 'apple_music', providerTrackId: 'large-class-song' }),
+        })
+      ).status,
+    ).toBe(201);
+    expect(
+      (
+        await api(`/api/v1/class-tracks/${last}/cues`, {
+          method: 'POST',
+          body: JSON.stringify({ anchorMs: 1000, text: 'Last cue' }),
+        })
+      ).status,
+    ).toBe(201);
+    expect(
+      (
+        await api(`/api/v1/class-tracks/${last}/moves`, {
+          method: 'POST',
+          body: JSON.stringify({ anchorMs: 2000, nameOverride: 'Last move' }),
+        })
+      ).status,
+    ).toBe(201);
+    const response = await api(`/api/v1/classes/${id}/run-payload`);
+    expect(response.status).toBe(200);
+    const result = (await response.json()) as { tracks: unknown[] };
+    expect(result.tracks).toHaveLength(101);
+    expect(result.tracks[100]).toMatchObject({
+      classTrackId: last,
+      providerRefs: [{ provider: 'apple_music', providerTrackId: 'large-class-song' }],
+      cues: [{ text: 'Last cue' }],
+      moves: [{ name: 'Last move' }],
+    });
+  });
 
   it('keeps A, B, A as three occurrences with contiguous positions and offsets', async () => {
     const id = await newClass();
@@ -114,6 +259,78 @@ describe('ordered class import (mounted Worker + migrated D1)', () => {
     expect((await list(id))[0].notes).toBe('Edited after commit');
     expect((await list(id)).length).toBe(2);
     expect((await commit(id, { ...request, orderedIds: [...ids].reverse() })).status).toBe(409);
+  });
+
+  it('returns a receipt committed after the retry receipt read but before its layout read', async () => {
+    const id = await newClass();
+    const request = body([], [crypto.randomUUID()], [a]);
+    let original: ClassTrack[] | undefined;
+    const database = new Proxy(env.DB, {
+      get(target, key) {
+        if (key === 'prepare')
+          return (query: string) => {
+            const statement = target.prepare(query);
+            if (original || !query.startsWith('SELECT class_id, request_hash, result_json')) {
+              return statement;
+            }
+            return {
+              bind: (...values: unknown[]) => ({
+                first: async () => {
+                  const before = await statement.bind(...values).first();
+                  expect(before).toBeNull();
+                  original = await commitOrderedClassImport(env, id, owner.userId, request);
+                  return before;
+                },
+              }),
+            };
+          };
+        const value = Reflect.get(target, key);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+    const replay = await commitOrderedClassImport(
+      { ...env, DB: database },
+      id,
+      owner.userId,
+      request,
+    );
+    expect(original).toHaveLength(1);
+    expect(replay).toEqual(original);
+    expect(await list(id)).toEqual(original);
+  });
+
+  it('replays a guarded body against a receipt saved without the guard by an older Worker', async () => {
+    const id = await newClass();
+    const older = { ...body([], [crypto.randomUUID()], [a]), songBlocks: true as const };
+    const response = await commit(id, older);
+    expect(response.status).toBe(201);
+    const saved = await response.json();
+    const guarded = {
+      ...older,
+      expectedUserId: owner.userId,
+      placements: [
+        {
+          ...older.placements[0]!,
+          duplicateGuard: {
+            provider: 'apple_music' as const,
+            providerTrackId: 'am-12345',
+            allowedPlacementIds: [],
+          },
+        },
+      ],
+    };
+    const replay = await commitGuarded(id, guarded);
+    expect(replay.status).toBe(201);
+    expect(await replay.json()).toEqual(saved);
+    expect(
+      (
+        await commitGuarded(id, {
+          ...guarded,
+          placements: [{ ...guarded.placements[0]!, trackId: b }],
+        })
+      ).status,
+    ).toBe(409);
+    expect((await list(id)).map((row) => row.trackId)).toEqual([a]);
   });
 
   it('rejects stale snapshots without committing any placements or receipt', async () => {
@@ -187,6 +404,152 @@ describe('ordered class import (mounted Worker + migrated D1)', () => {
         .first(),
     ).toBeNull();
   });
+
+  it.each([
+    { provider: 'soundcloud', placed: '12345', incoming: 'soundcloud:tracks:12345' },
+    { provider: 'apple_music', placed: 'am-12345', incoming: 'am-12345' },
+    { provider: 'spotify', placed: 'sp-12345', incoming: 'sp-12345' },
+  ])(
+    'guards against a $provider reference attached to an existing placement during the write race',
+    async ({
+      provider,
+      placed,
+      incoming,
+    }: {
+      provider: Provider;
+      placed: string;
+      incoming: string;
+    }) => {
+      const id = await newClass();
+      await verifyUserEmail(stranger.userId);
+      const editor = authed(stranger.cookie);
+      expect(
+        (
+          await api('/api/v1/shares', {
+            method: 'POST',
+            body: JSON.stringify({
+              resourceId: id,
+              targetUserId: stranger.userId,
+              permission: 'edit',
+            }),
+          })
+        ).status,
+      ).toBe(201);
+      const track = await editor('/api/v1/tracks', {
+        method: 'POST',
+        body: JSON.stringify({ title: 'Existing editor track', artist: 'QA', durationMs: 60000 }),
+      });
+      expect(track.status).toBe(201);
+      const { id: foreignTrackId } = (await track.json()) as { id: string };
+      expect(
+        (
+          await editor(`/api/v1/classes/${id}/tracks`, {
+            method: 'POST',
+            body: JSON.stringify({ trackId: foreignTrackId }),
+          })
+        ).status,
+      ).toBe(201);
+      expect(
+        (
+          await api(`/api/v1/tracks/${a}/provider-ids`, {
+            method: 'POST',
+            body: JSON.stringify({
+              provider,
+              providerTrackId: incoming,
+            }),
+          })
+        ).status,
+      ).toBe(201);
+
+      const existing = await list(id);
+      const base = body(existing, [crypto.randomUUID()], [a]);
+      const request: GuardedImportClassTracks = {
+        ...base,
+        expectedUserId: owner.userId,
+        songBlocks: true,
+        placements: base.placements.map((placement) => ({
+          ...placement,
+          duplicateGuard: { provider, providerTrackId: incoming, allowedPlacementIds: [] },
+        })),
+      };
+      let attached = false;
+      const database = new Proxy(env.DB, {
+        get(target, key) {
+          if (key === 'batch')
+            return async (statements: D1PreparedStatement[]) => {
+              if (!attached) {
+                const response = await editor(`/api/v1/tracks/${foreignTrackId}/provider-ids`, {
+                  method: 'POST',
+                  body: JSON.stringify({ provider, providerTrackId: placed }),
+                });
+                expect(response.status).toBe(201);
+                attached = true;
+              }
+              return target.batch(statements);
+            };
+          const value = Reflect.get(target, key);
+          return typeof value === 'function' ? value.bind(target) : value;
+        },
+      });
+      const ctx = createExecutionContext();
+      const response = await worker.fetch(
+        new Request(`https://test.ritmofit.studio/api/v1/classes/${id}/tracks/import-guarded`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            cookie: owner.cookie,
+            'cf-connecting-ip': '203.0.113.10',
+          },
+          body: JSON.stringify(request),
+        }),
+        { ...env, DB: database },
+        ctx,
+      );
+      await waitOnExecutionContext(ctx);
+      expect(attached).toBe(true);
+      expect(response.status).toBe(409);
+      expect(await list(id)).toEqual(existing);
+      expect(
+        await env.DB.prepare('SELECT id FROM class_track_import_operations WHERE id = ?')
+          .bind(request.operationId)
+          .first(),
+      ).toBeNull();
+
+      const confirmed = {
+        ...request,
+        operationId: crypto.randomUUID(),
+        placements: request.placements.map((placement) => ({
+          ...placement,
+          duplicateGuard: {
+            provider,
+            providerTrackId: incoming,
+            allowedPlacementIds: [existing[0]!.id],
+          },
+        })),
+      };
+      const success = await commitGuarded(id, confirmed);
+      expect(success.status).toBe(201);
+      const returned = await success.json();
+      expect((await list(id)).map((row) => row.trackId)).toEqual([foreignTrackId, a]);
+      const replay = await commitGuarded(id, confirmed);
+      expect(replay.status).toBe(201);
+      expect(await replay.json()).toEqual(returned);
+      expect((await list(id)).map((row) => row.trackId)).toEqual([foreignTrackId, a]);
+      const changedGuard = {
+        ...confirmed,
+        placements: [
+          {
+            ...confirmed.placements[0]!,
+            duplicateGuard: {
+              ...confirmed.placements[0]!.duplicateGuard,
+              providerTrackId: 'different-recording',
+            },
+          },
+        ],
+      };
+      expect((await commitGuarded(id, changedGuard)).status).toBe(409);
+    },
+  );
 
   it('rolls back the receipt and all rows when a placement ID belongs to another class', async () => {
     const other = await newClass();
