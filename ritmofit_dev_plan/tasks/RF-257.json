@@ -3,7 +3,7 @@
   "id": "RF-257",
   "title": "Match the requested recording before attaching a provider ID",
   "kind": "task",
-  "status": "done",
+  "status": "review",
   "priority": "P2",
   "parent": "RF-115",
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "An ambiguous candidate list requires explicit confirmation before attaching an ambiguous recording.",
     "Legacy numeric and URN SoundCloud IDs are handled consistently at the resolver and attach entry points without overwriting an existing ID or silently linking a wrong recording."
   ],
-  "nextAction": null,
+  "nextAction": "Parked after the owner-authorized additional fix round on product head 1c13fbe0b5516ec982124e60f21aff7324a5a93a. Further work needs an owner decision. Unify recording delimiter rules between artist evidence and performer stripping, including bullets and one-sided hyphen spacing. Withhold disputed provider references from the confirmation picker until the catalog returns consistent metadata. Rerun independent checks and final-head CI.",
   "blocker": null,
   "evidence": [
     {
@@ -212,8 +212,20 @@
       "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
       "summary": "All 56 Neo mounted Worker/D1 checks passed, including rejection of split stored numeric and URN aliases and a stale preview title before the catalog request. Existing callers can omit the new precondition. The separate TrackPreview suite verifies that a clipped placement sends its displayed title and artist without sending the clipped duration.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
+      "summary": "Independent Neo verification at 1c13fbe0 passed 288 matcher/resolver, 56 focused and 343 total Worker/D1 cases. At 1440 and 390 Chromium verified stale previews attach nothing and an explicit choice attaches the selected ref. The full local smoke run passed.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/849",
+      "summary": "Both independent reviews at 1c13fbe0 reproduced a wrong automatic attachment when a delimiter-bound recording label supplied false performer evidence. The acceptance review also reproduced a disputed SoundCloud alias shown as a normal picker choice with its contradiction hidden. These findings keep the draft parked.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": "The resolver and import prefer exact recording titles with compatible artist metadata. Nested and quoted recording annotations retain their full wording and cannot corroborate a feature credit. Complete billing and equivalent credited titles match across supported spellings. A stale preview cannot search for a renamed recording. SoundCloud alias conflicts require confirmation or fail without changing the stored records.",
+  "resolution": null,
   "followUps": []
 }
