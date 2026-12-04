@@ -29,6 +29,18 @@ vi.mock('../lib/api.js', async (original) => {
   const actual = await original<typeof import('../lib/api.js')>();
   return { ...vi.mockObject(actual), ApiError: actual.ApiError };
 });
+const onboardingChunk = vi.hoisted(() => ({
+  gate: undefined as Promise<void> | undefined,
+  requested: undefined as (() => void) | undefined,
+  loaded: undefined as (() => void) | undefined,
+}));
+vi.mock('./OnboardingVideoDialog.js', async (original) => {
+  onboardingChunk.requested?.();
+  await onboardingChunk.gate;
+  const module = await original();
+  onboardingChunk.loaded?.();
+  return module;
+});
 // RF-172: the Songs inline player, replaced so tests can count its mounts (each
 // mount is one play() in the real component).
 const songRowPreview = vi.hoisted(() => ({ mounts: [] as string[] }));
@@ -3260,6 +3272,41 @@ describe('Dashboard Account status ledger', () => {
 });
 
 describe('Dashboard onboarding video', () => {
+  it('lets the Create dialog release focus before showing a delayed signup tutorial', async () => {
+    const chunk = deferred<void>();
+    const requested = deferred<void>();
+    const loaded = deferred<void>();
+    onboardingChunk.gate = chunk.promise;
+    onboardingChunk.requested = () => requested.resolve();
+    onboardingChunk.loaded = () => loaded.resolve();
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    markOnboardingVideoPending();
+    renderDashboard();
+    await requested.promise;
+    fireEvent.click(await screen.findByRole('button', { name: 'Cycle Blocks for a ride.' }));
+    const title = await screen.findByRole('textbox', { name: 'Class title' });
+    const creator = screen.getByRole('dialog', { name: 'Create a class' });
+    expect(document.activeElement).toBe(title);
+    await act(async () => {
+      chunk.resolve();
+      await loaded.promise;
+    });
+    onboardingChunk.gate = undefined;
+    onboardingChunk.requested = undefined;
+    onboardingChunk.loaded = undefined;
+    expect(screen.getAllByRole('dialog')).toEqual([creator]);
+    expect(document.activeElement).toBe(title);
+
+    fireEvent.click(within(creator).getByRole('button', { name: 'Close create class dialog' }));
+    const tutorial = await screen.findByRole('dialog', {
+      name: 'New instructor four-count tutorial',
+    });
+    const skip = within(tutorial).getByRole('button', { name: 'Skip tutorial' });
+    expect(document.activeElement).toBe(skip);
+    fireEvent.click(skip);
+    await waitFor(() => expect(tutorial.isConnected).toBe(false));
+  });
+
   it('opens and focuses the signup tutorial through early navigation and dismisses it once', async () => {
     vi.mocked(api.listClasses).mockResolvedValue(page([]));
     markOnboardingVideoPending();
@@ -3438,11 +3485,19 @@ describe('Dashboard class detail', () => {
     expect(screen.queryByRole('navigation', { name: 'Class chooser' })).toBeNull();
   });
 
-  it.each(['page before save', 'page after save', 'save after exit'] as const)(
+  const pendingCardCases = [
+    'page before save',
+    'page after save',
+    'save after exit',
+    'reopen and exit',
+    'newer accepted page',
+    'failed run payload',
+  ] as const;
+  it.each(pendingCardCases)(
     'keeps a saved track when Builder closes with %s',
-    async (sequence: 'page before save' | 'page after save' | 'save after exit') => {
+    async (sequence: (typeof pendingCardCases)[number]) => {
       const source = makeClass('Original ride');
-      const copy = { ...makeClass('Copy of Original ride'), lastOpenedAt: 5_000 };
+      const copy = { ...makeClass('Copy of Original ride'), lastOpenedAt: 5_000, tags: ['warmup'] };
       const fresh = { ...copy, trackCount: 1, totalDurationMs: 180_000 };
       const first = deferred<ClassListPage>();
       const stale = deferred<ClassListPage>();
@@ -3488,15 +3543,36 @@ describe('Dashboard class detail', () => {
       if (sequence !== 'save after exit') fireEvent.click(back);
       if (sequence === 'page after save')
         await act(async () => stale.resolve(page([source, copy])));
+      if (sequence === 'reopen and exit') {
+        const reopened = deferred<ClassTrack[]>();
+        vi.mocked(api.listClassTracks).mockReturnValueOnce(reopened.promise);
+        vi.mocked(api.getRunPayload).mockRejectedValueOnce(new Error('no payload'));
+        await openClassFromClasses(copy.title);
+        await waitFor(() => expect(api.listClassTracks).toHaveBeenCalledTimes(3));
+        fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+        await act(async () => reopened.resolve([]));
+      }
+      if (sequence === 'newer accepted page') {
+        vi.mocked(api.listClasses).mockResolvedValueOnce(
+          page([{ ...fresh, trackCount: 2, totalDurationMs: 360_000 }]),
+        );
+        fireEvent.click(screen.getByRole('button', { name: '#warmup' }));
+        await screen.findByRole('button', { name: copy.title + ' Cycle · 2 tracks · 6:00' });
+      }
 
-      const name = 'Copy of Original ride Cycle · 1 track · 3:00';
+      const name =
+        copy.title +
+        (sequence === 'newer accepted page'
+          ? ' Cycle · 2 tracks · 6:00'
+          : ' Cycle · 1 track · 3:00');
       if (sequence === 'page after save')
         expect(await screen.findByRole('button', { name })).toBeTruthy();
       await act(async () => {
         detail.resolve([track]);
-        run.resolve(payload);
+        if (sequence === 'failed run payload') run.reject(new Error('Run payload unavailable'));
+        else run.resolve(payload);
       });
-      expect(screen.getByRole('button', { name })).toBeTruthy();
+      expect(await screen.findByRole('button', { name })).toBeTruthy();
     },
   );
 
@@ -3575,10 +3651,17 @@ describe('Dashboard class detail', () => {
     expect(screen.queryByRole('region', { name: 'Class builder' })).toBeNull();
   });
 
-  it.each(['newer server version', 'tied server version', 'newer rename fails'] as const)(
+  const renameCases = [
+    'newer server version',
+    'tied server version',
+    'newer rename fails',
+    'newer accepted page',
+    'Rehearsal opened between acknowledgments',
+  ] as const;
+  it.each(renameCases)(
     'orders rename acknowledgments across a reopen when %s',
-    async (scenario: 'newer server version' | 'tied server version' | 'newer rename fails') => {
-      const ride = makeClass('Original name');
+    async (scenario: (typeof renameCases)[number]) => {
+      const ride = { ...makeClass('Original name'), updatedAt: 1, tags: ['warmup'] };
       const first = deferred<Class>();
       const second = deferred<Class>();
       vi.mocked(api.listClasses).mockResolvedValue(page([ride]));
@@ -3603,10 +3686,34 @@ describe('Dashboard class detail', () => {
       await openClassFromClasses(ride.title);
       await rename('Second name');
 
-      if (scenario === 'newer rename fails') {
+      const saved = { ...ride, title: 'Second name', updatedAt: 30 };
+      if (scenario === 'newer accepted page') {
+        fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+        vi.mocked(api.listClasses).mockResolvedValueOnce(page([saved]));
+        fireEvent.click(screen.getByRole('button', { name: '#warmup' }));
+        await openClassFromClasses(saved.title);
+        await screen.findByRole('heading', { name: saved.title });
+      } else if (scenario === 'Rehearsal opened between acknowledgments') {
+        const rehearsal = liveRunPayload([]);
+        rehearsal.class = { ...rehearsal.class, id: ride.id, title: ride.title };
+        rehearsal.sections = [];
+        vi.mocked(api.getClassShelfPayload).mockResolvedValueOnce(rehearsal);
+        vi.mocked(api.getRunPayload).mockResolvedValue(rehearsal);
+        fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+        fireEvent.click(screen.getByRole('button', { name: 'More actions — Original name' }));
+        const preview = await screen.findByRole('button', {
+          name: 'Rehearsal view — Original name',
+        });
+        await waitFor(() => expect(preview.getAttribute('aria-disabled')).toBe('false'));
+        fireEvent.click(preview);
+        await screen.findByRole('button', { name: 'Open in Builder' });
+        await act(async () => second.resolve(saved));
+        fireEvent.click(screen.getByRole('button', { name: 'Open in Builder' }));
+        await screen.findByRole('heading', { name: saved.title });
+      } else if (scenario === 'newer rename fails') {
         await act(async () => second.reject(new Error('Save rejected')));
       } else {
-        await act(async () => second.resolve({ ...ride, title: 'Second name', updatedAt: 30 }));
+        await act(async () => second.resolve(saved));
         await screen.findByRole('heading', { name: 'Second name' });
       }
       await act(async () =>
@@ -3618,6 +3725,7 @@ describe('Dashboard class detail', () => {
       );
       const expected = scenario === 'newer rename fails' ? 'First name' : 'Second name';
       expect(screen.getByRole('heading', { name: expected })).toBeTruthy();
+      if (scenario === 'newer accepted page') await act(async () => second.resolve(saved));
       fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
       expect(screen.getByRole('button', { name: classRowName(expected) })).toBeTruthy();
     },
@@ -6566,6 +6674,27 @@ describe('Music Songs paging and search (RF-132)', () => {
 });
 
 describe('Dashboard URLs (RF-129)', () => {
+  it('keeps a new account’s route when the prior Live preflight fails after unmount', async () => {
+    const ride = makeClass('Previous ride');
+    const preflight = deferred<RunPayload>();
+    window.history.replaceState(null, '', `/classes/${ride.id}/live`);
+    vi.mocked(api.getClass).mockResolvedValue(ride);
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listClassTracks).mockResolvedValue([]);
+    vi.mocked(api.getRunPayload)
+      .mockRejectedValueOnce(new Error('First payload unavailable'))
+      .mockReturnValueOnce(preflight.promise);
+    const old = renderDashboard();
+    await waitFor(() => expect(api.getRunPayload).toHaveBeenCalledTimes(2));
+    old.unmount();
+    window.history.replaceState(null, '', '/music');
+    render(<Dashboard userId="another" userName="Other" />);
+    await screen.findByRole('heading', { name: 'Your library' });
+    await act(async () => preflight.reject(new Error('Old preflight unavailable')));
+    expect(window.location.pathname).toBe('/music');
+    expect(screen.getByRole('heading', { name: 'Your library' })).toBeTruthy();
+  });
+
   const ME = {
     id: 'me',
     name: 'Tester',

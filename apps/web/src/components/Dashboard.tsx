@@ -328,6 +328,20 @@ type ClassMetadataPatch = Partial<
   Pick<Class, 'title' | 'updatedAt' | 'tags' | 'coverImageUrl' | 'timelineMode'>
 >;
 type ApplyClassUpdate = (classId: string, patch: ClassMetadataPatch, renameOrder?: number) => void;
+type ClassReadState = {
+  published: number;
+  mutation: number;
+  version: number;
+  signature?: string;
+};
+
+function classReadState(reads: Map<string, ClassReadState>, classId: string): ClassReadState {
+  const existing = reads.get(classId);
+  if (existing) return existing;
+  const state = { published: 0, mutation: 0, version: 0 };
+  reads.set(classId, state);
+  return state;
+}
 
 function mergeClassPatch<T extends Class>(cls: T, patch: Partial<NoInfer<T>>): T {
   return { ...cls, ...patch, updatedAt: Math.max(cls.updatedAt, patch.updatedAt ?? 0) };
@@ -394,13 +408,16 @@ export function Dashboard({
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const activeTagRef = useRef<string | null>(null);
   // Reads crossing a confirmed class update need a fresh page.
-  const listRequest = useRef<{ cursor: string | null; tag?: string }>({ cursor: null });
+  const listRequest = useRef<{ cursor: string | null; tag?: string; members?: Set<string> }>({
+    cursor: null,
+  });
   const account = useMemo(
     () => ({
       active: true,
       revision: 0,
       opened: new Map<string, number>(),
-      cardReads: new Map<string, { signature?: string }>(),
+      readSequence: 0,
+      cardReads: new Map<string, ClassReadState>(),
       renames: new Map<string, { updatedAt: number; order: number }>(),
     }),
     [userId],
@@ -506,18 +523,26 @@ export function Dashboard({
       try {
         while (request === listRequest.current) {
           const revision = account.revision;
+          const read = ++account.readSequence;
           const page = await listClasses(undefined, cursor ?? undefined, request.tag);
           if (request !== listRequest.current) return;
           if (revision !== account.revision) continue;
-          const items = page.items.filter((cls) => cls.ownerUserId === userId);
-          if (append) {
-            setClasses((current) => {
-              const seen = new Set(current.map((cls) => cls.id));
-              return [...current, ...items.filter((cls) => !seen.has(cls.id))];
+          const members = (request.members ??= new Set());
+          const items = page.items.filter(
+            (cls) => cls.ownerUserId === userId && !members.has(cls.id),
+          );
+          for (const cls of items) {
+            members.add(cls.id);
+            const card = classReadState(account.cardReads, cls.id);
+            card.version = Math.max(card.version, cls.updatedAt);
+            card.published = Math.max(card.published, read);
+            card.signature = JSON.stringify({
+              trackCount: cls.trackCount,
+              totalDurationMs: cls.totalDurationMs,
+              albumArtUrls: cls.albumArtUrls,
             });
-          } else {
-            setClasses(items);
           }
+          setClasses((current) => (append ? [...current, ...items] : items));
           request.cursor = page.nextCursor;
           setHasMoreClasses(!!page.nextCursor);
           setKnownTags((previous) =>
@@ -593,8 +618,9 @@ export function Dashboard({
         owner && requestedOwner?.session === owner.session && owner.classId === classId;
       if (!account.active || (!ownsDetail && !opts?.refreshCard)) return;
       const requestId = ownsDetail ? ++detailRequestId.current : null;
-      const cardRead = { signature: account.cardReads.get(classId)?.signature };
-      account.cardReads.set(classId, cardRead);
+      const read = ++account.readSequence;
+      const card = classReadState(account.cardReads, classId);
+      if (opts?.refreshCard) card.mutation = read;
       if (requestId !== null) {
         if (!opts?.silent) dispatchDetail({ type: 'begin', classId, requestId });
         setRefreshWarning((current) =>
@@ -608,28 +634,65 @@ export function Dashboard({
 
       if (!account.active) return;
       const payload = payloadResult.status === 'fulfilled' ? payloadResult.value : null;
-      // A class card outlives Builder. The latest read for this account and
-      // class can publish its aggregates even after the presentation changes.
-      if (account.cardReads.get(classId) === cardRead && tracksResult.status === 'fulfilled') {
-        const summary = payload
-          ? cardSummaryFromPayload(payload)
-          : { trackCount: tracksResult.value.length };
+      const ownsCurrentDetail =
+        requestId !== null &&
+        owner &&
+        owner === detailWorkspace.current &&
+        requestId === detailRequestId.current;
+      // A newer accepted page or known mutation can supersede this result.
+      const canPublishCard = () =>
+        account.active &&
+        card.published < read &&
+        card.mutation <= read &&
+        account.cardReads.get(classId) === card;
+      const publishCard = (summary: Partial<ClassListItem>) => {
+        if (!canPublishCard()) return;
+        card.published = read;
         const signature = JSON.stringify(summary);
-        if (cardRead.signature !== signature) {
-          cardRead.signature = signature;
+        if (card.signature !== signature) {
+          card.signature = signature;
           account.revision++;
         }
         updateCard(classId, summary);
+      };
+      // Only known aggregate changes can update the card after Builder leaves.
+      if (
+        (ownsCurrentDetail || opts?.refreshCard) &&
+        canPublishCard() &&
+        tracksResult.status === 'fulfilled'
+      ) {
+        if (payload) {
+          publishCard(cardSummaryFromPayload(payload));
+        } else if (opts?.refreshCard) {
+          // A track-only result cannot establish the class runtime. Read the
+          // authoritative cards without changing the instructor's page or tag.
+          void (async () => {
+            let cursor: string | undefined;
+            do {
+              const page = await listClasses(undefined, cursor);
+              if (!canPublishCard()) return;
+              const cls = page.items.find(
+                (item) => item.id === classId && item.ownerUserId === userId,
+              );
+              if (cls) {
+                publishCard({
+                  trackCount: cls.trackCount,
+                  totalDurationMs: cls.totalDurationMs,
+                  albumArtUrls: cls.albumArtUrls,
+                });
+                return;
+              }
+              if (page.nextCursor === cursor) return;
+              cursor = page.nextCursor ?? undefined;
+            } while (cursor && canPublishCard());
+          })().catch(() => undefined);
+        } else {
+          publishCard({ trackCount: tracksResult.value.length });
+        }
       }
 
       // Detail and its focus are owned by the current Builder presentation.
-      if (
-        requestId === null ||
-        !owner ||
-        owner !== detailWorkspace.current ||
-        requestId !== detailRequestId.current
-      )
-        return;
+      if (!ownsCurrentDetail) return;
 
       if (tracksResult.status === 'rejected') {
         const message = errMessage(tracksResult.reason, 'Could not load this class.');
@@ -669,7 +732,7 @@ export function Dashboard({
 
       return payload;
     },
-    [account, updateCard],
+    [account, updateCard, userId],
   );
 
   const exitLive = useCallback(() => {
@@ -731,7 +794,12 @@ export function Dashboard({
   }, [detail]);
 
   const openClass = useCallback(
-    async (cls: ClassWithAccess) => {
+    async (cls: ClassWithAccess, readFromServer = false) => {
+      if (!account.active) return;
+      if (readFromServer) {
+        const card = classReadState(account.cardReads, cls.id);
+        card.version = Math.max(card.version, cls.updatedAt);
+      }
       noteClassOpened(cls.id);
       liveRequestId.current += 1;
       detailWorkspace.current = { classId: cls.id, session: {} };
@@ -739,18 +807,18 @@ export function Dashboard({
       setSelected(cls);
       return loadDetail(cls.id);
     },
-    [loadDetail, noteClassOpened],
+    [account, loadDetail, noteClassOpened],
   );
 
-  const refreshAfterTrackChange = () => {
+  const refreshAfterTrackChange = (changesAggregates = false) => {
     if (!account.active || !workspaceOwner) return;
     // The write can outlive this workspace, so invalidate older library reads
     // before the presentation-owned detail refresh has a chance to settle.
-    account.revision++;
+    if (changesAggregates) account.revision++;
     void loadDetail(workspaceOwner.classId, {
       silent: true,
       owner: workspaceOwner,
-      refreshCard: true,
+      refreshCard: changesAggregates,
     });
   };
 
@@ -826,7 +894,7 @@ export function Dashboard({
       if (origin.classId) {
         void getClass(origin.classId)
           .then((cls) => {
-            void openClass(cls);
+            void openClass(cls, true);
             if (origin.destination === 'live') {
               const requestId = ++liveRequestId.current;
               pendingLiveRequest.current = { classId: cls.id, requestId };
@@ -872,10 +940,12 @@ export function Dashboard({
   // Songs-by-Move results, where a match may be on a library page we haven't
   // loaded). Prefer the in-memory list; otherwise fetch it.
   const openClassById = useCallback(
-    async (classId: string) => {
+    async (classId: string, fromLibrary = false) => {
       const known = classes.find((c) => c.id === classId);
       try {
-        await openClass(known ?? (await getClass(classId)));
+        const cls = known ?? (await getClass(classId));
+        if (fromLibrary) builderEntry.current = { classId, preferAddMusic: false };
+        await openClass(cls, !known);
       } catch (e) {
         setError(errMessage(e));
       }
@@ -929,7 +999,7 @@ export function Dashboard({
   const restoreClass = useCallback(
     async (classId: string, toLive: boolean) => {
       const request = ++restoreRequest.current;
-      const stale = () => request !== restoreRequest.current;
+      const stale = () => !account.active || request !== restoreRequest.current;
       restoringRoute.current = true;
       setRouteProblem(null);
       setDestination('classes');
@@ -949,7 +1019,7 @@ export function Dashboard({
           return;
         }
         if (stale()) return;
-        const loaded = await openClass(cls);
+        const loaded = await openClass(cls, true);
         if (stale() || !toLive) return;
         const requestId = ++liveRequestId.current;
         pendingLiveRequest.current = { classId, requestId };
@@ -969,7 +1039,8 @@ export function Dashboard({
           restoringRoute.current = false;
           enterLive(payload);
         } catch (e) {
-          if (stale()) return;
+          if (stale() || requestId !== liveRequestId.current || owner !== detailWorkspace.current)
+            return;
           setError(errMessage(e));
           navigate(`/classes/${classId}`, { replace: true });
         } finally {
@@ -983,7 +1054,7 @@ export function Dashboard({
         }
       }
     },
-    [openClass, enterLive],
+    [account, openClass, enterLive],
   );
 
   // A top-level destination (the nav, Back/Forward, a dead link's way out).
@@ -1090,6 +1161,7 @@ export function Dashboard({
       if (!account.active) return;
       const { updatedAt } = patch;
       if (renameOrder !== undefined && updatedAt !== undefined) {
+        if (updatedAt < classReadState(account.cardReads, classId).version) return;
         const previous = account.renames.get(classId);
         if (
           previous &&
@@ -1394,7 +1466,7 @@ export function Dashboard({
             onStartClass={startClassFromPlacement}
           />
         )}
-        {onboardingVideoOpen && (
+        {onboardingVideoOpen && !creator && (
           <OnboardingVideoDialog
             onClose={() => {
               markOnboardingVideoDismissed();
@@ -1420,11 +1492,11 @@ export function Dashboard({
             classId={cardPreview.id}
             onClose={() => setCardPreview(null)}
             onOpenInBuilder={() => {
-              const cls = cardPreview;
+              const classId = cardPreview.id;
               // Release the modal's inert background and restore its row before
               // Builder takes focus away from the library.
               flushSync(() => setCardPreview(null));
-              void openFromLibrary(cls);
+              void openClassById(classId, true);
             }}
           />
         )}
@@ -4720,7 +4792,7 @@ function ClassWorkspace({
   payload: RunPayload | null;
   onError: (msg: string | null) => void;
   /** Refresh after track changes without unmounting the list or inspector. */
-  onTrackChanged: () => void;
+  onTrackChanged: (changesAggregates?: boolean) => void;
   /** Silent refresh after cue/move mutations so inspector focus stays in place. */
   onChoreographyChanged: () => Promise<RunPayload | null | undefined>;
   onRun: () => void;
@@ -4839,7 +4911,7 @@ function ClassWorkspace({
         timelineMode: isFree ? 'sequential' : 'free',
       });
       onClassUpdated(cls.id, { timelineMode: updated.timelineMode, updatedAt: updated.updatedAt });
-      onTrackChanged();
+      onTrackChanged(true);
     } catch (e) {
       onError(errMessage(e));
     }
@@ -4952,7 +5024,7 @@ function ClassWorkspace({
   };
   const handleMusicAdded = (id?: string) => {
     if (assigningPlanBlock) {
-      onTrackChanged();
+      onTrackChanged(true);
       continuePlanAfterAdd();
       return;
     }
@@ -4960,7 +5032,7 @@ function ClassWorkspace({
       setSelectedTrackId(id);
       setPendingRowFocus(id);
     }
-    onTrackChanged();
+    onTrackChanged(true);
     revealAssignedBlock(assigningPlanBlockId);
   };
   const revealAssignedBlock = (blockId: string | null) => {
@@ -5118,7 +5190,7 @@ function ClassWorkspace({
                   canEdit && isFree
                     ? async (classTrackId, startOffsetMs) => {
                         await updateClassTrack(classTrackId, { startOffsetMs });
-                        onTrackChanged();
+                        onTrackChanged(true);
                       }
                     : undefined
                 }
@@ -5293,7 +5365,7 @@ function ClassWorkspace({
                 }
                 setSelectedTrackId(null);
                 // Keep the workspace mounted so focus can return to a surviving row.
-                onTrackChanged();
+                onTrackChanged(true);
               }}
               onOpenSongsByMove={onOpenSongsByMove}
             />
@@ -6201,7 +6273,7 @@ function TrackInspector({
   focus: { kind: 'cue' | 'move'; id: string; anchorMs: number; nonce: number } | null;
   /** Bumped when readiness sends the instructor here to write the first cue. */
   startCueEntry: number;
-  onSaved: () => void;
+  onSaved: (changesAggregates?: boolean) => void;
   onChoreographyChanged: () => Promise<RunPayload | null | undefined>;
   onRemoved: () => void;
   /** Open the Songs-by-Move dialog from the Moves section. */
@@ -6476,12 +6548,14 @@ function TrackInspector({
       const trimmedBpm = bpm.trim();
       const trimmedRpm = rpm.trim();
       const trimmedHolds = holdCountVal.trim();
+      const durationMsOverride =
+        parsedDuration !== roundedBaseDurationMs ? parsedDuration : undefined;
       const updated = await updateClassTrack(track.id, {
         intensity,
         displayBpmOverride: trimmedBpm === '' ? null : Number(trimmedBpm),
         displayRpm: trimmedRpm === '' ? null : Number(trimmedRpm),
         holdCount: trimmedHolds === '' ? null : Number(trimmedHolds),
-        ...(parsedDuration !== roundedBaseDurationMs ? { durationMsOverride: parsedDuration } : {}),
+        ...(durationMsOverride !== undefined ? { durationMsOverride } : {}),
         clipStartMs,
         clipEndMs,
         beatAnchorMs,
@@ -6499,7 +6573,12 @@ function TrackInspector({
         setSavedDraft(draft);
       }
       setJustSaved(true);
-      onSaved();
+      onSaved(
+        (durationMsOverride !== undefined && durationMsOverride !== track.durationMsOverride) ||
+          clipStartMs !== track.clipStartMs ||
+          clipEndMs !== track.clipEndMs ||
+          startOffsetMs !== undefined,
+      );
     } catch (e) {
       setError(errMessage(e, 'Could not save the track. Try again.'));
     } finally {

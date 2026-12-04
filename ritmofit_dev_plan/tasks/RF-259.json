@@ -18,9 +18,11 @@
     "A delayed scaffold plan preserves focus moved to Music and ordinary template creation focuses its first Choose music action.",
     "An earlier rename acknowledgment cannot undo a newer saved title after reopening the same class.",
     "A direct signed-in account switch remounts Dashboard with the new identity, and same-account Live keeps running through a temporary session loss.",
-    "Acknowledgments for tag, cover and timeline edits preserve a separate saved title."
+    "Acknowledgments for tag, cover and timeline edits preserve a separate saved title.",
+    "A newer accepted Classes page or class read preserves its title and card against older acknowledgments and Builder reads.",
+    "A successful track save recovers authoritative card runtime after a partial detail response, and a delayed tutorial waits for Create to close."
   ],
-  "nextAction": "Finish the Neo desktop and phone browser checks, then run the fresh independent verification, correctness and acceptance reviews, and hosted CI on the exact head before requesting separate squash-merge approval.",
+  "nextAction": "Run fresh independent verification, correctness and acceptance reviews, and hosted CI on the exact head before requesting separate squash-merge approval.",
   "blocker": null,
   "evidence": [
     {
@@ -261,6 +263,18 @@
       "kind": "test",
       "ref": "apps/web/src/components/Dashboard.test.tsx",
       "summary": "A real delayed tag callback in the component test restored the old title on 22d15000. It kept the saved title and showed the tag after reopening with field-scoped acknowledgments. The final focused run passed 37 tests, including cover controls, the retained account switch, and onboarding focus. Build, typecheck, formatting and lint passed. The entry used 175,893 of 180,000 gzip bytes. The final desktop and phone browser subset is pending.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "On ea8d70f4 two existing reorder ownership tests and the new abandoned-read regression reproduced stale requests or cards. All 399 Dashboard, App, Classes, header, plan and tutorial tests passed with the ownership fix. Sixteen focused cases passed after narrowing the title fence to full accepted metadata, including partial-payload card recovery, Rehearsal reopening the saved title and the old-account Live link rejecting without changing the new route. Final build and typecheck passed at 176,345 of 180,000 gzip bytes. The established 20-case Chromium subset passed across 1440 and 390 pixels, including first-run tutorial and core loop smoke.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "A deterministic deferred-module probe reproduced both Create and the late onboarding tutorial claiming focus when the deferral guard was removed. With the guard, Create holds focus while the chunk resolves, closing Create opens the tutorial on Skip, and dismissal succeeds. The core browser smoke exercises real signup and tutorial dismissal at desktop and phone widths.",
       "checkedOn": "2026-12-03"
     }
   ],
