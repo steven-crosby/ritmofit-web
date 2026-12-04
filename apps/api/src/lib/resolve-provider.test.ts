@@ -230,7 +230,7 @@ describe('resolveTrackProvider', () => {
     expect(outcome).toEqual({ kind: 'match', provider: 'soundcloud', candidate: urn });
   });
 
-  it('requires confirmation when the same SoundCloud reference has conflicting catalog metadata', async () => {
+  it('withholds both spellings of a SoundCloud reference with conflicting catalog metadata', async () => {
     const urn = candidate('soundcloud', { providerTrackId: 'soundcloud:tracks:42' });
     const legacy = candidate('soundcloud', {
       providerTrackId: '42',
@@ -242,7 +242,33 @@ describe('resolveTrackProvider', () => {
       ['soundcloud', 'apple_music'],
       searchFrom({ soundcloud: [legacy, urn], apple_music: [apple] }),
     );
-    expect(outcome).toEqual({ kind: 'candidates', candidates: [urn, apple] });
+    expect(outcome).toEqual({ kind: 'candidates', candidates: [apple] });
+  });
+
+  it('keeps independent candidates when a weak alias group has conflicting metadata', async () => {
+    const urn = candidate('soundcloud', {
+      providerTrackId: 'soundcloud:tracks:42',
+      title: 'Levels (Live)',
+    });
+    const legacy = candidate('soundcloud', {
+      providerTrackId: '42',
+      title: 'Levels (Instrumental)',
+    });
+    const independent = candidate('soundcloud', {
+      providerTrackId: '43',
+      title: 'Levels (Radio Edit)',
+    });
+    for (const results of [
+      [urn, legacy, independent],
+      [legacy, independent, urn],
+    ]) {
+      const outcome = await resolveTrackProvider(
+        track,
+        ['soundcloud'],
+        searchFrom({ soundcloud: results }),
+      );
+      expect(outcome).toEqual({ kind: 'candidates', candidates: [independent] });
+    }
   });
 
   it('never searches a provider the track already carries', async () => {

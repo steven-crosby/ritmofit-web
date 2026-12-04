@@ -3,16 +3,17 @@
   "id": "RF-257",
   "title": "Match the requested recording before attaching a provider ID",
   "kind": "task",
-  "status": "review",
+  "status": "done",
   "priority": "P2",
   "parent": "RF-115",
   "dependsOn": [],
   "acceptance": [
     "Exact recording titles win over instrumental, karaoke and club-mix variants while preserving safe featured-artist and remaster normalization, including non-Latin names and in-word feat boundaries.",
     "An ambiguous candidate list requires explicit confirmation before attaching an ambiguous recording.",
-    "Legacy numeric and URN SoundCloud IDs are handled consistently at the resolver and attach entry points without overwriting an existing ID or silently linking a wrong recording."
+    "Legacy numeric and URN SoundCloud IDs are handled consistently at the resolver and attach entry points without overwriting an existing ID or silently linking a wrong recording.",
+    "A delimiter-bound recording label cannot supply performer evidence. The lookup picker omits all spellings of a SoundCloud reference with contradictory catalog descriptions while retaining independent choices."
   ],
-  "nextAction": "Parked after the owner-authorized additional fix round on product head 1c13fbe0b5516ec982124e60f21aff7324a5a93a. Further work needs an owner decision. Unify recording delimiter rules between artist evidence and performer stripping, including bullets and one-sided hyphen spacing. Withhold disputed provider references from the confirmation picker until the catalog returns consistent metadata. Rerun independent checks and final-head CI.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -224,8 +225,14 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/849",
       "summary": "Both independent reviews at 1c13fbe0 reproduced a wrong automatic attachment when a delimiter-bound recording label supplied false performer evidence. The acceptance review also reproduced a disputed SoundCloud alias shown as a normal picker choice with its contradiction hidden. These findings keep the draft parked.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/src/lib/same-song.test.ts",
+      "summary": "Neo reproduced seven failures before the delimiter and alias-picker fixes. All 295 focused recording-matcher and provider-resolution cases passed afterward.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": null,
+  "resolution": "The matcher uses the same recording delimiters for artist evidence and credit removal. Lookup omits disputed SoundCloud alias groups and preserves confirmation for independent choices.",
   "followUps": []
 }

@@ -54,26 +54,43 @@ export async function resolveTrackProvider(
       continue;
     }
     const own = results.filter((r) => r.provider === provider);
-    const strong = uniqueRefs(bestRecordingMatches(track, own));
-    const conflictingAlias = strong.some((match) => {
-      const aliases = providerTrackIdAliases(provider, match.providerTrackId);
-      return (
-        aliases.length > 1 &&
-        own.some(
-          (result) =>
-            aliases.includes(result.providerTrackId) && !sameRecordingFields(match, result),
-        )
-      );
-    });
-    needsConfirmation ||= strong.length > 1 || conflictingAlias;
+    const disputed = disputedAliases(own);
+    const rankedMatches = bestRecordingMatches(track, own);
+    const strong = uniqueRefs(
+      rankedMatches.filter(({ providerTrackId }) => !disputed.has(providerTrackId)),
+    );
+    needsConfirmation ||=
+      strong.length > 1 ||
+      rankedMatches.some(({ providerTrackId }) => disputed.has(providerTrackId));
     if (!needsConfirmation && strong.length === 1) {
       return { kind: 'match', provider, candidate: strong[0]! };
     }
-    const ranked = uniqueRefs([...strong, ...own]);
+    const ranked = uniqueRefs([
+      ...strong,
+      ...own.filter(({ providerTrackId }) => !disputed.has(providerTrackId)),
+    ]);
     candidates.push(...ranked.slice(0, MAX_CANDIDATES_PER_PROVIDER));
   }
 
   return { kind: 'candidates', candidates };
+}
+
+/** A picker row attaches the ref itself, so contradictory descriptions cannot
+ * safely be previewed as two distinct choices or represented by either row. */
+function disputedAliases(results: TrackSearchResult[]): Set<string> {
+  const firstByAlias = new Map<string, TrackSearchResult>();
+  const disputed = new Set<string>();
+  for (const result of results) {
+    const aliases = providerTrackIdAliases(result.provider, result.providerTrackId);
+    if (aliases.length === 1) continue;
+    const previous = firstByAlias.get(result.providerTrackId);
+    if (previous && !sameRecordingFields(previous, result)) {
+      for (const alias of aliases) disputed.add(alias);
+    } else if (!previous) {
+      for (const alias of aliases) firstByAlias.set(alias, result);
+    }
+  }
+  return disputed;
 }
 
 /** A provider can return the same ref more than once, including either SoundCloud spelling. */

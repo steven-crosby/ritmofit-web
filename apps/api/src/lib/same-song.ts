@@ -67,6 +67,7 @@ const SINGLE_QUOTES = new Set(["'", '‘', '’', '‚']);
 const ENCLOSURE = /[\p{Ps}\p{Pe}<>“”„‘’‚«»‹›"'`]/gu;
 const WORD_START = /^[\p{L}\p{M}\p{N}]/u;
 const WORD_END = /[\p{L}\p{M}\p{N}]$/u;
+const RECORDING_DELIMITER = /[;:|–—•·∙⋅‧\\]|(?<=\s)[-/]|[-/](?=\s)/u;
 // These terms describe the recording even when a provider joins a year or other
 // text to the word. A name that also describes a recording needs separate
 // artist metadata before it can be treated as a cosmetic credit.
@@ -165,12 +166,13 @@ function hasRecordingText(text: string) {
   return RECORDING_TEXT.test(text);
 }
 
-function canCreditArtist(prefix: string): boolean {
+function canCreditPerformer(prefix: string): boolean {
   if (!hasRecordingText(prefix)) return false;
   // A delimiter can introduce a version in any catalog language. Treat text
   // inside that trailing clause as literal, with the existing remaster exception.
-  const tail = /(?:[:|–—•]|\s[-/]\s)\s*([^:|–—•]*)$/u.exec(prefix)?.[1];
-  return !tail?.trim() || isRemasterAnnotation(tail);
+  const clauses = prefix.split(RECORDING_DELIMITER);
+  const tail = clauses.length > 1 ? clauses.at(-1)?.trim() : undefined;
+  return !tail || isRemasterAnnotation(tail);
 }
 
 function normalizedParts(
@@ -260,7 +262,7 @@ function featureNames(text: string): string[] | null {
   const credit = text.slice(prefix[0].length);
   // These delimiters introduce another clause even if only one side has
   // whitespace. Handle tight hyphenated and abbreviated names below.
-  if (hasEnclosure(credit) || /[;:|–—\\]|\s[-/]|[-/]\s/.test(credit)) return null;
+  if (hasEnclosure(credit) || RECORDING_DELIMITER.test(credit)) return null;
   return credit
     .split(/[,+&]/)
     .map((clause) => clause.trim().replace(FEATURE_PREFIX, '').replace(/\s+/g, ' '));
@@ -387,7 +389,7 @@ function artistBilling(groupedArtist: string) {
   const featureGroups: string[][] = [];
   const billed = replaceAnnotations(groupedArtist, (label, prefix) => {
     const names = featureNames(label);
-    if (!canCreditArtist(prefix) || !names?.every(Boolean)) return null;
+    if (!canCreditPerformer(prefix) || !names?.every(Boolean)) return null;
     featureGroups.push(names);
     return `, ${names.join(', ')}`;
   });
@@ -402,11 +404,11 @@ function artistBilling(groupedArtist: string) {
 }
 
 function identity(recording: Recording) {
-  const groupedArtist = groupTrailingFeature(foldText(recording.artist), canCreditArtist);
+  const groupedArtist = groupTrailingFeature(foldText(recording.artist), canCreditPerformer);
   const { names, featureGroups, key: billing } = artistBilling(groupedArtist);
   const credits = new Set(names);
-  const title = normalizedParts(recording.title, credits);
-  const artist = normalizedParts(groupedArtist, credits, canCreditArtist);
+  const title = normalizedParts(recording.title, credits, canCreditPerformer);
+  const artist = normalizedParts(groupedArtist, credits, canCreditPerformer);
   return {
     title,
     artist,

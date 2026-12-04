@@ -360,7 +360,7 @@ describe('findSameSongMatch', () => {
     ).toBeNull();
   });
 
-  it.each(['— Karaoke', ': Instrumental', ' - Club Mix', '— カラオケ'])(
+  it.each(['— Karaoke', ': Instrumental', ' - Club Mix', '-Club Mix', '- Karaoke', '— カラオケ'])(
     'retains feature wording inside a recording tail introduced by %s',
     (version) => {
       const artist = `Avicii ${version}`;
@@ -370,6 +370,17 @@ describe('findSameSongMatch', () => {
         findSameSongMatch(candidate({ title: 'Levels (feat. カラオケ)', artist: variant }), [
           track({ artist: variant }),
         ]),
+      ).toBeNull();
+    },
+  );
+
+  it.each(['•', '·', '∙', '⋅'])(
+    'does not use a credit with a %s variant as artist evidence',
+    (separator) => {
+      const performer = `Guest ${separator} Instrumental`;
+      const title = `Levels (feat. ${performer})`;
+      expect(
+        findSameSongMatch(candidate({ title, artist: `Avicii (feat. ${performer})` }), [track()]),
       ).toBeNull();
     },
   );
