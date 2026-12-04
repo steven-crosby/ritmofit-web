@@ -5,7 +5,15 @@ vi.mock('./auth-client.js', () => ({
   authClient: { signOut: vi.fn() },
 }));
 
-import { ApiError, NETWORK_ERROR_MESSAGE, deleteClass, getClass, listLikesPage } from './api.js';
+import { authClient } from './auth-client.js';
+import {
+  ApiError,
+  NETWORK_ERROR_MESSAGE,
+  deleteClass,
+  getClass,
+  importClassTracks,
+  listLikesPage,
+} from './api.js';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -40,6 +48,21 @@ describe('api response handling', () => {
     );
     expect((error as ApiError).message).toBe(NETWORK_ERROR_MESSAGE);
     expect((error as ApiError).code).toBe('NETWORK_ERROR');
+  });
+
+  it('preserves the current login when a background receipt request returns 401', async () => {
+    vi.mocked(authClient.signOut).mockClear();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async () => new Response(null, { status: 401 })),
+    );
+    const body = { operationId: 'previous', placements: [], expectedTracks: [], orderedIds: [] };
+    await expect(
+      importClassTracks('class-1', body, 'guarded', { preserveSession: true }),
+    ).rejects.toMatchObject({ status: 401 });
+    expect(authClient.signOut).not.toHaveBeenCalled();
+    await expect(getClass('class-1')).rejects.toMatchObject({ status: 401 });
+    expect(authClient.signOut).toHaveBeenCalledOnce();
   });
 
   it('lets an abort through unchanged', async () => {

@@ -273,9 +273,13 @@ export async function runOrderedImport(
       // body. The Worker binds that body to its original account before lookup
       // or placement, including when another account is now authenticated.
       if (!allowRetiredAccount) ensureCurrentAccount();
-      if (session.pendingEndpoint === 'guarded')
+      if (allowRetiredAccount) {
+        // A 401 from a request sent during sign-out cannot speak for the
+        // current session by the time that response comes back.
+        await importClassTracks(classId, pending, 'guarded', { preserveSession: true });
+      } else if (session.pendingEndpoint === 'guarded') {
         await importClassTracks(classId, pending, 'guarded');
-      else await importClassTracks(classId, pending);
+      } else await importClassTracks(classId, pending);
       const committed = new Set(pending.placements.map((p) => p.id));
       session.entries.forEach((e) => {
         if (committed.has(e.id)) e.added = true;
