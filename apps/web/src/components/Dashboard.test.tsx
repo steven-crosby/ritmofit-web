@@ -3566,7 +3566,9 @@ describe('Dashboard class detail', () => {
         await screen.findByRole('heading', { name: copy.title });
         await act(async () => {});
         fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
-        await screen.findByRole('button', { name: copy.title + ' Cycle · 0 tracks · 0:00' });
+        await screen.findByRole('button', {
+          name: copy.title + (deleted ? ' Cycle · 0 tracks · 0:00' : ' Cycle · 1 track · 3:00'),
+        });
       }
       if (sequence === 'newer accepted page') {
         vi.mocked(api.listClasses).mockResolvedValueOnce(
@@ -3586,7 +3588,7 @@ describe('Dashboard class detail', () => {
       if (sequence === 'page after save')
         expect(await screen.findByRole('button', { name })).toBeTruthy();
       await act(async () => {
-        detail.resolve([track]);
+        detail.resolve(sequence === 'active partial reopen after deletion' ? [] : [track]);
         if (sequence === 'failed run payload') run.reject(new Error('Run payload unavailable'));
         else run.resolve(payload);
       });
@@ -3618,6 +3620,33 @@ describe('Dashboard class detail', () => {
     await act(async () => older.resolve([]));
     expect(
       screen.getByRole('button', { name: ride.title + ' Cycle · 1 track · 3:00' }),
+    ).toBeTruthy();
+  });
+
+  it('repairs a complete card when a later partial reopen observes an independent deletion', async () => {
+    const ride = makeClass('Ride with a deleted song');
+    const track = { ...makeClassTrack('deleted-song', 0), classId: ride.id };
+    const payload = liveRunPayload([{ classTrackId: track.id, durationMs: 180_000 }]);
+    payload.class.totalDurationMs = 180_000;
+    vi.mocked(api.listClasses).mockResolvedValue(page([ride]));
+    vi.mocked(api.markClassOpened).mockResolvedValue(ride);
+    vi.mocked(api.listClassTracks).mockResolvedValueOnce([track]).mockResolvedValueOnce([]);
+    vi.mocked(api.getRunPayload)
+      .mockResolvedValueOnce(payload)
+      .mockRejectedValueOnce(new Error('Run payload unavailable'));
+    renderDashboard();
+
+    await openClassFromClasses(ride.title);
+    await screen.findByText('3:00 total');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+    expect(
+      await screen.findByRole('button', { name: ride.title + ' Cycle · 1 track · 3:00' }),
+    ).toBeTruthy();
+    await openClassFromClasses(ride.title);
+    await waitFor(() => expect(api.listClasses).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+    expect(
+      await screen.findByRole('button', { name: ride.title + ' Cycle · 0 tracks · 0:00' }),
     ).toBeTruthy();
   });
 
@@ -3772,6 +3801,10 @@ describe('Dashboard class detail', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Rename class' }));
       fireEvent.change(screen.getByLabelText('Class name'), { target: { value: first.title } });
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(api.updateClass).toHaveBeenCalledOnce());
+      // Simulate a Builder history entry with no Classes parent. App Back
+      // writes Classes synchronously, then the visitor's Forward is a popstate.
+      window.history.replaceState(null, '', window.location.pathname);
       fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
       await waitFor(() => expect(window.location.pathname).toBe('/'));
       act(() => {

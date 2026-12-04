@@ -330,7 +330,8 @@ type ClassMetadataPatch = Partial<
 type ApplyClassUpdate = (classId: string, patch: ClassMetadataPatch, renameOrder?: number) => void;
 type ClassReadState = {
   published: number;
-  partial?: { read: number; layout: string };
+  partial?: number;
+  detailed?: boolean;
   mutation: number;
   version: number;
   title?: string;
@@ -658,14 +659,15 @@ export function Dashboard({
         owner === detailWorkspace.current &&
         requestId === detailRequestId.current;
       // A newer accepted page or known mutation can supersede this result.
-      const canPublishCard = (at = read) =>
+      const canPublishCard = () =>
         account.active &&
-        card.published < at &&
-        card.mutation <= at &&
+        card.published < read &&
+        card.mutation <= read &&
+        (!card.partial || card.partial <= read) &&
         account.cardReads.get(classId) === card;
-      const publishCard = (summary: Partial<ClassListItem>, at = read) => {
-        if (!canPublishCard(at)) return;
-        card.published = at;
+      const publishCard = (summary: Partial<ClassListItem>) => {
+        if (!canPublishCard()) return;
+        card.published = read;
         const signature = JSON.stringify(summary);
         if (card.signature !== signature) {
           card.signature = signature;
@@ -675,29 +677,26 @@ export function Dashboard({
       };
       // A track-only result cannot establish the class runtime. Read the
       // authoritative card without changing the instructor's page or tag.
-      const refreshCardFromLibrary = (at: number) => {
+      const refreshCardFromLibrary = () => {
         void (async () => {
           let cursor: string | undefined;
           do {
             const page = await listClasses(undefined, cursor);
-            if (!canPublishCard(at)) return;
+            if (!canPublishCard()) return;
             const cls = page.items.find(
               (item) => item.id === classId && item.ownerUserId === userId,
             );
             if (cls) {
-              publishCard(
-                {
-                  trackCount: cls.trackCount,
-                  totalDurationMs: cls.totalDurationMs,
-                  albumArtUrls: cls.albumArtUrls,
-                },
-                at,
-              );
+              publishCard({
+                trackCount: cls.trackCount,
+                totalDurationMs: cls.totalDurationMs,
+                albumArtUrls: cls.albumArtUrls,
+              });
               return;
             }
             if (page.nextCursor === cursor) return;
             cursor = page.nextCursor ?? undefined;
-          } while (cursor && canPublishCard(at));
+          } while (cursor && canPublishCard());
         })().catch(() => undefined);
       };
       // Only known aggregate changes can update the card after Builder leaves.
@@ -706,20 +705,14 @@ export function Dashboard({
         canPublishCard() &&
         tracksResult.status === 'fulfilled'
       ) {
-        const layout = JSON.stringify(
-          tracksResult.value.map(({ id, updatedAt }) => [id, updatedAt]),
-        );
-        // Never combine a count from one layout with a runtime from another.
-        // A newer partial read can still let an earlier complete read publish
-        // if they describe the same saved layout.
-        if (card.partial && card.partial.read > read && card.partial.layout !== layout) {
-          refreshCardFromLibrary(card.partial.read);
-        } else if (payload) {
+        if (payload) {
+          // A newer partial detail read delegates its aggregate to the
+          // authoritative card. The paired GETs need not see the same layout.
           publishCard(cardSummaryFromPayload(payload));
-        } else if (opts?.refreshCard) {
-          refreshCardFromLibrary(read);
-        } else if (!card.partial || card.partial.read < read) {
-          card.partial = { read, layout };
+          card.detailed = true;
+        } else if (opts?.refreshCard || card.detailed || card.mutation > 0) {
+          card.partial = read;
+          refreshCardFromLibrary();
         }
       }
 
