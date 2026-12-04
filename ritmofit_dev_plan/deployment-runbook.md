@@ -6,10 +6,9 @@ get owner confirmation before deploying (`AGENTS.md`). All commands run from the
 API-scoped Wrangler commands use `pnpm --filter @ritmofit/api exec wrangler …`.
 
 **Which machine.** Every Wrangler command against production in this runbook (deploy, tail,
-`deployments status`, rollback, secrets, remote D1) runs only on the machine that holds the Cloudflare
-credentials, the MacBook Neo, signed in by the owner with `wrangler login` (`two-machine-rules.md` › 1;
-the Air is retired). A conductor never runs `wrangler login` itself, on the Neo or anywhere else. On
-an auth error, or a missing or expired session, stop and ask the owner to sign the Neo in.
+`deployments status`, rollback, secrets, remote D1) runs only on a machine that holds the Cloudflare
+credentials, the MacBook Neo or the Ritmo box, signed in by the owner with `wrangler login`
+(`two-machine-rules.md` › 1; the Air is retired). A conductor may start `wrangler login` on the Neo or the Ritmo box so the owner can sign in and approve in that machine's browser; it never enters credentials or approves the consent screen, and it never runs `wrangler login` on any other machine. On an auth error, or a missing or expired session, start that flow when the owner is present, or stop and ask the owner to sign that machine in.
 
 ## Environment matrix
 
@@ -396,11 +395,13 @@ This re-publishes that version's code **and bindings**; it does **not** touch D1
 no deploy tag, so the newest `deploy/*` tag is then ahead of production (see
 [What is due](#what-is-due-pnpm-releasestatus)); record the rollback in HISTORY.
 
-Run production Wrangler commands on the MacBook Neo using the owner's own Wrangler session
+Run production Wrangler commands on the MacBook Neo or the Ritmo box using the owner's own
+Wrangler session on that machine
 ([machine rules, §1](two-machine-rules.md#1-machines-and-their-limits)). If the session has
-expired, the owner signs the Neo in again. If the Neo is off, hand recovery to the owner. Once
-the Neo is available, use the live `wrangler deployments list` output for the production Worker
-to select the last known-good Version ID before issuing the rollback command.
+expired, the owner signs that machine in again. If both credentialed machines are off, hand
+recovery to the owner. Once a credentialed machine is available, use the live
+`wrangler deployments list` output for the production Worker to select the last known-good
+Version ID before issuing the rollback command.
 
 ### D1 point-in-time restore (data recovery)
 
