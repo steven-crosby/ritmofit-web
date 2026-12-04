@@ -3,7 +3,7 @@
   "id": "RF-262",
   "title": "Record that the Ritmo box may hold the owner's wrangler login and deploy web",
   "kind": "documentation",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P1",
   "parent": null,
   "dependsOn": [],
@@ -13,7 +13,7 @@
     "DEVELOPMENT_PLAN.md \u203a Now records the 2026-12-04 machines line and split without changing the web priority order.",
     "The owner's words are recorded in this PR; ritmofit-ios refreshes its vendored copy of two-machine-rules.md in an iOS PR after this merges."
   ],
-  "nextAction": "Open the docs PR from branch docs/rf-262-ritmo-box-wrangler, cite the PR on this record, and set the record Done.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -21,8 +21,14 @@
       "ref": "ritmofit_dev_plan/two-machine-rules.md",
       "summary": "The owner's words (Ritmo chat, 2026-12-04 at 10:50 and 11:04 MST): web development of ritmofit-web is handed to Ritmo; Codex agents complete the iOS/macOS app; when asked how to authenticate for web deploys, \"Sign in with wrangler login on your computer\"; then \"Yes, open the rules PR and start the Cloudflare sign-in.\" The Ritmo box may hold the owner's own wrangler login (Steven signs in himself) and run web deploys and the production wrangler commands the runbook allows. Every deploy still requires the owner's confirmation first. The Neo keeps its own login too.",
       "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/854",
+      "summary": "Records the 2026-12-04 owner decision in two-machine-rules.md \u203a 1 and \u203a 2, the deploy runbook, AGENTS.md, CLAUDE.md, start-session step 9, rf-pipeline.md and DEVELOPMENT_PLAN.md \u203a Now: the Ritmo box may hold the owner's wrangler login and run web deploys; web work is handed to Ritmo; Codex completes iOS/macOS.",
+      "checkedOn": "2026-12-04"
     }
   ],
-  "resolution": null,
+  "resolution": "The two-machine rules, deploy runbook, AGENTS.md, CLAUDE.md, start-session step 9, rf-pipeline.md and DEVELOPMENT_PLAN.md \u203a Now say the owner added the Ritmo box on 2026-12-04, handed web development to Ritmo and iOS/macOS to Codex, and allowed the Neo and the Ritmo box each to hold the owner's own wrangler login and run production wrangler steps. Agents still never sign in to Cloudflare, generic cloud sessions stay barred, and every deploy still needs the owner's confirmation (AGENTS.md \u203a Never granted, the runbook). iOS refreshes its vendored two-machine-rules.md copy next.",
   "followUps": []
 }
