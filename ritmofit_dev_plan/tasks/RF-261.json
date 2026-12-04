@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-261",
+  "title": "Refresh iOS web contract snapshots after RF-257 and RF-258",
+  "kind": "task",
+  "status": "backlog",
+  "priority": "P3",
+  "parent": null,
+  "dependsOn": [
+    "RF-257",
+    "RF-258"
+  ],
+  "acceptance": [
+    "A separate iOS PR refreshes web-contract using its README from a verified ritmofit-web main revision that includes 98705f2 and 32e67a3, and records the source commit and date.",
+    "The snapshots include the optional recording precondition for provider resolution and the additive guarded playlist import routes. Existing native wire models are reconciled or confirmed compatible, and the iOS cross-repo parity check passes."
+  ],
+  "nextAction": "Backlog pending owner scheduling. On the Neo, use the documented refresh block in ritmofit-ios/web-contract/README.md and open a separate iOS PR. Obtain approval for its reviewed head before squash-merging.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/849",
+      "summary": "RF-257 merged at 98705f2 and added the optional recording precondition.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/850",
+      "summary": "RF-258 merged at 32e67a3 and added the account-bound import endpoints.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-ios/blob/48f514ed6fc352c689965430a9d47964c34fa2e5/web-contract/README.md#refreshing",
+      "summary": "At close, the iOS OpenAPI and API guide snapshots at 48f514e differed from web main at 64d2e1c. The documented refresh path remains applicable.",
+      "checkedOn": "2026-12-03"
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}
