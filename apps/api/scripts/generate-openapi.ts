@@ -34,6 +34,7 @@ import {
   assignClassTrackPlanBlockSchema,
   classTrackSchema,
   addClassTrackSchema,
+  guardedImportClassTracksSchema,
   importClassTracksSchema,
   PLAYLIST_SONG_BLOCK_CAP,
   PLAYLIST_URL_OCCURRENCE_LIMIT,
@@ -101,6 +102,7 @@ const named: Record<string, z.ZodType> = {
   ClassTrack: classTrackSchema,
   AddClassTrack: addClassTrackSchema,
   ImportClassTracks: importClassTracksSchema,
+  GuardedImportClassTracks: guardedImportClassTracksSchema,
   PlaylistPreviewResponse: playlistPreviewResponseSchema,
   UpdateClassTrack: updateClassTrackSchema,
   ReorderClassTracks: reorderClassTracksSchema,
@@ -490,6 +492,18 @@ const doc = {
           '422': {
             description: `A songBlocks commit accepts at most ${PLAYLIST_SONG_BLOCK_CAP} placements in that request. Tracks already on the class do not count. The commit rejects planBlockId, with no partial write.`,
           },
+        },
+      },
+    },
+    '/classes/{id}/tracks/import-guarded': {
+      parameters: [idParam],
+      post: {
+        summary: 'Commit URL playlist occurrences with transactional provider duplicate checks',
+        requestBody: jsonBody('GuardedImportClassTracks'),
+        responses: {
+          '201': arrayResp('ClassTrack', 'Committed class order'),
+          '409': { description: 'Unconfirmed duplicate, stale snapshot, or reused operation ID' },
+          '422': { description: 'Invalid guarded song-block import' },
         },
       },
     },

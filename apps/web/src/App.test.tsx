@@ -247,6 +247,15 @@ describe('App deep links', () => {
 });
 
 describe('App session loss', () => {
+  it('remounts Dashboard on a direct signed-in account change', () => {
+    sessionState.data = signedIn;
+    const view = render(<App />);
+    window.history.pushState({}, '', '/music');
+    sessionState.data = { user: { id: 'u2', name: 'Editor', email: 'editor@example.test' } };
+    view.rerender(<App />);
+    expect(dashboardMounts.count).toBe(2);
+  });
+
   it('keeps Live mounted when the session ends mid-class, then opens Sign in after End Class', async () => {
     sessionState.data = signedIn;
     const view = render(<App />);

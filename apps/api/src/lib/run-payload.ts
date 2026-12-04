@@ -96,70 +96,52 @@ function groupBy<T, K>(rows: readonly T[], key: (row: T) => K): Map<K, T[]> {
 
 /** Assemble the run-payload for a class (caller already authorized for VIEW). */
 export async function assembleRunPayload(db: Db, classId: string): Promise<RunPayload> {
-  // Wave 1: the class, its ordered class_tracks, and its sections are independent.
-  const [cls, cts, sectionRows] = await Promise.all([
-    db.select().from(classes).where(eq(classes.id, classId)).get(),
-    db
-      .select()
-      .from(classTracks)
-      .where(eq(classTracks.classId, classId))
-      .orderBy(classTracks.position)
-      .all(),
+  const inClass = eq(classTracks.classId, classId);
+  const placementIds = db.select({ id: classTracks.id }).from(classTracks).where(inClass);
+  const libraryTrackIds = db.select({ id: classTracks.trackId }).from(classTracks).where(inClass);
+  const classMovePlacement = inArray(classTrackMoves.classTrackId, placementIds);
+  const moveIds = db
+    .select({ id: classTrackMoves.moveId })
+    .from(classTrackMoves)
+    .where(classMovePlacement);
+  const userMoveIds = db
+    .select({ id: classTrackMoves.userMoveId })
+    .from(classTrackMoves)
+    .where(classMovePlacement);
+
+  // Subqueries keep bound parameters independent of class size. The batch
+  // reads each projection from the same snapshot while placements may change.
+  const [
+    classRows,
+    cts,
+    sectionRows,
+    trackRows,
+    providerRows,
+    cueRows,
+    moveRows,
+    moveNameRows,
+    userMoveNameRows,
+  ] = await db.batch([
+    db.select().from(classes).where(eq(classes.id, classId)),
+    db.select().from(classTracks).where(inClass).orderBy(classTracks.position),
     db
       .select()
       .from(classSections)
       .where(eq(classSections.classId, classId))
-      .orderBy(classSections.startOffsetMs)
-      .all(),
+      .orderBy(classSections.startOffsetMs),
+    db.select().from(tracks).where(inArray(tracks.id, libraryTrackIds)),
+    db.select().from(trackProviderIds).where(inArray(trackProviderIds.trackId, libraryTrackIds)),
+    db.select().from(cues).where(inArray(cues.classTrackId, placementIds)).orderBy(cues.anchorMs),
+    db.select().from(classTrackMoves).where(classMovePlacement).orderBy(classTrackMoves.anchorMs),
+    db.select({ id: moves.id, name: moves.name }).from(moves).where(inArray(moves.id, moveIds)),
+    db
+      .select({ id: userMoves.id, name: userMoves.name })
+      .from(userMoves)
+      .where(inArray(userMoves.id, userMoveIds)),
   ]);
+  const [cls] = classRows;
   if (!cls) throw new Error(`class ${classId} not found during run-payload assembly`);
 
-  const trackIds = [...new Set(cts.map((ct) => ct.trackId))];
-  const ctIds = cts.map((ct) => ct.id);
-
-  // Wave 2: tracks / provider refs / cues / moves all depend only on the ct list,
-  // so fire them together. Each is guarded against an empty `IN ()`.
-  const [trackRows, providerRows, cueRows, moveRows] = await Promise.all([
-    trackIds.length ? db.select().from(tracks).where(inArray(tracks.id, trackIds)).all() : [],
-    trackIds.length
-      ? db.select().from(trackProviderIds).where(inArray(trackProviderIds.trackId, trackIds)).all()
-      : [],
-    ctIds.length
-      ? db.select().from(cues).where(inArray(cues.classTrackId, ctIds)).orderBy(cues.anchorMs).all()
-      : [],
-    ctIds.length
-      ? db
-          .select()
-          .from(classTrackMoves)
-          .where(inArray(classTrackMoves.classTrackId, ctIds))
-          .orderBy(classTrackMoves.anchorMs)
-          .all()
-      : [],
-  ]);
-
-  // Wave 3: resolve the library names referenced by placements (both independent).
-  const refMoveIds = [
-    ...new Set(moveRows.map((m) => m.moveId).filter((v): v is string => v != null)),
-  ];
-  const refUserMoveIds = [
-    ...new Set(moveRows.map((m) => m.userMoveId).filter((v): v is string => v != null)),
-  ];
-  const [moveNameRows, userMoveNameRows] = await Promise.all([
-    refMoveIds.length
-      ? db
-          .select({ id: moves.id, name: moves.name })
-          .from(moves)
-          .where(inArray(moves.id, refMoveIds))
-          .all()
-      : [],
-    refUserMoveIds.length
-      ? db
-          .select({ id: userMoves.id, name: userMoves.name })
-          .from(userMoves)
-          .where(inArray(userMoves.id, refUserMoveIds))
-          .all()
-      : [],
-  ]);
   const moveNameById = new Map(moveNameRows.map((m) => [m.id, m.name]));
   const userMoveNameById = new Map(userMoveNameRows.map((m) => [m.id, m.name]));
 

@@ -317,6 +317,15 @@ export function Dashboard({
   // The URL names the screen (RF-129): read once here, then kept in sync below.
   const pathname = usePathname();
   const [initialRoute] = useState(() => parseRoute(window.location.pathname));
+  const accountMounted = useRef(true);
+  useLayoutEffect(() => {
+    accountMounted.current = true;
+    return () => {
+      accountMounted.current = false;
+    };
+  }, []);
+  const isAccountCurrent = useCallback(() => accountMounted.current, []);
+
   const [destination, setDestination] = useState<DashboardDestination>(() =>
     destinationForRoute(initialRoute),
   );
@@ -602,6 +611,7 @@ export function Dashboard({
 
   const refreshAfterPlaylistImport = useCallback(
     (classId: string) => {
+      if (!isAccountCurrent()) return;
       const owner = detailWorkspace.current;
       if (owner?.classId === classId) {
         void loadDetail(classId, {
@@ -614,7 +624,7 @@ export function Dashboard({
         detailCacheIsFresh.current = false;
       }
     },
-    [loadDetail],
+    [isAccountCurrent, loadDetail],
   );
 
   const exitLive = useCallback(() => {
@@ -1462,6 +1472,8 @@ export function Dashboard({
               >
                 {detail.classId === selected.id && detail.status === 'ready' ? (
                   <ClassWorkspace
+                    userId={userId}
+                    isAccountCurrent={isAccountCurrent}
                     key={selected.id}
                     cls={selected}
                     tracks={detail.tracks}
@@ -4554,6 +4566,8 @@ function PlaylistBrowserDialog({
  * class remounts it — clearing the track selection without an effect.
  */
 function ClassWorkspace({
+  userId,
+  isAccountCurrent,
   cls,
   tracks,
   payload,
@@ -4575,6 +4589,8 @@ function ClassWorkspace({
   onBackToClasses,
   onRetryDetails,
 }: {
+  userId: string;
+  isAccountCurrent: () => boolean;
   cls: ClassWithAccess;
   tracks: ClassTrack[];
   payload: RunPayload | null;
@@ -4929,6 +4945,8 @@ function ClassWorkspace({
           musicPicker={
             sourceOpen && assigningPlanBlock ? (
               <BuilderMusicPicker
+                userId={userId}
+                isAccountCurrent={isAccountCurrent}
                 classId={cls.id}
                 classTitle={cls.title}
                 assigningPlanBlock={currentAssigningPlanBlock}
@@ -5125,6 +5143,8 @@ function ClassWorkspace({
             ))}
           {sourceOpen && !assigningPlanBlock ? (
             <BuilderMusicPicker
+              userId={userId}
+              isAccountCurrent={isAccountCurrent}
               classId={cls.id}
               classTitle={cls.title}
               assigningPlanBlock={null}
@@ -6787,6 +6807,8 @@ function TrackInspector({
 }
 
 function BuilderMusicPicker({
+  userId,
+  isAccountCurrent,
   classId,
   classTitle,
   assigningPlanBlock,
@@ -6803,6 +6825,8 @@ function BuilderMusicPicker({
   requestedModeKey = 0,
   existingProviderTrackKeys,
 }: {
+  userId: string;
+  isAccountCurrent: () => boolean;
   classId: string;
   classTitle: string;
   assigningPlanBlock: PlanBlockTarget | null;
@@ -6852,6 +6876,8 @@ function BuilderMusicPicker({
         }
       >
         <TrackSearch
+          userId={userId}
+          isAccountCurrent={isAccountCurrent}
           pickerRef={focusPicker}
           onPlaylistImportRefresh={onPlaylistImportRefresh}
           classId={classId}

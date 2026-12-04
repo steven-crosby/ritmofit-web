@@ -1,6 +1,7 @@
 import { providerTrackIdAliases } from '@ritmofit/music';
 import type {
   ClassTrack,
+  GuardedImportClassTracks,
   ImportClassTracks,
   Provider,
   ProviderPlaylistSummary,
@@ -68,7 +69,8 @@ export interface ImportOccurrence {
 }
 export interface OrderedImportSession {
   entries: ImportOccurrence[];
-  pending?: ImportClassTracks;
+  pending?: ImportClassTracks | GuardedImportClassTracks;
+  pendingEndpoint?: 'guarded';
   completed?: boolean;
   storageKey?: string;
   started?: boolean;
@@ -231,36 +233,55 @@ export async function runOrderedImport(
   session: OrderedImportSession,
   selectedIds?: Set<string>,
   planBlockId?: string | null,
-  options: { confirmOnly?: boolean; songBlocks?: boolean; source?: 'url' } = {},
+  options: {
+    confirmOnly?: boolean;
+    songBlocks?: boolean;
+    source?: 'url';
+    isAccountCurrent?: () => boolean;
+  } = {},
 ) {
   const fromUrl = options.source === 'url';
   const songBlocks = options.songBlocks || fromUrl;
   session.started = true;
   persist(session);
+  const ensureCurrentAccount = () => {
+    if (options.isAccountCurrent?.() === false)
+      throw new Error('The active account changed. Sign in to resume this import.');
+  };
   const commitPending = async (replaying = false) => {
     const pending = session.pending!;
     persist(session);
+    const clearPending = () => {
+      session.pending = undefined;
+      session.pendingEndpoint = undefined;
+    };
     try {
-      await importClassTracks(classId, pending);
+      ensureCurrentAccount();
+      if (session.pendingEndpoint === 'guarded')
+        await importClassTracks(classId, pending, 'guarded');
+      else await importClassTracks(classId, pending);
       const committed = new Set(pending.placements.map((p) => p.id));
       session.entries.forEach((e) => {
         if (committed.has(e.id)) e.added = true;
       });
-      session.pending = undefined;
+      clearPending();
       persist(session);
     } catch (error) {
       // Auth and access checks run before the receipt lookup. A rejected replay
       // cannot confirm what happened to the original write.
       if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
+        const routeUnavailable = session.pendingEndpoint === 'guarded' && error.status === 404;
         const blockedBeforeReceipt = replaying && [401, 403, 404].includes(error.status);
-        if (!blockedBeforeReceipt) session.pending = undefined;
+        if (!routeUnavailable && !blockedBeforeReceipt) clearPending();
       }
       persist(session);
       throw error;
     }
   };
   try {
+    ensureCurrentAccount();
     if (session.pending) await commitPending(true);
+    ensureCurrentAccount();
     if (options.confirmOnly) {
       await reconcileOrderedImport(classId, session);
       return { error: null };
@@ -280,6 +301,7 @@ export async function runOrderedImport(
         );
     }
     for (let i = 0; i < wanted.length; i += 4) {
+      ensureCurrentAccount();
       await Promise.all(
         wanted.slice(i, i + 4).map(async (entry) => {
           if (entry.trackId) return;
@@ -301,25 +323,15 @@ export async function runOrderedImport(
     // Song-block commits are one request: the cap is 15 placements, and a
     // planBlockId on the same body is rejected. Other commits keep 100-chunks.
     const ownedPlacementIds = new Set(session.entries.map((entry) => entry.id));
-    const placements = wanted
-      .filter((entry) => entry.trackId)
-      .map((entry): ImportClassTracks['placements'][number] => {
-        const { id, trackId, candidate, confirmedPlacementIds } = entry;
-        if (!fromUrl) return { id, trackId: trackId! };
-        return {
-          id,
-          trackId: trackId!,
-          duplicateGuard: {
-            provider: candidate.provider,
-            providerTrackId: candidate.providerTrackId,
-            allowedPlacementIds: [...ownedPlacementIds, ...(confirmedPlacementIds ?? [])],
-          },
-        };
-      });
-    const chunkSize = songBlocks ? Math.max(placements.length, 1) : 100;
-    for (let i = 0; i < placements.length; i += chunkSize) {
-      const chunk = placements.slice(i, i + chunkSize);
+    const resolvedEntries = wanted.filter(
+      (entry): entry is ImportOccurrence & { trackId: string } => entry.trackId != null,
+    );
+    const chunkSize = songBlocks ? Math.max(resolvedEntries.length, 1) : 100;
+    for (let i = 0; i < resolvedEntries.length; i += chunkSize) {
+      ensureCurrentAccount();
+      const chunk = resolvedEntries.slice(i, i + chunkSize);
       const current = await listClassTracks(classId);
+      ensureCurrentAccount();
       if (fromUrl) {
         // Compare resolved library IDs against the exact placement snapshot guarded
         // by expectedTracks. A URL receipt owns its own source repetitions only.
@@ -327,7 +339,7 @@ export async function runOrderedImport(
         const identities = foreign.length
           ? providerPlacements((await getRunPayload(classId)).tracks)
           : new Map<string, string[]>();
-        const duplicate = wanted.some((entry) => {
+        const duplicate = chunk.some((entry) => {
           const matches = identities.get(
             providerTrackKey(entry.candidate.provider, entry.candidate.providerTrackId),
           );
@@ -343,20 +355,41 @@ export async function runOrderedImport(
             membershipChanged: true,
           };
       }
+      const placements = chunk.map(({ id, trackId }) => ({ id, trackId }));
       // URL imports append song blocks after any blocks that already exist.
-      session.pending = {
+      const operation = {
         operationId: crypto.randomUUID(),
         expectedTracks: current.map(({ id, position, updatedAt }) => ({ id, position, updatedAt })),
-        placements: chunk,
         orderedIds:
           fromUrl || session.keepCurrentOrder
             ? [
                 ...current.map((row) => row.id),
-                ...chunk.filter((p) => !current.some((row) => row.id === p.id)).map((p) => p.id),
+                ...placements
+                  .filter((p) => !current.some((row) => row.id === p.id))
+                  .map((p) => p.id),
               ]
-            : mergeImportOrder(current, session.entries, chunk),
-        ...(songBlocks ? { songBlocks: true as const } : planBlockId ? { planBlockId } : {}),
+            : mergeImportOrder(current, session.entries, placements),
       };
+      session.pending = fromUrl
+        ? {
+            ...operation,
+            songBlocks: true,
+            placements: chunk.map(({ id, trackId, candidate, confirmedPlacementIds }) => ({
+              id,
+              trackId,
+              duplicateGuard: {
+                provider: candidate.provider,
+                providerTrackId: candidate.providerTrackId,
+                allowedPlacementIds: [...ownedPlacementIds, ...(confirmedPlacementIds ?? [])],
+              },
+            })),
+          }
+        : {
+            ...operation,
+            placements,
+            ...(songBlocks ? { songBlocks: true as const } : planBlockId ? { planBlockId } : {}),
+          };
+      session.pendingEndpoint = fromUrl ? 'guarded' : undefined;
       await commitPending();
     }
     if (fromUrl && failures.length > 0) {

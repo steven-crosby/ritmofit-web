@@ -7,6 +7,7 @@ import {
   songBlockWriteMode,
   type AddClassTrack,
   type ClassTrack,
+  type GuardedImportClassTracks,
   type ImportClassTracks,
 } from '@ritmofit/shared';
 import { classPlanBlocks, classes, classTracks, tracks } from '../db/schema.js';
@@ -36,6 +37,9 @@ const songBlockCapError = () =>
   );
 
 type ClassTrackRow = typeof classTracks.$inferSelect;
+type ImportPlacement = ImportClassTracks['placements'][number] &
+  Partial<Pick<GuardedImportClassTracks['placements'][number], 'duplicateGuard'>>;
+type OrderedImportBody = Omit<ImportClassTracks, 'placements'> & { placements: ImportPlacement[] };
 
 /** Song-block commits append in placement order and do not reshuffle existing songs. */
 function layoutSongBlockCommit(input: {
@@ -163,7 +167,7 @@ export async function commitOrderedClassImport(
   env: Env,
   classId: string,
   userId: string,
-  body: ImportClassTracks,
+  body: OrderedImportBody,
   addition?: {
     fields: AddClassTrack;
     inlineTrack: typeof tracks.$inferInsert | null;

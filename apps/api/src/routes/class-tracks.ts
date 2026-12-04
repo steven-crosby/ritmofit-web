@@ -7,6 +7,7 @@ import { Hono } from 'hono';
 import { and, eq, gte, inArray, lt, notExists, or, sql } from 'drizzle-orm';
 import {
   addClassTrackSchema,
+  guardedImportClassTracksSchema,
   importClassTracksSchema,
   updateClassTrackSchema,
   reorderClassTracksSchema,
@@ -157,6 +158,13 @@ classTrackRoutes.post('/classes/:id/tracks/import', async (c) => {
   const classId = c.req.param('id');
   await requireAccess(createDb(c.env), c.get('userId'), classId, 'edit');
   const body = importClassTracksSchema.parse(await c.req.json());
+  return c.json(await commitOrderedClassImport(c.env, classId, c.get('userId'), body), 201);
+});
+
+classTrackRoutes.post('/classes/:id/tracks/import-guarded', async (c) => {
+  const classId = c.req.param('id');
+  await requireAccess(createDb(c.env), c.get('userId'), classId, 'edit');
+  const body = guardedImportClassTracksSchema.parse(await c.req.json());
   return c.json(await commitOrderedClassImport(c.env, classId, c.get('userId'), body), 201);
 });
 

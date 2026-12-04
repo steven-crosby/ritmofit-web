@@ -6,7 +6,8 @@ const firstSong = { providerTrackId: 'am-wakeme', title: 'Wake Me Up', artist: '
 const unavailableSong = { providerTrackId: 'am-unavailable', title: 'Unavailable', artist: 'QA' };
 const secondSong = { providerTrackId: 'am-clarity', title: 'Clarity', artist: 'Zedd' };
 const trackImportPath = '**/api/v1/providers/track-import';
-const orderedCommitPath = '**/api/v1/classes/*/tracks/import';
+const orderedCommitPath = '**/api/v1/classes/*/tracks/import-guarded';
+const legacyCommitPath = '**/api/v1/classes/*/tracks/import';
 const runPayloadPath = '**/api/v1/classes/*/run-payload';
 
 test.use({ serviceWorkers: 'block' });
@@ -142,6 +143,55 @@ test('replays a lost ordered-import receipt, then permits a fresh duplicate occu
   expect(previewRequests).toEqual([playlistUrl, playlistUrl]);
 });
 
+test('keeps an uncertain guarded receipt across a Worker rollback without a legacy write', async ({
+  page,
+}, testInfo) => {
+  await openClassPlaylistImport(page, `e2e+${testInfo.project.name}-url-rollback@example.test`);
+  await mockPreview(page, [firstSong], []);
+  const guarded: (string | null)[] = [];
+  const legacy: (string | null)[] = [];
+  await page.route(legacyCommitPath, (route) => {
+    legacy.push(route.request().postData());
+    return route.continue();
+  });
+  await page.route(orderedCommitPath, async (route) => {
+    guarded.push(route.request().postData());
+    if (guarded.length === 2) {
+      // The older Worker has no guarded route. Its legacy route still accepts writes.
+      await route.fulfill({
+        status: 404,
+        json: { error: { code: 'NOT_FOUND', message: 'Not found.' } },
+      });
+      return;
+    }
+    const response = await route.fetch({ maxRetries: 0 });
+    await expect(response).toBeOK();
+    if (guarded.length === 1) await route.abort('failed');
+    else await route.fulfill({ response });
+  });
+
+  const input = page.getByLabel('Playlist URL');
+  const submit = page.getByRole('button', { name: 'Import', exact: true });
+  await input.fill(playlistUrl);
+  await submit.click();
+  await expect(page.getByRole('alert')).toContainText('Check your connection');
+  const committed = await classTracks(page);
+  expect(committed).toHaveLength(1);
+  await expect(await page.request.delete(`/api/v1/class-tracks/${committed[0]!.id}`)).toBeOK();
+
+  await submit.click();
+  await expect(page.getByRole('alert')).toContainText('Not found.');
+  await expect(input).toHaveValue(playlistUrl);
+  expect(legacy).toEqual([]);
+  expect(await classTracks(page)).toEqual([]);
+
+  await submit.click();
+  await expect(input).toHaveValue('');
+  expect(guarded).toEqual([guarded[0], guarded[0], guarded[0]]);
+  expect(legacy).toEqual([]);
+  expect(await classTracks(page)).toEqual([]);
+});
+
 test('shows a partial 429 and retries only the unresolved song', async ({ page }, testInfo) => {
   await openClassPlaylistImport(page, `e2e+${testInfo.project.name}-url-429@example.test`);
   const previewRequests: string[] = [];
@@ -220,7 +270,9 @@ test('keeps both dismissed writes in current membership and unmarks a deleted pl
       },
       { times: 1 },
     );
-    const response = page.waitForResponse((result) => result.url().endsWith('/tracks/import'));
+    const response = page.waitForResponse((result) =>
+      result.url().endsWith('/tracks/import-guarded'),
+    );
     try {
       await submitImport();
       await started;
@@ -231,10 +283,16 @@ test('keeps both dismissed writes in current membership and unmarks a deleted pl
     }
     expect((await response).ok()).toBe(true);
     const classId = new URL(page.url()).pathname.split('/').at(-1);
-    await page.waitForFunction((key) => {
-      const receipt = sessionStorage.getItem(key);
-      return receipt && JSON.parse(receipt).completed === true;
-    }, `ritmo-url-import:${classId}:${playlistUrl}`);
+    const account = await page.request.get('/api/v1/auth/me');
+    await expect(account).toBeOK();
+    const { id: userId } = (await account.json()) as { id: string };
+    await page.waitForFunction(
+      (key) => {
+        const receipt = sessionStorage.getItem(key);
+        return receipt && JSON.parse(receipt).completed === true;
+      },
+      `ritmo-url-import:${encodeURIComponent(userId)}:${classId}:${playlistUrl}`,
+    );
   }
 
   async function reopenAndSubmit() {

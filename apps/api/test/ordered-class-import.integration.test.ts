@@ -1,7 +1,12 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import worker from '../src/index.js';
-import type { ClassTrack, ImportClassTracks, Provider } from '@ritmofit/shared';
+import type {
+  ClassTrack,
+  GuardedImportClassTracks,
+  ImportClassTracks,
+  Provider,
+} from '@ritmofit/shared';
 import { commitOrderedClassImport } from '../src/lib/ordered-class-import.js';
 import { authed, signUpUser, verifyUserEmail, type TestUser } from './helpers.js';
 
@@ -47,11 +52,81 @@ describe('ordered class import (mounted Worker + migrated D1)', () => {
     placements: ids.map((id, i) => ({ id, trackId: trackIds[i] })),
     orderedIds,
   });
-  const commit = (id: string, request: ImportClassTracks, cookie = owner.cookie) =>
-    authed(cookie)(`/api/v1/classes/${id}/tracks/import`, {
+  const commit = (
+    id: string,
+    request: ImportClassTracks | GuardedImportClassTracks,
+    cookie = owner.cookie,
+    endpoint = 'import',
+  ) =>
+    authed(cookie)(`/api/v1/classes/${id}/tracks/${endpoint}`, {
       method: 'POST',
       body: JSON.stringify(request),
     });
+
+  const commitGuarded = (id: string, request: GuardedImportClassTracks) =>
+    commit(id, request, owner.cookie, 'import-guarded');
+
+  it('keeps the guarded endpoint separate from legacy imports and requires every guard', async () => {
+    const id = await newClass();
+    const request = { ...body([], [crypto.randomUUID()], [a]), songBlocks: true as const };
+    expect((await commit(id, request, owner.cookie, 'import-guarded')).status).toBe(422);
+    expect(await list(id)).toEqual([]);
+    expect((await commit(id, request)).status).toBe(201);
+    expect((await list(id)).map((row) => row.trackId)).toEqual([a]);
+  });
+
+  it('serves provider membership, cues and moves for a class with over 100 placements', async () => {
+    const id = await newClass();
+    const first = Array.from({ length: 100 }, () => crypto.randomUUID());
+    expect(
+      (
+        await commit(
+          id,
+          body(
+            [],
+            first,
+            first.map(() => a),
+          ),
+        )
+      ).status,
+    ).toBe(201);
+    const last = crypto.randomUUID();
+    expect((await commit(id, body(await list(id), [last], [b]))).status).toBe(201);
+    expect(
+      (
+        await api(`/api/v1/tracks/${b}/provider-ids`, {
+          method: 'POST',
+          body: JSON.stringify({ provider: 'apple_music', providerTrackId: 'large-class-song' }),
+        })
+      ).status,
+    ).toBe(201);
+    expect(
+      (
+        await api(`/api/v1/class-tracks/${last}/cues`, {
+          method: 'POST',
+          body: JSON.stringify({ anchorMs: 1000, text: 'Last cue' }),
+        })
+      ).status,
+    ).toBe(201);
+    expect(
+      (
+        await api(`/api/v1/class-tracks/${last}/moves`, {
+          method: 'POST',
+          body: JSON.stringify({ anchorMs: 2000, nameOverride: 'Last move' }),
+        })
+      ).status,
+    ).toBe(201);
+    const response = await api(`/api/v1/classes/${id}/run-payload`);
+    expect(response.status).toBe(200);
+    const result = (await response.json()) as { tracks: unknown[] };
+    expect(result.tracks).toHaveLength(101);
+    expect(result.tracks[100]).toMatchObject({
+      classTrackId: last,
+      providerRefs: [{ provider: 'apple_music', providerTrackId: 'large-class-song' }],
+      cues: [{ text: 'Last cue' }],
+      moves: [{ name: 'Last move' }],
+    });
+  });
 
   it('keeps A, B, A as three occurrences with contiguous positions and offsets', async () => {
     const id = await newClass();
@@ -173,12 +248,12 @@ describe('ordered class import (mounted Worker + migrated D1)', () => {
         },
       ],
     };
-    const replay = await commit(id, guarded);
+    const replay = await commitGuarded(id, guarded);
     expect(replay.status).toBe(201);
     expect(await replay.json()).toEqual(saved);
     expect(
       (
-        await commit(id, {
+        await commitGuarded(id, {
           ...guarded,
           placements: [{ ...guarded.placements[0]!, trackId: b }],
         })
@@ -316,11 +391,14 @@ describe('ordered class import (mounted Worker + migrated D1)', () => {
       ).toBe(201);
 
       const existing = await list(id);
-      const request = { ...body(existing, [crypto.randomUUID()], [a]), songBlocks: true as const };
-      request.placements[0]!.duplicateGuard = {
-        provider,
-        providerTrackId: incoming,
-        allowedPlacementIds: [],
+      const base = body(existing, [crypto.randomUUID()], [a]);
+      const request: GuardedImportClassTracks = {
+        ...base,
+        songBlocks: true,
+        placements: base.placements.map((placement) => ({
+          ...placement,
+          duplicateGuard: { provider, providerTrackId: incoming, allowedPlacementIds: [] },
+        })),
       };
       let attached = false;
       const database = new Proxy(env.DB, {
@@ -343,7 +421,7 @@ describe('ordered class import (mounted Worker + migrated D1)', () => {
       });
       const ctx = createExecutionContext();
       const response = await worker.fetch(
-        new Request(`https://test.ritmofit.studio/api/v1/classes/${id}/tracks/import`, {
+        new Request(`https://test.ritmofit.studio/api/v1/classes/${id}/tracks/import-guarded`, {
           method: 'POST',
           headers: {
             'content-type': 'application/json',
@@ -377,11 +455,11 @@ describe('ordered class import (mounted Worker + migrated D1)', () => {
           },
         })),
       };
-      const success = await commit(id, confirmed);
+      const success = await commitGuarded(id, confirmed);
       expect(success.status).toBe(201);
       const returned = await success.json();
       expect((await list(id)).map((row) => row.trackId)).toEqual([foreignTrackId, a]);
-      const replay = await commit(id, confirmed);
+      const replay = await commitGuarded(id, confirmed);
       expect(replay.status).toBe(201);
       expect(await replay.json()).toEqual(returned);
       expect((await list(id)).map((row) => row.trackId)).toEqual([foreignTrackId, a]);
@@ -397,7 +475,7 @@ describe('ordered class import (mounted Worker + migrated D1)', () => {
           },
         ],
       };
-      expect((await commit(id, changedGuard)).status).toBe(409);
+      expect((await commitGuarded(id, changedGuard)).status).toBe(409);
     },
   );
 

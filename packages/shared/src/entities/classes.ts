@@ -259,57 +259,53 @@ export const PLAYLIST_SONG_BLOCK_CAP = 15;
  * `songBlocks` creates one plan block per new placement inside that same commit.
  * Commits without the flag keep the 100-placement ceiling and a single planBlockId.
  */
-export const importClassTracksSchema = z
-  .object({
-    operationId: uuidSchema,
-    expectedTracks: z.array(classTrackSchema.pick({ id: true, position: true, updatedAt: true })),
-    placements: z
-      .array(
-        z.object({
-          id: uuidSchema,
-          trackId: uuidSchema,
-          duplicateGuard: z
-            .object({
-              provider: providerSchema,
-              providerTrackId: z.string().min(1),
-              allowedPlacementIds: z.array(uuidSchema),
-            })
-            .optional(),
-        }),
-      )
-      .min(1)
-      .max(100),
-    orderedIds: z.array(uuidSchema),
-    planBlockId: uuidSchema.nullish(),
-    songBlocks: z.literal(true).optional(),
-  })
-  .superRefine((value, ctx) => {
-    if (!value.songBlocks) {
-      if (value.placements.some((placement) => placement.duplicateGuard)) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['placements'],
-          message: 'duplicateGuard requires songBlocks.',
-        });
-      }
-      return;
-    }
-    if (value.planBlockId) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['planBlockId'],
-        message: 'songBlocks cannot be combined with planBlockId.',
-      });
-    }
-    if (value.placements.length > PLAYLIST_SONG_BLOCK_CAP) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['placements'],
-        message: `Playlist import accepts at most ${PLAYLIST_SONG_BLOCK_CAP} songs in one import.`,
-      });
-    }
-  });
+const importPlacementSchema = z.object({ id: uuidSchema, trackId: uuidSchema });
+const orderedImportBodySchema = z.object({
+  operationId: uuidSchema,
+  expectedTracks: z.array(classTrackSchema.pick({ id: true, position: true, updatedAt: true })),
+  placements: z.array(importPlacementSchema).min(1).max(100),
+  orderedIds: z.array(uuidSchema),
+  planBlockId: uuidSchema.nullish(),
+  songBlocks: z.literal(true).optional(),
+});
+
+export const importClassTracksSchema = orderedImportBodySchema.superRefine((value, ctx) => {
+  if (!value.songBlocks) return;
+  if (value.planBlockId) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['planBlockId'],
+      message: 'songBlocks cannot be combined with planBlockId.',
+    });
+  }
+  if (value.placements.length > PLAYLIST_SONG_BLOCK_CAP) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['placements'],
+      message: `Playlist import accepts at most ${PLAYLIST_SONG_BLOCK_CAP} songs in one import.`,
+    });
+  }
+});
 export type ImportClassTracks = z.infer<typeof importClassTracksSchema>;
+
+/** URL imports use a separate route so a Worker without the guard cannot accept the request. */
+export const guardedImportClassTracksSchema = orderedImportBodySchema.extend({
+  placements: z
+    .array(
+      importPlacementSchema.extend({
+        duplicateGuard: z.object({
+          provider: providerSchema,
+          providerTrackId: z.string().min(1),
+          allowedPlacementIds: z.array(uuidSchema),
+        }),
+      }),
+    )
+    .min(1)
+    .max(PLAYLIST_SONG_BLOCK_CAP),
+  planBlockId: z.null().optional(),
+  songBlocks: z.literal(true),
+});
+export type GuardedImportClassTracks = z.infer<typeof guardedImportClassTracksSchema>;
 
 /**
  * Patch a class_track. `position` is server-derived, so not here. `startOffsetMs` is

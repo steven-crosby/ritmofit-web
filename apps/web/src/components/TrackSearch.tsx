@@ -195,6 +195,8 @@ export function isPlaylistImportConnectError(message: string, code?: string): bo
 }
 
 export function TrackSearch({
+  userId,
+  isAccountCurrent,
   classId,
   planBlockId = null,
   destinationLabel = null,
@@ -207,6 +209,8 @@ export function TrackSearch({
   pickerRef,
   onPlaylistImportRefresh,
 }: {
+  userId: string;
+  isAccountCurrent?: () => boolean;
   classId: string;
   planBlockId?: string | null;
   /**
@@ -737,7 +741,8 @@ export function TrackSearch({
     }
   };
 
-  const urlImportKey = (url: string) => `${URL_IMPORT_PREFIX}${classId}:${url}`;
+  const urlImportKey = (url: string) =>
+    `${URL_IMPORT_PREFIX}${encodeURIComponent(userId)}:${classId}:${url}`;
 
   const createUrlImport = (url: string, occurrences: PlaylistPreviewOccurrence[]) => {
     const candidates = occurrences.map((occurrence) => ({
@@ -764,7 +769,10 @@ export function TrackSearch({
     urlImportBusy.current = true;
     const generation = playlistGeneration.current;
     const revision = playlistUrlRevision.current;
-    const isCurrent = () => mounted.current && generation === playlistGeneration.current;
+    const isCurrent = () =>
+      mounted.current &&
+      generation === playlistGeneration.current &&
+      isAccountCurrent?.() !== false;
     const storageKey = urlImportKey(url);
     let attempt: Promise<boolean> | undefined;
     setImportingPlaylist(true);
@@ -801,6 +809,7 @@ export function TrackSearch({
             null,
             {
               source: 'url',
+              isAccountCurrent,
             },
           );
           // A retry can replace a deleted placement while the total stays the same.

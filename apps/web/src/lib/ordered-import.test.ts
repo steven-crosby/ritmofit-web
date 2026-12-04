@@ -11,6 +11,7 @@ import {
 import * as api from './api.js';
 vi.mock('./api.js', async (original) => ({
   ...(await original<typeof import('./api.js')>()),
+  getRunPayload: vi.fn(),
   importTrack: vi.fn(),
   importClassTracks: vi.fn(),
   listClassTracks: vi.fn(),
@@ -113,6 +114,58 @@ describe('ordered import orchestration', () => {
     expect(api.importTrack).toHaveBeenCalledTimes(4);
     expect(api.importClassTracks).toHaveBeenCalledTimes(2);
   });
+  it('does not submit a placement after the importing account changes during provider resolution', async () => {
+    const track = deferred<Awaited<ReturnType<typeof api.importTrack>>>();
+    vi.mocked(api.importTrack).mockReturnValueOnce(track.promise);
+    const session = createOrderedImport([candidate('A')]);
+    let accountIsCurrent = true;
+    const attempt = runOrderedImport('class', session, undefined, null, {
+      source: 'url',
+      isAccountCurrent: () => accountIsCurrent,
+    });
+    await vi.waitFor(() => expect(api.importTrack).toHaveBeenCalledOnce());
+    accountIsCurrent = false;
+    track.resolve({ id: 'library-A' } as Awaited<ReturnType<typeof api.importTrack>>);
+    expect((await attempt).error).toMatch(/active account changed/);
+    expect(api.importClassTracks).not.toHaveBeenCalled();
+
+    accountIsCurrent = true;
+    expect(
+      (
+        await runOrderedImport('class', session, undefined, null, {
+          source: 'url',
+          isAccountCurrent: () => accountIsCurrent,
+        })
+      ).error,
+    ).toBeNull();
+    expect(api.importTrack).toHaveBeenCalledOnce();
+    expect(api.importClassTracks).toHaveBeenCalledOnce();
+  });
+
+  it('reports a 429 and commits the resolved song when the unresolved song is placed elsewhere', async () => {
+    vi.mocked(api.importTrack).mockImplementation(async (_provider: Provider, id: string) => {
+      if (id === 'B') {
+        rows = [{ id: 'editor-placement', trackId: 'editor-track', position: 0 } as ClassTrack];
+        throw new api.ApiError('Wait', 'RATE_LIMITED', 429);
+      }
+      return { id: 'library-C' } as Awaited<ReturnType<typeof api.importTrack>>;
+    });
+    vi.mocked(api.getRunPayload).mockResolvedValue({
+      tracks: [
+        {
+          classTrackId: 'editor-placement',
+          track: { id: 'editor-track' },
+          providerRefs: [{ provider: 'apple_music', providerTrackId: 'B' }],
+        },
+      ],
+    } as Awaited<ReturnType<typeof api.getRunPayload>>);
+    const session = createOrderedImport([candidate('B'), candidate('C')]);
+    const result = await runOrderedImport('class', session, undefined, null, { source: 'url' });
+    expect(result.error).toBe('Couldn’t import 1 of 2 songs. Wait');
+    expect(rows.map((row) => row.trackId)).toEqual(['editor-track', 'library-C']);
+    expect(api.importClassTracks).toHaveBeenCalledTimes(1);
+  });
+
   it('reports when every requested occurrence fails to resolve', async () => {
     vi.mocked(api.importTrack).mockRejectedValue(new Error('Provider unavailable.'));
     const session = createOrderedImport([candidate('A')]);
@@ -151,7 +204,7 @@ describe('ordered import orchestration', () => {
   it.each([401, 403, 404])(
     'preserves an ambiguous URL receipt when replay is denied with %i before lookup',
     async (status: number) => {
-      const storageKey = 'ritmo-url-import:class:playlist';
+      const storageKey = 'ritmo-url-import:user-a:class:playlist';
       const options = { source: 'url' } as const;
       const original = createOrderedImport([candidate('A')], storageKey);
       const server = vi.mocked(api.importClassTracks).getMockImplementation()!;
@@ -173,6 +226,7 @@ describe('ordered import orchestration', () => {
         'access denied',
       );
       expect(denied.pending).toEqual(exact);
+      expect(denied.pendingEndpoint).toBe('guarded');
       expect(rows).toHaveLength(1);
 
       rows = []; // Another session intentionally deletes the placement before reauthentication.
@@ -184,6 +238,11 @@ describe('ordered import orchestration', () => {
           .mocked(api.importClassTracks)
           .mock.calls.map(([, request]: Parameters<typeof api.importClassTracks>) => request),
       ).toEqual([exact, exact, exact]);
+      expect(
+        vi
+          .mocked(api.importClassTracks)
+          .mock.calls.map(([, , endpoint]: Parameters<typeof api.importClassTracks>) => endpoint),
+      ).toEqual(['guarded', 'guarded', 'guarded']);
       expect(api.importTrack).toHaveBeenCalledTimes(1);
     },
   );

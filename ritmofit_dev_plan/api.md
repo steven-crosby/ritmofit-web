@@ -379,13 +379,17 @@ body with the same operation ID, or a stale class snapshot, returns 409. After a
 definitive conflict, refresh the class and use a fresh operation ID with the same
 occurrence IDs. Foreign library tracks or blocks retain hidden-resource 404 behavior.
 
-For a `songBlocks` import, the URL client can include `duplicateGuard` on each
-placement with its `provider`, `providerTrackId`, and `allowedPlacementIds`.
-The allowed IDs cover existing occurrences confirmed by the instructor or
-written by the same import. The transaction compares exact provider references,
-including equivalent SoundCloud numeric IDs and URNs, and returns 409 for an
-unconfirmed match. A receipt recorded by a Worker that omitted the guard can
-still be replayed with the same placement request and the optional guard.
+URL imports use `POST /classes/:id/tracks/import-guarded`. This edit-authorized
+route requires a `songBlocks` request and `duplicateGuard` on each placement.
+The guard carries its `provider`, `providerTrackId`, and `allowedPlacementIds`
+for existing occurrences confirmed by the instructor or written by the same
+import. The transaction compares exact provider references, including equivalent
+SoundCloud numeric IDs and URNs, and returns 409 for an unconfirmed match.
+
+The browser keeps the guarded route with the exact pending request. An older
+Worker lacks that route and returns 404. The browser keeps the receipt and
+retries on that route after service is restored. Legacy and native ordered
+imports continue using `POST /classes/:id/tracks/import`.
 
 Sequential offsets are derived from effective durations. Free timelines preserve
 existing authored offsets: new placements append or fit available gaps, and an
@@ -402,6 +406,6 @@ confirmation replays the exact request without resolving more provider songs. Ca
 completion is reconciled against current class placement IDs. If an instructor changed
 the arrangement during a partial import, the explicit "Add remaining songs at end"
 action preserves existing order, notes, and cues instead of restoring playlist order.
-For pasted links, retry appends only unresolved songs in source order after the
-current class placements. Storage loss or closing the browser tab is outside this
+For pasted links, receipts are scoped to the signed-in account. Retry appends only
+unresolved songs in source order after the current class placements. Storage loss or closing the browser tab is outside this
 recovery guarantee.

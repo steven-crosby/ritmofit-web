@@ -4,14 +4,26 @@ import { render, screen, fireEvent, waitFor, cleanup, act, within } from '@testi
 import {
   providerCapabilities,
   providerValues,
+  type GuardedImportClassTracks,
   type ImportClassTracks,
   type MusicConnectionView,
   type Provider,
   type TrackSearchResult,
 } from '@ritmofit/shared';
-import { TrackSearch, browseAnnouncement, classifyLoadMoreFailure } from './TrackSearch.js';
+import {
+  TrackSearch as AccountTrackSearch,
+  browseAnnouncement,
+  classifyLoadMoreFailure,
+} from './TrackSearch.js';
 import * as api from '../lib/api.js';
 import { providerTrackKeysFromRun } from '../lib/ordered-import.js';
+
+function TrackSearch({
+  userId = 'user-a',
+  ...props
+}: Omit<Parameters<typeof AccountTrackSearch>[0], 'userId'> & { userId?: string }) {
+  return <AccountTrackSearch userId={userId} {...props} />;
+}
 
 vi.mock('../lib/api.js', async (original) => {
   const actual = await original<typeof import('../lib/api.js')>();
@@ -1191,6 +1203,7 @@ describe('TrackSearch submitted operation ownership', () => {
       expect(api.importClassTracks).toHaveBeenCalledWith(
         'c1',
         expect.objectContaining({ songBlocks: true }),
+        'guarded',
       );
     },
   );
@@ -1646,11 +1659,47 @@ describe('TrackSearch playlist song picker', () => {
     expect(api.importTrack).toHaveBeenCalledWith('apple_music', 'p-15');
   });
 
+  it('keeps a shared-class URL attempt and its pending receipt scoped to the original account', async () => {
+    const late = deferred<Awaited<ReturnType<typeof api.importClassTracks>>>();
+    vi.mocked(api.importPlaylist).mockResolvedValue(preview(1));
+    vi.mocked(api.importTrack)
+      .mockResolvedValueOnce({ ...IMPORTED_TRACK, id: 'owner-track' })
+      .mockResolvedValueOnce({ ...IMPORTED_TRACK, id: 'editor-track' });
+    vi.mocked(api.importClassTracks).mockReturnValueOnce(late.promise);
+    const owner = render(<TrackSearch userId="owner" classId="c1" onAdded={vi.fn()} />);
+    pasteUrl();
+    await waitFor(() => expect(api.importClassTracks).toHaveBeenCalledTimes(1));
+    const original = vi.mocked(api.importClassTracks).mock.calls[0]![1];
+    expect(original.placements[0]?.trackId).toBe('owner-track');
+    owner.unmount();
+
+    const editorAdded = vi.fn();
+    const editor = render(<TrackSearch userId="editor" classId="c1" onAdded={editorAdded} />);
+    pasteUrl();
+    await waitFor(() => expect(editorAdded).toHaveBeenCalledOnce());
+    const editorWrite = vi.mocked(api.importClassTracks).mock.calls[1]![1];
+    expect(editorWrite.placements[0]?.trackId).toBe('editor-track');
+    expect(editorWrite.operationId).not.toBe(original.operationId);
+    expect(sessionStorage.getItem(`ritmo-url-import:owner:c1:${url}`)).toContain(
+      original.operationId,
+    );
+    expect(sessionStorage.getItem(`ritmo-url-import:editor:c1:${url}`)).toBeNull();
+    editor.unmount();
+
+    late.reject(new Error('Connection interrupted.'));
+    const ownerAdded = vi.fn();
+    render(<TrackSearch userId="owner" classId="c1" onAdded={ownerAdded} />);
+    pasteUrl();
+    await waitFor(() => expect(ownerAdded).toHaveBeenCalledOnce());
+    expect(vi.mocked(api.importClassTracks).mock.calls[2]).toEqual(['c1', original, 'guarded']);
+    expect(api.importTrack).toHaveBeenCalledTimes(2);
+  });
+
   it.each(['lost', 'confirmed'])(
     'waits for an in-flight URL commit across mounts when the response is %s',
     async (response: 'lost' | 'confirmed') => {
       const late = deferred<Awaited<ReturnType<typeof api.importClassTracks>>>();
-      const receiptKey = `ritmo-url-import:c1:${url}`;
+      const receiptKey = `ritmo-url-import:user-a:c1:${url}`;
       const onAdded = vi.fn();
       vi.mocked(api.importPlaylist).mockResolvedValue(preview(1));
       vi.mocked(api.importClassTracks).mockReturnValueOnce(late.promise);
@@ -1808,7 +1857,7 @@ describe('TrackSearch playlist song picker', () => {
       });
     else
       vi.mocked(api.importClassTracks).mockImplementationOnce(
-        async (_id: string, body: ImportClassTracks) => {
+        async (_id: string, body: GuardedImportClassTracks) => {
           expect(body.expectedTracks).toEqual([]);
           expect(body.placements[0]?.duplicateGuard).toMatchObject({
             provider: soundCloudAlias ? 'soundcloud' : 'apple_music',
@@ -1836,7 +1885,9 @@ describe('TrackSearch playlist song picker', () => {
     );
     const committed = vi.mocked(api.importClassTracks).mock.lastCall![1];
     expect(committed.orderedIds[0]).toBe(external.id);
-    expect(committed.placements[0]?.duplicateGuard?.allowedPlacementIds).toContain(external.id);
+    expect(committed.placements[0]).toMatchObject({
+      duplicateGuard: { allowedPlacementIds: expect.arrayContaining([external.id]) },
+    });
   });
 
   it('reviews only the unresolved song when someone placed it during a partial retry', async () => {

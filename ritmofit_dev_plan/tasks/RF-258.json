@@ -3,7 +3,7 @@
   "id": "RF-258",
   "title": "Retry URL imports without duplicating committed tracks",
   "kind": "task",
-  "status": "review",
+  "status": "done",
   "priority": "P2",
   "parent": "RF-115",
   "dependsOn": [],
@@ -20,9 +20,12 @@
     "If a write commits but the response is lost after dismissal, the reopened Builder refreshes and retry replays the original operation.",
     "Authentication and access failures before receipt lookup leave an uncertain operation available for exact retry. Reconciliation never recreates a placement deliberately deleted after the original write.",
     "An exact retry still gets its receipt if the original operation commits while the retry is reading. A receipt saved by a Worker without duplicateGuard can be replayed with the same placement request and optional guard.",
-    "If Music interrupts an in-place import refresh, Back reopens Builder with current class details."
+    "If Music interrupts an in-place import refresh, Back reopens Builder with current class details.",
+    "A rate-limited occurrence placed elsewhere cannot block unrelated resolved occurrences. URL import reads current provider membership on a class with more than 100 placements.",
+    "A shared class and URL retain independent pending operations for different accounts. A direct account change remounts the workspace, and a former account cannot start additional URL placement writes.",
+    "A guarded request is never sent to the legacy route. If a Worker rollback makes the guarded endpoint unavailable, the pending request survives its 404 and replays exactly after the route returns."
   ],
-  "nextAction": "Parked after two review fix rounds at product head 20afe5a306b2638215dcb5a88dcc54cc6a9cecca. After owner approval for another round, scope receipts and cached Builder detail by account, preserve ambiguous receipts across Worker rollback, and limit the pre-commit duplicate scan to placements in the write. Verify the membership read with a class exceeding the documented D1 binding limit. Repeat exact-head independent review and CI.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -150,8 +153,26 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/850",
       "summary": "Second-round reviews of 20afe5a3 reproduced a blocked valid partial commit when an unresolved song is placed concurrently, a kept-open client losing a guarded receipt across Worker rollback, and receipt reuse across accounts. Review also traced account ownership in cached Builder history and the D1 bound parameter limit in the new mandatory run-payload membership read. Kept For review.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/lib/ordered-import.test.ts",
+      "summary": "Neo red tests reproduced a hidden 429 with no partial write and a retained Dashboard on direct account change. The repaired code passed 214 focused unit cases, including same-class account isolation, provider work paused at account change, and authenticated receipt recovery.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/ordered-class-import.integration.test.ts",
+      "summary": "The Neo mounted Worker suites passed 25 cases, including 101 placements with provider refs, cues and moves, guarded-route validation, and legacy import compatibility. A detached mounted fixture at deployed base f5bdf246 returned 404 for the guarded route without writing a placement or receipt, and committed the legacy request normally.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/playlist-url-retry.spec.ts",
+      "summary": "All 22 Chromium cases passed at 1440 and 390 with disposable Worker/D1 state. The rollback case lost acknowledgement, deleted the saved placement, received 404 with the guarded endpoint unavailable, then replayed the original request without restoring the song or using the legacy route. Startup gzip was 174.58 kB against the 180 kB limit.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": null,
+  "resolution": "URL import checks current provider membership in the write, preserves partial successes, and safely refreshes Builder. Account-scoped receipts replay the exact operation through auth changes and Worker rollback. The guarded route handles URL writes while the existing ordered-import route retains its contract.",
   "followUps": []
 }
