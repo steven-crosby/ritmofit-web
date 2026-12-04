@@ -286,7 +286,13 @@
     {
       "kind": "observation",
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/851",
-      "summary": "Independent Chromium verification at f70bd11a held the cold tutorial download until Music Connections was open. Both dialogs appeared together and competed for focus at 1440 and 390 pixels. Independent component probes also reproduced tutorial overlap with Rehearsal, a partial Builder reopen masking a saved runtime, and an older class snapshot restoring the previous Builder title. Acceptance review separately traced a newer history read that can leave the Classes card title stale.",
+      "summary": "Independent Chromium verification held the cold tutorial download until Music Connections was open. Both dialogs appeared together and competed for focus at 1440 and 390 pixels.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "Fresh correctness review on f70bd11a passed 328 existing tests. The reviewer independently reproduced four failing response orders or interactions in component probes: closing Rehearsal with the tutorial still up unlocks background controls, a partial Builder reopen masks a saved runtime, an older Forward response can restore a previous title in Builder, and a newer Forward response can leave its Classes card stale. Acceptance review independently identified the runtime gap and the stale Classes card.",
       "checkedOn": "2026-12-03"
     },
     {
