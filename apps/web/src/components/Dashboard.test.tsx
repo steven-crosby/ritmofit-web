@@ -3434,7 +3434,7 @@ describe('Dashboard class detail', () => {
       vi.mocked(api.importClassTracks).mockReturnValueOnce(commit.promise);
 
       const oldDashboard = renderDashboard();
-      fireEvent.click(await screen.findByRole('button', { name: /^Reopened playlist Builder$/ }));
+      await openClassFromClasses(ride.title);
       fireEvent.click(await screen.findByRole('button', { name: /^Add a playlist$/ }));
       const input = await screen.findByLabelText('Playlist URL');
       fireEvent.change(input, {
