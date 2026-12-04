@@ -3,7 +3,7 @@
   "id": "RF-258",
   "title": "Retry URL imports without duplicating committed tracks",
   "kind": "task",
-  "status": "done",
+  "status": "review",
   "priority": "P2",
   "parent": "RF-115",
   "dependsOn": [],
@@ -28,7 +28,7 @@
     "A submitted URL write refreshes the same class after reauthentication by its originating account, including across a Dashboard remount.",
     "A definitive fresh placement conflict during a partial 429 rechecks the class once. If the resolved songs are still safe to place, it commits them and reports the 429; a newly duplicated resolved song still requires confirmation."
   ],
-  "nextAction": null,
+  "nextAction": "Parked after the owner-authorized additional round and stabilization at product head 9421f66b105c1402b25310c74a01efdb6d8a56d4. Further work needs an owner decision. Exercise loss before server commit followed by later success with Builder already reopened, and exact replay of an uncommitted partial provider failure after unrelated membership changes. Recover the healthy subset only after a definitive stale-snapshot rejection and a current duplicate check. Rerun independent checks and exact-head CI.",
   "blocker": null,
   "evidence": [
     {
@@ -198,8 +198,20 @@
       "ref": "e2e/playlist-url-retry.spec.ts",
       "summary": "The final Neo Chromium run passed all 24 cases at 1440 and 390. A real Worker 409 caused by a concurrent placement of the rate-limited song was followed by a 201 for the same resolved occurrence under a fresh operation, with 429 feedback preserved. The close-and-reopen picker focus checks also passed after guarding the deferred focus return. Entry gzip was 174.72 kB against 180 kB.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/playlist-url-retry.spec.ts",
+      "summary": "Independent verification at 9421f66b passed 24 Chromium cases at 1440 and 390 plus the two-tab account-switch probe. With account A still displayed and B authenticated, the guarded server refused the mismatched write with zero library or class changes. The focused ordered-import Worker/D1 file passed 21 cases.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/850",
+      "summary": "Final review at 9421f66b source-traced two remaining timing gaps: a lost acknowledgment before a delayed commit can leave the reopened Builder stale, and a stale-snapshot refusal on exact replay after a never-committed partial 429 goes straight to conflict instead of recovering the healthy subset. Kept For review.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": "Guarded URL imports bind library and placement writes to the initiating account, check current provider membership, and preserve successful partial writes. Initiating-account receipts survive reauthentication and Worker rollback. Late writes refresh the same account and class. Legacy import routes retain their contracts.",
+  "resolution": null,
   "followUps": []
 }
