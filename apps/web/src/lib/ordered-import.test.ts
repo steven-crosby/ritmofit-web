@@ -280,6 +280,25 @@ describe('ordered import orchestration', () => {
     expect(rows).toHaveLength(1);
   });
 
+  it('settles a restored guarded receipt after dismissal and a response-body disconnect', async () => {
+    const key = 'ritmo-url-import:detached-replay';
+    const candidates = [candidate('A')];
+    const options = { source: 'url', expectedUserId: 'user-a' } as const;
+    vi.mocked(api.importClassTracks)
+      .mockRejectedValueOnce(new api.ApiError('response lost', 'NETWORK_ERROR', 0))
+      .mockRejectedValueOnce(new TypeError('response body terminated'));
+    await runOrderedImport('class', createOrderedImport(candidates, key), undefined, null, options);
+    const restored = createOrderedImport(candidates, key);
+    const result = await runOrderedImport('class', restored, undefined, null, {
+      ...options,
+      recoverTransport: () => true,
+    });
+    expect(result.error).toBeNull();
+    const writes = vi.mocked(api.importClassTracks).mock.calls;
+    expect(writes).toEqual([writes[0], writes[0], writes[0]]);
+    expect(rows).toHaveLength(1);
+  });
+
   it.each(['unrelated', 'resolved duplicate', 'operation collision'])(
     'recovers a stale partial replay only when the concurrent change is safe: %s',
     async (change: string) => {

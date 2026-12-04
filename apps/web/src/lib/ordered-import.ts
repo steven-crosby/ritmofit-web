@@ -225,8 +225,8 @@ export function mergeImportOrder(
   return unrelated;
 }
 
-// The guarded endpoint uses a distinct message for a stale layout, an
-// operation ID collision, and a duplicate. Only a stale layout can be rebuilt.
+// Only the guarded snapshot conflict can be rebuilt. It may include a
+// concurrent duplicate, so rebuilding must still recheck membership.
 function staleImportSnapshot(error: unknown): boolean {
   return (
     error instanceof ApiError &&
@@ -292,6 +292,25 @@ export async function runOrderedImport(
       throw error;
     }
   };
+  const settlePending = async (replaying: boolean) => {
+    try {
+      await commitPending(replaying);
+    } catch (error) {
+      if (
+        !fromUrl ||
+        !session.pending ||
+        !options.recoverTransport?.() ||
+        !(
+          error instanceof TypeError ||
+          (error instanceof ApiError && error.code === 'NETWORK_ERROR')
+        )
+      )
+        throw error;
+      // The submitted placement can still commit after either a failed fetch
+      // or a failed response body. Retry the same guarded operation once.
+      await commitPending(true);
+    }
+  };
   try {
     ensureCurrentAccount();
     let recoveredPartial: { ids: Set<string>; error: string } | undefined;
@@ -299,7 +318,7 @@ export async function runOrderedImport(
       const pending = session.pending;
       const partialError = session.pendingPartialError;
       try {
-        await commitPending(true);
+        await settlePending(true);
       } catch (error) {
         if (!fromUrl || !partialError || options.confirmOnly || !staleImportSnapshot(error))
           throw error;
@@ -431,20 +450,7 @@ export async function runOrderedImport(
             };
       session.pendingEndpoint = fromUrl ? 'guarded' : undefined;
       session.pendingPartialError = partialError;
-      try {
-        await commitPending();
-      } catch (error) {
-        if (
-          !fromUrl ||
-          !session.pending ||
-          !options.recoverTransport?.() ||
-          !(error instanceof ApiError && error.code === 'NETWORK_ERROR')
-        )
-          throw error;
-        // The submitted placement can still commit after fetch rejects. Replay
-        // the same guarded operation so the eventual refresh follows a receipt.
-        await commitPending(true);
-      }
+      await settlePending(false);
       return true;
     };
     const commitPartialChunk = async (chunk: typeof resolvedEntries) => {

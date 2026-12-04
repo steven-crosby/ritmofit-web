@@ -473,7 +473,12 @@ test('refreshes Builder after a partial retry replaces a removed placement', asy
   expect(saved[0]?.id).not.toBe(initial[0]?.id);
 });
 
-for (const acknowledgement of ['received', 'lost', 'lost-before-commit'] as const) {
+for (const acknowledgement of [
+  'received',
+  'lost',
+  'lost-before-commit',
+  'lost-restored-write',
+] as const) {
   test(`refreshes the reopened class after a URL placement with acknowledgement ${acknowledgement}`, async ({
     page,
   }, testInfo) => {
@@ -490,11 +495,18 @@ for (const acknowledgement of ['received', 'lost', 'lost-before-commit'] as cons
     const held = new Promise<void>((resolve) => {
       release = resolve;
     });
+    const restored = acknowledgement === 'lost-restored-write';
+    const lostBeforeCommit = restored || acknowledgement === 'lost-before-commit';
+    const detachedAttempt = restored ? 2 : 1;
     const requests: (string | null)[] = [];
     await page.route(orderedCommitPath, async (route) => {
       requests.push(route.request().postData());
-      if (requests.length !== 1) {
-        if (acknowledgement === 'lost-before-commit') {
+      if (restored && requests.length === 1) {
+        await route.abort('failed');
+        return;
+      }
+      if (requests.length > detachedAttempt) {
+        if (lostBeforeCommit) {
           // The client lost the response before the original write reached D1.
           // Let that exact original write commit while its replay is in flight.
           expect(await classTracks(page)).toEqual([]);
@@ -508,7 +520,7 @@ for (const acknowledgement of ['received', 'lost', 'lost-before-commit'] as cons
       }
       markStarted();
       await held;
-      if (acknowledgement === 'lost-before-commit') {
+      if (lostBeforeCommit) {
         await route.abort('failed');
         return;
       }
@@ -525,7 +537,12 @@ for (const acknowledgement of ['received', 'lost', 'lost-before-commit'] as cons
 
     try {
       await input.fill(playlistUrl);
-      await page.getByRole('button', { name: 'Import', exact: true }).click();
+      const submit = page.getByRole('button', { name: 'Import', exact: true });
+      await submit.click();
+      if (restored) {
+        await expect(page.getByRole('alert')).toContainText('Check your connection');
+        await submit.click();
+      }
       await started;
       await page.getByRole('button', { name: 'Back to Classes' }).click();
       await expect(input).toHaveCount(0);
@@ -544,13 +561,13 @@ for (const acknowledgement of ['received', 'lost', 'lost-before-commit'] as cons
     const saved = await classTracks(page);
     expect(saved).toHaveLength(1);
     if (acknowledgement !== 'received') {
-      expect(requests).toEqual([requests[0], requests[0]]);
+      expect(requests).toEqual(Array(detachedAttempt + 1).fill(requests[0]));
       await page.getByRole('button', { name: 'Add a playlist', exact: true }).click();
       await input.fill(playlistUrl);
       await page.getByRole('button', { name: 'Import', exact: true }).click();
       const chooser = page.getByRole('dialog', { name: 'Choose songs' });
       await expect(chooser.getByRole('checkbox').first()).not.toBeChecked();
-      expect(requests).toHaveLength(2);
+      expect(requests).toHaveLength(detachedAttempt + 1);
       expect(await classTracks(page)).toEqual(saved);
     }
   });
