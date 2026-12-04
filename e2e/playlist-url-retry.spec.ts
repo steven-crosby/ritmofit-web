@@ -5,7 +5,7 @@ const title = 'Playlist retry fixture';
 const firstSong = { providerTrackId: 'am-wakeme', title: 'Wake Me Up', artist: 'Avicii' };
 const unavailableSong = { providerTrackId: 'am-unavailable', title: 'Unavailable', artist: 'QA' };
 const secondSong = { providerTrackId: 'am-clarity', title: 'Clarity', artist: 'Zedd' };
-const trackImportPath = '**/api/v1/providers/track-import';
+const trackImportPath = '**/api/v1/providers/track-import-guarded';
 const orderedCommitPath = '**/api/v1/classes/*/tracks/import-guarded';
 const legacyCommitPath = '**/api/v1/classes/*/tracks/import';
 const runPayloadPath = '**/api/v1/classes/*/run-payload';
@@ -238,6 +238,59 @@ test('shows a partial 429 and retries only the unresolved song', async ({ page }
   expect(final).toHaveLength(3);
   expect(final.slice(0, 2)).toEqual(initial);
   expect(final[2]?.trackId).not.toBe(initial[0]?.trackId);
+});
+
+test('saves the healthy song and preserves 429 feedback across a concurrent placement', async ({
+  page,
+}, testInfo) => {
+  await openClassPlaylistImport(page, `e2e+${testInfo.project.name}-url-429-race@example.test`);
+  await mockPreview(page, [firstSong, secondSong], []);
+  await page.route(trackImportPath, async (route) => {
+    const { providerTrackId } = route.request().postDataJSON() as { providerTrackId: string };
+    if (providerTrackId === firstSong.providerTrackId) {
+      await route.fulfill({
+        status: 429,
+        json: { error: { code: 'RATE_LIMITED', message: 'Too many requests.' } },
+      });
+    } else {
+      await route.continue();
+    }
+  });
+
+  const path = new URL(page.url()).pathname;
+  const attempts: { operationId: string; placements: { id: string; trackId: string }[] }[] = [];
+  const statuses: number[] = [];
+  await page.route(orderedCommitPath, async (route) => {
+    attempts.push(route.request().postDataJSON());
+    if (attempts.length === 1) {
+      const imported = await page.request.post('/api/v1/providers/track-import', {
+        data: { provider: 'apple_music', providerTrackId: firstSong.providerTrackId },
+      });
+      await expect(imported).toBeOK();
+      const { id: trackId } = (await imported.json()) as { id: string };
+      await expect(
+        await page.request.post(`/api/v1${path}/tracks`, { data: { trackId } }),
+      ).toBeOK();
+    }
+    const response = await route.fetch({ maxRetries: 0 });
+    statuses.push(response.status());
+    await route.fulfill({ response });
+  });
+
+  await page.getByLabel('Playlist URL').fill(playlistUrl);
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText(
+    'Couldn’t import 1 of 2 songs. Too many requests.',
+  );
+  expect(statuses).toEqual([409, 201]);
+  expect(attempts[1]?.operationId).not.toBe(attempts[0]?.operationId);
+  expect(attempts[1]?.placements).toEqual(attempts[0]?.placements);
+  const rows = await classTracks(page);
+  expect(rows).toHaveLength(2);
+  expect(rows[1]?.id).toBe(attempts[0]?.placements[0]?.id);
+  await expect(
+    page.getByRole('button', { name: /^Reorder Clarity, position 2 of/, includeHidden: true }),
+  ).toHaveCount(1);
 });
 
 test('keeps both dismissed writes in current membership and unmarks a deleted placement', async ({

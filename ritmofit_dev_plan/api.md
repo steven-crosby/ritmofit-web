@@ -386,10 +386,12 @@ for existing occurrences confirmed by the instructor or written by the same
 import. The transaction compares exact provider references, including equivalent
 SoundCloud numeric IDs and URNs, and returns 409 for an unconfirmed match.
 
-The browser keeps the guarded route with the exact pending request. An older
-Worker lacks that route and returns 404. The browser keeps the receipt and
-retries on that route after service is restored. Legacy and native ordered
-imports continue using `POST /classes/:id/tracks/import`.
+The browser resolves URL songs through `POST /providers/track-import-guarded`.
+Both guarded requests carry the `expectedUserId` of the initiating account.
+A changed session returns 403 before provider or write work. The browser retains
+the exact pending placement request and its guarded route for authenticated replay.
+An older Worker returns 404 for the guarded routes. Legacy and native imports
+continue to use `POST /providers/track-import` and `POST /classes/:id/tracks/import`.
 
 Sequential offsets are derived from effective durations. Free timelines preserve
 existing authored offsets: new placements append or fit available gaps, and an

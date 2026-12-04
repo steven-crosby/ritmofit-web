@@ -23,7 +23,10 @@
     "If Music interrupts an in-place import refresh, Back reopens Builder with current class details.",
     "A rate-limited occurrence placed elsewhere cannot block unrelated resolved occurrences. URL import reads current provider membership on a class with more than 100 placements.",
     "A shared class and URL retain independent pending operations for different accounts. A direct account change remounts the workspace, and a former account cannot start additional URL placement writes.",
-    "A guarded request is never sent to the legacy route. If a Worker rollback makes the guarded endpoint unavailable, the pending request survives its 404 and replays exactly after the route returns."
+    "A guarded request is never sent to the legacy route. If a Worker rollback makes the guarded endpoint unavailable, the pending request survives its 404 and replays exactly after the route returns.",
+    "If the browser switches accounts before Dashboard observes the session change, an older URL import cannot write to the newly signed-in account’s library or class.",
+    "A submitted URL write refreshes the same class after reauthentication by its originating account, including across a Dashboard remount.",
+    "A definitive fresh placement conflict during a partial 429 rechecks the class once. If the resolved songs are still safe to place, it commits them and reports the 429; a newly duplicated resolved song still requires confirmation."
   ],
   "nextAction": null,
   "blocker": null,
@@ -171,8 +174,32 @@
       "ref": "e2e/playlist-url-retry.spec.ts",
       "summary": "All 22 Chromium cases passed at 1440 and 390 with disposable Worker/D1 state. The rollback case lost acknowledgement, deleted the saved placement, received 404 with the guarded endpoint unavailable, then replayed the original request without restoring the song or using the legacy route. Startup gzip was 174.58 kB against the 180 kB limit.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/ordered-class-import.integration.test.ts",
+      "summary": "All 26 mounted Worker and D1 cases passed. Both guarded write routes refused a different signed-in editor even when that editor had class access and owned the candidate library track. The refused library call did not spend rate quota or write a provider reference, and the class call created no receipt or placement.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "Both deferred remount cases passed. A pending authorized write refreshes the same account after remount and leaves a different account’s workspace untouched. The 217 focused units also passed, including exact retry after rejected authentication and one fresh conflict retry for a safe partial 429 subset.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/850",
+      "summary": "The verifier’s two-tab fixture passed against the repaired build on the Neo. The first tab retained its old Builder while the second authenticated as a different editor. The resulting guarded library call returned 403, and no legacy call, library track or class placement was written.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/playlist-url-retry.spec.ts",
+      "summary": "The final Neo Chromium run passed all 24 cases at 1440 and 390. A real Worker 409 caused by a concurrent placement of the rate-limited song was followed by a 201 for the same resolved occurrence under a fresh operation, with 429 feedback preserved. The close-and-reopen picker focus checks also passed after guarding the deferred focus return. Entry gzip was 174.72 kB against 180 kB.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": "URL import checks current provider membership in the write, preserves partial successes, and safely refreshes Builder. Account-scoped receipts replay the exact operation through auth changes and Worker rollback. The guarded route handles URL writes while the existing ordered-import route retains its contract.",
+  "resolution": "Guarded URL imports bind library and placement writes to the initiating account, check current provider membership, and preserve successful partial writes. Initiating-account receipts survive reauthentication and Worker rollback. Late writes refresh the same account and class. Legacy import routes retain their contracts.",
   "followUps": []
 }

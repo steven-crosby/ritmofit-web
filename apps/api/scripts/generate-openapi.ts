@@ -64,6 +64,7 @@ import {
   trackWithProviderIdsSchema,
   trackSearchResultSchema,
   importProviderTrackSchema,
+  guardedImportProviderTrackSchema,
   resolveProviderRequestSchema,
   resolveProviderResultSchema,
   musicConnectionViewSchema,
@@ -129,6 +130,7 @@ const named: Record<string, z.ZodType> = {
   TrackWithProviderIds: trackWithProviderIdsSchema,
   TrackSearchResult: trackSearchResultSchema,
   ImportProviderTrack: importProviderTrackSchema,
+  GuardedImportProviderTrack: guardedImportProviderTrackSchema,
   ResolveProviderRequest: resolveProviderRequestSchema,
   ResolveProviderResult: resolveProviderResultSchema,
   MusicConnectionView: musicConnectionViewSchema,
@@ -502,6 +504,7 @@ const doc = {
         requestBody: jsonBody('GuardedImportClassTracks'),
         responses: {
           '201': arrayResp('ClassTrack', 'Committed class order'),
+          '403': { description: 'Session account changed or lacks class edit access' },
           '409': { description: 'Unconfirmed duplicate, stale snapshot, or reused operation ID' },
           '422': { description: 'Invalid guarded song-block import' },
         },
@@ -886,6 +889,18 @@ const doc = {
           ),
           '404': { description: 'No such provider track' },
           '409': { description: "Another user's library already holds this provider ref" },
+        },
+      },
+    },
+    '/providers/track-import-guarded': {
+      post: {
+        summary: 'Resolve a URL playlist song into the initiating account’s library',
+        requestBody: jsonBody('GuardedImportProviderTrack'),
+        responses: {
+          '200': jsonResp('TrackWithProviderIds', 'Existing library track'),
+          '201': jsonResp('TrackWithProviderIds', 'Created library track'),
+          '403': { description: 'Session account changed' },
+          '404': { description: 'Track unavailable at provider' },
         },
       },
     },

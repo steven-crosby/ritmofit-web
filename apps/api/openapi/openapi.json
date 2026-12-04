@@ -813,6 +813,9 @@
               }
             }
           },
+          "403": {
+            "description": "Session account changed or lacks class edit access"
+          },
           "409": {
             "description": "Unconfirmed duplicate, stale snapshot, or reused operation ID"
           },
@@ -2063,6 +2066,49 @@
           },
           "409": {
             "description": "Another user's library already holds this provider ref"
+          }
+        }
+      }
+    },
+    "/providers/track-import-guarded": {
+      "post": {
+        "summary": "Resolve a URL playlist song into the initiating account’s library",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuardedImportProviderTrack"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Existing library track",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackWithProviderIds"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created library track",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackWithProviderIds"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Session account changed"
+          },
+          "404": {
+            "description": "Track unavailable at provider"
           }
         }
       }
@@ -5084,6 +5130,10 @@
           "songBlocks": {
             "type": "boolean",
             "const": true
+          },
+          "expectedUserId": {
+            "type": "string",
+            "minLength": 1
           }
         },
         "required": [
@@ -5091,7 +5141,8 @@
           "expectedTracks",
           "placements",
           "orderedIds",
-          "songBlocks"
+          "songBlocks",
+          "expectedUserId"
         ],
         "additionalProperties": false
       },
@@ -6923,6 +6974,34 @@
         "required": [
           "provider",
           "providerTrackId"
+        ],
+        "additionalProperties": false
+      },
+      "GuardedImportProviderTrack": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "spotify",
+              "apple_music",
+              "soundcloud"
+            ]
+          },
+          "providerTrackId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expectedUserId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "provider",
+          "providerTrackId",
+          "expectedUserId"
         ],
         "additionalProperties": false
       },

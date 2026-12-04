@@ -23,6 +23,13 @@ import { serializeTrack, serializeTrackProviderId } from './serialize.js';
 import { findSameSongMatch, makeMatchKey, type MatchableTrack } from './same-song.js';
 import { tracks, trackProviderIds } from '../db/schema.js';
 
+/** Bind a multi-request URL import to the account that initiated it. */
+export function assertImportAccount(expectedUserId: string, userId: string): void {
+  if (expectedUserId !== userId) {
+    throw new HttpError(403, 'FORBIDDEN', 'Sign in to the account that started this import.');
+  }
+}
+
 /** Outcome of an import: the resolved track and whether a NEW track row was created. */
 export interface ImportResult {
   track: TrackWithProviderIds;

@@ -291,6 +291,9 @@ function LoadingScreen() {
 type DetailWorkspaceOwner = { classId: string; session: object };
 type DetailRefreshOrigin = 'mutation' | 'live-return' | 'playlist-import';
 
+// An authorized request can settle after signing out and remounting Dashboard.
+const playlistImportListeners = new Set<(userId: string, classId: string) => void>();
+
 export function Dashboard({
   userId,
   userName,
@@ -609,7 +612,7 @@ export function Dashboard({
     [],
   );
 
-  const refreshAfterPlaylistImport = useCallback(
+  const reconcilePlaylistImport = useCallback(
     (classId: string) => {
       if (!isAccountCurrent()) return;
       const owner = detailWorkspace.current;
@@ -626,6 +629,20 @@ export function Dashboard({
     },
     [isAccountCurrent, loadDetail],
   );
+
+  useLayoutEffect(() => {
+    const receive = (importUserId: string, classId: string) => {
+      if (importUserId === userId) reconcilePlaylistImport(classId);
+    };
+    playlistImportListeners.add(receive);
+    return () => {
+      playlistImportListeners.delete(receive);
+    };
+  }, [reconcilePlaylistImport, userId]);
+
+  const refreshAfterPlaylistImport = (classId: string) => {
+    for (const receive of playlistImportListeners) receive(userId, classId);
+  };
 
   const exitLive = useCallback(() => {
     liveRequestId.current += 1;
@@ -4816,10 +4833,16 @@ function ClassWorkspace({
   };
   const closeMusicSources = () => {
     const closingPlanDest = assigningPlanBlock != null;
+    const closingFocus = document.activeElement;
     setSourceOpen(false);
     setAssigningPlanBlock(null);
     if (closingPlanDest) return;
-    requestAnimationFrame(() => trackSourceToggleRef.current?.focus());
+    requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (!trackSourceRef.current && (active === document.body || active === closingFocus)) {
+        trackSourceToggleRef.current?.focus();
+      }
+    });
   };
   const continuePlanAfterAdd = () => {
     let destId = assigningPlanBlock?.id;

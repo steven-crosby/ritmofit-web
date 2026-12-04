@@ -75,6 +75,76 @@ describe('ordered class import (mounted Worker + migrated D1)', () => {
     expect((await list(id)).map((row) => row.trackId)).toEqual([a]);
   });
 
+  it('rejects guarded library and placement writes under a different editor account', async () => {
+    const id = await newClass();
+    await verifyUserEmail(stranger.userId);
+    expect(
+      (
+        await api('/api/v1/shares', {
+          method: 'POST',
+          body: JSON.stringify({
+            resourceId: id,
+            targetUserId: stranger.userId,
+            permission: 'edit',
+          }),
+        })
+      ).status,
+    ).toBe(201);
+    const editor = authed(stranger.cookie);
+    const providerTrackId = 'am-wakeme';
+    const libraryPath = '/api/v1/providers/track-import-guarded';
+    const fixture = { provider: 'apple_music', providerTrackId, expectedUserId: owner.userId };
+    const importAsEditor = (path: string, request: unknown) =>
+      editor(path, { method: 'POST', body: JSON.stringify(request) });
+    expect((await importAsEditor(libraryPath, fixture)).status).toBe(403);
+    expect(
+      await env.DB.prepare(
+        'SELECT id FROM track_provider_ids WHERE owner_user_id = ? AND provider_track_id = ?',
+      )
+        .bind(stranger.userId, providerTrackId)
+        .first(),
+    ).toBeNull();
+    expect(
+      await env.DB.prepare('SELECT count FROM rate_limit WHERE key = ?')
+        .bind(`provider-track-import:${stranger.userId}`)
+        .first(),
+    ).toBeNull();
+
+    const owned = await importAsEditor(libraryPath, {
+      ...fixture,
+      expectedUserId: stranger.userId,
+    });
+    expect(owned.status).toBe(201);
+    const { id: editorTrackId } = (await owned.json()) as { id: string };
+    const request = body([], [crypto.randomUUID()], [editorTrackId]);
+    const guarded: GuardedImportClassTracks = {
+      ...request,
+      expectedUserId: owner.userId,
+      songBlocks: true,
+      placements: request.placements.map((placement) => ({
+        ...placement,
+        duplicateGuard: { provider: 'apple_music', providerTrackId, allowedPlacementIds: [] },
+      })),
+    };
+    expect((await commit(id, guarded, stranger.cookie, 'import-guarded')).status).toBe(403);
+    expect(await list(id)).toEqual([]);
+    expect(
+      await env.DB.prepare('SELECT id FROM class_track_import_operations WHERE id = ?')
+        .bind(guarded.operationId)
+        .first(),
+    ).toBeNull();
+    expect(
+      (
+        await commit(
+          id,
+          { ...guarded, expectedUserId: stranger.userId },
+          stranger.cookie,
+          'import-guarded',
+        )
+      ).status,
+    ).toBe(201);
+  });
+
   it('serves provider membership, cues and moves for a class with over 100 placements', async () => {
     const id = await newClass();
     const first = Array.from({ length: 100 }, () => crypto.randomUUID());
@@ -237,6 +307,7 @@ describe('ordered class import (mounted Worker + migrated D1)', () => {
     const saved = await response.json();
     const guarded = {
       ...older,
+      expectedUserId: owner.userId,
       placements: [
         {
           ...older.placements[0]!,
@@ -394,6 +465,7 @@ describe('ordered class import (mounted Worker + migrated D1)', () => {
       const base = body(existing, [crypto.randomUUID()], [a]);
       const request: GuardedImportClassTracks = {
         ...base,
+        expectedUserId: owner.userId,
         songBlocks: true,
         placements: base.placements.map((placement) => ({
           ...placement,

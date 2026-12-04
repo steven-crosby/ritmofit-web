@@ -236,9 +236,8 @@ export async function runOrderedImport(
   options: {
     confirmOnly?: boolean;
     songBlocks?: boolean;
-    source?: 'url';
     isAccountCurrent?: () => boolean;
-  } = {},
+  } & ({ source?: undefined } | { source: 'url'; expectedUserId: string }) = {},
 ) {
   const fromUrl = options.source === 'url';
   const songBlocks = options.songBlocks || fromUrl;
@@ -270,9 +269,10 @@ export async function runOrderedImport(
       // Auth and access checks run before the receipt lookup. A rejected replay
       // cannot confirm what happened to the original write.
       if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
-        const routeUnavailable = session.pendingEndpoint === 'guarded' && error.status === 404;
-        const blockedBeforeReceipt = replaying && [401, 403, 404].includes(error.status);
-        if (!routeUnavailable && !blockedBeforeReceipt) clearPending();
+        const blockedBeforeReceipt =
+          (replaying || session.pendingEndpoint === 'guarded') &&
+          [401, 403, 404].includes(error.status);
+        if (!blockedBeforeReceipt) clearPending();
       }
       persist(session);
       throw error;
@@ -307,11 +307,16 @@ export async function runOrderedImport(
           if (entry.trackId) return;
           const { candidate } = entry;
           const key = `${candidate.provider}:${candidate.providerTrackId}`;
-          if (!resolved.has(key))
+          if (!resolved.has(key)) {
+            const track =
+              options.source === 'url'
+                ? importTrack(candidate.provider, candidate.providerTrackId, options.expectedUserId)
+                : importTrack(candidate.provider, candidate.providerTrackId);
             resolved.set(
               key,
-              importTrack(candidate.provider, candidate.providerTrackId).then((t) => t.id),
+              track.then((t) => t.id),
             );
+          }
           try {
             entry.trackId = await resolved.get(key)!;
           } catch (error) {
@@ -327,9 +332,8 @@ export async function runOrderedImport(
       (entry): entry is ImportOccurrence & { trackId: string } => entry.trackId != null,
     );
     const chunkSize = songBlocks ? Math.max(resolvedEntries.length, 1) : 100;
-    for (let i = 0; i < resolvedEntries.length; i += chunkSize) {
+    const commitChunk = async (chunk: typeof resolvedEntries): Promise<boolean> => {
       ensureCurrentAccount();
-      const chunk = resolvedEntries.slice(i, i + chunkSize);
       const current = await listClassTracks(classId);
       ensureCurrentAccount();
       if (fromUrl) {
@@ -349,11 +353,7 @@ export async function runOrderedImport(
               !entry.confirmedPlacementIds?.includes(row.id),
           );
         });
-        if (duplicate)
-          return {
-            error: 'A song is already in this class. Review the remaining songs.',
-            membershipChanged: true,
-          };
+        if (duplicate) return false;
       }
       const placements = chunk.map(({ id, trackId }) => ({ id, trackId }));
       // URL imports append song blocks after any blocks that already exist.
@@ -370,27 +370,51 @@ export async function runOrderedImport(
               ]
             : mergeImportOrder(current, session.entries, placements),
       };
-      session.pending = fromUrl
-        ? {
-            ...operation,
-            songBlocks: true,
-            placements: chunk.map(({ id, trackId, candidate, confirmedPlacementIds }) => ({
-              id,
-              trackId,
-              duplicateGuard: {
-                provider: candidate.provider,
-                providerTrackId: candidate.providerTrackId,
-                allowedPlacementIds: [...ownedPlacementIds, ...(confirmedPlacementIds ?? [])],
-              },
-            })),
-          }
-        : {
-            ...operation,
-            placements,
-            ...(songBlocks ? { songBlocks: true as const } : planBlockId ? { planBlockId } : {}),
-          };
+      session.pending =
+        options.source === 'url'
+          ? {
+              ...operation,
+              expectedUserId: options.expectedUserId,
+              songBlocks: true,
+              placements: chunk.map(({ id, trackId, candidate, confirmedPlacementIds }) => ({
+                id,
+                trackId,
+                duplicateGuard: {
+                  provider: candidate.provider,
+                  providerTrackId: candidate.providerTrackId,
+                  allowedPlacementIds: [...ownedPlacementIds, ...(confirmedPlacementIds ?? [])],
+                },
+              })),
+            }
+          : {
+              ...operation,
+              placements,
+              ...(songBlocks ? { songBlocks: true as const } : planBlockId ? { planBlockId } : {}),
+            };
       session.pendingEndpoint = fromUrl ? 'guarded' : undefined;
       await commitPending();
+      return true;
+    };
+    const commitPartialChunk = async (chunk: typeof resolvedEntries) => {
+      try {
+        return await commitChunk(chunk);
+      } catch (error) {
+        // A definitive conflict on this fresh write leaves no uncertain
+        // receipt. Recheck membership once before saving the resolved subset.
+        if (error instanceof ApiError && error.status === 409 && !session.pending)
+          return commitChunk(chunk);
+        throw error;
+      }
+    };
+    for (let i = 0; i < resolvedEntries.length; i += chunkSize) {
+      const chunk = resolvedEntries.slice(i, i + chunkSize);
+      const committed =
+        fromUrl && failures.length > 0 ? await commitPartialChunk(chunk) : await commitChunk(chunk);
+      if (!committed)
+        return {
+          error: 'A song is already in this class. Review the remaining songs.',
+          membershipChanged: true,
+        };
     }
     if (fromUrl && failures.length > 0) {
       const rateLimit = failures.find((error) => error instanceof ApiError && error.status === 429);

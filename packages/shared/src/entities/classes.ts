@@ -290,6 +290,7 @@ export type ImportClassTracks = z.infer<typeof importClassTracksSchema>;
 
 /** URL imports use a separate route so a Worker without the guard cannot accept the request. */
 export const guardedImportClassTracksSchema = orderedImportBodySchema.extend({
+  expectedUserId: z.string().min(1),
   placements: z
     .array(
       importPlacementSchema.extend({

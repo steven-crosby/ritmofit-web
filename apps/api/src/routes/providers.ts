@@ -11,11 +11,14 @@
  * adapter. The `/likes` route instead spends the caller's **per-user** OAuth token
  * from `music_connections` (refreshed on demand) — "search my SoundCloud".
  */
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
+import { validator } from 'hono/validator';
 import {
   CLASS_LIST_NEXT_CURSOR_HEADER,
   providerSchema,
   importProviderTrackSchema,
+  guardedImportProviderTrackSchema,
+  type ImportProviderTrack,
   type ProviderPlaylistSummary,
   type TrackSearchResult,
 } from '@ritmofit/shared';
@@ -29,7 +32,7 @@ import { getMusicProvider } from '../lib/music/registry.js';
 import { fetchUserLikes } from '../lib/music/user-likes.js';
 import { fetchUserPlaylistTracks, fetchUserPlaylists } from '../lib/music/user-playlists.js';
 import { importUserPlaylist } from '../lib/music/import-playlist.js';
-import { importTrackFromCandidate } from '../lib/track-import.js';
+import { assertImportAccount, importTrackFromCandidate } from '../lib/track-import.js';
 
 export const providerRoutes = new Hono<AppEnv>();
 providerRoutes.use('*', requireSession);
@@ -183,8 +186,10 @@ providerRoutes.post(
  * a new track was created; 200 when it resolved to an existing track (idempotent
  * re-import, or a same-song attach onto a track already in the library).
  */
-providerRoutes.post('/providers/track-import', importLimiter, async (c) => {
-  const { provider, providerTrackId } = importProviderTrackSchema.parse(await c.req.json());
+async function importProviderTrack(
+  c: Context<AppEnv>,
+  { provider, providerTrackId }: ImportProviderTrack,
+) {
   const adapter = await getMusicProvider(provider, c.env);
   const candidate = await adapter.lookup(providerTrackId);
   if (!candidate) {
@@ -193,4 +198,19 @@ providerRoutes.post('/providers/track-import', importLimiter, async (c) => {
   const db = createDb(c.env);
   const { track, created } = await importTrackFromCandidate(db, c.get('userId'), candidate);
   return c.json(track, created ? 201 : 200);
-});
+}
+
+providerRoutes.post('/providers/track-import', importLimiter, async (c) =>
+  importProviderTrack(c, importProviderTrackSchema.parse(await c.req.json())),
+);
+
+providerRoutes.post(
+  '/providers/track-import-guarded',
+  validator('json', (value, c) => {
+    const body = guardedImportProviderTrackSchema.parse(value);
+    assertImportAccount(body.expectedUserId, c.get('userId'));
+    return body;
+  }),
+  importLimiter,
+  (c) => importProviderTrack(c, c.req.valid('json')),
+);

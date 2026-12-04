@@ -319,11 +319,14 @@ export const listPlaylistTracks = (provider: Provider, playlistId: string) =>
     `/providers/${provider}/playlists/${encodeURIComponent(playlistId)}/tracks`,
   );
 /** Import a candidate by provider reference → the owned track (created or matched). */
-export const importTrack = (provider: Provider, providerTrackId: string) =>
-  api<Track>('/providers/track-import', {
-    method: 'POST',
-    body: JSON.stringify({ provider, providerTrackId }),
-  });
+export const importTrack = (provider: Provider, providerTrackId: string, expectedUserId?: string) =>
+  api<Track>(
+    expectedUserId == null ? '/providers/track-import' : '/providers/track-import-guarded',
+    {
+      method: 'POST',
+      body: JSON.stringify({ provider, providerTrackId, expectedUserId }),
+    },
+  );
 
 // ── Provider connections (per-user OAuth) ─────────────────────────────────────
 /** The caller's provider connections (token blobs stripped server-side). */

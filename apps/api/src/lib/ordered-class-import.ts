@@ -39,7 +39,10 @@ const songBlockCapError = () =>
 type ClassTrackRow = typeof classTracks.$inferSelect;
 type ImportPlacement = ImportClassTracks['placements'][number] &
   Partial<Pick<GuardedImportClassTracks['placements'][number], 'duplicateGuard'>>;
-type OrderedImportBody = Omit<ImportClassTracks, 'placements'> & { placements: ImportPlacement[] };
+type OrderedImportBody = Omit<ImportClassTracks, 'placements'> & {
+  placements: ImportPlacement[];
+  expectedUserId?: string;
+};
 
 /** Song-block commits append in placement order and do not reshuffle existing songs. */
 function layoutSongBlockCommit(input: {
@@ -192,6 +195,7 @@ export async function commitOrderedClassImport(
       receipt.request_hash ===
         (await importRequestHash({
           ...body,
+          expectedUserId: undefined,
           placements: body.placements.map(({ id, trackId }) => ({ id, trackId })),
         }));
     if (receipt.class_id !== classId || (receipt.request_hash !== hash && !matchesOlderWorker)) {

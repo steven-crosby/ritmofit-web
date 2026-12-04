@@ -1655,8 +1655,8 @@ describe('TrackSearch playlist song picker', () => {
     expect(retry?.[1]).toEqual(first?.[1]);
     expect(api.importPlaylist).toHaveBeenCalledTimes(1);
     expect(api.importTrack).toHaveBeenCalledTimes(15);
-    expect(api.importTrack).not.toHaveBeenCalledWith('apple_music', 'p-0');
-    expect(api.importTrack).toHaveBeenCalledWith('apple_music', 'p-15');
+    expect(api.importTrack).not.toHaveBeenCalledWith('apple_music', 'p-0', 'user-a');
+    expect(api.importTrack).toHaveBeenCalledWith('apple_music', 'p-15', 'user-a');
   });
 
   it('keeps a shared-class URL attempt and its pending receipt scoped to the original account', async () => {
@@ -2131,7 +2131,7 @@ describe('TrackSearch playlist song picker', () => {
       expect(screen.getByLabelText<HTMLInputElement>('Playlist URL').value).toBe(''),
     );
     expect(rows.map((row) => row.trackId)).toEqual(['p-0', 'p-2']);
-    expect(api.importTrack).toHaveBeenLastCalledWith('apple_music', 'p-2');
+    expect(api.importTrack).toHaveBeenLastCalledWith('apple_music', 'p-2', 'user-a');
   });
 
   it('opens 100 plain rows in under 2 seconds and does not commit until confirm', async () => {

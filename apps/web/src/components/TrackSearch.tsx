@@ -809,6 +809,7 @@ export function TrackSearch({
             null,
             {
               source: 'url',
+              expectedUserId: userId,
               isAccountCurrent,
             },
           );
