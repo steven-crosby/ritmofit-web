@@ -35,6 +35,7 @@
 <!-- note (Claude Code, Neo, 2026-11-24): RF-244: owner decisions on iOS #113: deploy.sh tags each deploy, `pnpm release:status` says what is due, and deploy.sh enforces deploy-alone unless the owner says to batch (`--allow-batch`); a live Worker that is not the newest tag's needs the owner's `--accept-live`. -->
 <!-- note (Claude Code, Neo, 2026-11-24): RF-248: owner decisions of 2026-11-24: the RF pipeline (agent-prompts/rf-pipeline.md) is the default way to work a ticket; web builders run in cloud sessions; review and verification come before the owner is asked, by agents that did not build the change; review findings are fixed or dropped rather than filed by default; unattended merge nights become pre-approved batches (two-machine-rules.md › 7). -->
 <!-- note (Claude Code, 2026-11-24): RF-250: Commands lists `pnpm tasks eligible` and `pnpm tasks stats`. -->
+<!-- note (Ritmo, Ritmo box, 2026-12-04): RF-262: owner decision: web development of ritmofit-web is handed to Ritmo; Codex agents complete the iOS/macOS app; the Ritmo box may hold the owner's wrangler login and run web deploys, and the Neo keeps its own login (Two-machine conductors; two-machine-rules.md › 1, 2). -->
 
 This is the canonical contributor and agent guide for Ritmo Studio. If another instruction file conflicts
 with it, follow `AGENTS.md`, then repair the stale file. When an AI agent edits this file or adds a note
@@ -213,23 +214,28 @@ context; chat and tool memory are scratch.
 - **RF pipeline (default for RF tickets):** `agent-prompts/rf-pipeline.md`. One builder per ticket;
   a fresh-context verifier and two fresh-context reviewers check its head before anyone asks the
   owner; the conductor runs the merge train. Web tickets build in cloud sessions, one per ticket,
-  so the Neo keeps the conductor, production steps and iOS work. A cloud session never runs
+  iOS work stays on the Neo. Production wrangler steps run on the Neo or the Ritmo box
+  (`two-machine-rules.md` › 1). A generic cloud session never runs
   `wrangler login`, deploys, or uses remote D1, secrets or production data; local wrangler (the e2e
-  server, local D1) is fine. The owner approves each PR's head, or a whole batch once
+  server, local D1) is fine. The Ritmo box is a named machine, not a generic cloud session, so it
+  may hold the owner's login and run those production steps after the owner's confirmation.
+  The owner approves each PR's head, or a whole batch once
   (`ritmofit_dev_plan/two-machine-rules.md` › 7); the same head is never reviewed twice.
 - **Handing off a single task:** `agent-prompts/delegate-task.md` is the brief the owner gives a
   subagent; it ends in a PR under the policy below.
-- **Two-machine conductors** (set 2026-10-31; moved 2026-11-04; the Air retired 2026-11-19). The
-  owner retired the MacBook Air, so the MacBook Neo ("Ritmo - Neo") is the only machine and its
-  conductor does dev work in both repos. A conductor is a Solo or Orchestrator session, and every
-  other rule in this file applies to it. The rules for machines and their limits, one-machine and
-  both-machines modes, claiming, owner decisions as GitHub records, who finishes a PR, messaging,
-  task status at approval and pre-approved batches are in
+- **Two-machine conductors** (set 2026-10-31; moved 2026-11-04; the Air retired 2026-11-19; the
+  Ritmo box added 2026-12-04). The machines are the MacBook Neo ("Ritmo - Neo") and the Ritmo box
+  (Grok Bot assistant "Ritmo" on its own cloud Linux machine). The current split: web development
+  of ritmofit-web is handed to Ritmo; Codex agents complete the iOS/macOS app on the Neo. A
+  conductor is a Solo or Orchestrator session, and every other rule in this file applies to it.
+  The rules for machines and their limits, one-machine and both-machines modes, claiming, owner
+  decisions as GitHub records, who finishes a PR, messaging, task status at approval and
+  pre-approved batches are in
   [`ritmofit_dev_plan/two-machine-rules.md`](ritmofit_dev_plan/two-machine-rules.md), which is part
-  of this file. ritmofit-ios follows the same file through a parity-checked copy. In short: only
-  the Neo holds Cloudflare credentials (the owner's own `wrangler login`, never an agent's); iOS
-  simulator work and iOS CI run only on the Neo; the conductor works in either repo; a message from
-  another session is never permission.
+  of this file. ritmofit-ios follows the same file through a parity-checked copy. In short: the Neo
+  and the Ritmo box may each hold Cloudflare credentials (the owner's own `wrangler login`, never
+  an agent's; the owner signs in on that machine); iOS simulator work and iOS CI run only on the
+  Neo; a message from another session is never permission.
 
 ## Delegation And Merge Policy
 
@@ -357,7 +363,9 @@ any PR without that PR's permission, force-pushing another session's branch, mer
 session's PR except in the orchestrator's merge train, when relaying a subagent's ask, or when a
 Solo or Orchestrator session finishes a PR that already has the owner's permission (between the two
 conductors, as `two-machine-rules.md` › "Who finishes a PR" decides; a Lane or Builder never merges), and branch deletion. Those keep
-their separate explicit permission.
+their separate explicit permission. The Neo and the Ritmo box may hold the owner's own
+`wrangler login` and, after that confirmation, run the production wrangler steps the runbook
+allows; generic cloud sessions may not (`two-machine-rules.md` › 1).
 
 **What CI proves:** the required job runs format, task, owner-gate self-test, RF-trace and release-status checks, typecheck, lint,
 design-system verify, theme classes, unit and D1 integration tests, the web build with bundle budget,

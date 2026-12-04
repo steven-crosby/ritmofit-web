@@ -35,6 +35,7 @@
 <!-- Claude Code (Neo), 2026-11-23: Round 1123b close: RF-241 (#792) and RF-157 (#793) merged, not deployed. -->
 <!-- Claude Code (Neo), 2026-11-23: Deploy of 1eed288 from the Neo (#789 RF-130, #790 RF-149, #792 RF-241, #793 RF-157). -->
 <!-- Claude Code (Neo), 2026-11-24: Round 1124 close: RF-244 (#796) deploy tags, release:status and the deploy-alone guard; the 1eed288 tag backfilled. -->
+<!-- Ritmo (Ritmo box), 2026-12-04: Machines line: the Ritmo box may hold the owner's wrangler login and run web deploys; web work is handed to Ritmo (RF-262). -->
 
 **Focus (D26, 2026-11-07):** native iOS and macOS apps on TestFlight first, so the owner's wife uses
 them now: M0a iOS on TestFlight, M0b macOS, M1 Spotify in native Live, then native class building
@@ -62,10 +63,14 @@ matches its web player, and the iPhone keeps native grammar
 ([decision](./decisions.md#d28--native-parity-with-the-web-at-spotifys-bar-the-mac-matches-the-web-resolved-2026-11-19)).
 The iOS parity matrix measures it. D26's TestFlight order and the web priorities below are unchanged
 by it.
-**Machines (owner, 2026-11-19):** the Air is retired. The Neo does all dev work in both repos and holds
-the owner's own `wrangler login` ([record](https://github.com/steven-crosby/ritmofit-ios/issues/113#issuecomment-7032728249),
-[RF-229](./tasks/RF-229.json)), which ends the 2026-11-12 split by repo. The
-web priorities set under that split (owner approved in the Air session, 2026-11-13) still stand: Spotify working end
+**Machines (owner, 2026-12-04):** the Air is retired. The Neo and the Ritmo box (Grok Bot assistant
+"Ritmo" on its own cloud Linux machine) may each hold the owner's own `wrangler login`; the owner
+signs in on that machine, and every deploy still needs the owner's confirmation first. The current
+split: web development of ritmofit-web is handed to Ritmo; Codex agents complete the iOS/macOS app
+on the Neo ([RF-262](./tasks/RF-262.json)). The 2026-11-19 record that retired the Air and first put
+the login on the Neo is [RF-229](./tasks/RF-229.json)
+([record](https://github.com/steven-crosby/ritmofit-ios/issues/113#issuecomment-7032728249)). The
+web priorities set under the 2026-11-12 split (owner approved in the Air session, 2026-11-13) still stand: Spotify working end
 to end, then Live polish, one RF per PR. Order: [RF-158](./tasks/RF-158.json) (scrub or pause during a
 Spotify start), [RF-74](./tasks/RF-74.json) (closes RF-92), [RF-218](./tasks/RF-218.json),
 [RF-136](./tasks/RF-136.json) (preflight groups), [RF-130](./tasks/RF-130.json) and

@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-258 tasks. backlog: 57 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 184 · cancelled: 5.
+259 tasks. backlog: 57 · ready: 0 · in_progress: 1 · blocked: 2 · review: 10 · done: 184 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-262](tasks/RF-262.json) Record that the Ritmo box may hold the owner's wrangler login and deploy web | P1 / documentation | — | Open the docs PR from branch docs/rf-262-ritmo-box-wrangler, cite the PR on this record, and set the record Done. | checked 2026-12-04 |
 
 ## Blocked / waiting
 

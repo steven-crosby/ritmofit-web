@@ -4,6 +4,7 @@
 <!-- Claude Code, 2026-10-27: Ready as the owner's queue, draft-PR claims, RF-cited merges count as recorded. -->
 <!-- Claude Code, 2026-11-24: RF-244: steps 5 and 9 read `pnpm release:status` (the newest deploy tag is production's record). -->
 <!-- Claude Code, 2026-11-24: RF-248: Builder mode for the RF pipeline. -->
+<!-- Ritmo (Ritmo box), 2026-12-04, RF-262: step 9 runs wrangler deployments status on the Neo or the Ritmo box. -->
 
 > **INTERACTIVE.** Use this whenever Steven starts a work session in `ritmofit-web` — any tool
 > (Codex, Claude Code, Cursor), local or cloud, solo or as one lane of a parallel round, even the
@@ -112,10 +113,11 @@ Pick one before deep reads; every mode still ends with **one** recommended next 
    tag records what the script shipped, not what serves now (a rollback leaves no tag), so this
    live evidence still decides:
    - live Worker version via `pnpm --filter @ritmofit/api exec wrangler deployments status`; run it only
-     on the machine that holds Cloudflare credentials (the Neo, signed in by the owner; see
-     `ritmofit_dev_plan/two-machine-rules.md` › 1). It is read-only. Elsewhere, skip it and report this
-     item as needing the Neo; on the Neo with a missing or expired wrangler session, report it as
-     needing the owner's Cloudflare sign-in.
+     on a machine that holds Cloudflare credentials (the Neo or the Ritmo box, signed in by the
+     owner; see `ritmofit_dev_plan/two-machine-rules.md` › 1). It is read-only. Elsewhere, skip it
+     and report this item as needing the Neo or the Ritmo box; on a credentialed machine with a
+     missing or expired wrangler session, report it as needing the owner's Cloudflare sign-in
+     on that machine.
    - served SPA entry hash from **three consecutive** cache-busted fetches of `/` (see
      `ritmofit_dev_plan/deployment-runbook.md`); one agreeing fetch is not enough
    - state plainly: production matches `main`, `main` is ahead (name the tip and

@@ -6,6 +6,8 @@
 `pnpm tasks stats`; Claude Code's agents and rf-ticket workflow named under Roles. -->
 <!-- Claude Code (Neo conductor), 2026-11-25, RF-253: "Planning a batch" records the method the
 owner asked to keep after iOS batches #233 and #241. -->
+<!-- Ritmo (Ritmo box), 2026-12-04, RF-262: production wrangler steps may run on the Neo or the
+Ritmo box; generic cloud sessions stay barred from wrangler login, deploys and production data. -->
 
 > **The default way to work an RF ticket in ritmofit-web.** A builder implements one task on its
 > own branch; agents that did not build it then verify and review it before anyone asks the
@@ -33,11 +35,13 @@ runs stages 2–6 for one ticket; `CLAUDE.md` says how to run them. Other tools 
 
 ## Where work runs
 
-- **Web tickets run in cloud sessions,** one per ticket, so each has its own container, browser and
-  ports. The conductor, production steps, and all iOS work stay on the Neo
-  (`two-machine-rules.md` › 1). Cloud sessions can run local Wrangler and local D1 for fixtures such
-  as the e2e Worker. A cloud session never runs `wrangler login`, deploys, or touches remote D1,
-  secrets or production data.
+- **Web tickets run in generic cloud sessions,** one per ticket, so each has its own container,
+  browser and ports. All iOS work stays on the Neo. Production wrangler steps run on the Neo or
+  the Ritmo box (`two-machine-rules.md` › 1). Generic cloud sessions can run local Wrangler and
+  local D1 for fixtures such as the e2e Worker. A generic cloud session never runs `wrangler login`,
+  deploys, or touches remote D1, secrets or production data. The Ritmo box is a named machine, not
+  a generic cloud session, so it may hold the owner's login and run those production steps after
+  the owner's confirmation.
 - **On the Neo instead,** for web work that needs a capability the cloud container lacks (a
   signed-in browser, real provider playback, the owner's device). Keep those tickets out of the
   pre-approved merge queue and serialize their browser work on the Neo.
