@@ -275,7 +275,7 @@ describe('ordered import orchestration', () => {
     expect(result.error).toBeNull();
     expect(api.importClassTracks).toHaveBeenCalledTimes(2);
     expect(vi.mocked(api.importClassTracks).mock.calls[0]).toEqual(
-      vi.mocked(api.importClassTracks).mock.calls[1]?.slice(0, 3),
+      vi.mocked(api.importClassTracks).mock.calls[1],
     );
     expect(rows).toHaveLength(1);
   });
@@ -295,9 +295,7 @@ describe('ordered import orchestration', () => {
     });
     expect(result.error).toBeNull();
     const writes = vi.mocked(api.importClassTracks).mock.calls;
-    expect(
-      writes.map((call: Parameters<typeof api.importClassTracks>) => call.slice(0, 3)),
-    ).toEqual([writes[0], writes[0], writes[0]]);
+    expect(writes).toEqual([writes[0], writes[0], writes[0]]);
     expect(rows).toHaveLength(1);
   });
 
@@ -316,8 +314,7 @@ describe('ordered import orchestration', () => {
     });
     expect(result.error).toBeNull();
     const writes = vi.mocked(api.importClassTracks).mock.calls;
-    expect(writes[1]?.slice(0, 3)).toEqual(writes[0]);
-    expect(writes[1]?.[3]).toEqual({ preserveSession: true });
+    expect(writes[1]).toEqual(writes[0]);
     expect(writes[1]?.[1]).toMatchObject({ expectedUserId: 'user-a' });
     expect(writes[1]?.[2]).toBe('guarded');
     expect(rows).toHaveLength(1);

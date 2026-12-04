@@ -12,6 +12,7 @@ import {
   deleteClass,
   getClass,
   importClassTracks,
+  importTrack,
   listLikesPage,
 } from './api.js';
 
@@ -50,16 +51,19 @@ describe('api response handling', () => {
     expect((error as ApiError).code).toBe('NETWORK_ERROR');
   });
 
-  it('preserves the current login when a background receipt request returns 401', async () => {
+  it('preserves the current login when a guarded import request returns 401', async () => {
     vi.mocked(authClient.signOut).mockClear();
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation(async () => new Response(null, { status: 401 })),
     );
     const body = { operationId: 'previous', placements: [], expectedTracks: [], orderedIds: [] };
-    await expect(
-      importClassTracks('class-1', body, 'guarded', { preserveSession: true }),
-    ).rejects.toMatchObject({ status: 401 });
+    await expect(importClassTracks('class-1', body, 'guarded')).rejects.toMatchObject({
+      status: 401,
+    });
+    await expect(importTrack('soundcloud', 'same-song', 'user-a')).rejects.toMatchObject({
+      status: 401,
+    });
     expect(authClient.signOut).not.toHaveBeenCalled();
     await expect(getClass('class-1')).rejects.toMatchObject({ status: 401 });
     expect(authClient.signOut).toHaveBeenCalledOnce();

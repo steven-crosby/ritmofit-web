@@ -100,6 +100,8 @@ async function apiResponse(
   if (!res.ok) {
     // Session expired or was revoked mid-use: clear it so App's useSession() flips
     // back to <Login> rather than dead-ending every action with a generic error.
+    // An account-bound import is different: its 401 can arrive after another
+    // account signs in. Return that failure to the caller without signing out.
     // signOut goes through Better Auth (not this wrapper), so there's no recursion.
     if (res.status === 401 && !preserveSession) void authClient.signOut();
     let code: string | undefined;
@@ -217,7 +219,6 @@ export const importClassTracks = (
   classId: string,
   body: ImportClassTracks | GuardedImportClassTracks,
   endpoint?: 'guarded',
-  options?: { preserveSession: boolean },
 ) =>
   api<ClassTrack[]>(
     `/classes/${classId}/tracks/${endpoint === 'guarded' ? 'import-guarded' : 'import'}`,
@@ -225,7 +226,7 @@ export const importClassTracks = (
       method: 'POST',
       body: JSON.stringify(body),
     },
-    options?.preserveSession,
+    endpoint === 'guarded',
   );
 export const updateClassTrack = (classTrackId: string, body: UpdateClassTrack) =>
   api<ClassTrack>(`/class-tracks/${classTrackId}`, { method: 'PATCH', body: JSON.stringify(body) });
@@ -332,6 +333,7 @@ export const importTrack = (provider: Provider, providerTrackId: string, expecte
       method: 'POST',
       body: JSON.stringify({ provider, providerTrackId, expectedUserId }),
     },
+    expectedUserId != null,
   );
 
 // ── Provider connections (per-user OAuth) ─────────────────────────────────────
