@@ -3490,6 +3490,7 @@ describe('Dashboard class detail', () => {
     'page after save',
     'save after exit',
     'reopen and exit',
+    'active partial reopen',
     'newer accepted page',
     'failed run payload',
   ] as const;
@@ -3551,6 +3552,15 @@ describe('Dashboard class detail', () => {
         await waitFor(() => expect(api.listClassTracks).toHaveBeenCalledTimes(3));
         fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
         await act(async () => reopened.resolve([]));
+      }
+      if (sequence === 'active partial reopen') {
+        vi.mocked(api.listClassTracks).mockResolvedValueOnce([track]);
+        vi.mocked(api.getRunPayload).mockRejectedValueOnce(new Error('Run payload unavailable'));
+        await openClassFromClasses(copy.title);
+        await screen.findByRole('heading', { name: copy.title });
+        await act(async () => {});
+        fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+        await screen.findByRole('button', { name: copy.title + ' Cycle · 1 track · 0:00' });
       }
       if (sequence === 'newer accepted page') {
         vi.mocked(api.listClasses).mockResolvedValueOnce(
@@ -3728,6 +3738,53 @@ describe('Dashboard class detail', () => {
       if (scenario === 'newer accepted page') await act(async () => second.resolve(saved));
       fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
       expect(screen.getByRole('button', { name: classRowName(expected) })).toBeTruthy();
+    },
+  );
+
+  it.each(['older class read', 'newer class read'])(
+    'reconciles Builder and Classes when Forward gets an %s',
+    async (ordering: string) => {
+      const ride = { ...makeClass('Original title'), updatedAt: 1 };
+      const rename = deferred<Class>();
+      const historyRead = deferred<Awaited<ReturnType<typeof api.getClass>>>();
+      const first = { ...ride, title: 'First saved title', updatedAt: 2 };
+      const newest = { ...ride, title: 'Latest saved title', updatedAt: 3 };
+      vi.mocked(api.listClasses).mockResolvedValue(page([ride]));
+      vi.mocked(api.listClassTracks).mockResolvedValue([]);
+      vi.mocked(api.markClassOpened).mockResolvedValue(ride);
+      vi.mocked(api.getRunPayload).mockRejectedValue(new Error('no payload'));
+      vi.mocked(api.updateClass).mockReturnValueOnce(rename.promise);
+      vi.mocked(api.getClass).mockReturnValueOnce(historyRead.promise);
+      renderDashboard();
+
+      await openClassFromClasses(ride.title);
+      fireEvent.click(await screen.findByText('Class details'));
+      fireEvent.click(screen.getByRole('button', { name: 'Rename class' }));
+      fireEvent.change(screen.getByLabelText('Class name'), { target: { value: first.title } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+      await waitFor(() => expect(window.location.pathname).toBe('/'));
+      act(() => {
+        window.history.replaceState(null, '', `/classes/${ride.id}`);
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      });
+      await waitFor(() => expect(api.getClass).toHaveBeenCalledWith(ride.id));
+      if (ordering === 'older class read') {
+        await act(async () => rename.resolve(first));
+        await act(async () => historyRead.resolve(ride));
+      } else {
+        await act(async () => historyRead.resolve(newest));
+        await screen.findByRole('heading', { name: newest.title });
+        await act(async () => rename.resolve(first));
+      }
+      const expected = ordering === 'older class read' ? first : newest;
+      expect(await screen.findByRole('heading', { name: expected.title })).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+      expect(
+        await screen.findByRole('button', { name: classRowName(expected.title) }),
+      ).toBeTruthy();
+      await openClassFromClasses(expected.title);
+      expect(await screen.findByRole('heading', { name: expected.title })).toBeTruthy();
     },
   );
 

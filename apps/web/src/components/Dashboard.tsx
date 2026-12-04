@@ -330,21 +330,34 @@ type ClassMetadataPatch = Partial<
 type ApplyClassUpdate = (classId: string, patch: ClassMetadataPatch, renameOrder?: number) => void;
 type ClassReadState = {
   published: number;
+  countPublished: number;
   mutation: number;
   version: number;
+  title?: string;
   signature?: string;
 };
 
 function classReadState(reads: Map<string, ClassReadState>, classId: string): ClassReadState {
   const existing = reads.get(classId);
   if (existing) return existing;
-  const state = { published: 0, mutation: 0, version: 0 };
+  const state = { published: 0, countPublished: 0, mutation: 0, version: 0 };
   reads.set(classId, state);
   return state;
 }
 
 function mergeClassPatch<T extends Class>(cls: T, patch: Partial<NoInfer<T>>): T {
   return { ...cls, ...patch, updatedAt: Math.max(cls.updatedAt, patch.updatedAt ?? 0) };
+}
+
+/** Builder and Classes share the newest known title for each class. */
+function reconcileClassTitle<T extends Class>(card: ClassReadState, cls: T): T {
+  if (card.title === undefined || cls.updatedAt > card.version) {
+    card.title = cls.title;
+    card.version = cls.updatedAt;
+  }
+  return cls.title === card.title && cls.updatedAt >= card.version
+    ? cls
+    : { ...cls, title: card.title, updatedAt: Math.max(cls.updatedAt, card.version) };
 }
 
 export function Dashboard({
@@ -528,14 +541,14 @@ export function Dashboard({
           if (request !== listRequest.current) return;
           if (revision !== account.revision) continue;
           const members = (request.members ??= new Set());
-          const items = page.items.filter(
-            (cls) => cls.ownerUserId === userId && !members.has(cls.id),
-          );
+          const items = page.items
+            .filter((cls) => cls.ownerUserId === userId && !members.has(cls.id))
+            .map((cls) => reconcileClassTitle(classReadState(account.cardReads, cls.id), cls));
           for (const cls of items) {
             members.add(cls.id);
             const card = classReadState(account.cardReads, cls.id);
-            card.version = Math.max(card.version, cls.updatedAt);
             card.published = Math.max(card.published, read);
+            card.countPublished = Math.max(card.countPublished, read);
             card.signature = JSON.stringify({
               trackCount: cls.trackCount,
               totalDurationMs: cls.totalDurationMs,
@@ -543,6 +556,12 @@ export function Dashboard({
             });
           }
           setClasses((current) => (append ? [...current, ...items] : items));
+          setSelected((current) => {
+            const listed = current && items.find(({ id }) => id === current.id);
+            return current && listed && current.title !== listed.title
+              ? mergeClassPatch(current, { title: listed.title, updatedAt: listed.updatedAt })
+              : current;
+          });
           request.cursor = page.nextCursor;
           setHasMoreClasses(!!page.nextCursor);
           setKnownTags((previous) =>
@@ -648,6 +667,8 @@ export function Dashboard({
       const publishCard = (summary: Partial<ClassListItem>) => {
         if (!canPublishCard()) return;
         card.published = read;
+        if (read < card.countPublished) delete summary.trackCount;
+        else card.countPublished = read;
         const signature = JSON.stringify(summary);
         if (card.signature !== signature) {
           card.signature = signature;
@@ -687,7 +708,13 @@ export function Dashboard({
             } while (cursor && canPublishCard());
           })().catch(() => undefined);
         } else {
-          publishCard({ trackCount: tracksResult.value.length });
+          // A partial read can update the count while an earlier complete
+          // response is still responsible for duration and artwork.
+          if (read >= card.countPublished) {
+            card.countPublished = read;
+            account.revision++;
+            updateCard(classId, { trackCount: tracksResult.value.length });
+          }
         }
       }
 
@@ -796,18 +823,21 @@ export function Dashboard({
   const openClass = useCallback(
     async (cls: ClassWithAccess, readFromServer = false) => {
       if (!account.active) return;
-      if (readFromServer) {
-        const card = classReadState(account.cardReads, cls.id);
-        card.version = Math.max(card.version, cls.updatedAt);
+      const card = classReadState(account.cardReads, cls.id);
+      const previousTitle = card.title;
+      const reconciled = reconcileClassTitle(card, cls);
+      if (readFromServer && reconciled.title !== previousTitle) {
+        account.revision++;
+        updateCard(cls.id, { title: reconciled.title, updatedAt: reconciled.updatedAt });
       }
       noteClassOpened(cls.id);
       liveRequestId.current += 1;
       detailWorkspace.current = { classId: cls.id, session: {} };
       setRefreshWarning(null);
-      setSelected(cls);
+      setSelected(reconciled);
       return loadDetail(cls.id);
     },
-    [account, loadDetail, noteClassOpened],
+    [account, loadDetail, noteClassOpened, updateCard],
   );
 
   const refreshAfterTrackChange = (changesAggregates = false) => {
@@ -1161,7 +1191,8 @@ export function Dashboard({
       if (!account.active) return;
       const { updatedAt } = patch;
       if (renameOrder !== undefined && updatedAt !== undefined) {
-        if (updatedAt < classReadState(account.cardReads, classId).version) return;
+        const card = classReadState(account.cardReads, classId);
+        if (updatedAt < card.version) return;
         const previous = account.renames.get(classId);
         if (
           previous &&
@@ -1170,6 +1201,8 @@ export function Dashboard({
         )
           return;
         account.renames.set(classId, { updatedAt, order: renameOrder });
+        card.version = updatedAt;
+        card.title = patch.title;
       }
       account.revision++;
       updateCard(classId, patch);
@@ -1466,14 +1499,6 @@ export function Dashboard({
             onStartClass={startClassFromPlacement}
           />
         )}
-        {onboardingVideoOpen && !creator && (
-          <OnboardingVideoDialog
-            onClose={() => {
-              markOnboardingVideoDismissed();
-              setOnboardingVideoOpen(false);
-            }}
-          />
-        )}
         {playlistBrowse && (
           <PlaylistBrowserDialog
             provider={playlistBrowse.provider}
@@ -1500,6 +1525,23 @@ export function Dashboard({
             }}
           />
         )}
+      </Suspense>
+      {/* The cold tutorial waits for the dialog the instructor opened. */}
+      <Suspense fallback={null}>
+        {onboardingVideoOpen &&
+          !creator &&
+          !connectionsOpen &&
+          !songsByMoveOpen &&
+          !playlistBrowse &&
+          !cardPreview &&
+          !live && (
+            <OnboardingVideoDialog
+              onClose={() => {
+                markOnboardingVideoDismissed();
+                setOnboardingVideoOpen(false);
+              }}
+            />
+          )}
       </Suspense>
 
       {libraryActive && creator && (

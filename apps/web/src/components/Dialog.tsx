@@ -16,7 +16,15 @@
  * It owns only chrome + behavior; callers supply the header (title + close
  * button) and body as `children`, so each dialog keeps its bespoke content.
  */
-import { useCallback, useEffect, useRef, type ReactNode, type RefObject } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { createPortal } from 'react-dom';
 
 /**
@@ -29,11 +37,43 @@ export const DIALOG_FOCUS_FALLBACK_ATTR = 'data-dialog-focus-fallback';
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+let foregroundDialogs = 0;
+const foregroundListeners = new Set<() => void>();
+
+function subscribeForeground(listener: () => void) {
+  foregroundListeners.add(listener);
+  return () => foregroundListeners.delete(listener);
+}
+
+export function useForegroundDialogOpen() {
+  return useSyncExternalStore(subscribeForeground, () => foregroundDialogs > 0);
+}
+
+let backgroundLocks = 0;
+let bodyOverflow = '';
+
+function lockBackground() {
+  const root = document.getElementById('root');
+  if (backgroundLocks++ === 0) {
+    root?.setAttribute('inert', '');
+    root?.setAttribute('aria-hidden', 'true');
+    bodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+  }
+  return () => {
+    if (--backgroundLocks !== 0) return;
+    root?.removeAttribute('inert');
+    root?.removeAttribute('aria-hidden');
+    document.body.style.overflow = bodyOverflow;
+  };
+}
+
 export function Dialog({
   onClose,
   label,
   panelClassName,
   initialFocusRef,
+  automatic = false,
   children,
 }: {
   onClose: () => void;
@@ -43,6 +83,8 @@ export function Dialog({
   panelClassName: string;
   /** Element to focus on open; defaults to the first focusable in the panel. */
   initialFocusRef?: RefObject<HTMLElement | null>;
+  /** Automatic overlays yield to a dialog the instructor opened. */
+  automatic?: boolean;
   children: ReactNode;
 }) {
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -58,15 +100,21 @@ export function Dialog({
     [],
   );
 
+  useLayoutEffect(() => {
+    if (automatic) return;
+    foregroundDialogs++;
+    for (const listener of foregroundListeners) listener();
+    return () => {
+      foregroundDialogs--;
+      for (const listener of foregroundListeners) listener();
+    };
+  }, [automatic]);
+
   // On open: remember the trigger, make the background inert, lock scroll, and
   // move focus into the dialog. On close: undo each and restore focus.
   useEffect(() => {
     const previouslyFocused = document.activeElement as HTMLElement | null;
-    const root = document.getElementById('root');
-    root?.setAttribute('inert', '');
-    root?.setAttribute('aria-hidden', 'true');
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const unlockBackground = lockBackground();
 
     const target = initialFocusRef?.current ?? focusablesIn()[0] ?? panelRef.current;
     target?.focus();
@@ -89,9 +137,7 @@ export function Dialog({
 
     return () => {
       overlay?.removeEventListener('focusout', onFocusOut);
-      root?.removeAttribute('inert');
-      root?.removeAttribute('aria-hidden');
-      document.body.style.overflow = prevOverflow;
+      unlockBackground();
       // The trigger can be gone by now: a fix made inside the dialog may remove
       // the very row that offered it (RF-136). Land on a control the surface
       // marked as its fallback rather than dropping focus to <body>.

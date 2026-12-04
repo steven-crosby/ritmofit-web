@@ -163,6 +163,84 @@ async function expectTabOutOfRowMenu(page: Page, firstMenu: Locator, shelf: Loca
   await expect(firstMenu).toBeFocused();
 }
 
+for (const surface of ['Music connections', 'Class Summary', 'Delete confirmation']) {
+  test(`the delayed signup tutorial waits for ${surface} to close`, async ({ page }) => {
+    const signup = await page.request.post('/api/auth/sign-up/email', {
+      data: {
+        name: 'Tutorial focus tester',
+        email: `e2e+tutorial-${randomUUID()}@example.test`,
+        password: 'e2e-pass-1234',
+      },
+    });
+    await expect(signup).toBeOK();
+    const title = 'Rehearsal tutorial ride';
+    await expect(
+      await page.request.post('/api/v1/classes', {
+        data: { title, mode: 'empty', template: 'cycle' },
+      }),
+    ).toBeOK();
+    await page.addInitScript(() => {
+      localStorage.setItem('ritmofit:onboarding-video:pending-signup:v1', '1');
+    });
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const asset = '**/assets/OnboardingVideoDialog-*.js';
+    await page.route(asset, async (route) => {
+      await held;
+      await route.continue();
+    });
+    const requested = page.waitForRequest(asset);
+    const delivered = page.waitForResponse(asset);
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await requested;
+    try {
+      if (surface === 'Music connections') {
+        await page.getByRole('button', { name: 'Music', exact: true }).click();
+        await page.getByRole('button', { name: 'Manage connections' }).click();
+      } else {
+        await page.getByRole('button', { name: `More actions — ${title}` }).click();
+        await page
+          .getByRole('button', {
+            name: surface === 'Class Summary' ? `Rehearsal view — ${title}` : `Delete — ${title}`,
+          })
+          .click();
+      }
+      const foreground = page.getByRole('dialog', {
+        name: surface === 'Delete confirmation' ? /^Delete '/ : surface,
+      });
+      await expect(foreground).toBeVisible();
+      await expect
+        .poll(() => foreground.evaluate((dialog) => dialog.contains(document.activeElement)))
+        .toBe(true);
+
+      release();
+      const response = await delivered;
+      expect(response.ok()).toBe(true);
+      await page.evaluate(async (url) => {
+        await import(url);
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        );
+      }, response.url());
+      await expect(page.getByRole('dialog')).toHaveCount(1);
+      await expect
+        .poll(() => foreground.evaluate((dialog) => dialog.contains(document.activeElement)))
+        .toBe(true);
+
+      await page.keyboard.press('Escape');
+      await expect(foreground).toHaveCount(0);
+      const tutorial = page.getByRole('dialog', { name: 'New instructor four-count tutorial' });
+      await expect(tutorial.getByRole('button', { name: 'Skip tutorial' })).toBeFocused();
+      await tutorial.getByRole('button', { name: 'Skip tutorial' }).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    } finally {
+      release();
+    }
+  });
+}
+
 test('Classes shows each class once and opens classes and templates by keyboard', async ({
   page,
 }, info) => {

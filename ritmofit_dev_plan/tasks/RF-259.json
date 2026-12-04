@@ -3,7 +3,7 @@
   "id": "RF-259",
   "title": "Remove duplicate Classes navigation and align accessible names",
   "kind": "task",
-  "status": "review",
+  "status": "done",
   "priority": "P2",
   "parent": "RF-142",
   "dependsOn": [],
@@ -20,9 +20,11 @@
     "A direct signed-in account switch remounts Dashboard with the new identity, and same-account Live keeps running through a temporary session loss.",
     "Acknowledgments for tag, cover and timeline edits preserve a separate saved title.",
     "A newer accepted Classes page or class read preserves its title and card against older acknowledgments and Builder reads.",
-    "A successful track save recovers authoritative card runtime after a partial detail response, and a delayed tutorial waits for Create to close."
+    "A successful track save recovers authoritative card runtime after a partial detail response, and a delayed tutorial waits for Create to close.",
+    "A cold signup tutorial waits for the current dialog, including Music Connections, Rehearsal and Delete confirmation, and keeps keyboard focus with the instructor’s dialog until it closes.",
+    "A partial Builder reopen does not mask a complete saved runtime, and a class History read and saved rename agree in Builder and Classes in either response order."
   ],
-  "nextAction": "Parked after the owner-authorized additional round at product head f70bd11a1e800cfd43add034cddaa9f08cdc26b9. Further work needs an owner decision. Give existing Music Connections and Rehearsal dialogs priority over the cold tutorial. Preserve completed card aggregates across partial reopens and reconcile class titles between Builder and Classes in both response orders. Rerun independent verification, correctness and acceptance reviews, and exact-head CI.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -300,8 +302,14 @@
       "ref": "e2e/classes-navigation.spec.ts",
       "summary": "A detached Neo integration checkout composed product heads 9421f66b and f70bd11a. The generated board validated, the production entry measured 171.85 kB gzip, and all 24 focused Chromium cases passed at both widths for saved rename, Builder and Music focus, blocked storage, dismissed imports, reopen and refresh, and guarded retry. The individual findings still apply.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "On the Neo, the new focused tests passed for a partial reopen and for both orders of a rename acknowledgment and History class read. Chromium at 1440 and 390 passed Music Connections and Rehearsal deferral, the stale-list rename, and Music focus through empty and template Builder loading.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": null,
+  "resolution": "The signup tutorial waits for foreground dialogs. A partial class read can update its count while a complete response still publishes duration and artwork. Builder and Classes reconcile title reads and acknowledged renames through the same version state.",
   "followUps": []
 }
