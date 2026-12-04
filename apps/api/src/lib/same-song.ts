@@ -67,7 +67,7 @@ const SINGLE_QUOTES = new Set(["'", '‘', '’', '‚']);
 const ENCLOSURE = /[\p{Ps}\p{Pe}<>“”„‘’‚«»‹›"'`]/gu;
 const WORD_START = /^[\p{L}\p{M}\p{N}]/u;
 const WORD_END = /[\p{L}\p{M}\p{N}]$/u;
-const RECORDING_DELIMITER = /[;:|–—•·∙⋅‧\\]|(?<=\s)[-/]|[-/](?=\s)/u;
+const RECORDING_DELIMITER = /[;:|–—•·∙⋅‧\\]|(?<=\s)[\p{Pd}−/]|[\p{Pd}−/](?=\s)/u;
 // These terms describe the recording even when a provider joins a year or other
 // text to the word. A name that also describes a recording needs separate
 // artist metadata before it can be treated as a cosmetic credit.
@@ -170,9 +170,10 @@ function canCreditPerformer(prefix: string): boolean {
   if (!hasRecordingText(prefix)) return false;
   // A delimiter can introduce a version in any catalog language. Treat text
   // inside that trailing clause as literal, with the existing remaster exception.
-  const clauses = prefix.split(RECORDING_DELIMITER);
-  const tail = clauses.length > 1 ? clauses.at(-1)?.trim() : undefined;
-  return !tail || isRemasterAnnotation(tail);
+  return prefix
+    .split(RECORDING_DELIMITER)
+    .slice(1)
+    .every((clause) => !clause.trim() || isRemasterAnnotation(clause));
 }
 
 function normalizedParts(
@@ -407,7 +408,7 @@ function identity(recording: Recording) {
   const groupedArtist = groupTrailingFeature(foldText(recording.artist), canCreditPerformer);
   const { names, featureGroups, key: billing } = artistBilling(groupedArtist);
   const credits = new Set(names);
-  const title = normalizedParts(recording.title, credits, canCreditPerformer);
+  const title = normalizedParts(recording.title, credits);
   const artist = normalizedParts(groupedArtist, credits, canCreditPerformer);
   return {
     title,

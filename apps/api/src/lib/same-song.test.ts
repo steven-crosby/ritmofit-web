@@ -360,19 +360,38 @@ describe('findSameSongMatch', () => {
     ).toBeNull();
   });
 
-  it.each(['— Karaoke', ': Instrumental', ' - Club Mix', '-Club Mix', '- Karaoke', '— カラオケ'])(
-    'retains feature wording inside a recording tail introduced by %s',
-    (version) => {
-      const artist = `Avicii ${version}`;
-      const variant = `${artist} [feat. カラオケ]`;
-      expect(findSameSongMatch(candidate({ artist: variant }), [track({ artist })])).toBeNull();
-      expect(
-        findSameSongMatch(candidate({ title: 'Levels (feat. カラオケ)', artist: variant }), [
-          track({ artist: variant }),
-        ]),
-      ).toBeNull();
-    },
-  );
+  it.each([
+    '— Karaoke',
+    ': Instrumental',
+    ' - Club Mix',
+    '-Club Mix',
+    '- Karaoke',
+    '— カラオケ',
+    '‑Club Mix',
+    '−Club Mix',
+    '— Karaoke —',
+    '— Karaoke •',
+    '-Club Mix:',
+    '-Club Mix - 2011 Remaster',
+  ])('retains feature wording inside a recording tail introduced by %s', (version) => {
+    const artist = `Avicii ${version}`;
+    const variant = `${artist} [feat. カラオケ]`;
+    expect(findSameSongMatch(candidate({ artist: variant }), [track({ artist })])).toBeNull();
+    expect(
+      findSameSongMatch(candidate({ title: 'Levels (feat. カラオケ)', artist: variant }), [
+        track({ artist: variant }),
+      ]),
+    ).toBeNull();
+  });
+
+  it('accepts a corroborated performer after a subtitle separator', () => {
+    expect(
+      findSameSongMatch(
+        candidate({ title: 'Overture: Finale (feat. Guest)', artist: 'Avicii (feat. Guest)' }),
+        [track({ title: 'Overture: Finale' })],
+      ),
+    ).toBe('t1');
+  });
 
   it.each(['•', '·', '∙', '⋅'])(
     'does not use a credit with a %s variant as artist evidence',

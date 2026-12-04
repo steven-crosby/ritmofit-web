@@ -211,7 +211,8 @@ the recording changes or confirmation returns a conflict. Direct attachments wit
 `recording` still return `409` for an already registered provider reference.
 
 SoundCloud numeric and URN aliases represent one candidate. Conflicting catalog
-metadata for the same alias requires confirmation. If stored aliases already identify
+metadata for the same alias omits both spellings from lookup results. Independent
+choices can still be offered for confirmation. If stored aliases already identify
 different tracks, import returns `409` and leaves both references intact.
 
 > `POST /classes/:id/tracks` may inline-create a track (per its body); the inline-create sets
