@@ -240,58 +240,73 @@ test('shows a partial 429 and retries only the unresolved song', async ({ page }
   expect(final[2]?.trackId).not.toBe(initial[0]?.trackId);
 });
 
-test('saves the healthy song and preserves 429 feedback across a concurrent placement', async ({
-  page,
-}, testInfo) => {
-  await openClassPlaylistImport(page, `e2e+${testInfo.project.name}-url-429-race@example.test`);
-  await mockPreview(page, [firstSong, secondSong], []);
-  await page.route(trackImportPath, async (route) => {
-    const { providerTrackId } = route.request().postDataJSON() as { providerTrackId: string };
-    if (providerTrackId === firstSong.providerTrackId) {
-      await route.fulfill({
-        status: 429,
-        json: { error: { code: 'RATE_LIMITED', message: 'Too many requests.' } },
-      });
-    } else {
-      await route.continue();
-    }
-  });
+for (const lostFirst of [false, true]) {
+  test(`saves the healthy song and preserves 429 feedback across a concurrent placement (${lostFirst ? 'exact replay' : 'fresh write'})`, async ({
+    page,
+  }, testInfo) => {
+    await openClassPlaylistImport(
+      page,
+      `e2e+${testInfo.project.name}-url-429-race-${lostFirst}@example.test`,
+    );
+    await mockPreview(page, [firstSong, secondSong], []);
+    await page.route(trackImportPath, async (route) => {
+      const { providerTrackId } = route.request().postDataJSON() as { providerTrackId: string };
+      if (providerTrackId === firstSong.providerTrackId) {
+        await route.fulfill({
+          status: 429,
+          json: { error: { code: 'RATE_LIMITED', message: 'Too many requests.' } },
+        });
+      } else {
+        await route.continue();
+      }
+    });
 
-  const path = new URL(page.url()).pathname;
-  const attempts: { operationId: string; placements: { id: string; trackId: string }[] }[] = [];
-  const statuses: number[] = [];
-  await page.route(orderedCommitPath, async (route) => {
-    attempts.push(route.request().postDataJSON());
-    if (attempts.length === 1) {
-      const imported = await page.request.post('/api/v1/providers/track-import', {
-        data: { provider: 'apple_music', providerTrackId: firstSong.providerTrackId },
-      });
-      await expect(imported).toBeOK();
-      const { id: trackId } = (await imported.json()) as { id: string };
-      await expect(
-        await page.request.post(`/api/v1${path}/tracks`, { data: { trackId } }),
-      ).toBeOK();
-    }
-    const response = await route.fetch({ maxRetries: 0 });
-    statuses.push(response.status());
-    await route.fulfill({ response });
-  });
+    const path = new URL(page.url()).pathname;
+    const attempts: { operationId: string; placements: { id: string; trackId: string }[] }[] = [];
+    const statuses: number[] = [];
+    await page.route(orderedCommitPath, async (route) => {
+      attempts.push(route.request().postDataJSON());
+      if (lostFirst && attempts.length === 1) {
+        await route.abort('failed');
+        return;
+      }
+      if (attempts.length === (lostFirst ? 2 : 1)) {
+        const imported = await page.request.post('/api/v1/providers/track-import', {
+          data: { provider: 'apple_music', providerTrackId: firstSong.providerTrackId },
+        });
+        await expect(imported).toBeOK();
+        const { id: trackId } = (await imported.json()) as { id: string };
+        await expect(
+          await page.request.post(`/api/v1${path}/tracks`, { data: { trackId } }),
+        ).toBeOK();
+      }
+      const response = await route.fetch({ maxRetries: 0 });
+      statuses.push(response.status());
+      await route.fulfill({ response });
+    });
 
-  await page.getByLabel('Playlist URL').fill(playlistUrl);
-  await page.getByRole('button', { name: 'Import', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText(
-    'Couldn’t import 1 of 2 songs. Too many requests.',
-  );
-  expect(statuses).toEqual([409, 201]);
-  expect(attempts[1]?.operationId).not.toBe(attempts[0]?.operationId);
-  expect(attempts[1]?.placements).toEqual(attempts[0]?.placements);
-  const rows = await classTracks(page);
-  expect(rows).toHaveLength(2);
-  expect(rows[1]?.id).toBe(attempts[0]?.placements[0]?.id);
-  await expect(
-    page.getByRole('button', { name: /^Reorder Clarity, position 2 of/, includeHidden: true }),
-  ).toHaveCount(1);
-});
+    await page.getByLabel('Playlist URL').fill(playlistUrl);
+    const submit = page.getByRole('button', { name: 'Import', exact: true });
+    await submit.click();
+    if (lostFirst) {
+      await expect(page.getByRole('alert')).toContainText('Check your connection');
+      await submit.click();
+    }
+    await expect(page.getByRole('alert')).toContainText(
+      'Couldn’t import 1 of 2 songs. Too many requests.',
+    );
+    expect(statuses).toEqual([409, 201]);
+    if (lostFirst) expect(attempts[1]).toEqual(attempts[0]);
+    expect(attempts.at(-1)?.operationId).not.toBe(attempts[0]?.operationId);
+    expect(attempts.at(-1)?.placements).toEqual(attempts[0]?.placements);
+    const rows = await classTracks(page);
+    expect(rows).toHaveLength(2);
+    expect(rows[1]?.id).toBe(attempts[0]?.placements[0]?.id);
+    await expect(
+      page.getByRole('button', { name: /^Reorder Clarity, position 2 of/, includeHidden: true }),
+    ).toHaveCount(1);
+  });
+}
 
 test('keeps both dismissed writes in current membership and unmarks a deleted placement', async ({
   page,
@@ -458,7 +473,7 @@ test('refreshes Builder after a partial retry replaces a removed placement', asy
   expect(saved[0]?.id).not.toBe(initial[0]?.id);
 });
 
-for (const acknowledgement of ['received', 'lost'] as const) {
+for (const acknowledgement of ['received', 'lost', 'lost-before-commit'] as const) {
   test(`refreshes the reopened class after a URL placement with acknowledgement ${acknowledgement}`, async ({
     page,
   }, testInfo) => {
@@ -479,11 +494,24 @@ for (const acknowledgement of ['received', 'lost'] as const) {
     await page.route(orderedCommitPath, async (route) => {
       requests.push(route.request().postData());
       if (requests.length !== 1) {
+        if (acknowledgement === 'lost-before-commit') {
+          // The client lost the response before the original write reached D1.
+          // Let that exact original write commit while its replay is in flight.
+          expect(await classTracks(page)).toEqual([]);
+          const original = await page.request.post(route.request().url(), {
+            data: JSON.parse(requests[0]!),
+          });
+          await expect(original).toBeOK();
+        }
         await route.continue();
         return;
       }
       markStarted();
       await held;
+      if (acknowledgement === 'lost-before-commit') {
+        await route.abort('failed');
+        return;
+      }
       const response = await route.fetch({ maxRetries: 0 });
       await expect(response).toBeOK();
       if (acknowledgement === 'lost') await route.abort('failed');
@@ -515,12 +543,14 @@ for (const acknowledgement of ['received', 'lost'] as const) {
     await expect(row).toHaveCount(1);
     const saved = await classTracks(page);
     expect(saved).toHaveLength(1);
-    if (acknowledgement === 'lost') {
+    if (acknowledgement !== 'received') {
+      expect(requests).toEqual([requests[0], requests[0]]);
       await page.getByRole('button', { name: 'Add a playlist', exact: true }).click();
       await input.fill(playlistUrl);
       await page.getByRole('button', { name: 'Import', exact: true }).click();
-      await expect(input).toHaveValue('');
-      expect(requests).toEqual([requests[0], requests[0]]);
+      const chooser = page.getByRole('dialog', { name: 'Choose songs' });
+      await expect(chooser.getByRole('checkbox').first()).not.toBeChecked();
+      expect(requests).toHaveLength(2);
       expect(await classTracks(page)).toEqual(saved);
     }
   });

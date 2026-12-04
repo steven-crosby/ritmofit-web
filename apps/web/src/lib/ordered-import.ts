@@ -71,6 +71,7 @@ export interface OrderedImportSession {
   entries: ImportOccurrence[];
   pending?: ImportClassTracks | GuardedImportClassTracks;
   pendingEndpoint?: 'guarded';
+  pendingPartialError?: string;
   completed?: boolean;
   storageKey?: string;
   started?: boolean;
@@ -224,6 +225,17 @@ export function mergeImportOrder(
   return unrelated;
 }
 
+// The guarded endpoint uses a distinct message for a stale layout, an
+// operation ID collision, and a duplicate. Only a stale layout can be rebuilt.
+function staleImportSnapshot(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.status === 409 &&
+    error.code === 'CONFLICT' &&
+    error.message === 'The class changed during import. Retry to use its current order.'
+  );
+}
+
 /** Resolve library songs with bounded concurrency, then commit placements as an
  * ordered unit. Failed provider resolution doesn't erase source ordinals. Keep
  * the exact pending operation after an uncertain response; never append anew.
@@ -237,6 +249,7 @@ export async function runOrderedImport(
     confirmOnly?: boolean;
     songBlocks?: boolean;
     isAccountCurrent?: () => boolean;
+    recoverTransport?: () => boolean;
   } & ({ source?: undefined } | { source: 'url'; expectedUserId: string }) = {},
 ) {
   const fromUrl = options.source === 'url';
@@ -253,6 +266,7 @@ export async function runOrderedImport(
     const clearPending = () => {
       session.pending = undefined;
       session.pendingEndpoint = undefined;
+      session.pendingPartialError = undefined;
     };
     try {
       ensureCurrentAccount();
@@ -280,7 +294,21 @@ export async function runOrderedImport(
   };
   try {
     ensureCurrentAccount();
-    if (session.pending) await commitPending(true);
+    let recoveredPartial: { ids: Set<string>; error: string } | undefined;
+    if (session.pending) {
+      const pending = session.pending;
+      const partialError = session.pendingPartialError;
+      try {
+        await commitPending(true);
+      } catch (error) {
+        if (!fromUrl || !partialError || options.confirmOnly || !staleImportSnapshot(error))
+          throw error;
+        recoveredPartial = {
+          ids: new Set(pending.placements.map(({ id }) => id)),
+          error: partialError,
+        };
+      }
+    }
     ensureCurrentAccount();
     if (options.confirmOnly) {
       await reconcileOrderedImport(classId, session);
@@ -289,7 +317,10 @@ export async function runOrderedImport(
     await reconcileOrderedImport(classId, session);
     // A URL retry finishes its original selection without restoring deleted songs.
     const wanted = session.entries.filter(
-      (e) => !e.added && !(fromUrl && e.removed) && (!selectedIds || selectedIds.has(e.id)),
+      (e) =>
+        !e.added &&
+        !(fromUrl && e.removed) &&
+        (recoveredPartial ? recoveredPartial.ids.has(e.id) : !selectedIds || selectedIds.has(e.id)),
     );
     const failures: unknown[] = [];
     const resolved = new Map<string, Promise<string>>();
@@ -332,6 +363,13 @@ export async function runOrderedImport(
       (entry): entry is ImportOccurrence & { trackId: string } => entry.trackId != null,
     );
     const chunkSize = songBlocks ? Math.max(resolvedEntries.length, 1) : 100;
+    const rateLimit = failures.find((error) => error instanceof ApiError && error.status === 429);
+    const missed = wanted.length === 1 ? '1 song' : `${failures.length} of ${wanted.length} songs`;
+    const partialError =
+      recoveredPartial?.error ??
+      (fromUrl && failures.length > 0
+        ? `Couldn’t import ${missed}. ${errMessage(rateLimit ?? failures[0])}`
+        : undefined);
     const commitChunk = async (chunk: typeof resolvedEntries): Promise<boolean> => {
       ensureCurrentAccount();
       const current = await listClassTracks(classId);
@@ -392,7 +430,21 @@ export async function runOrderedImport(
               ...(songBlocks ? { songBlocks: true as const } : planBlockId ? { planBlockId } : {}),
             };
       session.pendingEndpoint = fromUrl ? 'guarded' : undefined;
-      await commitPending();
+      session.pendingPartialError = partialError;
+      try {
+        await commitPending();
+      } catch (error) {
+        if (
+          !fromUrl ||
+          !session.pending ||
+          !options.recoverTransport?.() ||
+          !(error instanceof ApiError && error.code === 'NETWORK_ERROR')
+        )
+          throw error;
+        // The submitted placement can still commit after fetch rejects. Replay
+        // the same guarded operation so the eventual refresh follows a receipt.
+        await commitPending(true);
+      }
       return true;
     };
     const commitPartialChunk = async (chunk: typeof resolvedEntries) => {
@@ -401,30 +453,20 @@ export async function runOrderedImport(
       } catch (error) {
         // A definitive conflict on this fresh write leaves no uncertain
         // receipt. Recheck membership once before saving the resolved subset.
-        if (error instanceof ApiError && error.status === 409 && !session.pending)
-          return commitChunk(chunk);
+        if (staleImportSnapshot(error) && !session.pending) return commitChunk(chunk);
         throw error;
       }
     };
     for (let i = 0; i < resolvedEntries.length; i += chunkSize) {
       const chunk = resolvedEntries.slice(i, i + chunkSize);
-      const committed =
-        fromUrl && failures.length > 0 ? await commitPartialChunk(chunk) : await commitChunk(chunk);
+      const committed = partialError ? await commitPartialChunk(chunk) : await commitChunk(chunk);
       if (!committed)
         return {
           error: 'A song is already in this class. Review the remaining songs.',
           membershipChanged: true,
         };
     }
-    if (fromUrl && failures.length > 0) {
-      const rateLimit = failures.find((error) => error instanceof ApiError && error.status === 429);
-      const missed =
-        wanted.length === 1 ? '1 song' : `${failures.length} of ${wanted.length} songs`;
-      return {
-        error: `Couldn’t import ${missed}. ${errMessage(rateLimit ?? failures[0])}`,
-        reviewable: true,
-      };
-    }
+    if (partialError) return { error: partialError, reviewable: true };
     if (fromUrl) session.completed = true;
     return { error: null };
   } catch (error) {

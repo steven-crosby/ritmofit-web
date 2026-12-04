@@ -197,7 +197,11 @@ describe('ordered import orchestration', () => {
             },
           ],
         } as Awaited<ReturnType<typeof api.getRunPayload>>);
-        throw new api.ApiError('Class changed', 'CONFLICT', 409);
+        throw new api.ApiError(
+          'The class changed during import. Retry to use its current order.',
+          'CONFLICT',
+          409,
+        );
       });
       const session = createOrderedImport([candidate('A'), candidate('B')]);
       const result = await runOrderedImport('class', session, undefined, null, {
@@ -258,6 +262,85 @@ describe('ordered import orchestration', () => {
     expect(api.importClassTracks).toHaveBeenCalledTimes(2);
     expect(resumed.entries.every((e) => e.added)).toBe(true);
   });
+  it('replays the exact guarded write after a dismissed picker loses the response', async () => {
+    vi.mocked(api.importClassTracks).mockRejectedValueOnce(
+      new api.ApiError('response lost', 'NETWORK_ERROR', 0),
+    );
+    const session = createOrderedImport([candidate('A')]);
+    const result = await runOrderedImport('class', session, undefined, null, {
+      source: 'url',
+      expectedUserId: 'user-a',
+      recoverTransport: () => true,
+    });
+    expect(result.error).toBeNull();
+    expect(api.importClassTracks).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(api.importClassTracks).mock.calls[0]).toEqual(
+      vi.mocked(api.importClassTracks).mock.calls[1],
+    );
+    expect(rows).toHaveLength(1);
+  });
+
+  it.each(['unrelated', 'resolved duplicate', 'operation collision'])(
+    'recovers a stale partial replay only when the concurrent change is safe: %s',
+    async (change: string) => {
+      const storageKey = 'ritmo-url-import:partial-replay';
+      const candidates = [candidate('A'), candidate('B')];
+      const options = { source: 'url', expectedUserId: 'user-a' } as const;
+      vi.mocked(api.importTrack).mockImplementation(async (_provider: Provider, id: string) => {
+        if (id === 'A') throw new api.ApiError('Wait', 'RATE_LIMITED', 429);
+        return { id: 'library-B' } as Awaited<ReturnType<typeof api.importTrack>>;
+      });
+      vi.mocked(api.importClassTracks).mockRejectedValueOnce(
+        new api.ApiError('response lost', 'NETWORK_ERROR', 0),
+      );
+      const original = createOrderedImport(candidates, storageKey);
+      expect((await runOrderedImport('class', original, undefined, null, options)).error).toBe(
+        'response lost',
+      );
+      const exact = structuredClone(original.pending);
+      rows = [{ id: 'editor', trackId: 'editor-track', position: 0, updatedAt: 1 } as ClassTrack];
+      vi.mocked(api.getRunPayload).mockResolvedValue({
+        tracks: [
+          {
+            classTrackId: 'editor',
+            track: { id: 'editor-track' },
+            providerRefs: [
+              {
+                provider: 'apple_music',
+                providerTrackId: change === 'resolved duplicate' ? 'B' : 'C',
+              },
+            ],
+          },
+        ],
+      } as Awaited<ReturnType<typeof api.getRunPayload>>);
+      vi.mocked(api.importClassTracks).mockRejectedValueOnce(
+        new api.ApiError(
+          change === 'operation collision'
+            ? 'This import operation was already used for a different request.'
+            : 'The class changed during import. Retry to use its current order.',
+          'CONFLICT',
+          409,
+        ),
+      );
+      const restored = createOrderedImport(candidates, storageKey);
+      const result = await runOrderedImport('class', restored, undefined, null, options);
+      expect(vi.mocked(api.importClassTracks).mock.calls[1]?.[1]).toEqual(exact);
+      expect(api.importTrack).toHaveBeenCalledTimes(2);
+      if (change === 'unrelated') {
+        expect(result).toEqual({ error: 'Couldn’t import 1 of 2 songs. Wait', reviewable: true });
+        expect(api.importClassTracks).toHaveBeenCalledTimes(3);
+        expect(vi.mocked(api.importClassTracks).mock.calls[2]?.[1].placements).toEqual(
+          exact?.placements,
+        );
+        expect(rows.map(({ trackId }) => trackId)).toEqual(['editor-track', 'library-B']);
+      } else {
+        expect(result.membershipChanged).toBe(true);
+        expect(api.importClassTracks).toHaveBeenCalledTimes(2);
+        expect(rows).toHaveLength(1);
+      }
+    },
+  );
+
   it('keeps the original URL placement request when the initiating account has changed', async () => {
     const options = { source: 'url', expectedUserId: 'user-a' } as const;
     const session = createOrderedImport([candidate('A')]);

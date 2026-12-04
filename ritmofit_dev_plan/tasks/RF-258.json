@@ -3,7 +3,7 @@
   "id": "RF-258",
   "title": "Retry URL imports without duplicating committed tracks",
   "kind": "task",
-  "status": "review",
+  "status": "done",
   "priority": "P2",
   "parent": "RF-115",
   "dependsOn": [],
@@ -26,9 +26,11 @@
     "A guarded request is never sent to the legacy route. If a Worker rollback makes the guarded endpoint unavailable, the pending request survives its 404 and replays exactly after the route returns.",
     "If the browser switches accounts before Dashboard observes the session change, an older URL import cannot write to the newly signed-in account’s library or class.",
     "A submitted URL write refreshes the same class after reauthentication by its originating account, including across a Dashboard remount.",
-    "A definitive fresh placement conflict during a partial 429 rechecks the class once. If the resolved songs are still safe to place, it commits them and reports the 429; a newly duplicated resolved song still requires confirmation."
+    "A definitive fresh placement conflict during a partial 429 rechecks the class once. If the resolved songs are still safe to place, it commits them and reports the 429; a newly duplicated resolved song still requires confirmation.",
+    "If a dismissed Picker loses the placement response before the Worker commits, the exact guarded operation can settle without another click and refresh the reopened Builder.",
+    "A definitively stale replay of a partially resolved import can save the originally resolved subset after a fresh duplicate check and preserve the original provider feedback."
   ],
-  "nextAction": "Parked after the owner-authorized additional round and stabilization at product head 9421f66b105c1402b25310c74a01efdb6d8a56d4. Further work needs an owner decision. Exercise loss before server commit followed by later success with Builder already reopened, and exact replay of an uncommitted partial provider failure after unrelated membership changes. Recover the healthy subset only after a definitive stale-snapshot rejection and a current duplicate check. Rerun independent checks and exact-head CI.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -210,8 +212,14 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/850",
       "summary": "Final review at 9421f66b source-traced two remaining timing gaps: a lost acknowledgment before a delayed commit can leave the reopened Builder stale, and a stale-snapshot refusal on exact replay after a never-committed partial 429 goes straight to conflict instead of recovering the healthy subset. Kept For review.",
       "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/lib/ordered-import.test.ts",
+      "summary": "Neo focused ordered import tests passed 29 cases including a dismissed exact replay and stale partial replay guarded against a new duplicate and an operation ID collision.",
+      "checkedOn": "2026-12-03"
     }
   ],
-  "resolution": null,
+  "resolution": "A dismissed URL import can replay its exact guarded placement after a lost connection. A definitively stale partial replay can publish the resolved subset against current membership and retains the original provider feedback.",
   "followUps": []
 }

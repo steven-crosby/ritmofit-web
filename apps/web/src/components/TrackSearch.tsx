@@ -811,6 +811,7 @@ export function TrackSearch({
               source: 'url',
               expectedUserId: userId,
               isAccountCurrent,
+              recoverTransport: () => !isCurrent(),
             },
           );
           // A retry can replace a deleted placement while the total stays the same.
