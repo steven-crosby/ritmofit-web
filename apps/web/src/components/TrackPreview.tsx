@@ -19,6 +19,7 @@ import type {
   Provider,
   RunPayloadTrackEntry,
   TrackSearchResult,
+  CreateTrackProviderId,
 } from '@ritmofit/shared';
 import {
   attachTrackProviderId,
@@ -50,12 +51,61 @@ function orJoin(labels: string[]): string {
 }
 
 export function TrackPreview({ entry }: { entry: RunPayloadTrackEntry }) {
+  const [connections, setConnections] = useState<MusicConnectionView[] | null>(null);
+  const [connectionsError, setConnectionsError] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    listConnections()
+      .then((c) => {
+        if (!cancelled) setConnections(c);
+      })
+      .catch((e: unknown) => {
+        // A blank throw still has to become a sentence. The unverified chip and
+        // the status copy both read this string, and both ignore an empty one.
+        if (!cancelled) setConnectionsError(errMessage(e));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const reconnectProvider = useCallback(async (provider: Provider) => {
+    const result = await connectProvider(provider);
+    if (result.authorizeUrl) {
+      window.location.href = result.authorizeUrl;
+      return;
+    }
+    setConnections(await listConnections());
+  }, []);
+
+  // A pending search or confirmation can finish after selection changes. Key
+  // its whole state boundary, including the playback overlay, by both IDs.
+  return (
+    <SelectedTrackPreview
+      key={`${entry.classTrackId}:${entry.track.id}`}
+      entry={entry}
+      connections={connections}
+      connectionsError={connectionsError}
+      reconnectProvider={reconnectProvider}
+    />
+  );
+}
+
+function SelectedTrackPreview({
+  entry,
+  connections,
+  connectionsError,
+  reconnectProvider,
+}: {
+  entry: RunPayloadTrackEntry;
+  connections: MusicConnectionView[] | null;
+  connectionsError: string | null;
+  reconnectProvider: (provider: Provider) => Promise<void>;
+}) {
   const playbackWindow = playbackWindowFor(entry);
   const previewDurationMs = Number.isFinite(playbackWindow.endMs)
     ? Math.max(0, playbackWindow.endMs - playbackWindow.startMs)
     : null;
-  const [connections, setConnections] = useState<MusicConnectionView[] | null>(null);
-  const [connectionsError, setConnectionsError] = useState<string | null>(null);
   const [status, setStatus] = useState<PreviewStatus>({ kind: 'idle' });
   const [elapsedMs, setElapsedMs] = useState(0);
   // A cross-provider resolution attached a playable ref this session — overlay it
@@ -74,22 +124,6 @@ export function TrackPreview({ entry }: { entry: RunPayloadTrackEntry }) {
   // cleared on the transient `preparing` commit and never restart, so `tick()`
   // never ran and the clip-window end was never enforced.
   const playing = status.kind === 'playing';
-
-  useEffect(() => {
-    let cancelled = false;
-    listConnections()
-      .then((c) => {
-        if (!cancelled) setConnections(c);
-      })
-      .catch((e: unknown) => {
-        // A blank throw still has to become a sentence. The unverified chip and
-        // the status copy both read this string, and both ignore an empty one.
-        if (!cancelled) setConnectionsError(errMessage(e));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   // (Re)build the controller when the resolved connections change; tear down the
   // previous one so its adapter/SDK is released.
@@ -115,17 +149,6 @@ export function TrackPreview({ entry }: { entry: RunPayloadTrackEntry }) {
       setStatus({ kind: 'idle' });
     };
   }, [connections, previewDurationMs]);
-
-  // Switching the selected track stops any in-flight preview (single-track
-  // model). stop() pushes `idle` via onStatus, which clears `playing`.
-  useEffect(() => {
-    return () => {
-      void controllerRef.current?.stop();
-    };
-  }, [entry.classTrackId]);
-
-  // Switching the selected track drops any resolution overlay from the previous one.
-  useEffect(() => setOverrideRefs(null), [entry.classTrackId]);
 
   // Host clock: accumulate preview-relative time only while playing, and let the
   // controller stop at the clip-window end. Same rAF shape as Live Mode.
@@ -177,15 +200,6 @@ export function TrackPreview({ entry }: { entry: RunPayloadTrackEntry }) {
     displayedElapsedRef.current = 0;
     setElapsedMs(0);
     void controllerRef.current?.stop();
-  }, []);
-
-  const reconnectProvider = useCallback(async (provider: Provider) => {
-    const result = await connectProvider(provider);
-    if (result.authorizeUrl) {
-      window.location.href = result.authorizeUrl;
-      return;
-    }
-    setConnections(await listConnections());
   }, []);
 
   // Static eligibility for the idle verdict (before the instructor hits preview).
@@ -456,7 +470,11 @@ function ResolveProviderAction({
   type ResolveState =
     | { kind: 'idle' }
     | { kind: 'searching' }
-    | { kind: 'candidates'; candidates: TrackSearchResult[] }
+    | {
+        kind: 'candidates';
+        candidates: TrackSearchResult[];
+        recording: NonNullable<CreateTrackProviderId['recording']>;
+      }
     | { kind: 'none' }
     | { kind: 'error'; message: string };
   const [state, setState] = useState<ResolveState>({ kind: 'idle' });
@@ -467,7 +485,11 @@ function ResolveProviderAction({
 
   const find = () => {
     setState({ kind: 'searching' });
-    resolveTrackProvider(entry.track.id, PLAYBACK_ADAPTER_PROVIDERS)
+    const { id, title, artist } = entry.track;
+    resolveTrackProvider(id, {
+      providers: PLAYBACK_ADAPTER_PROVIDERS,
+      recording: { title, artist },
+    })
       .then((result) => {
         if (result.resolved) {
           onResolved(
@@ -477,8 +499,21 @@ function ResolveProviderAction({
               providerUri: p.providerUri,
             })),
           );
+        } else if (result.recordingChanged) {
+          setState({
+            kind: 'error',
+            message: 'The track changed. Refresh the class to search again.',
+          });
         } else if (result.candidates.length > 0) {
-          setState({ kind: 'candidates', candidates: result.candidates });
+          if (result.recording) {
+            setState({
+              kind: 'candidates',
+              candidates: result.candidates,
+              recording: result.recording,
+            });
+          } else {
+            setState({ kind: 'error', message: 'Could not verify the search. Search again.' });
+          }
         } else {
           setState({ kind: 'none' });
         }
@@ -486,18 +521,19 @@ function ResolveProviderAction({
       .catch((e: unknown) => setState({ kind: 'error', message: errMessage(e, 'Search failed.') }));
   };
 
-  const pick = (c: TrackSearchResult) => {
+  const pick = (
+    c: TrackSearchResult,
+    recording: NonNullable<CreateTrackProviderId['recording']>,
+  ) => {
     setState({ kind: 'searching' });
     attachTrackProviderId(entry.track.id, {
       provider: c.provider,
       providerTrackId: c.providerTrackId,
       providerUri: c.providerUri,
+      recording,
     })
-      .then(() =>
-        onResolved([
-          ...entry.providerRefs,
-          { provider: c.provider, providerTrackId: c.providerTrackId, providerUri: c.providerUri },
-        ]),
+      .then(({ provider, providerTrackId, providerUri }) =>
+        onResolved([...entry.providerRefs, { provider, providerTrackId, providerUri }]),
       )
       .catch((e: unknown) =>
         setState({ kind: 'error', message: errMessage(e, 'Could not attach.') }),
@@ -520,11 +556,14 @@ function ResolveProviderAction({
               <button
                 type="button"
                 className={`${btn} w-full justify-start`}
-                onClick={() => pick(c)}
+                onClick={() => pick(c, state.recording)}
               >
                 <span aria-hidden>＋</span>
-                <span className="truncate">
-                  {c.title} — {c.artist} · {providerLabel(c.provider)}
+                <span className="min-w-0 break-words text-left">
+                  {candidateLabel(c)}
+                  {state.candidates.some(
+                    (other) => other !== c && candidateLabel(other) === candidateLabel(c),
+                  ) && ` · ${c.providerTrackId}`}
                 </span>
               </button>
             </li>
@@ -695,6 +734,11 @@ function PreviewChip({
 /** m:ss–m:ss window label for the clip range. */
 function formatWindow(startMs: number, endMs: number): string {
   return `${formatClock(startMs)}–${Number.isFinite(endMs) ? formatClock(endMs) : 'track end'}`;
+}
+
+function candidateLabel(candidate: TrackSearchResult) {
+  const duration = candidate.durationMs == null ? '' : ` · ${formatClock(candidate.durationMs)}`;
+  return `${candidate.title} — ${candidate.artist} · ${providerLabel(candidate.provider)}${duration}`;
 }
 
 function formatClock(ms: number): string {

@@ -20,14 +20,14 @@ import {
 import type { AppEnv } from '../lib/types.js';
 import { requireSession } from '../middleware/auth.js';
 import { createDb } from '../lib/db.js';
-import { HttpError, isUniqueViolation } from '../lib/errors.js';
+import { HttpError } from '../lib/errors.js';
 import { serializeTrack, serializeTrackProviderId } from '../lib/serialize.js';
 import { buildPatch } from '../lib/patch.js';
 import { lookupAndApplyBpm } from '../lib/music/bpm-lookup.js';
 import { getMusicProvider } from '../lib/music/registry.js';
-import { makeMatchKey, type MatchableTrack } from '../lib/same-song.js';
+import { makeMatchKey, sameRecordingFields, type MatchableTrack } from '../lib/same-song.js';
 import { resolveTrackProvider } from '../lib/resolve-provider.js';
-import { attachProviderId } from '../lib/track-import.js';
+import { attachProviderId, registerTrackProviderId } from '../lib/track-import.js';
 import { classTrackMoves, classTracks, cues, tracks, trackProviderIds } from '../db/schema.js';
 import type { Db } from '../lib/db.js';
 
@@ -227,7 +227,17 @@ trackRoutes.post('/tracks/:id/bpm-lookup', async (c) => {
   return c.json({ ...serializeTrack(row!), bpmApplied: result.applied });
 });
 
-/** POST /tracks/:id/provider-ids — attach a provider id (owner only). 409 on duplicate. */
+function recordingChanged() {
+  return new HttpError(409, 'CONFLICT', 'The track changed. Search again to find a match.');
+}
+
+const staleResolveResult = {
+  resolved: false,
+  candidates: [],
+  recordingChanged: true,
+} satisfies ResolveProviderResult;
+
+/** POST /tracks/:id/provider-ids — attach a provider id (owner only). */
 trackRoutes.post('/tracks/:id/provider-ids', async (c) => {
   const db = createDb(c.env);
   const trackId = c.req.param('id');
@@ -235,31 +245,17 @@ trackRoutes.post('/tracks/:id/provider-ids', async (c) => {
   await requireOwnedTrack(db, me, trackId);
   const body = createTrackProviderIdSchema.parse(await c.req.json());
 
-  const now = Date.now();
-  const row = {
-    id: crypto.randomUUID(),
-    trackId,
-    ownerUserId: me, // == the track's owner (requireOwnedTrack enforced it)
-    provider: body.provider,
-    providerTrackId: body.providerTrackId,
-    providerUri: body.providerUri ?? null,
-    createdAt: now,
-    updatedAt: now,
-  };
-  try {
-    await db.insert(trackProviderIds).values(row);
-  } catch (err) {
-    if (isUniqueViolation(err)) {
-      throw new HttpError(409, 'CONFLICT', 'That provider id is already registered.');
-    }
-    throw err;
+  const row = await registerTrackProviderId(db, me, trackId, body, body.recording);
+  if (!row) {
+    await requireOwnedTrack(db, me, trackId);
+    throw recordingChanged();
   }
   return c.json(serializeTrackProviderId(row), 201);
 });
 
 /**
  * POST /tracks/:id/resolve-provider — cross-provider resolution. Search each
- * requested playable provider the track lacks for the same song; attach a strong
+ * requested playable provider the track lacks for the same song; attach a unique strong
  * same-song match (normalized title+artist + duration tolerance) automatically,
  * else return the candidates so the caller can confirm one. Owner only. Lets a
  * track added from a provider Ritmo can't play in-app (e.g. Spotify) gain a
@@ -270,7 +266,10 @@ trackRoutes.post('/tracks/:id/resolve-provider', async (c) => {
   const trackId = c.req.param('id');
   const me = c.get('userId');
   const track = await requireOwnedTrack(db, me, trackId);
-  const { providers } = resolveProviderRequestSchema.parse(await c.req.json());
+  const { providers, recording } = resolveProviderRequestSchema.parse(await c.req.json());
+  if (recording && (track.title !== recording.title || track.artist !== recording.artist)) {
+    return c.json(staleResolveResult);
+  }
 
   const existing = await db
     .select({ provider: trackProviderIds.provider })
@@ -290,7 +289,7 @@ trackRoutes.post('/tracks/:id/resolve-provider', async (c) => {
     getMusicProvider(provider, c.env).then((adapter) => adapter.search(query)),
   );
   if (outcome.kind === 'match') {
-    const attached = await attachProviderId(db, me, track.id, outcome.candidate);
+    const attached = await attachProviderId(db, me, matchable, outcome.candidate);
     if (attached) {
       return c.json({
         resolved: true,
@@ -298,11 +297,19 @@ trackRoutes.post('/tracks/:id/resolve-provider', async (c) => {
         track: attached,
       } satisfies ResolveProviderResult);
     }
-    // The track vanished mid-flight (deleted between match and attach) — fall
-    // through to an empty confirm list rather than a 500.
   }
+
+  // A catalog response belongs to the exact recording sent to the provider.
+  // Return that same snapshot for confirmation, even if the track changes again.
+  const current = await requireOwnedTrack(db, me, trackId);
+  const { title, artist, durationMs } = matchable;
+  if (!sameRecordingFields(current, matchable)) return c.json(staleResolveResult);
   const candidates = outcome.kind === 'candidates' ? outcome.candidates : [];
-  return c.json({ resolved: false, candidates } satisfies ResolveProviderResult);
+  return c.json({
+    resolved: false,
+    candidates,
+    ...(candidates.length > 0 ? { recording: { title, artist, durationMs } } : {}),
+  } satisfies ResolveProviderResult);
 });
 
 /** DELETE /track-provider-ids/:id — remove a provider id (owner of the parent track only). */
