@@ -3623,6 +3623,41 @@ describe('Dashboard class detail', () => {
     },
   );
 
+  it('keeps a saved rename when an earlier tag write returns after reopening', async () => {
+    const ride = makeClass('Original name');
+    const tagWrite = deferred<Awaited<ReturnType<typeof api.addClassTag>>>();
+    vi.mocked(api.listClasses).mockResolvedValue(page([ride]));
+    vi.mocked(api.listClassTracks).mockResolvedValue([]);
+    vi.mocked(api.getRunPayload).mockRejectedValue(new Error('no payload'));
+    vi.mocked(api.markClassOpened).mockResolvedValue(ride);
+    vi.mocked(api.addClassTag).mockReturnValueOnce(tagWrite.promise);
+    vi.mocked(api.updateClass).mockResolvedValue({ ...ride, title: 'Saved name' });
+    renderDashboard();
+
+    await openClassFromClasses(ride.title);
+    await screen.findByRole('heading', { name: ride.title });
+    fireEvent.click(screen.getByText('Class details'));
+    const input = screen.getByLabelText('Add tag');
+    fireEvent.change(input, { target: { value: 'sprint' } });
+    fireEvent.submit(input.closest('form')!);
+    await waitFor(() => expect(api.addClassTag).toHaveBeenCalledWith(ride.id, 'sprint'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+    await openClassFromClasses(ride.title);
+    await screen.findByRole('heading', { name: ride.title });
+    fireEvent.click(screen.getByText('Class details'));
+    fireEvent.click(screen.getByRole('button', { name: 'Rename class' }));
+    fireEvent.change(screen.getByLabelText('Class name'), { target: { value: 'Saved name' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByRole('heading', { name: 'Saved name' });
+    await act(async () => tagWrite.resolve({ success: true, tag: 'sprint' }));
+
+    expect(screen.getByRole('heading', { name: 'Saved name' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Remove tag sprint' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+    expect(screen.getByRole('button', { name: classRowName('Saved name') })).toBeTruthy();
+  });
+
   it('submits manually added track durations as parsed minutes and seconds', async () => {
     const ride = makeClass('Manual ride');
     vi.mocked(api.listClasses).mockResolvedValue(page([ride]));

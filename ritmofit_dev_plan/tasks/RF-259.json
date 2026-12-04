@@ -17,7 +17,8 @@
     "A previous account’s delayed Delete or Music class creation leaves the current account’s library request intact.",
     "A delayed scaffold plan preserves focus moved to Music and ordinary template creation focuses its first Choose music action.",
     "An earlier rename acknowledgment cannot undo a newer saved title after reopening the same class.",
-    "A direct signed-in account switch remounts Dashboard with the new identity, and same-account Live keeps running through a temporary session loss."
+    "A direct signed-in account switch remounts Dashboard with the new identity, and same-account Live keeps running through a temporary session loss.",
+    "Acknowledgments for tag, cover and timeline edits preserve a separate saved title."
   ],
   "nextAction": "Finish the Neo desktop and phone browser checks, then run the fresh independent verification, correctness and acceptance reviews, and hosted CI on the exact head before requesting separate squash-merge approval.",
   "blocker": null,
@@ -248,6 +249,18 @@
       "kind": "test",
       "ref": "apps/web/src/App.test.tsx",
       "summary": "The exact Dashboard identity change failed on de7276c6 and passed with the keyed Dashboard. Same-account Live session-loss checks passed. The Neo focused run passed 24 cases. Build, typecheck and targeted lint passed. Deferring the first-signup tutorial through the existing modal loader kept web startup at 175,847 of 180,000 gzip bytes. Desktop and phone browser results are pending.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "On Neo 22d15000 passed all 66 Chromium Classes navigation and smoke cases across 1440 and 390 pixels. The smoke signs up through the tutorial and skips it before building a class, entering Live and ending the class.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "A real delayed tag callback in the component test restored the old title on 22d15000. It kept the saved title and showed the tag after reopening with field-scoped acknowledgments. The final focused run passed 37 tests, including cover controls, the retained account switch, and onboarding focus. Build, typecheck, formatting and lint passed. The entry used 175,893 of 180,000 gzip bytes. The final desktop and phone browser subset is pending.",
       "checkedOn": "2026-12-03"
     }
   ],

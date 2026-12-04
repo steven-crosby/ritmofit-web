@@ -772,6 +772,7 @@ describe('ClassHeaderCard class details', () => {
     fireEvent.change(input, { target: { files: [file] } });
     await waitFor(() =>
       expect(onClassUpdated).toHaveBeenCalledWith(
+        cls.id,
         expect.objectContaining({ coverImageUrl: 'https://example.com/new.jpg' }),
       ),
     );

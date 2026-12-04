@@ -324,6 +324,14 @@ function LoadingScreen() {
 
 type DetailWorkspaceOwner = { classId: string; session: object };
 type DetailRefreshOrigin = 'mutation' | 'live-return';
+type ClassMetadataPatch = Partial<
+  Pick<Class, 'title' | 'updatedAt' | 'tags' | 'coverImageUrl' | 'timelineMode'>
+>;
+type ApplyClassUpdate = (classId: string, patch: ClassMetadataPatch, renameOrder?: number) => void;
+
+function mergeClassPatch<T extends Class>(cls: T, patch: Partial<NoInfer<T>>): T {
+  return { ...cls, ...patch, updatedAt: Math.max(cls.updatedAt, patch.updatedAt ?? 0) };
+}
 
 export function Dashboard({
   userId,
@@ -372,7 +380,9 @@ export function Dashboard({
   );
   const [classes, setClasses] = useState<ClassListItem[]>([]);
   const updateCard = useCallback((id: string, patch: Partial<ClassListItem>) => {
-    setClasses((items) => items.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+    setClasses((items) =>
+      items.map((item) => (item.id === id ? mergeClassPatch(item, patch) : item)),
+    );
   }, []);
   const [listStatus, setListStatus] = useState<ListStatus>('loading');
   const [hasMoreClasses, setHasMoreClasses] = useState(false);
@@ -1073,31 +1083,25 @@ export function Dashboard({
     goDestination,
   ]);
 
-  // Merge an updated class into the list + the open detail pane (preserving the
-  // caller's access level, which PATCH responses don't carry).
-  const applyClassUpdate = useCallback(
-    (updated: Class, renameOrder?: number) => {
+  // Publish only the fields changed by the acknowledged write. A response for
+  // a cover, tag or timeline edit can cross a later rename.
+  const applyClassUpdate = useCallback<ApplyClassUpdate>(
+    (classId, patch, renameOrder) => {
       if (!account.active) return;
-      if (renameOrder !== undefined) {
-        const previous = account.renames.get(updated.id);
+      const { updatedAt } = patch;
+      if (renameOrder !== undefined && updatedAt !== undefined) {
+        const previous = account.renames.get(classId);
         if (
           previous &&
-          (updated.updatedAt < previous.updatedAt ||
-            (updated.updatedAt === previous.updatedAt && renameOrder < previous.order))
+          (updatedAt < previous.updatedAt ||
+            (updatedAt === previous.updatedAt && renameOrder < previous.order))
         )
           return;
-        account.renames.set(updated.id, { updatedAt: updated.updatedAt, order: renameOrder });
+        account.renames.set(classId, { updatedAt, order: renameOrder });
       }
       account.revision++;
-      // A PATCH response carries only class metadata, so overlay it on the existing
-      // list item to preserve the caller's access level AND the card aggregates
-      // (track count / total runtime / art), which a metadata edit doesn't change.
-      const patch =
-        renameOrder === undefined
-          ? updated
-          : { title: updated.title, updatedAt: updated.updatedAt };
-      updateCard(updated.id, patch);
-      setSelected((prev) => (prev?.id === updated.id ? { ...prev, ...patch } : prev));
+      updateCard(classId, patch);
+      setSelected((prev) => (prev?.id === classId ? mergeClassPatch(prev, patch) : prev));
     },
     [account, updateCard],
   );
@@ -4720,7 +4724,7 @@ function ClassWorkspace({
   /** Silent refresh after cue/move mutations so inspector focus stays in place. */
   onChoreographyChanged: () => Promise<RunPayload | null | undefined>;
   onRun: () => void;
-  onClassUpdated: (cls: Class, renameOrder?: number) => void;
+  onClassUpdated: ApplyClassUpdate;
   onClassDeleted: (classId: string) => void;
   /** Open the Songs-by-Move dialog (the top-bar dialog, reused in the builder). */
   onOpenSongsByMove: () => void;
@@ -4834,7 +4838,7 @@ function ClassWorkspace({
       const updated = await updateClass(cls.id, {
         timelineMode: isFree ? 'sequential' : 'free',
       });
-      onClassUpdated(updated);
+      onClassUpdated(cls.id, { timelineMode: updated.timelineMode, updatedAt: updated.updatedAt });
       onTrackChanged();
     } catch (e) {
       onError(errMessage(e));
@@ -5381,7 +5385,7 @@ export function ClassHeaderCard({
   onSelectTrack: (classTrackId: string) => void;
   /** Send the instructor to the first track's cue entry (readiness action). */
   onStartChoreography: () => void;
-  onClassUpdated: (cls: Class, renameOrder?: number) => void;
+  onClassUpdated: ApplyClassUpdate;
   onDeleted: () => void;
   /** Plan-block next step, shown ahead of Live-readiness when the class can already run. */
   planLead?: Pick<PlanGap, 'kind' | 'lead'> | null;
@@ -5495,7 +5499,8 @@ export function ClassHeaderCard({
     const order = ++classRenameOrder;
     void runRename(async () => {
       try {
-        onClassUpdated(await updateClass(cls.id, { title: next }), order);
+        const { title, updatedAt } = await updateClass(cls.id, { title: next });
+        onClassUpdated(cls.id, { title, updatedAt }, order);
         finishRename();
       } catch (error) {
         renameFailureReturnFocusRef.current =
@@ -5525,7 +5530,7 @@ export function ClassHeaderCard({
     }
     void run(async () => {
       await addClassTag(cls.id, tag);
-      onClassUpdated({ ...cls, tags: [...cls.tags, tag] });
+      onClassUpdated(cls.id, { tags: [...cls.tags, tag] });
       setTagInput('');
     });
   };
@@ -5533,7 +5538,7 @@ export function ClassHeaderCard({
   const removeTag = (tag: string) => {
     void run(async () => {
       await removeClassTag(cls.id, tag);
-      onClassUpdated({ ...cls, tags: cls.tags.filter((t) => t !== tag) });
+      onClassUpdated(cls.id, { tags: cls.tags.filter((t) => t !== tag) });
     });
   };
 
@@ -5543,8 +5548,8 @@ export function ClassHeaderCard({
     // Permit choosing the same file again after a validation/network failure.
     e.target.value = '';
     void run(async () => {
-      const updatedClass = await uploadClassCover(cls.id, file);
-      onClassUpdated(updatedClass);
+      const { coverImageUrl, updatedAt } = await uploadClassCover(cls.id, file);
+      onClassUpdated(cls.id, { coverImageUrl, updatedAt });
     });
   };
 
