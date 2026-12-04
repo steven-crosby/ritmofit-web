@@ -8,9 +8,7 @@ API-scoped Wrangler commands use `pnpm --filter @ritmofit/api exec wrangler …`
 **Which machine.** Every Wrangler command against production in this runbook (deploy, tail,
 `deployments status`, rollback, secrets, remote D1) runs only on a machine that holds the Cloudflare
 credentials, the MacBook Neo or the Ritmo box, signed in by the owner with `wrangler login`
-(`two-machine-rules.md` › 1; the Air is retired). A conductor never runs `wrangler login` itself,
-on the Neo, the Ritmo box, or anywhere else. On an auth error, or a missing or expired session,
-stop and ask the owner to sign that machine in.
+(`two-machine-rules.md` › 1; the Air is retired). A conductor may start `wrangler login` on the Neo or the Ritmo box so the owner can sign in and approve in that machine's browser; it never enters credentials or approves the consent screen, and it never runs `wrangler login` on any other machine. On an auth error, or a missing or expired session, start that flow when the owner is present, or stop and ask the owner to sign that machine in.
 
 ## Environment matrix
 

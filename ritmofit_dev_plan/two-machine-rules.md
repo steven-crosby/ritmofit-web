@@ -40,8 +40,8 @@ machine capability, not a difference in authority.
   run on either. Which of them need the owner's yes in the session is set by web `AGENTS.md`
   ("Never granted": deploys, remote D1 migrations, secrets, production data) and the deploy
   runbook; this file adds nothing to that. Every deploy still requires the owner's confirmation
-  first, as before. A conductor never runs `wrangler login` or signs in to Cloudflare. If the
-  session is missing or expired, it stops and asks the owner to sign that machine in. Generic
+  first, as before. A conductor may start `wrangler login` on the Neo or the Ritmo box so the owner can complete the sign-in in that machine's browser; it never enters credentials, never approves the consent screen, and never signs in to Cloudflare itself. If the
+  session is missing or expired, it starts that flow when the owner is present, or stops and asks the owner to sign that machine in. Generic
   cloud sessions and any other machine hold no Cloudflare credentials of any kind. While both
   credentialed machines are off, the owner is the production backstop.
   - The owner accepted a trade-off: the ritmofit-ios CI runner runs as the same macOS user, so a
