@@ -18,6 +18,7 @@ import * as api from '../lib/api.js';
 import { rememberConnectionReturn } from '../lib/connection-return.js';
 import { isLiveActive } from '../lib/session-guard.js';
 import { settleAppRouteForTests } from '../lib/app-route.js';
+import { labelInNameMismatches } from '../lib/label-in-name.js';
 import type { ClassListPage } from '../lib/api.js';
 import { DEFAULT_SCAFFOLD_DURATION, scaffoldRecipeId } from '../lib/class-scaffold.js';
 import {
@@ -4457,6 +4458,22 @@ describe('Dashboard track focus management', () => {
     ).toBe('false');
     expect(screen.queryByRole('region', { name: 'Timeline precision' })).toBeNull();
     expect(api.listSections).not.toHaveBeenCalled();
+  });
+
+  it('keeps every Classes and class-builder control name containing its visible text (RF-142)', async () => {
+    const ride = installClassWithTracks('Label ride', [
+      { classTrackId: 'ct-1', durationMs: 240000, title: 'First Light' },
+      { classTrackId: 'ct-2', durationMs: 200000, title: 'Second Wind' },
+    ]);
+    vi.mocked(api.listClasses).mockResolvedValue(page([ride]));
+    vi.mocked(api.listConnections).mockResolvedValue([]);
+    renderDashboard();
+
+    await screen.findAllByText('Label ride');
+    expect(labelInNameMismatches(document.body)).toEqual([]);
+    fireEvent.click(await screen.findByRole('button', { name: /^Label ride/ }));
+    await screen.findByRole('heading', { name: 'Playback order' });
+    expect(labelInNameMismatches(document.body)).toEqual([]);
   });
 
   it('explains free timeline timing without exposing sequential reorder controls', async () => {
