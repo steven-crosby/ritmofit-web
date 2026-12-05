@@ -72,6 +72,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/commit/0cbb00f3",
       "summary": "On the Ritmo box at branch head 0cbb00f3 (code and tests; later pushes add only this evidence entry), the CI-equivalent gate passed again: format, owner-gate (7 changed files against main, none owner-gated), rf-trace, release-status and task tests, tasks:check, typecheck, lint, design-system verify, theme classes, unit (web 2016, api 983), D1 integration (351), build, Playwright e2e (111 passed, 3 skipped, at 1440 and 390), OpenAPI with no diff, contract-parity and audit:ci. The SPA entry measured 172.88 kB gzip of the 180 kB budget (7.12 kB headroom). A scratch Playwright run against the built app with mocked Apple Music responses showed the failed-search state with Search again at 1440 and 390 px: the button is 122 by 44 px, uses rounded-control, min-h-11 and rf-focus-ring, and sits fully inside the viewport at both widths. Real provider rate limits, other tabs and production were not exercised.",
       "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/858",
+      "summary": "Pre-approved batch issue #856 item 2 (RF-264, child of RF-202). Verifier and both reviewers passed on c6d0aeea8a0ab57242466c55208a29dc94850922. This PR ships the RF-202 slice of lines 1, 2 and 4–8; lines 3 and 9 stay on RF-202.",
+      "checkedOn": "2026-12-05"
     }
   ],
   "resolution": "Search autoload says when it is paced, reads a monotonic clock, counts Keep loading taps in the per-minute budget and keeps counting a retry tap as one of the round's requests, with tests for each. Its tests run on fake timers, and a failed Apple library search can be retried with Search again. Lines 3 and 9 of RF-202 are not done and stay on that record.",
