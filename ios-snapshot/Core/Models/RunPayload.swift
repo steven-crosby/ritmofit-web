@@ -224,7 +224,11 @@ nonisolated enum ClassTemplate: Decodable, Equatable {
     case other(String)
 
     init(from decoder: Decoder) throws {
-        switch try decoder.singleValueContainer().decode(String.self) {
+        self.init(wire: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    init(wire: String) {
+        switch wire {
         case "cycle": self = .cycle
         case "hiit": self = .hiit
         case "sculpt": self = .sculpt
@@ -238,7 +242,7 @@ nonisolated enum ClassTemplate: Decodable, Equatable {
         switch self {
         case .cycle: return "Cycle"
         case .hiit: return "HIIT"
-        case .sculpt: return "Sculpt"
+        case .sculpt: return "Pilates"
         case .tread: return "Tread"
         case let .other(raw): return raw.prefix(1).uppercased() + raw.dropFirst()
         }
@@ -278,11 +282,11 @@ nonisolated enum SectionType: Decodable, Equatable {
 
     var label: String {
         switch self {
-        case .warmUp: return "Warm Up"
+        case .warmUp: return "Warm-up"
         case .climb: return "Climb"
         case .sprint: return "Sprint"
         case .recovery: return "Recovery"
-        case .coolDown: return "Cool Down"
+        case .coolDown: return "Cool-down"
         case let .other(raw): return raw.replacingOccurrences(of: "_", with: " ").capitalized
         }
     }
