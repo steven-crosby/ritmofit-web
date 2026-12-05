@@ -8,7 +8,10 @@ import {
   shouldAutoLoadForSearch,
   SONG_SEARCH_AUTOLOAD_BOUND,
   SONG_SEARCH_AUTOLOAD_REQUESTS,
+  recordSongSearchAutoLoadSend,
+  songSearchAutoLoadClock,
   songSearchAutoLoadDelay,
+  songSearchAutoLoadPaced,
   songSearchAutoLoadSpent,
   SONG_SEARCH_AUTOLOAD_PER_MINUTE,
   songSearchMode,
@@ -455,5 +458,65 @@ describe('songSearchAutoLoadDelay (RF-152)', () => {
   it('ignores requests older than a minute', () => {
     const old = Array.from({ length: SONG_SEARCH_AUTOLOAD_PER_MINUTE }, () => now - 60_000);
     expect(songSearchAutoLoadDelay(old, now)).toBe(300);
+  });
+});
+
+describe('search autoload pacing and clock (RF-264)', () => {
+  const now = 1_000_000;
+  const full = Array.from(
+    { length: SONG_SEARCH_AUTOLOAD_PER_MINUTE },
+    (_, i) => now - 50_000 + i * 1_000,
+  );
+  it('is paced only while the last minute holds the per-minute cap', () => {
+    expect(songSearchAutoLoadPaced([], now)).toBe(false);
+    expect(songSearchAutoLoadPaced(full.slice(1), now)).toBe(false);
+    expect(songSearchAutoLoadPaced(full, now)).toBe(true);
+    // The oldest leaves the window: room again.
+    expect(songSearchAutoLoadPaced(full, now + 10_000)).toBe(false);
+  });
+  it('records a send beside only the sends still inside the window', () => {
+    const kept = recordSongSearchAutoLoadSend([now - 70_000, now - 1_000], now);
+    expect(kept).toEqual([now - 1_000, now]);
+  });
+  it('reads a monotonic clock, not the wall clock', () => {
+    const wall = vi.spyOn(Date, 'now');
+    const before = songSearchAutoLoadClock();
+    wall.mockReturnValue(Date.now() - 3_600_000);
+    const after = songSearchAutoLoadClock();
+    wall.mockRestore();
+    expect(after).toBeGreaterThanOrEqual(before);
+  });
+});
+
+describe('songSearchScopeNote while paced (RF-264)', () => {
+  const base = {
+    query: 'q',
+    hasMore: true,
+    loading: false,
+    failed: false,
+    loadedCount: 600,
+    bound: 1000,
+    requests: 2,
+  };
+  it('says the wait is paced while no request is in flight', () => {
+    expect(songSearchScopeNote({ ...base, paced: true })).toBe(
+      'Paused a moment to stay within the service’s request limit… 600 loaded so far.',
+    );
+  });
+  it('says Searching while a request is in flight, paced or not', () => {
+    expect(songSearchScopeNote({ ...base, paced: true, loading: true })).toBe(
+      'Searching your liked songs… 600 loaded so far.',
+    );
+    expect(songSearchScopeNote({ ...base, paced: false })).toBe(
+      'Searching your liked songs… 600 loaded so far.',
+    );
+  });
+  it('keeps the spent and failed notes whatever the pacing', () => {
+    expect(songSearchScopeNote({ ...base, paced: true, requests: 5 })).toBe(
+      'Searched your first 600 liked songs.',
+    );
+    expect(songSearchScopeNote({ ...base, paced: true, failed: true })).toBe(
+      'Searched your first 600 liked songs.',
+    );
   });
 });

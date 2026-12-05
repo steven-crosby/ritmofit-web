@@ -139,10 +139,12 @@ import {
   filterLibrary,
   LIBRARY_SORT_OPTIONS,
   serverSongSearchState,
+  recordSongSearchAutoLoadSend,
   shouldAutoLoadForSearch,
   SONG_SEARCH_AUTOLOAD_BOUND,
-  SONG_SEARCH_AUTOLOAD_WINDOW_MS,
+  songSearchAutoLoadClock,
   songSearchAutoLoadDelay,
+  songSearchAutoLoadPaced,
   songSearchAutoLoadSpent,
   songSearchMode,
   songSearchScopeNote,
@@ -401,7 +403,8 @@ export function Dashboard({
   const [musicView, setMusicView] = useState<MusicView | null>(() => recallMusicView(userId));
   // A successful redirect is consumed when Music resolves its initial service.
   const musicReturnProvider = useRef<Provider | null>(null);
-  // RF-152: when each Songs search autoload request went out, across search sessions and
+  // RF-152: when each Songs search autoload request went out (on `songSearchAutoLoadClock`,
+  // a monotonic clock, RF-264), across search sessions and
   // services. Held here, not in MusicWorkspace, so leaving Music and coming back within
   // the minute keeps the budget (the server's likes limit is per user).
   const songAutoLoadSentAt = useRef<number[]>([]);
@@ -2797,6 +2800,9 @@ function MusicWorkspace({
     failed: boolean;
   } | null>(null);
   const librarySearchId = useRef(0);
+  // RF-264: bumped by "Search again" so a failed Apple library search re-sends without
+  // the query changing (a whitespace-only edit still sends nothing).
+  const [librarySearchRetry, setLibrarySearchRetry] = useState(0);
   const typeTouched = useRef(false);
   // Until connections first load, the provider is provisional; a chip tap settles it too.
   const providerResolved = useRef(false);
@@ -2952,6 +2958,7 @@ function MusicWorkspace({
     libraryQueryTrimmed,
     searchConnectionState,
     searchConnectionKey,
+    librarySearchRetry,
   ]);
 
   // Other services: keep loading pages while a query is typed, debounced, within
@@ -2989,18 +2996,17 @@ function MusicWorkspace({
       return;
     }
     const provider = selectedProvider;
-    const delay = songSearchAutoLoadDelay(songAutoLoadSentAt.current, Date.now());
+    const delay = songSearchAutoLoadDelay(songAutoLoadSentAt.current, songSearchAutoLoadClock());
     const timeout = window.setTimeout(() => {
       const current = songAutoLoadRef.current;
       const loadedCount = autoLoadLikedTracks?.length ?? 0;
       if (current.key !== provider || songSearchAutoLoadSpent({ ...current, loadedCount })) return;
       // RF-152: only a request that actually goes out counts against the budgets.
       if (!canLoadMoreLikes(provider)) return;
-      const now = Date.now();
-      songAutoLoadSentAt.current = [
-        ...songAutoLoadSentAt.current.filter((at) => now - at < SONG_SEARCH_AUTOLOAD_WINDOW_MS),
-        now,
-      ];
+      songAutoLoadSentAt.current = recordSongSearchAutoLoadSend(
+        songAutoLoadSentAt.current,
+        songSearchAutoLoadClock(),
+      );
       const next = { ...current, requests: current.requests + 1 };
       songAutoLoadRef.current = next;
       setSongAutoLoad(next);
@@ -3212,6 +3218,7 @@ function MusicWorkspace({
           hasMore: likesHasMore,
           loading: loadingMoreLikes,
           failed: Boolean(loadMoreLikesError),
+          paced: songSearchAutoLoadPaced(songAutoLoadSentAt.current, songSearchAutoLoadClock()),
         });
   const chooseProvider = (provider: Provider) => {
     returnProvider.current = null;
@@ -3433,6 +3440,17 @@ function MusicWorkspace({
           filtered={libraryQuery.trim() !== ''}
           searching={songSearchInFlight}
           note={songNote}
+          noteAction={
+            songSearch === 'server' && serverSearchState === 'failed'
+              ? {
+                  label: 'Search again',
+                  onClick: () => {
+                    setLibrarySearch(null);
+                    setLibrarySearchRetry((count) => count + 1);
+                  },
+                }
+              : null
+          }
           loadMore={
             // Search results include loaded matches, so Load more can still add some.
             likesHasMore && serverSearchState !== 'pending'
@@ -3459,6 +3477,14 @@ function MusicWorkspace({
                             };
                       songAutoLoadRef.current = next;
                       setSongAutoLoad(next);
+                      // RF-264: the tap is a likes read too, so it counts against the same
+                      // per-minute budget; autoload then waits for it to leave the window.
+                      if (sends) {
+                        songAutoLoadSentAt.current = recordSongSearchAutoLoadSend(
+                          songAutoLoadSentAt.current,
+                          songSearchAutoLoadClock(),
+                        );
+                      }
                     }
                     if (sends) void loadMoreLikes(selectedProvider);
                   },
@@ -3802,6 +3828,7 @@ function SongShelf({
   filtered,
   searching = false,
   note = null,
+  noteAction = null,
   loadMore = null,
   picks,
   preview = null,
@@ -3818,6 +3845,8 @@ function SongShelf({
   searching?: boolean;
   /** What a search covered, or that it is still loading (RF-132). */
   note?: string | null;
+  /** A retry beside the note when a server-side library search failed (RF-264). */
+  noteAction?: { label: string; onClick: () => void } | null;
   /** The next page of liked songs, when the provider has more (RF-132). */
   loadMore?: {
     label: string;
@@ -3870,6 +3899,15 @@ function SongShelf({
           <p role="status" className="font-ui text-xs text-text-secondary">
             {note}
           </p>
+        )}
+        {note && noteAction && (
+          <button
+            type="button"
+            onClick={noteAction.onClick}
+            className="min-h-11 rounded-control border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
+          >
+            {noteAction.label}
+          </button>
         )}
         {loadMore?.error && (
           <p role="alert" className="font-ui text-xs text-state-danger">
