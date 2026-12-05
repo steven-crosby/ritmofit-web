@@ -58,8 +58,16 @@ for (const width of [320, 390, 1440]) {
     await expect(page.locator('#class-shape')).toBeInViewport();
 
     await page.goto('/sign-in');
-    const formHeading = page.getByRole('heading', { level: 1 });
+    // Session bootstrap can briefly show WorkspaceLoadingState's h1,
+    // "Restoring your workspace…". Wait for the Login heading by name
+    // so evaluate cannot hit a detached node.
+    const formHeading = page.getByRole('heading', {
+      level: 1,
+      name: 'Welcome back, instructor.',
+    });
     const brandHeading = page.getByRole('heading', { level: 2, name: 'The room starts here.' });
+    await expect(formHeading).toBeVisible();
+    await expect(brandHeading).toBeVisible();
     const [formSize, brandSize] = await Promise.all([
       formHeading.evaluate((element) => parseFloat(getComputedStyle(element).fontSize)),
       brandHeading.evaluate((element) => parseFloat(getComputedStyle(element).fontSize)),

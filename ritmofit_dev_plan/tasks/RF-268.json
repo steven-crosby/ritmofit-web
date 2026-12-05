@@ -69,6 +69,24 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/issues/865",
       "summary": "On the Ritmo box, the CI-equivalent gate passed on this branch: format, owner-gate (12 changed files against main 52eb0aae, none owner-gated), owner-gate/rf-trace/release-status/task tests, tasks:check, typecheck, lint, design-system verify, theme-classes (self-test and check), unit tests, API integration, web build with the SPA entry at 172.91 kB gzip of the 180 kB budget (about 7.09 kB headroom; RF-267 on main was 172.92 kB), e2e (111 passed), openapi with no diff, contract-parity and audit. The first e2e run failed once on an unrelated flake: desktop-1440 classes-navigation.spec.ts:244 waiting for the Class Summary heading \"First ride\". A rerun of that test passed, and a full e2e rerun passed 111/111. Not proven here: the full gate after any later records-only push, which CI runs.",
       "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/signed-out-accessibility.spec.ts",
+      "summary": "Fix round 1: the computed-heading lock now waits until getByRole('heading', { level: 1, name: 'Welcome back, instructor.' }) is visible, then reads computed font-size from that named locator. The brand h2 is also located by name. This avoids a race with WorkspaceLoadingState's h1 (\"Restoring your workspace\u2026\") that could leave a bare level-1 locator on a detached node and yield NaN at 320px and 1440px.",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Login.test.tsx",
+      "summary": "Fix round 1 polish: the Apple title test is renamed so it no longer claims the title never clips (the 11px floor can still overflow at 140px). The formula test comments that the #807 widths are treated as 100cqi (content box); if they were border-box measurements, subtract pr-4 (1rem).",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/issues/865",
+      "summary": "Fix round 1 on the Ritmo box: the CI-equivalent gate passed on this branch: format, owner-gate (12 changed files against origin/main, none owner-gated), owner-gate/rf-trace/release-status/task tests, tasks:check, typecheck, lint, design-system verify, theme-classes (self-test and check), unit tests, API integration, web build with the SPA entry at 172.91 kB gzip of the 180 kB budget (about 7.09 kB headroom), e2e, openapi with no diff, contract-parity and audit. Two full e2e runs both passed 111/111, including the named heading lock at 320, 390 and 1440px (the race that failed the previous head at 320px and 1440px did not recur). Not proven here: the full gate after any later records-only push, which CI runs.",
+      "checkedOn": "2026-12-05"
     }
   ],
   "resolution": "The Apple button now has a CSS `center` fallback before `safe center`, and its title never shrinks below 11px, including below the 320px floor. Layout tests evaluate the font-size formula and compare computed heading sizes in e2e, instead of only asserting class names. The design-system Sign in with Apple row uses Apple's white button with a light-theme outline. The other RF-249 lines stay on that record.",

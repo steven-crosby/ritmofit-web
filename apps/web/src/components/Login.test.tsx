@@ -193,7 +193,7 @@ describe('Login accessible labels', () => {
     expect(authMocks.signInSocial()).toBeUndefined();
   });
 
-  it('scales the Apple title to the button so it never clips, at rest and busy (RF-235, RF-249)', async () => {
+  it('scales the Apple title to the button and floors the size at 11px, at rest and busy (RF-235, RF-249)', async () => {
     vi.mocked(api.getAuthCapabilities).mockResolvedValue({
       access: { mode: 'invite_only' },
       socialProviders: { apple: true },
@@ -224,6 +224,7 @@ describe('Login accessible labels', () => {
     expect(busy.minPx).toBe(11);
 
     // Evaluate the actual class formula at the button widths measured in #807.
+    // Treated as 100cqi (content box). If #807 measured border-box, subtract `pr-4` (1rem).
     // jsdom has no layout, so this is the layout lock: the title is 16px at
     // normal widths, and never drops below the 11px caption floor, including
     // below the supported 320px viewport (200 and 214px in that table).
