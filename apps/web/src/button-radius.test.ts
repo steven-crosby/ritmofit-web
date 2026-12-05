@@ -96,9 +96,11 @@ export function judge(tag: string, attrs: Attrs, classes: string): Verdict {
   if (/(^|\s)text-left(?=\s|$)/.test(classes) && single) return 'row';
   // Sliders and drag handles.
   if (/(^|\s)(absolute|cursor-grab|cursor-ew-resize)(?=\s|$)/.test(classes) && own) return 'handle';
-  // The dialogs' close mark (✕): its own radius, control or circle, at every width.
+  // The dialogs' close mark (✕): an unshaped icon (no border, fill or `rf-btn-*`) with its own
+  // radius, control or circle, at every width. A shaped, labeled Close button is a normal button.
   if (
     /^Close\b/.test(attrs.get('aria-label') ?? '') &&
+    !shaped &&
     single &&
     (radius[0] === 'rounded-control' || radius[0] === 'rounded-pill')
   ) {
@@ -325,6 +327,12 @@ describe('RF-237: buttons follow 05 › Buttons radius rule', () => {
     expect(judge('button', close, 'rounded-pill px-2 text-text-tertiary')).toBe('close');
     expect(judge('button', close, 'rounded-md px-2 text-text-tertiary')).toBe('FAIL');
     expect(judge('button', none, 'rounded-pill px-2 text-text-tertiary')).toBe('FAIL');
+    // A shaped, labeled Close button is not a close mark: only the rule passes.
+    expect(judge('button', close, 'rounded-control border border-interactive px-3')).toBe('FAIL');
+    expect(judge('button', close, 'rounded-control rf-btn-primary px-3')).toBe('FAIL');
+    expect(
+      judge('button', close, 'rounded-control sm:rounded-pill border border-interactive px-3'),
+    ).toBe('ok');
     expect(judge('a', none, 'rounded-control px-2 text-text-secondary')).toBe('link');
     expect(judge('a', none, 'rounded-pill border px-3 text-interactive')).toBe('FAIL');
     expect(judge('button', none, 'min-h-11 px-2')).toBe('no-radius');
@@ -370,6 +378,16 @@ describe('RF-237: buttons follow 05 › Buttons radius rule', () => {
   // Paired controls (05: "the paired buttons of one dialog, card or row"; RF-237 line 4). A cyan
   // inline action that shares its row with a button that follows the rule must follow it too, or
   // the row's corners differ from 640 px up. Only a lone inline action keeps `rounded-control`.
+  it('every PAIR_ALLOWLIST entry still names a real control', () => {
+    for (const key of Object.keys(PAIR_ALLOWLIST)) {
+      const [file, line] = key.split(':');
+      expect(
+        found.some((f) => f.file === file && String(f.line) === line),
+        key,
+      ).toBe(true);
+    }
+  });
+
   it('keeps the buttons of one row consistent from 640 px up', () => {
     const rows = new Map<string, Found[]>();
     for (const f of found) rows.set(f.row, [...(rows.get(f.row) ?? []), f]);

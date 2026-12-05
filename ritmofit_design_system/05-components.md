@@ -38,7 +38,7 @@ hover. Only one primary per surface. **Plasma is never a button fill.**
 
 | Control | Radius | Reason |
 | ------- | ------ | ------ |
-| Chips, toggles and selection pills (anything that announces `aria-pressed`, `aria-checked`, `aria-selected` or a `role`) | `pill` at every width | They are chips, not buttons (the sentence above and Chips & toggles). |
+| Chips, toggles and selection pills (anything that announces `aria-pressed`, `aria-checked`, `aria-selected`, or role `radio`, `tab` or `switch`) | `control` or `pill` at every width | They are chips, not buttons (the sentence above and Chips & toggles). Most are a pill. Three `aria-pressed` controls keep `control`, because a pill would change their shape: the intensity zone picks (`IntensitySegmentedControl.tsx`), the password Show/Hide (`PasswordField.tsx`) and the new-class template picks (`Dashboard.tsx`). |
 | Inline actions: a lone cyan text action with no border and no fill at rest, with no shaped button beside it (a back link, Forgot password?, Retry inside a sentence) | `control` at every width | Nothing is drawn at rest, so the radius only shows as the hover tint and the focus ring, and a pill ring around one word looks wrong. A cyan action that shares a row with a button that follows the rule (Save beside Cancel, Edit beside Delete, Change cover beside Rename) follows the rule too, so the row's corners match from 640 px up. A borderless ghost or destructive button is never an inline action. |
 | Icon-only and fixed-size controls: close marks (✕), steppers, grips, thumbnails, the Classes row menu trigger and the timeline handles | Their own: `control` or a circle | Their width equals their height, so a pill would only turn some of them into circles. A close mark keeps the radius it has (the Create class dialog's is `control`; the Connections, Custom moves and Songs by move dialogs' are a circle or pill). The mockups' `.button-square` keeps `control`. |
 | Buttons that are a whole row, card or menu item (full-width, left-aligned text) | The row, card or menu radius | They are rows. |
@@ -46,8 +46,12 @@ hover. Only one primary per surface. **Plasma is never a button fill.**
 | The Explore, Share and Teams dialogs (deferred surfaces) | As built | Unchanged until the owner reopens those surfaces. |
 
 Known gap: seven outlined buttons in `LiveMode.tsx`, `ProviderConnectAction.tsx` and
-`SpotifyActivationAction.tsx` still keep one radius at every width. Those files are owner-gated, so
-RF-237's batch could not change them; RF-266 holds the change.
+`SpotifyActivationAction.tsx` still keep one radius at every width, as do the cyan actions that share
+a surface with them: Live Mode's Manage music connection and Skip track (in the recovery grid with
+Retry playback and Continue without music) and the stacked Cancel buttons under the two connect and
+activation primaries. Those files are owner-gated, so RF-237's batch could not change them; RF-266
+holds the change, including that the recovery-grid actions follow the rule and that the stacked
+Cancels either follow it or are named in the pair allowlist with the stacked reason.
 
 ## Chips & toggles
 
