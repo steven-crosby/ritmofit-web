@@ -50,6 +50,12 @@
       "ref": "apps/web/src/components/Dashboard.test.tsx",
       "summary": "New test fails without the title change (verified by reverting only Dashboard.tsx): the Classes home reads \"Classes - Ritmo Studio\", an open class reads its own title, Back to Classes returns to \"Classes - Ritmo Studio\", and Music reads \"Music - Ritmo Studio\". Existing row-text tests now expect rows without the prefixes and assert that no \"Playlist ·\" or \"Song ·\" text remains.",
       "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/ClassesHome.test.tsx",
+      "summary": "On the Ritmo box at branch head 0f9463a8, the CI-equivalent gate passed: format, owner-gate, rf-trace, release-status and task tests, tasks:check, typecheck, lint, design-system verify, theme classes, unit (web 1999, api 983, music 30), D1 integration (351), build, Playwright e2e (111 passed, 3 skipped, at 1440 and 390), OpenAPI with no diff, contract-parity and audit:ci. The SPA entry measured 172.60 kB gzip of the 180 kB budget (7.40 kB headroom). Production playback, real devices and signed-in production were not exercised.",
+      "checkedOn": "2026-12-04"
     }
   ],
   "resolution": "The Music row prefixes are gone, the Classes tab titles itself, and a label-in-name check now covers the Classes home and the class builder. The Classes controls already met Label in Name on main after RF-259 (#851), so no name changed. The playlist dialog's one-exit line and the optional preflight-focus line were left out of this slice as the pre-approved batch (issue #856) requires; both stay on RF-142.",
