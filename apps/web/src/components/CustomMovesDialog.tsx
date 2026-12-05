@@ -110,7 +110,7 @@ export function CustomMovesDialog({
         </div>
         <button
           ref={closeButtonRef}
-          className="rounded-control sm:rounded-pill px-2 py-1 font-ui text-sm text-text-tertiary hover:text-text-primary"
+          className="rounded-pill px-2 py-1 font-ui text-sm text-text-tertiary hover:text-text-primary"
           onClick={onClose}
           aria-label="Close custom moves dialog"
         >
@@ -336,7 +336,7 @@ function CustomMoveRow({
       ) : (
         <>
           <button
-            className="shrink-0 rounded-pill px-2 py-1 font-ui text-xs text-interactive disabled:opacity-40"
+            className="shrink-0 rounded-control sm:rounded-pill px-2 py-1 font-ui text-xs text-interactive disabled:opacity-40"
             onClick={startEdit}
             disabled={busy}
             aria-label={`Edit ${move.name}`}

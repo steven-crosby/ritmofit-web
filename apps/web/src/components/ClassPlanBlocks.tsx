@@ -701,7 +701,7 @@ function PlanBlockCard({
               type="button"
               onClick={() => setEditing(true)}
               aria-label={`Edit ${blockName}`}
-              className="min-h-11 rounded-control px-2 font-ui text-sm font-semibold text-interactive rf-focus-ring"
+              className="min-h-11 rounded-control sm:rounded-pill px-2 font-ui text-sm font-semibold text-interactive rf-focus-ring"
             >
               Edit block
             </button>

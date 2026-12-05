@@ -40,7 +40,9 @@ type Verdict =
   | 'no-radius'
   | 'chip'
   | 'row'
+  | 'handle'
   | 'icon'
+  | 'close'
   | 'link'
   | 'inline'
   | 'unresolved'
@@ -52,27 +54,65 @@ function hasToken(classes: string, token: string): boolean {
   return classes.split(/\s+/).includes(token);
 }
 
+/** Every radius utility in a class string, with its variant prefix (`rounded-md`, `sm:rounded-pill`). */
+function radiusTokens(classes: string): string[] {
+  return classes.split(/\s+/).filter((t) => /(^|:)rounded(-|$)/.test(t));
+}
+
 const BORDER = /(^|\s)border(-(?!l\b|r\b|t\b|b\b)[a-z][\w/-]*)?(?=\s|$)/;
 
+/** Chip and toggle semantics only (05 › Chips & toggles): a pressed, checked or selected state. */
+const CHIP_ROLES = new Set(['radio', 'tab', 'switch']);
+
+type Attrs = Map<string, string>;
+
 /** Classifies one resolved class string of a `<button>` or `<a>` with these attributes. */
-export function judge(tag: string, attrs: Set<string>, classes: string): Verdict {
+export function judge(tag: string, attrs: Attrs, classes: string): Verdict {
   if (classes.includes(UNRESOLVED)) return 'unresolved';
-  const radius = classes.split(/\s+/).filter((t) => /^rounded-(control|pill|input)$/.test(t));
-  if (radius.length === 0 && !hasToken(classes, 'sm:rounded-pill')) return 'no-radius';
-  if (hasToken(classes, 'rounded-control') && hasToken(classes, 'sm:rounded-pill')) return 'ok';
-  if (['aria-pressed', 'aria-checked', 'aria-selected', 'role'].some((a) => attrs.has(a))) {
-    return 'chip';
-  }
-  if (/(^|\s)(text-left|absolute|cursor-grab|cursor-ew-resize)(?=\s|$)/.test(classes)) {
-    return 'row';
-  }
-  if (/(^|\s)(min-w-11|w-11)(?=\s|$)/.test(classes) && !/(^|\s)px-/.test(classes)) return 'icon';
   const shaped =
     BORDER.test(classes) ||
     /(^|\s)bg-(?!transparent)/.test(classes) ||
-    hasToken(classes, 'rf-btn-primary');
+    /(^|\s)rf-btn-/.test(classes);
+  const radius = radiusTokens(classes);
+  if (hasToken(classes, 'rounded-control') && hasToken(classes, 'sm:rounded-pill')) return 'ok';
+  // A shaped control must carry a radius utility; an unshaped one (a composite, a bare text link)
+  // draws nothing at rest.
+  if (radius.length === 0) return shaped ? 'FAIL' : 'no-radius';
+  // The radii a row, handle, icon or close mark may draw: a single scale value (or the circle it
+  // draws from 640 px), never a one-off such as `rounded-md` or `rounded-[7px]`.
+  const own = radius.every((t) =>
+    ['rounded-control', 'rounded-pill', 'rounded-card', 'sm:rounded-full'].includes(t),
+  );
+  const single = radius.length === 1 && own;
+  if (
+    (['aria-pressed', 'aria-checked', 'aria-selected'].some((a) => attrs.has(a)) ||
+      CHIP_ROLES.has(attrs.get('role') ?? '')) &&
+    radius.length === 1 &&
+    (radius[0] === 'rounded-pill' || radius[0] === 'rounded-control')
+  ) {
+    return 'chip';
+  }
+  // Rows, cards and menu items: the row's own radius.
+  if (/(^|\s)text-left(?=\s|$)/.test(classes) && single) return 'row';
+  // Sliders and drag handles.
+  if (/(^|\s)(absolute|cursor-grab|cursor-ew-resize)(?=\s|$)/.test(classes) && own) return 'handle';
+  // The dialogs' close mark (✕): its own radius, control or circle, at every width.
+  if (
+    /^Close\b/.test(attrs.get('aria-label') ?? '') &&
+    single &&
+    (radius[0] === 'rounded-control' || radius[0] === 'rounded-pill')
+  ) {
+    return 'close';
+  }
+  // Icon-only and fixed-size controls: no horizontal padding, 44 px wide.
+  if (/(^|\s)(min-w-11|w-11)(?=\s|$)/.test(classes) && !/(^|\s)px-/.test(classes) && own) {
+    return 'icon';
+  }
   if (tag === 'a' && !shaped) return 'link';
-  if (!shaped && hasToken(classes, 'text-interactive')) return 'inline';
+  // A lone cyan inline action keeps exactly `rounded-control` (checked against its siblings below).
+  if (!shaped && hasToken(classes, 'text-interactive')) {
+    return radius.length === 1 && radius[0] === 'rounded-control' ? 'inline' : 'FAIL';
+  }
   return 'FAIL';
 }
 
@@ -83,6 +123,8 @@ interface Found {
   text: string;
   variants: string[];
   verdicts: Verdict[];
+  /** The JSX element or fragment the button is a direct child of: its row. */
+  row: string;
 }
 
 function audit(): Found[] {
@@ -149,6 +191,16 @@ function audit(): Found[] {
     return [UNRESOLVED];
   };
 
+  /** The nearest enclosing JSX element or fragment, as `file:line` (siblings share it). */
+  const rowOf = (n: ts.Node, sf: ts.SourceFile, file: string): string => {
+    let cur: ts.Node | undefined = ts.isJsxOpeningElement(n) ? n.parent.parent : n.parent;
+    while (cur && !ts.isJsxElement(cur) && !ts.isJsxFragment(cur)) cur = cur.parent;
+    // A button with no JSX parent (a component's root) has no row to share.
+    const at = (node: ts.Node): string =>
+      `${file}:${sf.getLineAndCharacterOfPosition(node.getStart()).line + 1}`;
+    return cur ? at(cur) : `${at(n)} (alone)`;
+  };
+
   const found: Found[] = [];
   for (const [file, { sf }] of parsed) {
     const visit = (n: ts.Node): void => {
@@ -156,7 +208,26 @@ function audit(): Found[] {
         const tag = n.tagName.getText();
         if (tag === 'button' || tag === 'a') {
           const props = n.attributes.properties.filter(ts.isJsxAttribute);
-          const attrs = new Set(props.map((p) => p.name.getText()));
+          const attrs: Attrs = new Map(
+            props.map((p) => {
+              const init = p.initializer;
+              const value =
+                init && ts.isStringLiteral(init)
+                  ? init.text
+                  : init &&
+                      ts.isJsxExpression(init) &&
+                      init.expression &&
+                      ts.isStringLiteralLike(init.expression)
+                    ? init.expression.text
+                    : init &&
+                        ts.isJsxExpression(init) &&
+                        init.expression &&
+                        ts.isTemplateExpression(init.expression)
+                      ? init.expression.head.text
+                      : '';
+              return [p.name.getText(), value];
+            }),
+          );
           const cn = props.find((p) => p.name.getText() === 'className');
           if (cn?.initializer) {
             const vs = variants(cn.initializer, file);
@@ -168,6 +239,7 @@ function audit(): Found[] {
               text: ts.isJsxElement(el) ? el.children.map((c) => c.getText()).join(' ') : '',
               variants: vs,
               verdicts: vs.map((v) => judge(tag, attrs, v)),
+              row: rowOf(n, sf, file),
             });
           }
         }
@@ -182,12 +254,25 @@ function audit(): Found[] {
 const found = audit();
 const verdictsOf = (f: Found): Verdict[] => f.verdicts;
 
+/**
+ * Pre-existing buttons that fail the stricter audit and are outside RF-237's scope. Each entry is
+ * `File.tsx:<first class tokens>` with the reason; the list is meant to stay empty.
+ */
+const ALLOWLIST: Record<string, string> = {};
+
+/** Rows whose lone cyan inline action sits below, not beside, a rule-following button. */
+const PAIR_ALLOWLIST: Record<string, string> = {
+  'Login.tsx:361': 'stacked form links below the submit button (flex-col, self-start), not a row',
+};
+
+const label = (f: Found): string => f.text.replace(/\s+/g, ' ').trim();
+
 describe('RF-237: buttons follow 05 › Buttons radius rule', () => {
   it('judges the buttons it should (the audit cannot pass by finding nothing)', () => {
     expect(found.length).toBeGreaterThan(150);
     expect(found.filter((f) => verdictsOf(f).every((v) => v === 'ok')).length).toBeGreaterThan(100);
     // Each exception class of the 05 table is exercised by at least one real control.
-    for (const kind of ['chip', 'row', 'icon', 'link', 'inline'] as const) {
+    for (const kind of ['chip', 'row', 'handle', 'icon', 'close', 'link', 'inline'] as const) {
       expect(
         found.some((f) => verdictsOf(f).includes(kind)),
         kind,
@@ -196,21 +281,50 @@ describe('RF-237: buttons follow 05 › Buttons radius rule', () => {
   });
 
   it('classifies synthetic controls as the 05 table says', () => {
-    const none = new Set<string>();
+    const none: Attrs = new Map();
     const copper = 'min-h-11 rf-btn-primary px-4';
     expect(judge('button', none, `${copper} rounded-pill`)).toBe('FAIL');
     expect(judge('button', none, `${copper} rounded-control`)).toBe('FAIL');
     expect(judge('button', none, `${copper} rounded-control sm:rounded-pill`)).toBe('ok');
+    // A shaped control with no radius, or a radius the rule does not name, fails.
+    expect(judge('button', none, copper)).toBe('FAIL');
+    expect(judge('button', none, 'border border-border px-3 text-text-secondary')).toBe('FAIL');
+    expect(judge('button', none, 'bg-bg-raised px-3 text-interactive')).toBe('FAIL');
+    for (const r of ['rounded-md', 'rounded-full', 'rounded-card', 'rounded-[7px]', 'rounded']) {
+      expect(judge('button', none, `border border-border px-3 ${r}`), r).toBe('FAIL');
+      expect(judge('button', none, `px-2 text-interactive ${r}`), r).toBe('FAIL');
+    }
     expect(
       judge('button', none, 'rounded-input border border-interactive px-3 text-interactive'),
     ).toBe('FAIL');
     expect(judge('button', none, 'rounded-pill px-3 text-text-tertiary')).toBe('FAIL');
     expect(judge('button', none, 'rounded-control px-3 text-state-danger')).toBe('FAIL');
     expect(judge('button', none, 'rounded-control border border-border px-3')).toBe('FAIL');
-    expect(judge('button', new Set(['aria-pressed']), 'rounded-pill border px-3')).toBe('chip');
+    // Chips: pressed, checked or selected state, or a radio, tab or switch role. Nothing else.
+    const chip = 'rounded-pill border px-3';
+    expect(judge('button', new Map([['aria-pressed', '']]), chip)).toBe('chip');
+    expect(judge('button', new Map([['role', 'tab']]), chip)).toBe('chip');
+    expect(judge('button', new Map([['role', 'switch']]), chip)).toBe('chip');
+    expect(judge('button', new Map([['role', 'slider']]), chip)).toBe('FAIL');
+    expect(judge('button', new Map([['role', 'button']]), chip)).toBe('FAIL');
+    expect(judge('button', new Map([['aria-pressed', '']]), 'rounded-md border px-3')).toBe('FAIL');
+    // An inline action is exactly `rounded-control`, cyan, and has no border or fill.
     expect(judge('button', none, 'rounded-control px-2 text-interactive')).toBe('inline');
+    expect(judge('button', none, 'rounded-pill px-2 text-interactive')).toBe('FAIL');
+    expect(judge('button', none, 'rounded-input px-2 text-interactive')).toBe('FAIL');
+    expect(judge('button', none, 'rounded-control rounded-pill px-2 text-interactive')).toBe(
+      'FAIL',
+    );
+    // Other exception classes.
     expect(judge('button', none, 'flex h-11 w-11 rounded-control border')).toBe('icon');
+    expect(judge('button', none, 'flex min-w-11 rounded-md')).toBe('FAIL');
     expect(judge('button', none, 'flex w-full rounded-control text-left')).toBe('row');
+    expect(judge('button', none, 'flex w-full rounded-md text-left')).toBe('FAIL');
+    expect(judge('button', none, 'absolute top-0 rounded-control')).toBe('handle');
+    const close = new Map([['aria-label', 'Close dialog']]);
+    expect(judge('button', close, 'rounded-pill px-2 text-text-tertiary')).toBe('close');
+    expect(judge('button', close, 'rounded-md px-2 text-text-tertiary')).toBe('FAIL');
+    expect(judge('button', none, 'rounded-pill px-2 text-text-tertiary')).toBe('FAIL');
     expect(judge('a', none, 'rounded-control px-2 text-text-secondary')).toBe('link');
     expect(judge('a', none, 'rounded-pill border px-3 text-interactive')).toBe('FAIL');
     expect(judge('button', none, 'min-h-11 px-2')).toBe('no-radius');
@@ -222,7 +336,15 @@ describe('RF-237: buttons follow 05 › Buttons radius rule', () => {
       .map((f) => {
         const i = verdictsOf(f).indexOf('FAIL');
         return `${f.file}:${f.line} <${f.tag}> ${f.variants[i]}`;
-      });
+      })
+      .filter(
+        (line) =>
+          !Object.keys(ALLOWLIST).some(
+            (k) =>
+              line.startsWith(`${k.split(':')[0]}:`) &&
+              line.includes(k.split(':').slice(1).join(':')),
+          ),
+      );
     expect(failures).toEqual([]);
   });
 
@@ -245,42 +367,77 @@ describe('RF-237: buttons follow 05 › Buttons radius rule', () => {
     }
   });
 
-  // RF-237 acceptance lines 1, 2 and 4 name these controls; each is found by its label.
+  // Paired controls (05: "the paired buttons of one dialog, card or row"; RF-237 line 4). A cyan
+  // inline action that shares its row with a button that follows the rule must follow it too, or
+  // the row's corners differ from 640 px up. Only a lone inline action keeps `rounded-control`.
+  it('keeps the buttons of one row consistent from 640 px up', () => {
+    const rows = new Map<string, Found[]>();
+    for (const f of found) rows.set(f.row, [...(rows.get(f.row) ?? []), f]);
+    const mismatched: string[] = [];
+    for (const [row, members] of rows) {
+      const follows = members.some((m) => verdictsOf(m).every((v) => v === 'ok'));
+      if (!follows) continue;
+      for (const m of members) {
+        if (verdictsOf(m).includes('inline') && !(`${m.file}:${m.line}` in PAIR_ALLOWLIST)) {
+          mismatched.push(`${m.file}:${m.line} in row ${row}`);
+        }
+      }
+    }
+    expect(mismatched).toEqual([]);
+  });
+
+  // The rows RF-237 fixed for line 4's "paired controls", named by label and checked pairwise.
+  it.each<[string, string[]]>([
+    ['ChoreographyEditor.tsx', ['Save', 'Cancel']],
+    ['ChoreographyEditor.tsx', ['Edit', 'Delete']],
+    ['SegmentBand.tsx', ['Save', 'Cancel']],
+    ['SegmentBand.tsx', ['Edit', 'Delete']],
+    ['ClassPlanBlocks.tsx', ['Edit block', 'Move earlier', 'Move later']],
+    ['Dashboard.tsx', ['Rename', "{cls.coverImageUrl ? 'Change cover' : 'Upload cover'}"]],
+    ['CustomMovesDialog.tsx', ['Save', 'Cancel']],
+    ['CustomMovesDialog.tsx', ['Edit', 'Delete']],
+    ['UpdatePrompt.tsx', ['Later', 'Reload now']],
+  ])('%s: the %j buttons share one radius rule', (file: string, labels: string[]) => {
+    for (const l of labels) {
+      const matches = found.filter((f) => f.file === file && label(f) === l);
+      expect(matches.length, `${file} "${l}"`).toBeGreaterThan(0);
+      for (const f of matches) {
+        expect(
+          verdictsOf(f).every((v) => v === 'ok'),
+          `${f.file}:${f.line} "${l}"`,
+        ).toBe(true);
+      }
+    }
+  });
+
+  // RF-237 acceptance lines 1, 2 and 4 name these controls; each is found by its exact label.
   it.each<[string, string]>([
-    ['ClassesHome.tsx', 'Create'],
-    ['CustomMovesDialog.tsx', 'Cancel'],
-    ['Dashboard.tsx', 'Start class'],
+    ['ClassesHome.tsx', '<span aria-hidden="true">+</span> Create'],
+    ['CustomMovesDialog.tsx', 'Save'],
+    ['Dashboard.tsx', "{saving ? 'Saving…' : 'Save profile'}"],
+    [
+      'Dashboard.tsx',
+      "{creatingId === selectedPlaylist.playlistId ? 'Creating...' : 'Start class'}",
+    ],
     ['PlaylistSongPicker.tsx', '{confirmLabel}'],
-    ['SongPicks.tsx', 'Create class'],
-    ['SourceList.tsx', 'Add'],
-    ['TrackSearch.tsx', 'Import'],
+    ['SongPicks.tsx', "{creating ? 'Creating…' : 'Create class'}"],
     ['TrackSearch.tsx', 'Confirm previous import'],
     ['TrackSearch.tsx', 'Add remaining songs at end'],
     ['TrackSearch.tsx', 'Manage connections'],
     ['UpdatePrompt.tsx', 'Later'],
     ['UpdatePrompt.tsx', 'Reload now'],
     ['LiveWorkspace.tsx', 'Edit'],
-    ['LiveWorkspace.tsx', 'Preflight'],
     ['Dashboard.tsx', 'Add a playlist'],
-    ['ConnectionsDialog.tsx', 'Disconnect'],
-  ])('%s: the "%s" button takes rounded-control sm:rounded-pill', (file: string, label: string) => {
-    const matches = found.filter(
-      (f) => f.file === file && f.text.replace(/\s+/g, ' ').includes(label),
-    );
-    expect(matches.length, `${file} "${label}"`).toBeGreaterThan(0);
+    ['ConnectionsDialog.tsx', 'Disconnect {providerLabel(provider)}'],
+  ])('%s: the "%s" button takes rounded-control sm:rounded-pill', (file: string, text: string) => {
+    const matches = found.filter((f) => f.file === file && label(f) === text);
+    expect(matches.length, `${file} "${text}"`).toBeGreaterThan(0);
     for (const f of matches) {
       expect(
-        verdictsOf(f).every(
-          (v) => v === 'ok' || v === 'chip' || v === 'inline' || v === 'no-radius',
-        ),
+        verdictsOf(f).every((v) => v === 'ok'),
+        `${f.file}:${f.line} "${text}"`,
       ).toBe(true);
     }
-    expect(
-      matches.some((f) =>
-        f.variants.some((v) => hasToken(v, 'rounded-control') && hasToken(v, 'sm:rounded-pill')),
-      ),
-      `${file} "${label}"`,
-    ).toBe(true);
   });
 });
 

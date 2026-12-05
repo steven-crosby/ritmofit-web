@@ -623,7 +623,7 @@ function SegmentEditor({
                     {typeOptions}
                   </select>
                   <button
-                    className="min-h-11 shrink-0 rounded-control px-2 font-ui text-xs text-interactive disabled:opacity-40"
+                    className="min-h-11 shrink-0 rounded-control sm:rounded-pill px-2 font-ui text-xs text-interactive disabled:opacity-40"
                     onClick={saveEdit}
                     disabled={busy || editStart.ms == null}
                   >
@@ -652,7 +652,7 @@ function SegmentEditor({
                     {SEGMENT_META[s.type].label}
                   </span>
                   <button
-                    className="min-h-11 shrink-0 rounded-control px-2 font-ui text-xs text-interactive disabled:opacity-40"
+                    className="min-h-11 shrink-0 rounded-control sm:rounded-pill px-2 font-ui text-xs text-interactive disabled:opacity-40"
                     onClick={() => startEdit(s)}
                     disabled={busy}
                     aria-label={`Edit ${SEGMENT_META[s.type].label} segment`}

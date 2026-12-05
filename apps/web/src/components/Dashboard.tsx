@@ -6007,7 +6007,7 @@ export function ClassHeaderCard({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="min-h-11 self-start rounded-control px-2 font-ui text-xs font-semibold text-interactive hover:bg-interactive/10 rf-focus-ring"
+                  className="min-h-11 self-start rounded-control sm:rounded-pill px-2 font-ui text-xs font-semibold text-interactive hover:bg-interactive/10 rf-focus-ring"
                 >
                   {cls.coverImageUrl ? 'Change cover' : 'Upload cover'}
                 </button>
