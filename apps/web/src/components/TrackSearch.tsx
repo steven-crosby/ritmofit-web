@@ -171,16 +171,19 @@ export function browseAnnouncement(input: {
 /**
  * Why a My likes Load more failed (RF-242), which decides the way out:
  *   - 'reauth': the account needs reconnecting, so the provider's Reconnect shows.
+ *   - 'quota': the provider's usage limit is spent (429 PROVIDER_QUOTA_EXCEEDED); a retry
+ *     only repeats the 429, so Load more goes away and the sentence says to wait (RF-249).
  *   - 'cursor': the API rejected the cursor (422 "Invalid likes cursor."); the same
  *     cursor will fail again, so the list starts over from its first page.
  *   - 'generic': anything else keeps Load more, which retries the same page.
  */
-export type LoadMoreFailure = 'reauth' | 'cursor' | 'generic';
+export type LoadMoreFailure = 'reauth' | 'quota' | 'cursor' | 'generic';
 
 export function classifyLoadMoreFailure(e: unknown): LoadMoreFailure {
   const code = e instanceof ApiError ? e.code : undefined;
   const message = e instanceof Error ? e.message : '';
   if (classifyProviderLibraryError(message, code) === 'reauth') return 'reauth';
+  if (code === PROVIDER_QUOTA_CODE) return 'quota';
   if (e instanceof ApiError && e.status === 422) return 'cursor';
   return 'generic';
 }
@@ -243,14 +246,20 @@ export function TrackSearch({
   const [results, setResults] = useState<TrackSearchResult[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [searchRetryKey, setSearchRetryKey] = useState(0);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setErrorText] = useState<string | null>(null);
   /**
-   * The sentence of a catalog search that failed on a spent quota (RF-219). `error` is
-   * shared with adds and imports, so the quota treatment applies only while it still
-   * shows this sentence.
+   * The API code of a catalog search that failed with a sentence of its own, a spent
+   * quota or the Spotify allowlist (RF-219, RF-249). `error` is shared with adds and
+   * imports, so every other write to it clears this code (`setError`); only the search
+   * effect sets it, right after its own error.
    */
-  const [searchQuotaError, setSearchQuotaError] = useState<string | null>(null);
-  const searchQuotaSpent = mode === 'search' && error !== null && error === searchQuotaError;
+  const [searchFailureCode, setSearchFailureCode] = useState<string | undefined>();
+  const setError = (message: string | null) => {
+    setErrorText(message);
+    setSearchFailureCode(undefined);
+  };
+  const searchQuotaSpent =
+    mode === 'search' && error !== null && searchFailureCode === PROVIDER_QUOTA_CODE;
   const [libraryErrorCode, setLibraryErrorCode] = useState<string | undefined>();
   const [playlistErrorCode, setPlaylistErrorCode] = useState<string | undefined>();
   // Per-candidate import state: which key is busy, and which keys were added.
@@ -309,6 +318,13 @@ export function TrackSearch({
   } | null>(null);
   const loadingMoreLikesRef = useRef(false);
   const likesPageGeneration = useRef(0);
+  // RF-249: the footer under the likes list (Load more and its way outs), the My likes
+  // toggle, and whether a Load more tap started with focus on the footer. When the tap
+  // removes the control that held focus (an expired account, a rejected cursor, a spent
+  // quota, the last page), focus moves on instead of falling to the page.
+  const likesFooterRef = useRef<HTMLDivElement>(null);
+  const likesToggleRef = useRef<HTMLButtonElement>(null);
+  const refocusLikes = useRef(false);
   // Provider connection readiness — surfaced proactively so "search my Spotify"
   // reflects an expired/absent account *before* a failed likes fetch (audit #7,
   // cross-surface provider coherence). Best-effort: a failed fetch just hides it.
@@ -449,7 +465,6 @@ export function TrackSearch({
       setResults(null);
       setSearching(false);
       setError(null);
-      setSearchQuotaError(null);
       setLibraryErrorCode(undefined);
       return;
     }
@@ -469,7 +484,6 @@ export function TrackSearch({
     if (mode === 'search') setResults(null);
     setSearching(true);
     setError(null);
-    setSearchQuotaError(null);
     const run = async () => {
       try {
         // Likes arrive in pages (RF-132); the first page carries the next cursor.
@@ -493,9 +507,14 @@ export function TrackSearch({
           const code = mode === 'likes' ? apiCode : undefined;
           const reauth =
             mode === 'likes' && classifyProviderLibraryError(message, code) === 'reauth';
-          const quota = apiCode === PROVIDER_QUOTA_CODE;
+          // A spent quota or the Spotify allowlist already says why and what to do
+          // (RF-219, RF-249); anything else stays the generic sentence.
+          const explained =
+            mode === 'search'
+              ? libraryFailureExplainsItself(apiCode)
+              : apiCode === PROVIDER_QUOTA_CODE;
           const sentence =
-            reauth || quota
+            reauth || explained
               ? errMessage(e)
               : mode === 'likes'
                 ? `Couldn’t load your ${providerLabel(provider)} likes.`
@@ -503,7 +522,7 @@ export function TrackSearch({
           setResults(null);
           setError(sentence);
           setLibraryErrorCode(code);
-          setSearchQuotaError(mode === 'search' && quota ? sentence : null);
+          setSearchFailureCode(mode === 'search' && explained ? apiCode : undefined);
           if (reauth) {
             setLibraryReauthProvider(provider);
           }
@@ -521,7 +540,18 @@ export function TrackSearch({
       const t = setTimeout(run, 300);
       return () => clearTimeout(t);
     }
-  }, [mode, query, provider, canUseLikes, canBrowseSavedPlaylists, searchRetryKey]);
+  }, [
+    mode,
+    query,
+    provider,
+    canUseLikes,
+    canBrowseSavedPlaylists,
+    searchRetryKey,
+    // The effect that clears the rows when the class or plan block changes runs first,
+    // so this one reads the page again (RF-249). Otherwise My likes stayed empty.
+    classId,
+    planBlockId,
+  ]);
 
   // Load more liked songs (RF-149): the next page of the same likes read, appended
   // without duplicates. A failure keeps the rows already loaded and says so; an
@@ -532,6 +562,7 @@ export function TrackSearch({
     const generation = likesPageGeneration.current;
     const current = () => mounted.current && generation === likesPageGeneration.current;
     loadingMoreLikesRef.current = true;
+    refocusLikes.current = likesFooterRef.current?.contains(document.activeElement) ?? false;
     setLoadingMoreLikes(true);
     setLoadMoreLikesError(null);
     try {
@@ -555,9 +586,29 @@ export function TrackSearch({
   // A rejected cursor can't be retried, so start My likes again from its first page
   // (RF-242). The fetch effect ends this paging and reads the first page afresh.
   const restartLikes = () => {
+    // The tap removes Start again with the rest of the list, so focus moves to the
+    // My likes toggle that opened it rather than to the page (RF-249).
+    if (likesFooterRef.current?.contains(document.activeElement)) likesToggleRef.current?.focus();
     setResults(null);
     setSearchRetryKey((key) => key + 1);
   };
+
+  // After a Load more tap settles, put focus where the tap left it: the control that
+  // replaced Load more (Manage connections, Start again), the footer itself when only a
+  // sentence replaced it, or the My likes toggle when the list ended (RF-249). A control
+  // that kept focus, or focus moved on purpose, is left alone.
+  useEffect(() => {
+    if (!refocusLikes.current || loadingMoreLikes) return;
+    refocusLikes.current = false;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    const footer = likesFooterRef.current;
+    (
+      footer?.querySelector<HTMLElement>('button:not(:disabled)') ??
+      footer ??
+      likesToggleRef.current
+    )?.focus();
+  }, [loadingMoreLikes, likesNext, loadMoreLikesError, results]);
 
   useEffect(() => {
     if (mode !== 'saved_playlists') return;
@@ -973,7 +1024,10 @@ export function TrackSearch({
   const loadMoreNeedsReconnect =
     loadMoreLikesError?.kind === 'reauth' && connectionState === 'expired';
   const loadMoreCursorRejected = loadMoreLikesError?.kind === 'cursor';
-  const canLoadMoreLikes = likesNext != null && !loadMoreNeedsReconnect && !loadMoreCursorRejected;
+  // A spent quota keeps no Load more: a retry only repeats the 429 (RF-249).
+  const loadMoreQuotaSpent = loadMoreLikesError?.kind === 'quota';
+  const canLoadMoreLikes =
+    likesNext != null && !loadMoreNeedsReconnect && !loadMoreCursorRejected && !loadMoreQuotaSpent;
   const loadMoreGenericError = loadMoreLikesError?.kind === 'generic' ? loadMoreLikesError : null;
   const playlistTrackCount = results?.length ?? 0;
   const addedPlaylistTrackCount =
@@ -1045,6 +1099,17 @@ export function TrackSearch({
     >
       <ConnectionStateMark kind="expired" label="Session expired" />
       <span>{message}</span>
+      {/* The same action as the provider row, here where the failure shows (RF-249);
+          the shell's own prop, so this never reaches past what it provides. */}
+      {onOpenConnections && (
+        <button
+          type="button"
+          onClick={onOpenConnections}
+          className="min-h-11 rounded-pill border border-state-caution/40 px-3 font-ui text-xs font-semibold text-state-caution rf-focus-ring"
+        >
+          Manage connections
+        </button>
+      )}
     </div>
   );
 
@@ -1151,6 +1216,7 @@ export function TrackSearch({
             return (
               <button
                 key={m}
+                ref={m === 'likes' ? likesToggleRef : undefined}
                 type="button"
                 aria-pressed={selected}
                 onClick={() => setMode(m)}
@@ -1595,9 +1661,19 @@ export function TrackSearch({
         (canLoadMoreLikes ||
           loadMoreNeedsReconnect ||
           loadMoreCursorRejected ||
+          loadMoreQuotaSpent ||
           loadMoreGenericError) && (
-          <div className="flex flex-col items-start gap-2">
+          <div
+            ref={likesFooterRef}
+            tabIndex={-1}
+            className="flex flex-col items-start gap-2 outline-none rf-focus-ring"
+          >
             {loadMoreNeedsReconnect && renderLibraryReauth(loadMoreLikesError.message)}
+            {loadMoreQuotaSpent && (
+              <p role="alert" className="font-ui text-xs text-state-caution">
+                {loadMoreLikesError.message}
+              </p>
+            )}
             {loadMoreCursorRejected && (
               <>
                 <p role="alert" className="font-ui text-xs text-state-danger">

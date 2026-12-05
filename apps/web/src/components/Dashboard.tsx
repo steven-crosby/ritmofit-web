@@ -2816,6 +2816,12 @@ function MusicWorkspace({
   /** API code of a failed catalog search; decides the sentence and Try again (RF-219). */
   const [searchErrorCode, setSearchErrorCode] = useState<string | undefined>();
   const [searchRetryKey, setSearchRetryKey] = useState(0);
+  /**
+   * Why Start class failed (RF-249). Its own line, not the search error line: a search
+   * Try again beside it would repeat the search, clear the results and drop the tray
+   * the failed start came from. The tray's Start class is the retry.
+   */
+  const [startError, setStartError] = useState<string | null>(null);
   const [selectedTracks, setSelectedTracks] = useState<TrackSearchResult[]>([]);
   const [classTitle, setClassTitle] = useState('New music class');
   const [template, setTemplate] = useState<ClassTemplate>('cycle');
@@ -2873,6 +2879,7 @@ function MusicWorkspace({
       setSearching(false);
       setSearchError(null);
       setSearchErrorCode(undefined);
+      setStartError(null);
       return;
     }
     const id = ++requestId.current;
@@ -2880,6 +2887,7 @@ function MusicWorkspace({
     setSearching(true);
     setSearchError(null);
     setSearchErrorCode(undefined);
+    setStartError(null);
     const timeout = window.setTimeout(() => {
       void searchProvider(selectedProvider, trimmed)
         .then((tracks) => {
@@ -3049,8 +3057,7 @@ function MusicWorkspace({
   const startClass = async () => {
     if (selectedTracks.length === 0 || creating) return;
     setCreating(true);
-    setSearchError(null);
-    setSearchErrorCode(undefined);
+    setStartError(null);
     try {
       await onCreateClass(
         selectedTracks,
@@ -3058,9 +3065,9 @@ function MusicWorkspace({
         template,
       );
     } catch (error) {
-      // Not a search failure: drop any quota treatment a search left behind (RF-219).
-      setSearchError(errMessage(error));
-      setSearchErrorCode(undefined);
+      // Not a search failure, so it never touches the search error or its Try again
+      // (RF-219 kept the quota treatment off it; RF-249 gave it its own line).
+      setStartError(errMessage(error));
       setCreating(false);
     }
   };
@@ -3595,6 +3602,12 @@ function MusicWorkspace({
             </div>
           )}
 
+          {startError && (
+            <p role="alert" className="mt-3 font-ui text-sm text-state-danger">
+              {startError}
+            </p>
+          )}
+
           {searching && results === null && query.trim() !== '' ? (
             <p className="mt-3 font-ui text-sm text-text-tertiary">Searching {label}…</p>
           ) : results && results.length === 0 ? (
@@ -3978,7 +3991,12 @@ function SongShelf({
     return (
       <div className="flex flex-col gap-2">
         <p role="status" className="font-ui text-sm text-text-secondary">
-          {filtered ? 'No matches.' : 'No liked songs'}
+          {filtered
+            ? 'No matches.'
+            : // An empty first page with more behind it is not an empty library (RF-249).
+              loadMore
+              ? 'No liked songs loaded yet.'
+              : 'No liked songs'}
         </p>
         {footer}
         {bar}

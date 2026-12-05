@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-265",
+  "title": "TrackSearch and Music polish: failed Start class, allowlist and quota by code, Load more focus and 429 stop, Session expired action, My likes refetch (RF-249 slice)",
+  "kind": "task",
+  "status": "done",
+  "priority": "P3",
+  "parent": "RF-249",
+  "dependsOn": [],
+  "acceptance": [
+    "Dashboard (RF-249 line 14): a failed Start class on the Music tab shows its own error line and offers no search Try again, so nothing repeats the search or clears the results tray; the tray's Start class stays the retry, and a new query clears the old start failure.",
+    "TrackSearch (RF-249 line 15): catalog search shows the API sentence for a Spotify allowlist refusal (SPOTIFY_DEVELOPMENT_MODE) and keeps Try again, and detects a spent quota by its API code (PROVIDER_QUOTA_EXCEEDED), not by comparing sentences.",
+    "TrackSearch (RF-249 line 19): when a Load more tap removes the control that held focus (an expired account, a rejected cursor, a spent quota, the last page, or Start again), focus moves to the control that replaced it, the footer, or the My likes toggle instead of falling to the page; a control that keeps focus, or a tap that never focused it, is left alone.",
+    "TrackSearch (RF-249 line 21): a 429 PROVIDER_QUOTA_EXCEEDED on Load more stops offering Load more and shows the API sentence in the caution colour; the Session expired footer has a Manage connections action beside its sentence, using the shell's existing onOpenConnections prop only (no ProviderConnectAction, no gated file).",
+    "TrackSearch and Dashboard (RF-249 line 22): changing the class or plan block while My likes is open reads page one again, and the Music Songs list says \"No liked songs loaded yet.\" (not \"No liked songs\") over Load more on an empty first page that has a next cursor."
+  ],
+  "nextAction": null,
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/Dashboard.tsx",
+      "summary": "Step 0 audit on main 57d8b931 (RF-249 lines 14, 15, 19, 21, 22; the other lines are outside this slice). Line 14 not met: a failed Start class wrote the shared search error line (searchError), and that line's Try again shows whenever results are null (a query typed during the create clears them), so Try again re-ran the search and the results tray stayed gone. Now a separate startError line (role alert, danger colour) in MusicWorkspace with no Try again; a new query or a new Start class clears it, and the search error line is never touched, which also keeps RF-219's quota treatment off it. Line 22b not met: the Songs list showed \"No liked songs\" above Load more on an empty first page with a next cursor; it now says \"No liked songs loaded yet.\" with a cursor and keeps \"No liked songs\" for an empty last page.",
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/TrackSearch.tsx",
+      "summary": "Step 0 audit on main 57d8b931. Line 15 not met: search mode kept the generic sentence for SPOTIFY_DEVELOPMENT_MODE, and the quota look rested on error === searchQuotaError (sentence equality). Now libraryFailureExplainsItself(code) decides which API sentence shows in search, and a searchFailureCode state (cleared by every other write to error through setError) marks the quota. Likes mode keeps its old sentences. Line 19 not met: Load more, the reauth footer and Start again unmounted with focus on them and focus fell to the body; likesFooterRef, likesToggleRef and a post-settle effect now move focus (Manage connections or Start again, else the footer, else the My likes toggle) only when the tap started with focus in the footer and focus is on the body after it settles; Start again moves focus to My likes before it unmounts. Line 21 not met: classifyLoadMoreFailure had no quota kind, so a 429 kept Load more; a new 'quota' kind drops Load more and shows the sentence in caution. renderLibraryReauth (first-page and Load more footers) gains Manage connections when onOpenConnections is provided; Dashboard's SourcePanel already passes onOpenConnections={() => setConnectionsOpen(true)} to TrackSearch (Dashboard.tsx), so no new prop and no ProviderConnectAction or gated file. Line 22a not met: the effect that clears rows on a class or plan-block change had no matching read; classId and planBlockId are now dependencies of the fetch effect (RF-242 already covered the empty first page in TrackSearch).",
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/TrackSearch.test.tsx",
+      "summary": "New describe 'TrackSearch RF-249 slice' plus changes to two RF-242 tests and classifyLoadMoreFailure's quota case. Proving tests, each failing on main with the source files reverted: the allowlist sentence with Try again in search; 429 on Load more stops Load more and shows the caution sentence; Manage connections in the Session expired alert (first page and Load more, and none without the prop); focus moves to Manage connections, to the footer for a quota sentence, to Start again for a rejected cursor, and to My likes after Start again and after the last page; page one is read again after a plan-block or class change, and a typed search runs again after a plan-block change. Guards that pass on main by design: a quota is spent by its code whatever the sentence says (the refactor changes no visible behaviour; a sentence-equality match cannot differ from a code match through this UI), and focus stays on a Load more that remains or that was never focused.",
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "The RF-219 start-class test now expects the start failure on its own line in danger with the quota sentence still in caution and no Try again (fails on main: the failure replaced the quota line and offered Try again). New: after a failed Start class the results tray, the selection and the single search call stay, no Try again shows, Start class retries and a new query clears the old failure (locks the behaviour; it passes on main when results are still present); the Songs list says \"No liked songs loaded yet.\" over Load more on an empty first page with a cursor (fails on main) and keeps \"No liked songs\" for an empty last page.",
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "document",
+      "ref": "ritmofit_dev_plan/tasks/RF-249.json",
+      "summary": "Parent record. This slice covers acceptance lines 14, 15, 19, 21 and 22 (all five done here, with line 21 using the shell's existing prop). The other lines stay open there.",
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "document",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/issues/856",
+      "summary": "Pre-approved batch item 3: \"RF-249 (slice → child; after RF-202, same files): lines 14, 15, 19, 21 and 22 only ... Line 21's action may only use a prop the shell already provides; if it needs ProviderConnectAction or any gated file, line 21 is dropped.\"",
+      "checkedOn": "2026-12-04"
+    }
+  ],
+  "resolution": "A failed Start class on the Music tab shows its own line and no search Try again, and the results tray stays. TrackSearch search shows the Spotify allowlist sentence and detects a spent quota by its code. A Load more tap that removes its focused control moves focus to its replacement, the footer or the My likes toggle. A 429 on Load more stops offering Load more, and the Session expired footer has a Manage connections action through the shell's existing onOpenConnections prop. A class or plan-block change while My likes is open reads page one again, and an empty first page with more behind it no longer says \"No liked songs\". Tests for each; the other RF-249 lines stay on that record.",
+  "followUps": []
+}
