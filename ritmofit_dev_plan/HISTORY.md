@@ -13,6 +13,11 @@ detail). Current focus and `main` vs production live in the "Now" block of
 
 ## Deploy and session log (newest first)
 
+**2026-12-05 · ios-snapshot refresh merged, not a deploy.** [#863](https://github.com/steven-crosby/ritmofit-web/pull/863) squash-merged as `72d20b46` at 12:27 PM MST (America/Denver). It copies `RunPayload.swift` and `APIDTOs.swift` from ritmofit-ios `064cd86` (native #281 / iOS RF-1124) and updates the snapshot README provenance. Steven approved the squash-merge in the Ritmo session at 12:25 PM MST: “Squash and merge is approved. I want to run close-session and get the repo/project cleaned up before another batch.” The approved head was `49b19916`. No shipped web product code changed.
+
+- `pnpm release:status` reports production still on [`deploy/2026-12-05T0513Z-cc454bc`](https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-05T0513Z-cc454bc) (commit `cc454bc`, Worker `3749b4bc-d095-4e92-9266-0464271a85d1`) and “nothing to ship (no commit changes shipped code).”
+- The `cc454bc` production release write-up is in open [#862](https://github.com/steven-crosby/ritmofit-web/pull/862). This entry only records the later #863 merge.
+
 **2026-12-04 · Web production release, 13 steps.** Steven, in the Ritmo chat on December 4 (MST), approved shipping `main`: “do it” (11:35 AM). Shown the 13 `pnpm release:status` steps, he declined `--allow-batch` and answered “Go step by step, starting with step 1 (726bbfb), and check each before the next” (11:37 AM). After step 12's first gate failure he said “Re-run the failing test, and if it passes, retry step 12 and then do step 13” (2:07 PM), and after its second “Retry step 12 once more, and if it's clean, do step 13 and open the history PR” (2:21 PM). Ritmo ran every step on the Ritmo box with `scripts/deploy.sh <sha>`, one deploy each, in merge order, from `726bbfb` through `58d90fa`.
 
 | Step | Commit | PRs | Deploy tag | Worker (100%) | Rollback | SPA entry |
