@@ -3323,6 +3323,87 @@ describe('TrackSearch RF-249 races and focus (lines 37, 39, 40, 44)', () => {
       expect(browseStatus().textContent).toBe('');
     });
 
+    // The results region carries aria-busy while a catalog read is in flight, so it is the one
+    // place a flag left set with no request behind it shows (RF-249 line 44). Neither the paste-a-link
+    // tab's copy nor browseAnnouncement renders `searching`, so nothing else would.
+    const busyRegions = (container: HTMLElement) =>
+      container.querySelectorAll('[aria-busy="true"]').length;
+
+    it('marks the results region busy while a search or a likes read is in flight, and not after', async () => {
+      const slowSearch = deferred<TrackSearchResult[]>();
+      vi.mocked(api.searchProvider).mockReturnValueOnce(slowSearch.promise);
+      const view = render(<TrackSearch classId="c1" onAdded={() => {}} />);
+      expect(busyRegions(view.container)).toBe(0);
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'house' } });
+      await waitFor(() => expect(api.searchProvider).toHaveBeenCalledTimes(1));
+      expect(busyRegions(view.container)).toBe(1);
+      await act(async () => {
+        slowSearch.resolve([staleResult]);
+        await slowSearch.promise;
+      });
+      await screen.findByText('Stale Track');
+      expect(busyRegions(view.container)).toBe(0);
+
+      const slowLikes = deferred<api.LikesPage>();
+      vi.mocked(api.listLikesPage).mockReturnValueOnce(slowLikes.promise);
+      await screen.findByText('SoundCloud library is available.');
+      fireEvent.click(screen.getByRole('button', { name: 'My likes' }));
+      await waitFor(() => expect(api.listLikesPage).toHaveBeenCalledTimes(1));
+      expect(busyRegions(view.container)).toBe(1);
+      await act(async () => {
+        slowLikes.resolve({ items: [liked('a', 'First')], nextCursor: null });
+        await slowLikes.promise;
+      });
+      await screen.findByRole('button', { name: 'Add First by Liked Artist' });
+      expect(busyRegions(view.container)).toBe(0);
+    });
+
+    it('is never busy when the paste-a-link tab is requested', async () => {
+      const view = render(
+        <TrackSearch
+          classId="c1"
+          onAdded={() => {}}
+          requestedMode="playlist"
+          requestedModeKey={1}
+        />,
+      );
+      await screen.findByLabelText('Playlist URL');
+      expect(busyRegions(view.container)).toBe(0);
+    });
+
+    it('is never busy when the paste-a-link tab is opened over a typed search', async () => {
+      vi.mocked(api.searchProvider).mockResolvedValueOnce([staleResult]);
+      const view = render(<TrackSearch classId="c1" onAdded={() => {}} />);
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'house' } });
+      await waitFor(() => expect(api.searchProvider).toHaveBeenCalledTimes(1));
+      await screen.findByText('Stale Track');
+      fireEvent.click(screen.getByRole('button', { name: 'Import Playlist URL' }));
+      await screen.findByLabelText('Playlist URL');
+      expect(busyRegions(view.container)).toBe(0);
+    });
+
+    it('is never busy on the paste-a-link tab after a class change', async () => {
+      const view = render(
+        <TrackSearch
+          classId="c1"
+          onAdded={() => {}}
+          requestedMode="playlist"
+          requestedModeKey={1}
+        />,
+      );
+      await screen.findByLabelText('Playlist URL');
+      view.rerender(
+        <TrackSearch
+          classId="c2"
+          onAdded={() => {}}
+          requestedMode="playlist"
+          requestedModeKey={1}
+        />,
+      );
+      await screen.findByLabelText('Playlist URL');
+      expect(busyRegions(view.container)).toBe(0);
+    });
+
     it('opens My likes cleanly from the paste-a-link tab after a class change', async () => {
       const view = render(
         <TrackSearch
