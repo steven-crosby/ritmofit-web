@@ -87,6 +87,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/issues/865",
       "summary": "Fix round 1 on the Ritmo box: the CI-equivalent gate passed on this branch: format, owner-gate (12 changed files against origin/main, none owner-gated), owner-gate/rf-trace/release-status/task tests, tasks:check, typecheck, lint, design-system verify, theme-classes (self-test and check), unit tests, API integration, web build with the SPA entry at 172.91 kB gzip of the 180 kB budget (about 7.09 kB headroom), e2e, openapi with no diff, contract-parity and audit. Two full e2e runs both passed 111/111, including the named heading lock at 320, 390 and 1440px (the race that failed the previous head at 320px and 1440px did not recur). Not proven here: the full gate after any later records-only push, which CI runs.",
       "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/867",
+      "summary": "Pre-approved batch issue #865 item 2 (RF-268, child of RF-249). This PR ships the RF-249 slice of acceptance lines 17 and 18 only, including the below-320px Login title floor. The other RF-249 lines stay on that record.",
+      "checkedOn": "2026-12-05"
     }
   ],
   "resolution": "The Apple button now has a CSS `center` fallback before `safe center`, and its title never shrinks below 11px, including below the 320px floor. Layout tests evaluate the font-size formula and compare computed heading sizes in e2e, instead of only asserting class names. The design-system Sign in with Apple row uses Apple's white button with a light-theme outline. The other RF-249 lines stay on that record.",
