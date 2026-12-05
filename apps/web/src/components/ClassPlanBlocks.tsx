@@ -106,7 +106,7 @@ function CooldownPlacementHint({
             return next;
           })
         }
-        className="min-h-11 shrink-0 rounded-control px-2 font-ui text-xs font-semibold text-text-tertiary rf-focus-ring"
+        className="min-h-11 shrink-0 rounded-control sm:rounded-pill px-2 font-ui text-xs font-semibold text-text-tertiary rf-focus-ring"
       >
         Dismiss
       </button>
@@ -714,7 +714,7 @@ function PlanBlockCard({
             disabled={!canMoveEarlier || manageBusy || deleting || confirmDelete}
             onClick={onMoveEarlier}
             aria-label={`Move ${blockName} earlier`}
-            className="min-h-11 rounded-control border border-border px-3 font-ui text-xs text-text-secondary rf-focus-ring disabled:opacity-40"
+            className="min-h-11 rounded-control sm:rounded-pill border border-border px-3 font-ui text-xs text-text-secondary rf-focus-ring disabled:opacity-40"
           >
             Move earlier
           </button>
@@ -723,7 +723,7 @@ function PlanBlockCard({
             disabled={!canMoveLater || manageBusy || deleting || confirmDelete}
             onClick={onMoveLater}
             aria-label={`Move ${blockName} later`}
-            className="min-h-11 rounded-control border border-border px-3 font-ui text-xs text-text-secondary rf-focus-ring disabled:opacity-40"
+            className="min-h-11 rounded-control sm:rounded-pill border border-border px-3 font-ui text-xs text-text-secondary rf-focus-ring disabled:opacity-40"
           >
             Move later
           </button>
@@ -759,7 +759,7 @@ function PlanBlockCard({
                       setDeleting(false);
                     });
                   }}
-                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-control bg-transparent px-3 font-ui text-xs font-semibold text-state-danger hover:bg-state-danger/10 active:translate-y-px rf-focus-ring disabled:pointer-events-none disabled:opacity-40"
+                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-control sm:rounded-pill bg-transparent px-3 font-ui text-xs font-semibold text-state-danger hover:bg-state-danger/10 active:translate-y-px rf-focus-ring disabled:pointer-events-none disabled:opacity-40"
                 >
                   <DestructiveErrorIcon />
                   {deleting ? 'Deleting…' : 'Delete block'}
@@ -772,7 +772,7 @@ function PlanBlockCard({
                     setConfirmDelete(false);
                     setDeleteError(null);
                   }}
-                  className="min-h-11 rounded-control px-3 font-ui text-xs text-text-secondary rf-focus-ring disabled:opacity-40"
+                  className="min-h-11 rounded-control sm:rounded-pill px-3 font-ui text-xs text-text-secondary rf-focus-ring disabled:opacity-40"
                 >
                   Cancel
                 </button>
@@ -784,7 +784,7 @@ function PlanBlockCard({
                 disabled={manageBusy}
                 onClick={() => setConfirmDelete(true)}
                 aria-label={`Delete ${blockName}`}
-                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-control bg-transparent px-3 font-ui text-xs text-state-danger hover:bg-state-danger/10 active:translate-y-px rf-focus-ring disabled:pointer-events-none disabled:opacity-40"
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-control sm:rounded-pill bg-transparent px-3 font-ui text-xs text-state-danger hover:bg-state-danger/10 active:translate-y-px rf-focus-ring disabled:pointer-events-none disabled:opacity-40"
               >
                 <DestructiveErrorIcon />
                 Delete block
@@ -813,7 +813,7 @@ function PlanBlockCard({
               onClick={() => (destOpen ? onCloseMusic?.() : onChooseMusic())}
               aria-expanded={destOpen}
               aria-label={destOpen ? 'Close music' : `Choose music for ${blockName}`}
-              className="mt-2 min-h-11 rounded-control border border-interactive/50 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
+              className="mt-2 min-h-11 rounded-control sm:rounded-pill border border-interactive/50 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
             >
               {destOpen ? 'Close music' : 'Choose music'}
             </button>
@@ -1624,7 +1624,7 @@ function PlanBlockEditor({
           type="button"
           disabled={saving}
           onClick={onCancel}
-          className="min-h-11 rounded-control px-3 font-ui text-sm text-text-tertiary hover:text-text-secondary disabled:opacity-40 rf-focus-ring"
+          className="min-h-11 rounded-control sm:rounded-pill px-3 font-ui text-sm text-text-tertiary hover:text-text-secondary disabled:opacity-40 rf-focus-ring"
         >
           Cancel
         </button>

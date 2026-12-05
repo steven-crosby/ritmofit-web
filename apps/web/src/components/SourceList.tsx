@@ -181,7 +181,7 @@ export function SourceList({
                       ? `${track.title} — ${action.addedLabel ?? 'already added'}`
                       : `Add ${track.title} by ${track.artist}`
                   }
-                  className={`col-start-2 min-h-11 justify-self-start rounded-pill px-3 font-ui text-xs font-semibold rf-focus-ring disabled:opacity-60 sm:shrink-0 ${
+                  className={`col-start-2 min-h-11 justify-self-start rounded-control sm:rounded-pill px-3 font-ui text-xs font-semibold rf-focus-ring disabled:opacity-60 sm:shrink-0 ${
                     added ? 'bg-bg-raised text-text-tertiary' : 'rf-btn-primary text-text-on-accent'
                   }`}
                 >

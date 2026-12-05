@@ -1082,7 +1082,7 @@ export function TrackSearch({
           <button
             type="button"
             onClick={() => void openSavedPlaylist(selected)}
-            className="min-h-11 self-start rounded-pill border border-interactive/35 px-3 font-ui text-xs font-semibold text-text-secondary hover:text-text-primary"
+            className="min-h-11 self-start rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-xs font-semibold text-text-secondary hover:text-text-primary"
           >
             Try again
           </button>
@@ -1105,7 +1105,7 @@ export function TrackSearch({
         <button
           type="button"
           onClick={onOpenConnections}
-          className="min-h-11 rounded-pill border border-state-caution/40 px-3 font-ui text-xs font-semibold text-state-caution rf-focus-ring"
+          className="min-h-11 rounded-control sm:rounded-pill border border-state-caution/40 px-3 font-ui text-xs font-semibold text-state-caution rf-focus-ring"
         >
           Manage connections
         </button>
@@ -1161,7 +1161,7 @@ export function TrackSearch({
           <button
             type="button"
             onClick={onOpenConnections}
-            className="min-h-11 rounded-pill border border-state-caution/40 px-3 font-ui text-xs font-semibold text-state-caution rf-focus-ring"
+            className="min-h-11 rounded-control sm:rounded-pill border border-state-caution/40 px-3 font-ui text-xs font-semibold text-state-caution rf-focus-ring"
           >
             Manage connections
           </button>
@@ -1277,7 +1277,7 @@ export function TrackSearch({
                 key={session.storageKey}
                 type="button"
                 onClick={() => void openSavedPlaylist(playlist)}
-                className="mt-2 min-h-11 rounded-pill border border-interactive/30 px-3 rf-focus-ring"
+                className="mt-2 min-h-11 rounded-control sm:rounded-pill border border-interactive/30 px-3 rf-focus-ring"
               >
                 Review unconfirmed import from {playlist.name}
               </button>
@@ -1300,7 +1300,7 @@ export function TrackSearch({
               setSearching(false);
               setBulkImportAttempted(false);
             }}
-            className="min-h-11 rounded-pill border border-interactive/30 px-3 font-ui text-xs text-text-secondary hover:text-text-primary"
+            className="min-h-11 rounded-control sm:rounded-pill border border-interactive/30 px-3 font-ui text-xs text-text-secondary hover:text-text-primary"
           >
             Back to playlists
           </button>
@@ -1324,7 +1324,7 @@ export function TrackSearch({
                     ? `Retry ${remainingPlaylistTrackCount} remaining ${remainingPlaylistTrackCount === 1 ? 'track' : 'tracks'} from ${selectedPlaylist.name}`
                     : `Import all ${results.length} tracks from ${selectedPlaylist.name}`
               }
-              className="min-h-11 shrink-0 rounded-pill rf-btn-primary px-3 font-ui text-xs font-semibold text-text-on-accent disabled:opacity-50"
+              className="min-h-11 shrink-0 rounded-control sm:rounded-pill rf-btn-primary px-3 font-ui text-xs font-semibold text-text-on-accent disabled:opacity-50"
             >
               {importingAllFromPlaylist
                 ? 'Importing…'
@@ -1350,7 +1350,7 @@ export function TrackSearch({
             type="button"
             disabled={importingAllFromPlaylist}
             onClick={() => void importPlaylistOccurrences(new Set(), true)}
-            className="mt-2 min-h-11 rounded-pill rf-btn-primary px-3 rf-focus-ring"
+            className="mt-2 min-h-11 rounded-control sm:rounded-pill rf-btn-primary px-3 rf-focus-ring"
           >
             Confirm previous import
           </button>
@@ -1386,7 +1386,7 @@ export function TrackSearch({
                 preserveImportArrangement(playlistImport.current);
                 void importPlaylistOccurrences();
               }}
-              className="mt-2 min-h-11 rounded-pill rf-btn-primary px-3 rf-focus-ring"
+              className="mt-2 min-h-11 rounded-control sm:rounded-pill rf-btn-primary px-3 rf-focus-ring"
             >
               Add remaining songs at end
             </button>
@@ -1455,7 +1455,7 @@ export function TrackSearch({
             type="button"
             onClick={() => void importList()}
             disabled={importingPlaylist || !playlistUrl.trim()}
-            className="min-h-11 rounded-pill rf-btn-primary px-3 font-ui text-sm font-semibold text-text-on-accent disabled:opacity-40"
+            className="min-h-11 rounded-control sm:rounded-pill rf-btn-primary px-3 font-ui text-sm font-semibold text-text-on-accent disabled:opacity-40"
           >
             {importingPlaylist ? 'Checking playlist…' : 'Import'}
           </button>
@@ -1467,7 +1467,7 @@ export function TrackSearch({
           <button
             type="button"
             onClick={() => void importList(true)}
-            className="min-h-11 self-start rounded-pill border border-interactive/30 px-3 font-ui text-xs text-text-secondary rf-focus-ring"
+            className="min-h-11 self-start rounded-control sm:rounded-pill border border-interactive/30 px-3 font-ui text-xs text-text-secondary rf-focus-ring"
           >
             Preview playlist again
           </button>
@@ -1487,7 +1487,7 @@ export function TrackSearch({
               <button
                 type="button"
                 onClick={onOpenConnections}
-                className="min-h-11 rounded-pill border border-state-caution/40 px-3 font-ui text-xs font-semibold text-state-caution rf-focus-ring"
+                className="min-h-11 rounded-control sm:rounded-pill border border-state-caution/40 px-3 font-ui text-xs font-semibold text-state-caution rf-focus-ring"
               >
                 Manage connections
               </button>
@@ -1511,7 +1511,7 @@ export function TrackSearch({
               <button
                 type="button"
                 onClick={() => setSearchRetryKey((key) => key + 1)}
-                className="min-h-11 rounded-control border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
+                className="min-h-11 rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
               >
                 Try again
               </button>
@@ -1556,7 +1556,7 @@ export function TrackSearch({
             <button
               type="button"
               onClick={() => setReloadKey((k) => k + 1)}
-              className="min-h-11 self-start rounded-pill border border-interactive/35 px-3 font-ui text-xs font-semibold text-text-secondary hover:text-text-primary"
+              className="min-h-11 self-start rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-xs font-semibold text-text-secondary hover:text-text-primary"
             >
               Try again
             </button>
@@ -1606,7 +1606,7 @@ export function TrackSearch({
                 <button
                   type="button"
                   onClick={() => void openSavedPlaylist(playlist)}
-                  className="min-h-11 shrink-0 rounded-pill border border-interactive/35 px-3 font-ui text-xs font-semibold text-text-secondary hover:text-text-primary"
+                  className="min-h-11 shrink-0 rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-xs font-semibold text-text-secondary hover:text-text-primary"
                 >
                   Open
                 </button>
@@ -1682,7 +1682,7 @@ export function TrackSearch({
                 <button
                   type="button"
                   onClick={restartLikes}
-                  className="min-h-11 rounded-control border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
+                  className="min-h-11 rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
                 >
                   Start again
                 </button>
@@ -1699,7 +1699,7 @@ export function TrackSearch({
                 onClick={() => void loadMoreLikes()}
                 disabled={loadingMoreLikes}
                 aria-busy={loadingMoreLikes}
-                className="min-h-11 rounded-control border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring disabled:opacity-50"
+                className="min-h-11 rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring disabled:opacity-50"
               >
                 {loadingMoreLikes ? 'Loading more songs…' : 'Load more songs'}
               </button>

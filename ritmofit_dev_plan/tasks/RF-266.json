@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-266",
+  "title": "Live Mode, provider-connect and Spotify-activation outlined buttons follow 05's radius rule (RF-237 remainder, owner-gated files)",
+  "kind": "task",
+  "status": "backlog",
+  "priority": "P3",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "The seven outlined controls that RF-237 could not change, because their files are owner-gated, follow 05 › Buttons (`rounded-control sm:rounded-pill`) or are named in 05 as exceptions with the reason: five in LiveMode.tsx (lines 231, 1183, 1350, 1358 and 2534 on main 4611f17c), one in ProviderConnectAction.tsx (line 21) and one in SpotifyActivationAction.tsx (line 20).",
+    "The class-radius audit test in apps/web/src/button-radius.test.ts no longer exempts those three files, and passes."
+  ],
+  "nextAction": "Not started. These three files are owner-gated (provider / playback in scripts/owner-gate.mjs), so the PR stops for the owner and cannot ride a pre-approved batch. Change only the class strings named in acceptance line 1, remove the three files from EXEMPT_FILES in button-radius.test.ts, and ask the owner to approve the PR. Found while building RF-237 (batch issue #856).",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "source",
+      "ref": "apps/web/src/button-radius.test.ts",
+      "summary": "RF-237's audit lists LiveMode.tsx, ProviderConnectAction.tsx and SpotifyActivationAction.tsx as exempt, only because their paths are owner-gated. Run against them without the exemption, the audit fails on exactly the seven outlined buttons named in acceptance line 1.",
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "source",
+      "ref": "scripts/owner-gate.mjs",
+      "summary": "The 'provider / playback' gate matches apps/web/src/components/LiveMode*, ProviderConnectAction* and SpotifyActivationAction*, tests included.",
+      "checkedOn": "2026-12-04"
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}

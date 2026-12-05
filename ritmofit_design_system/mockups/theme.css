@@ -633,7 +633,7 @@ svg {
   justify-content: center;
   gap: 8px;
   border: 1px solid transparent;
-  border-radius: var(--rf-radius-input);
+  border-radius: var(--rf-radius-control);
   padding: 10px 18px;
   cursor: pointer;
   font-size: 0.9rem;
@@ -695,6 +695,20 @@ svg {
 
 .button-block {
   width: 100%;
+}
+
+/* 05 › Buttons: the control radius (10px) below the `sm` breakpoint (640px) and the pill from
+   it up, as the web's `rounded-control sm:rounded-pill` (RF-236, RF-237). The square icon button
+   (05 › Buttons exceptions) and the iPhone frame keep the control radius at every width. */
+@media (min-width: 640px) {
+  .button {
+    border-radius: var(--rf-radius-pill);
+  }
+
+  .button-square,
+  .phone .button {
+    border-radius: var(--rf-radius-control);
+  }
 }
 
 .pill,

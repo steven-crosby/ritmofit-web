@@ -104,7 +104,7 @@ export function TagFilter({
         {input.trim() && (
           <button
             type="submit"
-            className="rounded-pill border border-interactive px-3 py-1 font-ui text-xs text-interactive"
+            className="rounded-control sm:rounded-pill border border-interactive px-3 py-1 font-ui text-xs text-interactive"
           >
             Filter
           </button>

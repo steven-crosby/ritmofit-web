@@ -784,7 +784,7 @@ export function CuesSection({
                 Save
               </button>
               <button
-                className="min-h-11 shrink-0 rounded-control px-2 font-ui text-xs text-text-tertiary disabled:opacity-40"
+                className="min-h-11 shrink-0 rounded-control sm:rounded-pill px-2 font-ui text-xs text-text-tertiary disabled:opacity-40"
                 onClick={() => {
                   const cancelledId = editingId;
                   setEditingId(null);
@@ -883,7 +883,7 @@ export function CuesSection({
                   Edit
                 </button>
                 <button
-                  className="min-h-11 shrink-0 rounded-control px-2 font-ui text-xs text-state-danger disabled:opacity-40"
+                  className="min-h-11 shrink-0 rounded-control sm:rounded-pill px-2 font-ui text-xs text-state-danger disabled:opacity-40"
                   onClick={() => remove(cue.id)}
                   disabled={busy}
                   aria-label={`Delete cue ${cue.text}`}
@@ -1419,7 +1419,7 @@ export function MovesSection({
                 Save
               </button>
               <button
-                className="min-h-11 shrink-0 rounded-control px-2 font-ui text-xs text-text-tertiary disabled:opacity-40"
+                className="min-h-11 shrink-0 rounded-control sm:rounded-pill px-2 font-ui text-xs text-text-tertiary disabled:opacity-40"
                 onClick={() => {
                   const cancelledId = editingId;
                   setEditingId(null);
@@ -1487,7 +1487,7 @@ export function MovesSection({
                 Edit
               </button>
               <button
-                className="min-h-11 shrink-0 rounded-control px-2 font-ui text-xs text-state-danger disabled:opacity-40"
+                className="min-h-11 shrink-0 rounded-control sm:rounded-pill px-2 font-ui text-xs text-state-danger disabled:opacity-40"
                 onClick={() => remove(m.id)}
                 disabled={busy}
                 aria-label={`Delete move ${nameOf(m)}`}

@@ -225,15 +225,15 @@
   }
 
   .rf-classes-reset-filter {
-    @apply mt-3 min-h-11 rounded-control border border-interactive px-3 font-ui text-sm font-semibold text-interactive;
+    @apply mt-3 min-h-11 rounded-control sm:rounded-pill border border-interactive px-3 font-ui text-sm font-semibold text-interactive;
   }
 
   .rf-classes-confirm-delete {
-    @apply inline-flex min-h-11 items-center justify-center gap-1.5 rounded-control bg-transparent px-3 font-ui text-sm text-state-danger hover:bg-state-danger/10 disabled:pointer-events-none disabled:opacity-40;
+    @apply inline-flex min-h-11 items-center justify-center gap-1.5 rounded-control sm:rounded-pill bg-transparent px-3 font-ui text-sm text-state-danger hover:bg-state-danger/10 disabled:pointer-events-none disabled:opacity-40;
   }
 
   .rf-classes-cancel-delete {
-    @apply min-h-11 rounded-control border border-border-subtle px-3 font-ui text-sm text-text-secondary disabled:opacity-40;
+    @apply min-h-11 rounded-control sm:rounded-pill border border-border-subtle px-3 font-ui text-sm text-text-secondary disabled:opacity-40;
   }
 
   .rf-classes-row-trigger {

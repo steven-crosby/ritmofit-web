@@ -24,10 +24,30 @@ it applies. Geometry from the radius scale; color from the channels in
 
 Radius: `control` (10px) below the `sm` breakpoint (640px) and `pill` from it up, written
 `rounded-control sm:rounded-pill` (owner, 2026-11-23, RF-236). The iPhone draws the narrow radius
-and the Mac the pill. Chips and compact tags are pills at every width. Hover: primary brightens;
+and the Mac the pill. Every variant above takes it, and so do the paired buttons of one dialog,
+card or row (UpdatePrompt's Later and Reload now, the Live queue's Edit and Preflight). The
+mockups' `.button` (`mockups/theme.css`) draws the same two radii by page width, except inside
+the iPhone frame, which always draws the narrow one. Chips and compact tags are
+pills at every width. Hover: primary brightens;
 secondary/ghost controls lighten their neutral fill; destructive controls gain a subtle ember tint.
 Pressed: a subtle depress (`transform: translateY(1px)`). Disabled drops to 40% opacity and removes
 hover. Only one primary per surface. **Plasma is never a button fill.**
+
+**Radius exceptions** (RF-237). Only these keep a radius of their own, each for the reason given;
+`apps/web/src/button-radius.test.ts` fails on any other web button that does not follow the rule.
+
+| Control | Radius | Reason |
+| ------- | ------ | ------ |
+| Chips, toggles and selection pills (anything that announces `aria-pressed`, `aria-checked`, `aria-selected` or a `role`) | `pill` at every width | They are chips, not buttons (the sentence above and Chips & toggles). |
+| Inline actions: cyan text with no border and no fill at rest, in a dense row or a form (Edit, Remove, Retry, back links) | `control` at every width | Nothing is drawn at rest, so the radius only shows as the hover tint and the focus ring, and a pill ring around one word in a 44 px row looks wrong. A borderless ghost or destructive button is not an inline action: it follows the rule. |
+| Icon-only and fixed-size controls: close marks, steppers, grips, thumbnails, the Classes row menu trigger and the timeline handles | Their own: `control` or a circle | Their width equals their height, so a pill would only turn some of them into circles. The mockups' `.button-square` keeps `control`. |
+| Buttons that are a whole row, card or menu item (full-width, left-aligned text) | The row, card or menu radius | They are rows. |
+| The signed-out marketing page's calls to action | `pill` at every width | Unchanged until the owner decides whether they follow the rule on phones. |
+| The Explore, Share and Teams dialogs (deferred surfaces) | As built | Unchanged until the owner reopens those surfaces. |
+
+Known gap: seven outlined buttons in `LiveMode.tsx`, `ProviderConnectAction.tsx` and
+`SpotifyActivationAction.tsx` still keep one radius at every width. Those files are owner-gated, so
+RF-237's batch could not change them; RF-266 holds the change.
 
 ## Chips & toggles
 

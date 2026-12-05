@@ -102,7 +102,7 @@ export function SongsByMoveDialog({
           </p>
         </div>
         <button
-          className="rounded-pill px-2 py-1 font-ui text-sm text-text-tertiary hover:text-text-primary"
+          className="rounded-control sm:rounded-pill px-2 py-1 font-ui text-sm text-text-tertiary hover:text-text-primary"
           onClick={onClose}
           aria-label="Close songs by move dialog"
         >
@@ -256,7 +256,7 @@ function SongRow({
             )}
             <button
               type="button"
-              className="rounded-pill border border-interactive/40 px-2 py-0.5 text-interactive hover:bg-interactive/10 disabled:opacity-40"
+              className="rounded-control sm:rounded-pill border border-interactive/40 px-2 py-0.5 text-interactive hover:bg-interactive/10 disabled:opacity-40"
               onClick={() => start(p.classTrackId)}
               disabled={starting}
               aria-label={`Start a new class from ${track.title} in ${p.classTitle}`}

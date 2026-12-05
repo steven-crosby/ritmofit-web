@@ -630,7 +630,7 @@ function SegmentEditor({
                     Save
                   </button>
                   <button
-                    className="min-h-11 shrink-0 rounded-control px-2 font-ui text-xs text-text-tertiary disabled:opacity-40"
+                    className="min-h-11 shrink-0 rounded-control sm:rounded-pill px-2 font-ui text-xs text-text-tertiary disabled:opacity-40"
                     onClick={() => setEditingId(null)}
                     disabled={busy}
                   >
@@ -660,7 +660,7 @@ function SegmentEditor({
                     Edit
                   </button>
                   <button
-                    className="min-h-11 shrink-0 rounded-control px-2 font-ui text-xs text-text-tertiary hover:text-state-danger disabled:opacity-40"
+                    className="min-h-11 shrink-0 rounded-control sm:rounded-pill px-2 font-ui text-xs text-text-tertiary hover:text-state-danger disabled:opacity-40"
                     onClick={() => remove(s.id)}
                     disabled={busy}
                     aria-label={`Delete ${SEGMENT_META[s.type].label} segment`}

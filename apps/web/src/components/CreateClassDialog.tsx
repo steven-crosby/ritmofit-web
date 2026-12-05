@@ -118,7 +118,7 @@ export function CreateClassDialog({
         </div>
         <button
           type="button"
-          className="min-h-11 rounded-control px-2 font-ui text-sm text-text-tertiary hover:text-text-primary rf-focus-ring"
+          className="min-h-11 rounded-control sm:rounded-pill px-2 font-ui text-sm text-text-tertiary hover:text-text-primary rf-focus-ring"
           onClick={onClose}
           aria-label="Close create class dialog"
         >
@@ -297,7 +297,7 @@ export function CreateClassDialog({
             type="button"
             disabled={busy}
             onClick={() => setMode(emptyFirst ? 'scaffold' : 'empty')}
-            className="min-h-11 rounded-control px-3 font-ui text-sm text-text-tertiary hover:text-text-secondary disabled:opacity-40 rf-focus-ring"
+            className="min-h-11 rounded-control sm:rounded-pill px-3 font-ui text-sm text-text-tertiary hover:text-text-secondary disabled:opacity-40 rf-focus-ring"
           >
             {emptyFirst ? 'Use a teaching plan instead' : 'Start empty instead'}
           </button>
