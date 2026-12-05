@@ -80,6 +80,16 @@ const EMPTY_PROVIDER_TRACK_KEYS: ReadonlySet<string> = new Set();
 const urlImportAttempts = new Map<string, Promise<boolean>>();
 
 /**
+ * Whether the fetch effect starts a catalog read in this mode: a search (once something
+ * is typed) or My likes on a provider that has them. The paste-a-link tab and the saved
+ * playlists tab read nothing from that effect, so it must not mark them as searching
+ * (RF-249).
+ */
+export function startsCatalogRead(mode: Mode, canUseLikes: boolean): boolean {
+  return mode === 'search' || (mode === 'likes' && canUseLikes);
+}
+
+/**
  * A concise, screen-reader-only summary of the current browse outcome — mirrored
  * from the visible micro-labels plus the result *count* that sighted users read
  * straight off the list. Rendered in an always-mounted `role="status"` region so
@@ -250,13 +260,14 @@ export function TrackSearch({
   /**
    * The API code of a catalog search that failed with a sentence of its own, a spent
    * quota or the Spotify allowlist (RF-219, RF-249). `error` is shared with adds and
-   * imports, so every other write to it clears this code (`setError`); only the search
-   * effect sets it, right after its own error.
+   * imports, so every write to it replaces this code (`setError`): a caller that has
+   * none clears it, and only the search effect passes one, in the same call as its own
+   * error, so nothing can sit between the two writes (RF-249).
    */
   const [searchFailureCode, setSearchFailureCode] = useState<string | undefined>();
-  const setError = (message: string | null) => {
+  const setError = (message: string | null, failureCode?: string) => {
     setErrorText(message);
-    setSearchFailureCode(undefined);
+    setSearchFailureCode(failureCode);
   };
   const searchQuotaSpent =
     mode === 'search' && error !== null && searchFailureCode === PROVIDER_QUOTA_CODE;
@@ -360,6 +371,9 @@ export function TrackSearch({
     setSearching(false);
     setBulkImportAttempted(false);
     setError(null);
+    // A first page still in flight belonged to the rows just cleared, so it must not
+    // pass its `id === reqId.current` guard and land in the new class's list (RF-249).
+    reqId.current++;
     // The likes paging belonged to the rows just cleared (RF-149).
     likesPageGeneration.current++;
     loadingMoreLikesRef.current = false;
@@ -468,8 +482,6 @@ export function TrackSearch({
       setLibraryErrorCode(undefined);
       return;
     }
-    // Don't fire modes the provider cannot serve; reset effect switches to search.
-    if (mode === 'likes' && !canUseLikes) return;
     if (mode === 'saved_playlists') {
       // Saved playlists load in their own effect below, but opening them still ends
       // the read in flight: a late likes or search page would otherwise pass the
@@ -478,6 +490,16 @@ export function TrackSearch({
       // (RF-241). That read's `finally` no longer clears `searching`, so do it here.
       reqId.current++;
       setSearching(false);
+      return;
+    }
+    if (!startsCatalogRead(mode, canUseLikes)) {
+      // Nothing to read: the paste-a-link tab imports from its own button, and a mode the
+      // provider cannot serve is switched to search by the reset effect. Mark nothing as
+      // searching, since no request would ever clear the flag, and still end any read in
+      // flight from before, so a late response cannot land here (RF-249).
+      reqId.current++;
+      setSearching(false);
+      setError(null);
       return;
     }
     const id = ++reqId.current;
@@ -520,9 +542,8 @@ export function TrackSearch({
                 ? `Couldn’t load your ${providerLabel(provider)} likes.`
                 : `Couldn’t search ${providerLabel(provider)} right now. Try again.`;
           setResults(null);
-          setError(sentence);
+          setError(sentence, mode === 'search' && explained ? apiCode : undefined);
           setLibraryErrorCode(code);
-          setSearchFailureCode(mode === 'search' && explained ? apiCode : undefined);
           if (reauth) {
             setLibraryReauthProvider(provider);
           }
@@ -601,7 +622,8 @@ export function TrackSearch({
     if (!refocusLikes.current || loadingMoreLikes) return;
     refocusLikes.current = false;
     const active = document.activeElement;
-    if (active && active !== document.body) return;
+    // A removed control drops focus to the body, or in some browsers to the root element.
+    if (active && active !== document.body && active !== document.documentElement) return;
     const footer = likesFooterRef.current;
     (
       footer?.querySelector<HTMLElement>('button:not(:disabled)') ??
