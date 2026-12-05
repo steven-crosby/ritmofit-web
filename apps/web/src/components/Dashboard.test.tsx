@@ -483,6 +483,27 @@ describe('Dashboard class library states', () => {
     expect(screen.queryByText('Open')).toBeNull();
   });
 
+  it('titles the Classes tab itself, and an open class by its own name (RF-142)', async () => {
+    const ride = makeClass('Morning ride');
+    vi.mocked(api.listClasses).mockResolvedValue(page([ride]));
+    vi.mocked(api.listClassTracks).mockResolvedValue([]);
+    renderDashboard();
+
+    await screen.findByRole('heading', { name: 'Your Classes' });
+    expect(document.title).toBe('Classes - Ritmo Studio');
+
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('Morning ride') }));
+    const header = await screen.findByRole('region', { name: 'Class builder' });
+    expect(document.title).toBe('Morning ride - Ritmo Studio');
+
+    fireEvent.click(within(header).getByRole('button', { name: 'Back to Classes' }));
+    await screen.findByRole('heading', { name: 'Your Classes' });
+    expect(document.title).toBe('Classes - Ritmo Studio');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Music' }));
+    expect(document.title).toBe('Music - Ritmo Studio');
+  });
+
   it('shows a distinct error state when the class list fails to load, and retries', async () => {
     vi.mocked(api.listClasses).mockRejectedValueOnce(new Error('network down'));
 
