@@ -10,9 +10,10 @@
   "acceptance": [
     "The seven outlined controls that RF-237 could not change, because their files are owner-gated, follow 05 › Buttons (`rounded-control sm:rounded-pill`) or are named in 05 as exceptions with the reason: five in LiveMode.tsx (lines 231, 1183, 1350, 1358 and 2534 on main 4611f17c), one in ProviderConnectAction.tsx (line 21) and one in SpotifyActivationAction.tsx (line 20).",
     "The cyan actions that share a surface with those outlined controls are in scope too, so the pair-consistency audit still passes once the three files leave EXEMPT_FILES. LiveMode.tsx \"Manage music connection\" and \"Skip track\" (around lines 1365–1376 on main 4611f17c) share the recovery grid with Retry playback and Continue without music, so they follow the rule too. ProviderConnectAction.tsx around lines 54–57 and SpotifyActivationAction.tsx around lines 38–41 are stacked Cancel buttons (`flex-col`, `self-start`) under the outlined primaries, the same pattern as Login's \"Forgot password?\". The implementer either gives those Cancels the rule, or adds a `PAIR_ALLOWLIST` entry with that stacked reason (the same form as `Login.tsx:361`). Either is acceptable; pick one and record it.",
-    "The class-radius audit test in apps/web/src/button-radius.test.ts no longer exempts those three files, and passes."
+    "The class-radius audit test in apps/web/src/button-radius.test.ts no longer exempts those three files, and passes.",
+    "The class-radius audit's EXEMPT_FILES map (apps/web/src/button-radius.test.ts:26-36) is checked for liveness: every remaining key names a real file under apps/web/src/components/. Found in the https://github.com/steven-crosby/ritmofit-web/pull/860 reviews during batch #856."
   ],
-  "nextAction": "Not started. These three files are owner-gated (provider / playback in scripts/owner-gate.mjs), so the PR stops for the owner and cannot ride a pre-approved batch. Change the seven outlined class strings named in acceptance line 1, and Live Mode's Manage music connection and Skip track so they share the recovery grid's radius. For the stacked Cancel buttons under the ProviderConnect and SpotifyActivation primaries, either apply the same rule or add a PAIR_ALLOWLIST entry with the stacked reason (as Login.tsx:361 does for Forgot password?); pick one and record it. Remove the three files from EXEMPT_FILES in button-radius.test.ts, and ask the owner to approve the PR. Found while building RF-237 (batch issue #856); scope widened in RF-237 fix round 2 after review, because converting only the seven outlined controls would leave the pair test failing on these siblings.",
+  "nextAction": "Not started. These three files are owner-gated (provider / playback in scripts/owner-gate.mjs), so the PR stops for the owner and cannot ride a pre-approved batch. Change the seven outlined class strings named in acceptance line 1, and Live Mode's Manage music connection and Skip track so they share the recovery grid's radius. For the stacked Cancel buttons under the ProviderConnect and SpotifyActivation primaries, either apply the same rule or add a PAIR_ALLOWLIST entry with the stacked reason (as Login.tsx:361 does for Forgot password?); pick one and record it. Remove the three files from EXEMPT_FILES in button-radius.test.ts, and ask the owner to approve the PR. Found while building RF-237 (batch issue #856); scope widened in RF-237 fix round 2 after review, because converting only the seven outlined controls would leave the pair test failing on these siblings. Also add a liveness check that every remaining EXEMPT_FILES key still names a real file under apps/web/src/components/ (the #860 reviews found the EXEMPT_FILES map has no liveness check).",
   "blocker": null,
   "evidence": [
     {
@@ -25,6 +26,12 @@
       "kind": "source",
       "ref": "scripts/owner-gate.mjs",
       "summary": "The 'provider / playback' gate matches apps/web/src/components/LiveMode*, ProviderConnectAction* and SpotifyActivationAction*, tests included.",
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/860",
+      "summary": "Batch #856 close-out: the #860 reviews also found that EXEMPT_FILES has no liveness check. That tightening is acceptance line 4 of this record, not RF-249, because it is tied to the exemption list this task removes the three gated files from.",
       "checkedOn": "2026-12-04"
     }
   ],
