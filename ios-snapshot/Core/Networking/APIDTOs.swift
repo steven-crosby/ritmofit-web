@@ -72,14 +72,8 @@ struct ClassSummary: Codable, Identifiable, Equatable, Hashable {
 
     /// A discipline's name as the web shows it (`formatTemplateLabel`, RF-1183): HIIT in
     /// capitals and Pilates for the stored `sculpt`. An unknown value shows title-cased.
-    static func disciplineLabel(for template: String) -> String {
-        switch template {
-        case "cycle": "Cycle"
-        case "hiit": "HIIT"
-        case "sculpt": "Pilates"
-        case "tread": "Tread"
-        default: template.prefix(1).uppercased() + template.dropFirst()
-        }
+    nonisolated static func disciplineLabel(for template: String) -> String {
+        ClassTemplate(wire: template).label
     }
 }
 

@@ -28,7 +28,7 @@ the contract surface above.
 
 ## Provenance
 
-- Synced from `ritmofit-ios` `main` at commit `39a8401` on 2026-11-18 (refreshed `Core/Networking/APIDTOs.swift` for RF-1183, iOS #202: `ClassSummary` decodes the list's `trackCount` and `totalDurationMs` for the library row, and `disciplineLabel(for:)` names disciplines as the web does, HIIT and Pilates; the other files already matched).
+- Synced from `ritmofit-ios` `main` at commit `064cd86ed8e70f91db6892170d101f03b0194135` on 2026-12-05 (refreshed `Core/Models/RunPayload.swift` and `Core/Networking/APIDTOs.swift` for RF-1124, iOS #281: `ClassTemplate.sculpt` is labeled Pilates, section labels use Warm-up and Cool-down, and `ClassSummary.disciplineLabel(for:)` delegates to `ClassTemplate(wire:).label`; the other files already matched).
 
 ## Refreshing
 
