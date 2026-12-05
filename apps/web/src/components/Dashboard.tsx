@@ -2978,6 +2978,9 @@ function MusicWorkspace({
         bound: SONG_SEARCH_AUTOLOAD_BOUND,
         requests: 0,
       };
+      // RF-264: the state copy follows, so a spent round of the last search cannot keep
+      // the note of a new search at "Searched your first N" while its autoload waits.
+      setSongAutoLoad(songAutoLoadRef.current);
     }
     if (libraryKind !== 'songs' || songSearchMode(selectedProvider) !== 'loaded') return;
     const budget = songAutoLoadRef.current;
