@@ -274,14 +274,14 @@ function CustomMoveRow({
         </div>
         <div className="flex items-center gap-2">
           <button
-            className="rounded-pill rf-btn-primary px-4 py-1.5 font-ui text-sm font-semibold text-text-on-accent disabled:opacity-40"
+            className="rounded-control sm:rounded-pill rf-btn-primary px-4 py-1.5 font-ui text-sm font-semibold text-text-on-accent disabled:opacity-40"
             onClick={save}
             disabled={busy || !name.trim()}
           >
             Save
           </button>
           <button
-            className="rounded-pill px-3 py-1.5 font-ui text-sm text-text-tertiary disabled:opacity-40"
+            className="rounded-control sm:rounded-pill px-3 py-1.5 font-ui text-sm text-text-tertiary disabled:opacity-40"
             onClick={() => setEditing(false)}
             disabled={busy}
           >
@@ -315,7 +315,7 @@ function CustomMoveRow({
           <span className="font-ui text-xs text-text-tertiary">Delete?</span>
           <button
             ref={confirmDeleteButtonRef}
-            className="rounded-pill px-2 py-1 font-ui text-xs text-state-danger disabled:opacity-40"
+            className="rounded-control sm:rounded-pill px-2 py-1 font-ui text-xs text-state-danger disabled:opacity-40"
             onClick={remove}
             disabled={busy}
             aria-label={`Confirm delete ${move.name}`}
@@ -323,7 +323,7 @@ function CustomMoveRow({
             Yes
           </button>
           <button
-            className="rounded-pill px-2 py-1 font-ui text-xs text-text-tertiary disabled:opacity-40"
+            className="rounded-control sm:rounded-pill px-2 py-1 font-ui text-xs text-text-tertiary disabled:opacity-40"
             onClick={() => {
               setReturnFocusAfterNo(true);
               setConfirmingDelete(false);
@@ -336,7 +336,7 @@ function CustomMoveRow({
       ) : (
         <>
           <button
-            className="shrink-0 rounded-pill px-2 py-1 font-ui text-xs text-interactive disabled:opacity-40"
+            className="shrink-0 rounded-control sm:rounded-pill px-2 py-1 font-ui text-xs text-interactive disabled:opacity-40"
             onClick={startEdit}
             disabled={busy}
             aria-label={`Edit ${move.name}`}
@@ -348,7 +348,7 @@ function CustomMoveRow({
               deleteButtonRef.current = node;
               registerDeleteButton(node);
             }}
-            className="shrink-0 rounded-pill px-2 py-1 font-ui text-xs text-text-tertiary hover:text-state-danger disabled:opacity-40"
+            className="shrink-0 rounded-control sm:rounded-pill px-2 py-1 font-ui text-xs text-text-tertiary hover:text-state-danger disabled:opacity-40"
             onClick={() => setConfirmingDelete(true)}
             disabled={busy}
             aria-label={`Delete ${move.name}`}

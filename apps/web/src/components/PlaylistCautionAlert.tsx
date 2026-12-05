@@ -25,7 +25,7 @@ export function PlaylistCautionAlert({
         <button
           type="button"
           onClick={onOpenConnections}
-          className="min-h-11 rounded-pill border border-state-caution/40 px-3 font-ui text-xs font-semibold text-state-caution rf-focus-ring"
+          className="min-h-11 rounded-control sm:rounded-pill border border-state-caution/40 px-3 font-ui text-xs font-semibold text-state-caution rf-focus-ring"
         >
           Manage connections
         </button>

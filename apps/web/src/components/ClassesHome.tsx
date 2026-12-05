@@ -589,7 +589,7 @@ function LibraryShell({
           <div className="mt-4">
             <button
               type="button"
-              className="min-h-11 rounded-control border border-interactive px-4 font-ui text-sm text-interactive aria-disabled:opacity-40 rf-focus-ring"
+              className="min-h-11 rounded-control sm:rounded-pill border border-interactive px-4 font-ui text-sm text-interactive aria-disabled:opacity-40 rf-focus-ring"
               onClick={loadingMore ? undefined : onLoadMore}
               aria-disabled={loadingMore}
             >
@@ -716,7 +716,7 @@ function CreateMenu({
         aria-expanded={open}
         aria-controls={menuId}
         onClick={toggle}
-        className="inline-flex min-h-11 items-center gap-1 rounded-pill rf-btn-primary px-4 font-ui text-sm font-semibold text-text-on-accent rf-focus-ring"
+        className="inline-flex min-h-11 items-center gap-1 rounded-control sm:rounded-pill rf-btn-primary px-4 font-ui text-sm font-semibold text-text-on-accent rf-focus-ring"
       >
         <span aria-hidden="true">+</span>
         Create

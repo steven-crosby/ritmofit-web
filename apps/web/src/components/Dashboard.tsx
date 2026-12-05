@@ -2016,7 +2016,7 @@ function AddPlaylistControl({
         className={
           prominent
             ? 'min-h-11 rounded-control sm:rounded-pill rf-btn-primary px-3 font-ui text-sm font-semibold text-text-on-accent rf-focus-ring'
-            : 'min-h-11 rounded-control border border-interactive/50 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring'
+            : 'min-h-11 rounded-control sm:rounded-pill border border-interactive/50 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring'
         }
       >
         Add a playlist
@@ -2159,7 +2159,7 @@ export function LibraryRail({
           <p className="font-ui text-sm text-state-danger">Couldn’t load your classes.</p>
           <button
             type="button"
-            className="rounded-pill border border-interactive px-3 py-1.5 font-ui text-sm text-interactive"
+            className="rounded-control sm:rounded-pill border border-interactive px-3 py-1.5 font-ui text-sm text-interactive"
             onClick={onRetry}
           >
             Try again
@@ -2305,7 +2305,7 @@ function ClassCard({
             onClick={() => onPreview(cls)}
             aria-label={`Rehearsal view — ${cls.title}`}
             title="Read-only rehearsal view"
-            className="min-h-11 rounded-control px-3 hover:bg-bg-base hover:text-text-primary rf-focus-ring sm:min-h-8"
+            className="min-h-11 rounded-control sm:rounded-pill px-3 hover:bg-bg-base hover:text-text-primary rf-focus-ring sm:min-h-8"
           >
             Rehearsal view
           </button>
@@ -2320,7 +2320,7 @@ function ClassCard({
             // second editable class, so the verb says that.
             aria-label={`Duplicate ${cls.title}`}
             title="Save an editable copy of this class"
-            className="min-h-11 rounded-control px-3 hover:bg-bg-base hover:text-text-primary rf-focus-ring disabled:opacity-40 sm:min-h-8"
+            className="min-h-11 rounded-control sm:rounded-pill px-3 hover:bg-bg-base hover:text-text-primary rf-focus-ring disabled:opacity-40 sm:min-h-8"
           >
             {busy ? '…' : 'Duplicate'}
           </button>
@@ -3594,7 +3594,7 @@ function MusicWorkspace({
                   <button
                     type="button"
                     onClick={() => setSearchRetryKey((key) => key + 1)}
-                    className="min-h-11 rounded-control border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
+                    className="min-h-11 rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
                   >
                     Try again
                   </button>
@@ -3726,7 +3726,7 @@ function ShelfFailureNotice({
       <button
         type="button"
         onClick={onRetry}
-        className="min-h-11 rounded-control border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive hover:bg-interactive/10 rf-focus-ring"
+        className="min-h-11 rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive hover:bg-interactive/10 rf-focus-ring"
       >
         Retry {label} library
       </button>
@@ -3930,7 +3930,7 @@ function SongShelf({
           <button
             type="button"
             onClick={noteAction.onClick}
-            className="min-h-11 rounded-control border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
+            className="min-h-11 rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
           >
             {noteAction.label}
           </button>
@@ -3946,7 +3946,7 @@ function SongShelf({
             onClick={loadMore.onLoadMore}
             disabled={loadMore.loading}
             aria-busy={loadMore.loading}
-            className="min-h-11 rounded-control border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring disabled:opacity-50"
+            className="min-h-11 rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring disabled:opacity-50"
           >
             {loadMore.loading ? 'Loading more songs…' : loadMore.label}
           </button>
@@ -4576,7 +4576,7 @@ export function ProviderShelfCard({
           <button
             type="button"
             onClick={onManageConnections}
-            className="min-h-11 rounded-control bg-interactive px-3 font-ui text-sm font-semibold text-text-on-accent"
+            className="min-h-11 rounded-control sm:rounded-pill bg-interactive px-3 font-ui text-sm font-semibold text-text-on-accent"
           >
             Connect {label}
           </button>
@@ -4761,7 +4761,7 @@ function PlaylistBrowserDialog({
           type="button"
           onClick={onClose}
           aria-label="Close playlist browser"
-          className="min-h-11 shrink-0 rounded-pill border border-interactive/30 px-3 font-ui text-xs text-text-secondary hover:text-text-primary"
+          className="min-h-11 shrink-0 rounded-control sm:rounded-pill border border-interactive/30 px-3 font-ui text-xs text-text-secondary hover:text-text-primary"
         >
           Close
         </button>
@@ -4814,7 +4814,7 @@ function PlaylistBrowserDialog({
             <button
               type="button"
               onClick={() => void openPlaylist(selectedPlaylist)}
-              className="min-h-11 rounded-control border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
+              className="min-h-11 rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
             >
               Try again
             </button>
@@ -4837,7 +4837,7 @@ function PlaylistBrowserDialog({
                 setOpenErrorCode(undefined);
                 setPicking(false);
               }}
-              className="min-h-11 rounded-pill border border-interactive/30 px-3 font-ui text-xs text-text-secondary hover:text-text-primary"
+              className="min-h-11 rounded-control sm:rounded-pill border border-interactive/30 px-3 font-ui text-xs text-text-secondary hover:text-text-primary"
             >
               Back to playlists
             </button>
@@ -4846,7 +4846,7 @@ function PlaylistBrowserDialog({
               onClick={() => void handleCreate(selectedPlaylist)}
               disabled={!!creatingId || loadingTracks || !tracks?.length}
               aria-label={`Start class from ${selectedPlaylist.name}`}
-              className="min-h-11 rounded-pill rf-btn-primary px-3 font-ui text-xs font-semibold text-text-on-accent disabled:opacity-50"
+              className="min-h-11 rounded-control sm:rounded-pill rf-btn-primary px-3 font-ui text-xs font-semibold text-text-on-accent disabled:opacity-50"
             >
               {creatingId === selectedPlaylist.playlistId ? 'Creating...' : 'Start class'}
             </button>
@@ -4926,7 +4926,7 @@ function PlaylistBrowserDialog({
                 type="button"
                 onClick={() => void openPlaylist(playlist)}
                 aria-label={`Open ${playlist.name}`}
-                className="min-h-11 shrink-0 rounded-pill border border-interactive/35 px-3 font-ui text-xs font-semibold text-text-secondary hover:text-text-primary"
+                className="min-h-11 shrink-0 rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-xs font-semibold text-text-secondary hover:text-text-primary"
               >
                 Open
               </button>
@@ -5347,7 +5347,7 @@ function ClassWorkspace({
                 <button
                   type="button"
                   onClick={toggleTimelineMode}
-                  className="min-h-11 rounded-control border border-interactive/40 px-3 font-ui text-xs font-semibold text-interactive rf-focus-ring"
+                  className="min-h-11 rounded-control sm:rounded-pill border border-interactive/40 px-3 font-ui text-xs font-semibold text-interactive rf-focus-ring"
                 >
                   {isFree ? 'Switch to back-to-back' : 'Switch to free placement'}
                 </button>
@@ -5415,7 +5415,7 @@ function ClassWorkspace({
                   onClick={toggleTrackSources}
                   aria-expanded={sourceOpen}
                   aria-controls={sourcePanelId}
-                  className="min-h-11 rounded-control border border-interactive/50 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
+                  className="min-h-11 rounded-control sm:rounded-pill border border-interactive/50 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
                 >
                   {sourceOpen ? 'Close music' : 'Add music'}
                 </button>
@@ -5426,7 +5426,7 @@ function ClassWorkspace({
                   onClick={() => setTimelineOpen((open) => !open)}
                   aria-expanded={timelineOpen}
                   aria-controls={timelinePanelId}
-                  className="min-h-11 rounded-control px-3 font-ui text-sm font-semibold text-text-secondary hover:text-text-primary rf-focus-ring"
+                  className="min-h-11 rounded-control sm:rounded-pill px-3 font-ui text-sm font-semibold text-text-secondary hover:text-text-primary rf-focus-ring"
                 >
                   {timelineOpen ? 'Hide timeline' : 'Show timeline'}
                 </button>
@@ -5583,7 +5583,7 @@ function ClassWorkspace({
  */
 
 const destructiveControlClass =
-  'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-control bg-transparent px-3 font-ui text-sm text-state-danger hover:bg-state-danger/10 active:translate-y-px rf-focus-ring disabled:pointer-events-none disabled:opacity-40 sm:px-4';
+  'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-control sm:rounded-pill bg-transparent px-3 font-ui text-sm text-state-danger hover:bg-state-danger/10 active:translate-y-px rf-focus-ring disabled:pointer-events-none disabled:opacity-40 sm:px-4';
 
 function DestructiveControl({
   children,
@@ -6007,7 +6007,7 @@ export function ClassHeaderCard({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="min-h-11 self-start rounded-control px-2 font-ui text-xs font-semibold text-interactive hover:bg-interactive/10 rf-focus-ring"
+                  className="min-h-11 self-start rounded-control sm:rounded-pill px-2 font-ui text-xs font-semibold text-interactive hover:bg-interactive/10 rf-focus-ring"
                 >
                   {cls.coverImageUrl ? 'Change cover' : 'Upload cover'}
                 </button>

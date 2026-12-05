@@ -777,14 +777,14 @@ export function CuesSection({
                 }}
               />
               <button
-                className="min-h-11 shrink-0 rounded-control px-2 font-ui text-xs text-interactive disabled:opacity-40"
+                className="min-h-11 shrink-0 rounded-control sm:rounded-pill px-2 font-ui text-xs text-interactive disabled:opacity-40"
                 onClick={saveEdit}
                 disabled={busy || !editText.trim()}
               >
                 Save
               </button>
               <button
-                className="min-h-11 shrink-0 rounded-control px-2 font-ui text-xs text-text-tertiary disabled:opacity-40"
+                className="min-h-11 shrink-0 rounded-control sm:rounded-pill px-2 font-ui text-xs text-text-tertiary disabled:opacity-40"
                 onClick={() => {
                   const cancelledId = editingId;
                   setEditingId(null);
@@ -875,7 +875,7 @@ export function CuesSection({
                     if (node) editButtonRefs.current.set(cue.id, node);
                     else editButtonRefs.current.delete(cue.id);
                   }}
-                  className="min-h-11 shrink-0 rounded-control px-2 font-ui text-xs text-interactive disabled:opacity-40"
+                  className="min-h-11 shrink-0 rounded-control sm:rounded-pill px-2 font-ui text-xs text-interactive disabled:opacity-40"
                   onClick={() => startEdit(cue)}
                   disabled={busy}
                   aria-label={`Edit cue ${cue.text}`}
@@ -883,7 +883,7 @@ export function CuesSection({
                   Edit
                 </button>
                 <button
-                  className="min-h-11 shrink-0 rounded-control px-2 font-ui text-xs text-state-danger disabled:opacity-40"
+                  className="min-h-11 shrink-0 rounded-control sm:rounded-pill px-2 font-ui text-xs text-state-danger disabled:opacity-40"
                   onClick={() => remove(cue.id)}
                   disabled={busy}
                   aria-label={`Delete cue ${cue.text}`}
@@ -1412,14 +1412,14 @@ export function MovesSection({
                 ))}
               </select>
               <button
-                className="min-h-11 shrink-0 rounded-control px-2 font-ui text-xs text-interactive disabled:opacity-40"
+                className="min-h-11 shrink-0 rounded-control sm:rounded-pill px-2 font-ui text-xs text-interactive disabled:opacity-40"
                 onClick={saveEdit}
                 disabled={busy || (editSel.kind === 'custom' && !editCustom.trim())}
               >
                 Save
               </button>
               <button
-                className="min-h-11 shrink-0 rounded-control px-2 font-ui text-xs text-text-tertiary disabled:opacity-40"
+                className="min-h-11 shrink-0 rounded-control sm:rounded-pill px-2 font-ui text-xs text-text-tertiary disabled:opacity-40"
                 onClick={() => {
                   const cancelledId = editingId;
                   setEditingId(null);
@@ -1479,7 +1479,7 @@ export function MovesSection({
                   if (node) editButtonRefs.current.set(m.id, node);
                   else editButtonRefs.current.delete(m.id);
                 }}
-                className="min-h-11 shrink-0 rounded-control px-2 font-ui text-xs text-interactive disabled:opacity-40"
+                className="min-h-11 shrink-0 rounded-control sm:rounded-pill px-2 font-ui text-xs text-interactive disabled:opacity-40"
                 onClick={() => startEdit(m)}
                 disabled={busy}
                 aria-label={`Edit move ${nameOf(m)}`}
@@ -1487,7 +1487,7 @@ export function MovesSection({
                 Edit
               </button>
               <button
-                className="min-h-11 shrink-0 rounded-control px-2 font-ui text-xs text-state-danger disabled:opacity-40"
+                className="min-h-11 shrink-0 rounded-control sm:rounded-pill px-2 font-ui text-xs text-state-danger disabled:opacity-40"
                 onClick={() => remove(m.id)}
                 disabled={busy}
                 aria-label={`Delete move ${nameOf(m)}`}

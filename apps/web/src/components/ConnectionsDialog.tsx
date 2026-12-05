@@ -169,7 +169,7 @@ export function ConnectionsDialog({
               <button
                 type="button"
                 onClick={() => void refresh()}
-                className="min-h-11 rounded-pill border border-interactive px-3 font-ui text-sm text-interactive"
+                className="min-h-11 rounded-control sm:rounded-pill border border-interactive px-3 font-ui text-sm text-interactive"
               >
                 Try again
               </button>
@@ -251,7 +251,7 @@ export function ConnectionsDialog({
                           onClick={() => disconnect(provider)}
                           disabled={busy}
                           aria-label={`Confirm disconnect ${providerLabel(provider)}`}
-                          className="min-h-11 rounded-pill border border-state-danger/50 px-3 font-ui text-xs text-state-danger rf-focus-ring disabled:opacity-50"
+                          className="min-h-11 rounded-control sm:rounded-pill border border-state-danger/50 px-3 font-ui text-xs text-state-danger rf-focus-ring disabled:opacity-50"
                         >
                           {busy ? `Removing ${providerLabel(provider)}…` : 'Confirm'}
                         </button>
@@ -259,7 +259,7 @@ export function ConnectionsDialog({
                           type="button"
                           onClick={() => setConfirming(null)}
                           aria-label={`Cancel ${providerLabel(provider)} disconnect`}
-                          className="min-h-11 rounded-pill px-2 font-ui text-xs text-text-tertiary hover:text-text-primary rf-focus-ring"
+                          className="min-h-11 rounded-control sm:rounded-pill px-2 font-ui text-xs text-text-tertiary hover:text-text-primary rf-focus-ring"
                         >
                           Cancel
                         </button>
@@ -270,7 +270,7 @@ export function ConnectionsDialog({
                         onClick={() => setConfirming(provider)}
                         disabled={busy}
                         aria-label={`Disconnect ${providerLabel(provider)}`}
-                        className="min-h-11 shrink-0 rounded-pill border border-interactive/40 px-3 font-ui text-xs text-text-secondary hover:text-text-primary rf-focus-ring"
+                        className="min-h-11 shrink-0 rounded-control sm:rounded-pill border border-interactive/40 px-3 font-ui text-xs text-text-secondary hover:text-text-primary rf-focus-ring"
                       >
                         Disconnect {providerLabel(provider)}
                       </button>
