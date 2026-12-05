@@ -54,6 +54,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/issues/856",
       "summary": "Owner's words on the pre-approved batch: \"Keep counting it, as today\" to the question whether a retry tap after a load error keeps counting as one of that round's requests (2026-12-04 16:55 MST), and \"Yes, create it\" to the batch that lists this RF-202 slice (lines 1, 2 and 4 to 8; not lines 3 and 9).",
       "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/commit/77f6a26d15c97c0866cb6b024404d15418476cd7",
+      "summary": "On the Ritmo box at branch head 77f6a26d (code and records; later pushes add only this evidence entry and the board), the CI-equivalent gate passed: format, owner-gate (7 changed files, none owner-gated), rf-trace, release-status and task tests, tasks:check, typecheck, lint, design-system verify, theme classes, unit (web 2012, api 983, music 30), D1 integration (351), build, Playwright e2e (111 passed, 3 skipped, at 1440 and 390), OpenAPI with no diff, contract-parity and audit:ci. The SPA entry measured 172.78 kB gzip of the 180 kB budget (7.22 kB headroom). No test timed out, so no re-run was needed. Real provider rate limits, other tabs and production were not exercised.",
+      "checkedOn": "2026-12-04"
     }
   ],
   "resolution": "Search autoload says when it is paced, reads a monotonic clock, counts Keep loading taps in the per-minute budget and keeps counting a retry tap as one of the round's requests, with tests for each. Its tests run on fake timers, and a failed Apple library search can be retried with Search again. Lines 3 and 9 of RF-202 are not done and stay on that record.",
