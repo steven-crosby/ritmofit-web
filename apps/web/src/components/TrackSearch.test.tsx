@@ -338,7 +338,8 @@ describe('classifyLoadMoreFailure (RF-242)', () => {
     [new Error('Reconnect your SoundCloud account.'), 'reauth'],
     [new api.ApiError('Invalid likes cursor.', 'VALIDATION_ERROR', 422), 'cursor'],
     [new api.ApiError('SoundCloud is unavailable.', 'PROVIDER_ERROR', 502), 'generic'],
-    [new api.ApiError(QUOTA_MESSAGE, 'PROVIDER_QUOTA_EXCEEDED', 429), 'generic'],
+    [new api.ApiError(QUOTA_MESSAGE, 'PROVIDER_QUOTA_EXCEEDED', 429), 'quota'],
+    [new api.ApiError(QUOTA_MESSAGE, undefined, 429), 'generic'],
     [new Error('Network down'), 'generic'],
     ['not an error', 'generic'],
   ] as const)('classifies %s as %s', (error: unknown, kind: string) => {
@@ -1067,7 +1068,8 @@ describe('TrackSearch SoundCloud library expiry', () => {
     expect(alert.textContent).toMatch(/Session expired/i);
     expect(alert.textContent).toMatch(/Reconnect your SoundCloud account/i);
     expect(alert.className).toContain('text-state-caution');
-    fireEvent.click(screen.getByRole('button', { name: 'Manage connections' }));
+    // The alert carries its own action (RF-249) besides the provider row's.
+    fireEvent.click(within(alert).getByRole('button', { name: 'Manage connections' }));
     expect(onOpenConnections).toHaveBeenCalledTimes(1);
   });
 
@@ -2740,8 +2742,10 @@ describe('TrackSearch Load more follow-ups (RF-242)', () => {
     expect(screen.queryByText(/Couldn’t load more songs/)).toBeNull();
     // The provider itself now reads as expired, with the way to reconnect.
     expect(screen.getByText(/Reconnect SoundCloud to browse your library/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Manage connections' }));
+    // RF-249: the failure's own footer carries the action, as well as the provider row.
+    fireEvent.click(within(alert).getByRole('button', { name: 'Manage connections' }));
     expect(onOpenConnections).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByRole('button', { name: 'Manage connections' })).toHaveLength(2);
     // The same page would fail again until the account is reconnected.
     expect(screen.queryByRole('button', { name: 'Load more songs' })).toBeNull();
     expect(screen.getByRole('button', { name: addButton('Kept') })).toBeTruthy();
@@ -2970,5 +2974,295 @@ describe('TrackSearch late My likes page after Saved playlists opens (RF-241)', 
     expect(screen.getByRole('button', { name: 'Manage connections' })).toBeTruthy();
     expect(screen.queryByText('Loading your Spotify playlists…')).toBeNull();
     expect(screen.queryByText('Late Like')).toBeNull();
+  });
+});
+
+describe('TrackSearch RF-249 slice', () => {
+  const liked = (id: string, title: string): TrackSearchResult => ({
+    provider: 'soundcloud',
+    providerTrackId: id,
+    providerUri: null,
+    title,
+    artist: 'Liked Artist',
+    albumArtUrl: null,
+    durationMs: 180000,
+  });
+  const addButton = (title: string) => `Add ${title} by Liked Artist`;
+  const reauthError = () =>
+    new api.ApiError('Reconnect your SoundCloud account.', 'REAUTH_REQUIRED', 409);
+  const rejectedCursorError = () =>
+    new api.ApiError('Invalid likes cursor.', 'VALIDATION_ERROR', 422);
+  const quotaError = () => new api.ApiError(QUOTA_MESSAGE, 'PROVIDER_QUOTA_EXCEEDED', 429);
+
+  beforeEach(() => {
+    vi.mocked(api.listConnections).mockResolvedValue([soundcloudConnection(null)]);
+  });
+
+  async function openLikes(
+    first: api.LikesPage,
+    props: Partial<Parameters<typeof TrackSearch>[0]> = {},
+  ) {
+    vi.mocked(api.listLikesPage).mockResolvedValueOnce(first);
+    const view = render(<TrackSearch classId="c1" onAdded={() => {}} {...props} />);
+    await screen.findByText('SoundCloud library is available.');
+    fireEvent.click(screen.getByRole('button', { name: 'My likes' }));
+    await waitFor(() => expect(api.listLikesPage).toHaveBeenCalledWith('soundcloud'));
+    return view;
+  }
+
+  /** Focus Load more as a keyboard user would, then press it. */
+  async function pressLoadMore() {
+    const more = await screen.findByRole('button', { name: 'Load more songs' });
+    more.focus();
+    expect(document.activeElement).toBe(more);
+    fireEvent.click(more);
+  }
+
+  describe('line 15: the allowlist sentence and quota by code in search', () => {
+    it('shows the API allowlist sentence in search and keeps Try again', async () => {
+      vi.mocked(api.searchProvider)
+        .mockRejectedValueOnce(new api.ApiError(ALLOWLIST_MESSAGE, 'SPOTIFY_DEVELOPMENT_MODE', 403))
+        .mockResolvedValueOnce([staleResult]);
+      render(<TrackSearch classId="c1" onAdded={() => {}} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Spotify' }));
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'house' } });
+
+      const alert = await screen.findByRole('alert');
+      // Not the generic "Couldn’t search Spotify right now", and not the quota look.
+      expect(alert.textContent).toBe(ALLOWLIST_MESSAGE);
+      expect(alert.className).toContain('text-state-danger');
+      // The sentence says to retry once the account is added, so Try again stays.
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      await waitFor(() => expect(api.searchProvider).toHaveBeenCalledTimes(2));
+      expect(await screen.findByText('Stale Track')).toBeTruthy();
+    });
+
+    it('treats a quota failure as spent by its code, whatever the sentence says', async () => {
+      vi.mocked(api.searchProvider)
+        .mockRejectedValueOnce(
+          new api.ApiError('Spotify wants you to wait.', 'PROVIDER_QUOTA_EXCEEDED', 429),
+        )
+        .mockRejectedValueOnce(new api.ApiError(QUOTA_MESSAGE, 'PROVIDER_ERROR', 502));
+      render(<TrackSearch classId="c1" onAdded={() => {}} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Spotify' }));
+      const search = screen.getByRole('searchbox');
+      fireEvent.change(search, { target: { value: 'house' } });
+
+      const spent = await screen.findByRole('alert');
+      expect(spent.textContent).toBe('Spotify wants you to wait.');
+      expect(spent.className).toContain('text-state-caution');
+      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+
+      // The same words under another code are not a spent quota: generic sentence, Try again.
+      fireEvent.change(search, { target: { value: 'house2' } });
+      await waitFor(() => expect(api.searchProvider).toHaveBeenCalledTimes(2));
+      await waitFor(() =>
+        expect(screen.getByRole('alert').textContent).toBe(
+          'Couldn’t search Spotify right now. Try again.',
+        ),
+      );
+      expect(screen.getByRole('alert').className).toContain('text-state-danger');
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    });
+  });
+
+  describe('line 21: a spent quota stops Load more, and the footer has an action', () => {
+    it('stops offering Load more after a 429 and says to wait', async () => {
+      await openLikes({ items: [liked('a', 'Kept')], nextCursor: 'cursor-2' });
+      vi.mocked(api.listLikesPage).mockRejectedValueOnce(quotaError());
+      await pressLoadMore();
+
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toBe(QUOTA_MESSAGE);
+      expect(alert.className).toContain('text-state-caution');
+      // Load more would repeat the 429; nothing in the footer offers a retry.
+      expect(screen.queryByRole('button', { name: 'Load more songs' })).toBeNull();
+      expect(screen.queryByText(/Couldn’t load more songs/)).toBeNull();
+      expect(screen.getByRole('button', { name: addButton('Kept') })).toBeTruthy();
+      expect(api.listLikesPage).toHaveBeenCalledTimes(2);
+
+      // Opening My likes again reads page one afresh and offers Load more again.
+      fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+      vi.mocked(api.listLikesPage).mockResolvedValueOnce({
+        items: [liked('n', 'Fresh')],
+        nextCursor: 'fresh-2',
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'My likes' }));
+      await screen.findByRole('button', { name: addButton('Fresh') });
+      expect(screen.getByRole('button', { name: 'Load more songs' })).toBeTruthy();
+      expect(screen.queryByText(QUOTA_MESSAGE)).toBeNull();
+    });
+
+    it('puts Manage connections in the Session expired footer after a failed Load more', async () => {
+      const onOpenConnections = vi.fn();
+      await openLikes(
+        { items: [liked('a', 'Kept')], nextCursor: 'cursor-2' },
+        { onOpenConnections },
+      );
+      vi.mocked(api.listLikesPage).mockRejectedValueOnce(reauthError());
+      fireEvent.click(await screen.findByRole('button', { name: 'Load more songs' }));
+
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toMatch(/Session expired/);
+      fireEvent.click(within(alert).getByRole('button', { name: 'Manage connections' }));
+      expect(onOpenConnections).toHaveBeenCalledTimes(1);
+    });
+
+    it('puts Manage connections in the Session expired alert when the first likes page fails', async () => {
+      const onOpenConnections = vi.fn();
+      vi.mocked(api.listLikesPage).mockRejectedValueOnce(reauthError());
+      render(<TrackSearch classId="c1" onAdded={() => {}} onOpenConnections={onOpenConnections} />);
+      await screen.findByText('SoundCloud library is available.');
+      fireEvent.click(screen.getByRole('button', { name: 'My likes' }));
+
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toMatch(/Session expired/);
+      fireEvent.click(within(alert).getByRole('button', { name: 'Manage connections' }));
+      expect(onOpenConnections).toHaveBeenCalledTimes(1);
+    });
+
+    it('adds no action when the shell provides none', async () => {
+      await openLikes({ items: [liked('a', 'Kept')], nextCursor: 'cursor-2' });
+      vi.mocked(api.listLikesPage).mockRejectedValueOnce(reauthError());
+      fireEvent.click(await screen.findByRole('button', { name: 'Load more songs' }));
+
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toMatch(/Session expired/);
+      expect(screen.queryByRole('button', { name: 'Manage connections' })).toBeNull();
+    });
+  });
+
+  describe('line 19: focus when Load more disappears', () => {
+    it('moves focus to Manage connections when the account turns out to be expired', async () => {
+      await openLikes(
+        { items: [liked('a', 'Kept')], nextCursor: 'cursor-2' },
+        { onOpenConnections: () => {} },
+      );
+      vi.mocked(api.listLikesPage).mockRejectedValueOnce(reauthError());
+      await pressLoadMore();
+
+      const alert = await screen.findByRole('alert');
+      await waitFor(() =>
+        expect(document.activeElement).toBe(
+          within(alert).getByRole('button', { name: 'Manage connections' }),
+        ),
+      );
+    });
+
+    it('moves focus to the footer when only a sentence replaces Load more', async () => {
+      await openLikes({ items: [liked('a', 'Kept')], nextCursor: 'cursor-2' });
+      vi.mocked(api.listLikesPage).mockRejectedValueOnce(quotaError());
+      await pressLoadMore();
+
+      const alert = await screen.findByRole('alert');
+      await waitFor(() => expect(document.activeElement).toBe(alert.parentElement));
+      expect(document.activeElement?.textContent).toBe(QUOTA_MESSAGE);
+      expect(document.activeElement?.getAttribute('tabindex')).toBe('-1');
+    });
+
+    it('moves focus to Start again when the API rejects the cursor', async () => {
+      await openLikes({ items: [liked('a', 'Old First')], nextCursor: 'cursor-2' });
+      vi.mocked(api.listLikesPage).mockRejectedValueOnce(rejectedCursorError());
+      await pressLoadMore();
+
+      const again = await screen.findByRole('button', { name: 'Start again' });
+      await waitFor(() => expect(document.activeElement).toBe(again));
+    });
+
+    it('moves focus to My likes when Start again removes the list', async () => {
+      await openLikes({ items: [liked('a', 'Old First')], nextCursor: 'cursor-2' });
+      vi.mocked(api.listLikesPage).mockRejectedValueOnce(rejectedCursorError());
+      await pressLoadMore();
+      const again = await screen.findByRole('button', { name: 'Start again' });
+      again.focus();
+
+      vi.mocked(api.listLikesPage).mockResolvedValueOnce({
+        items: [liked('n', 'New First')],
+        nextCursor: 'fresh-2',
+      });
+      fireEvent.click(again);
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'My likes' }));
+      await screen.findByRole('button', { name: addButton('New First') });
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'My likes' }));
+    });
+
+    it('moves focus to My likes when the last page removes Load more', async () => {
+      await openLikes({ items: [liked('a', 'Kept')], nextCursor: 'cursor-2' });
+      vi.mocked(api.listLikesPage).mockResolvedValueOnce({
+        items: [liked('b', 'Last')],
+        nextCursor: null,
+      });
+      await pressLoadMore();
+
+      await screen.findByRole('button', { name: addButton('Last') });
+      expect(screen.queryByRole('button', { name: 'Load more songs' })).toBeNull();
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'My likes' })),
+      );
+    });
+
+    it('keeps focus on Load more when it stays and when focus was not on it', async () => {
+      await openLikes({ items: [liked('a', 'Kept')], nextCursor: 'cursor-2' });
+      vi.mocked(api.listLikesPage)
+        .mockResolvedValueOnce({ items: [liked('b', 'Second')], nextCursor: 'cursor-3' })
+        .mockResolvedValueOnce({ items: [liked('c', 'Third')], nextCursor: 'cursor-4' });
+      await pressLoadMore();
+      await screen.findByRole('button', { name: addButton('Second') });
+      await waitFor(() =>
+        expect(document.activeElement).toBe(
+          screen.getByRole('button', { name: 'Load more songs' }),
+        ),
+      );
+
+      // A tap that never focused the button (a touch tap in Safari) takes no focus.
+      (document.activeElement as HTMLElement).blur();
+      fireEvent.click(screen.getByRole('button', { name: 'Load more songs' }));
+      await screen.findByRole('button', { name: addButton('Third') });
+      expect(document.activeElement).toBe(document.body);
+    });
+  });
+
+  describe('line 22: a plan-block or class change while My likes is open', () => {
+    it.each<[string, { planBlockId?: string; classId?: string }]>([
+      ['plan block', { planBlockId: '00000000-0000-4000-8000-0000000000b1' }],
+      ['class', { classId: 'c2' }],
+    ])(
+      'reads the first likes page again after a %s change',
+      async (_label: string, change: { planBlockId?: string; classId?: string }) => {
+        const view = await openLikes({ items: [liked('a', 'Before')], nextCursor: 'cursor-2' });
+        await screen.findByRole('button', { name: addButton('Before') });
+
+        vi.mocked(api.listLikesPage).mockResolvedValueOnce({
+          items: [liked('n', 'After')],
+          nextCursor: null,
+        });
+        view.rerender(<TrackSearch classId="c1" onAdded={() => {}} {...change} />);
+
+        // Without the refetch the rows were cleared and nothing replaced them.
+        await screen.findByRole('button', { name: addButton('After') });
+        expect(screen.queryByRole('button', { name: addButton('Before') })).toBeNull();
+        expect(vi.mocked(api.listLikesPage).mock.calls).toEqual([['soundcloud'], ['soundcloud']]);
+        expect(browseStatus().textContent).toBe('1 liked track on SoundCloud.');
+      },
+    );
+
+    it('searches again after a plan-block change with the query typed', async () => {
+      vi.mocked(api.searchProvider)
+        .mockResolvedValueOnce([staleResult])
+        .mockResolvedValueOnce([{ ...staleResult, providerTrackId: 't2', title: 'Fresh Track' }]);
+      const view = render(<TrackSearch classId="c1" onAdded={() => {}} />);
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'house' } });
+      expect(await screen.findByText('Stale Track')).toBeTruthy();
+
+      view.rerender(
+        <TrackSearch
+          classId="c1"
+          planBlockId="00000000-0000-4000-8000-0000000000b1"
+          onAdded={() => {}}
+        />,
+      );
+      expect(await screen.findByText('Fresh Track')).toBeTruthy();
+      expect(api.searchProvider).toHaveBeenCalledTimes(2);
+    });
   });
 });

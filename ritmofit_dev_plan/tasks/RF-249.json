@@ -38,5 +38,12 @@
     "Archived RF-106 package: render path placeholders as code, reconcile the patch index and MANIFEST, and name the required 4c344e2 worktree in usage (from https://github.com/steven-crosby/ritmofit-web/pull/810 review)."
   ],
   "nextAction": "Collects P3 review notes under agent-prompts/rf-pipeline.md › Findings: fix or drop (RF-248). Triage proposes it for a batch once its notes are worth a PR. Backlog until the owner sets Ready.",
-  "evidence": []
+  "evidence": [
+    {
+      "kind": "source",
+      "ref": "ritmofit_dev_plan/tasks/RF-265.json",
+      "summary": "RF-265 (child, done) finished lines 14, 15, 19, 21 and 22 of this record: the Music tab's failed Start class on its own line without a search Try again, the Spotify allowlist sentence and quota-by-code in TrackSearch search, focus after a Load more tap removes its control, the 429 stop on Load more and the Manage connections action in the Session expired footer (through the shell's existing onOpenConnections prop), and the My likes refetch after a class or plan-block change with \"No liked songs loaded yet.\" over an empty first page that has more. Not done by it: the other lines. Checked on main 57d8b931.",
+      "checkedOn": "2026-12-04"
+    }
+  ]
 }

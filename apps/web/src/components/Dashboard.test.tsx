@@ -700,15 +700,66 @@ describe('Dashboard class library states', () => {
     expect(quotaAlert.className).toContain('text-state-caution');
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
 
-    // The create then fails: its own error, in the danger colour, with Try again back.
+    // The create then fails: its own line, in the danger colour. It never touches the
+    // search error (RF-249), so the quota sentence stays caution with no Try again, and
+    // nothing offers to repeat a search for a failed start.
     await act(async () => {
       failCreate(new Error(startFailure));
     });
-    const startAlert = await screen.findByRole('alert');
-    expect(startAlert.textContent).toBe(startFailure);
+    const startAlert = await screen.findByText(startFailure);
+    expect(startAlert.getAttribute('role')).toBe('alert');
     expect(startAlert.className).toContain('text-state-danger');
     expect(startAlert.className).not.toContain('text-state-caution');
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    const stillQuota = screen.getByText(quota);
+    expect(stillQuota.className).toContain('text-state-caution');
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('keeps the results tray and offers no search Try again after a failed Start class (RF-249)', async () => {
+    const results = ['tr-1', 'tr-2'].map((id, index) => ({
+      provider: 'soundcloud' as const,
+      providerTrackId: id,
+      providerUri: `https://soundcloud.com/ritmo/${id}`,
+      title: `Result ${index + 1}`,
+      artist: 'Artist',
+      albumArtUrl: null,
+      durationMs: 180000,
+    }));
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([]);
+    vi.mocked(api.searchProvider).mockResolvedValue(results);
+    vi.mocked(api.createClass).mockRejectedValue(new Error('Could not create the class.'));
+    renderDashboard();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search SoundCloud catalog' }), {
+      target: { value: 'climb' },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Select Result 1 by Artist' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start class' }));
+
+    const failure = await screen.findByText('Could not create the class.');
+    expect(failure.getAttribute('role')).toBe('alert');
+    // The failure is not a search failure: no Try again, so nothing repeats the search or
+    // clears the results the failed start came from.
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(screen.getByText('Result 2')).toBeTruthy();
+    expect(screen.getByText(/1 selected/)).toBeTruthy();
+    expect(api.searchProvider).toHaveBeenCalledTimes(1);
+
+    // The tray's Start class is the retry, and starting it clears the old failure.
+    const retry = screen.getByRole('button', { name: 'Start class' }) as HTMLButtonElement;
+    expect(retry.disabled).toBe(false);
+    fireEvent.click(retry);
+    await waitFor(() => expect(api.createClass).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText('Could not create the class.')).toBeTruthy();
+    expect(api.searchProvider).toHaveBeenCalledTimes(1);
+
+    // A new query is a new search: the old start failure goes.
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search SoundCloud catalog' }), {
+      target: { value: 'climbs' },
+    });
+    await waitFor(() => expect(screen.queryByText('Could not create the class.')).toBeNull());
   });
 
   it('searches, selects in instructor order, and starts a class from Music', async () => {
@@ -6258,6 +6309,38 @@ describe('Music Songs paging and search (RF-132)', () => {
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: 'Load more songs' })).toBeNull(),
     );
+  });
+
+  it('does not say there are no liked songs over Load more on an empty first page (RF-249)', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection()]);
+    vi.mocked(api.listLikesPage).mockImplementation(
+      async (_provider: Provider, options: LikesQuery = {}) =>
+        options.cursor === 'cursor-1'
+          ? { items: [song('2', 'Second Page Song')], nextCursor: null }
+          : { items: [], nextCursor: 'cursor-1' },
+    );
+
+    await openSongs('Spotify');
+    const more = await screen.findByRole('button', { name: 'Load more songs' });
+    // More songs sit behind the empty page, so the library is not known to be empty.
+    expect(screen.getByText('No liked songs loaded yet.')).toBeTruthy();
+    expect(screen.queryByText('No liked songs')).toBeNull();
+
+    fireEvent.click(more);
+    expect(await screen.findByText('Second Page Song')).toBeTruthy();
+    expect(screen.queryByText('No liked songs loaded yet.')).toBeNull();
+  });
+
+  it('still says No liked songs when the empty first page is the last (RF-249)', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection()]);
+    vi.mocked(api.listLikesPage).mockResolvedValue({ items: [], nextCursor: null });
+
+    await openSongs('Spotify');
+    expect(await screen.findByText('No liked songs')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Load more songs' })).toBeNull();
+    expect(screen.queryByText('No liked songs loaded yet.')).toBeNull();
   });
 
   it('keeps loaded songs and offers a retry when loading more fails', async () => {
