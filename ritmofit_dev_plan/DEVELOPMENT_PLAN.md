@@ -43,9 +43,9 @@ them now: M0a iOS on TestFlight, M0b macOS, M1 Spotify in native Live, then nati
 work is tracked as iOS RF records). Web work below continues as maintenance and production checks.
 **Current actionable state:** [RF board](./tasks.md), backed by canonical [task records](./tasks/README.md).
 The order of work is [Phases](#phases) below; each phase lists RF records, not a second backlog.
-**Main vs production** — On December 4, 2026, `58d90fa` finished a 13-step production release of everything merged since `33818c5` (#831 through #854), one `scripts/deploy.sh` step at a time, to [ritmofit.studio](https://ritmofit.studio).
-Worker `8a76a3a7-10e3-421c-9908-9336dda3cfbf` served 100% with SPA entry `assets/index-CB3W6ygV.js`. Production matched `main` at verification; authed smoke was skipped (no `.qa-beta-token` on the Ritmo box).
-The [deploy history](./HISTORY.md) records all 13 tags, checks and rollback versions.
+**Main vs production** — On December 4, 2026 (10:13 PM MST), `cc454bc` shipped [#857](https://github.com/steven-crosby/ritmofit-web/pull/857) through [#860](https://github.com/steven-crosby/ritmofit-web/pull/860) to [ritmofit.studio](https://ritmofit.studio), after the 13-step release that ended at `58d90fa`.
+Worker `3749b4bc-d095-4e92-9266-0464271a85d1` served 100% with SPA entry `assets/index-DkGdX069.js`. Production matched `main` at verification; authed smoke was skipped (no `.qa-beta-token` on the Ritmo box).
+The [deploy history](./HISTORY.md) records the tag, checks and rollback version.
 **In flight:** [RF-183](./tasks/RF-183.json) is Blocked on the owner's checks: sign in again after
 sign-out (the rest of the native check passed on the simulator, #715), and on web two `expiresAt`
 readings from the app's own get-session at least 24 hours apart (first not yet taken). The signed-in
