@@ -52,6 +52,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/issues/856",
       "summary": "Pre-approved batch item 3: \"RF-249 (slice → child; after RF-202, same files): lines 14, 15, 19, 21 and 22 only ... Line 21's action may only use a prop the shell already provides; if it needs ProviderConnectAction or any gated file, line 21 is dropped.\"",
       "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/commit/5db1772c039abfdb29d1aabe703d299b5e8387f2",
+      "summary": "On the Ritmo box at branch head 5db1772c (code and tests; the next push adds only this evidence entry and the board), the CI-equivalent gate passed: format, owner-gate (7 changed files against main, none owner-gated), rf-trace, release-status and task tests, tasks:check, typecheck, lint, design-system verify, theme classes, unit (web 2035, api 983, music 30), D1 integration (351), build, Playwright e2e (111 passed, 3 skipped, at 1440 and 390), OpenAPI with no diff, contract-parity and audit:ci. The SPA entry measured 172.90 kB gzip of the 180 kB budget (7.10 kB headroom). A scratch Playwright run against the built app with mocked provider responses showed, at 1440 and 390 px with no sideways overflow: the Session expired footer's Manage connections button (44 px high, fully inside the viewport, focused after the Load more tap), the spent-quota sentence with no Load more and focus on the footer, the Spotify allowlist sentence with Try again in search, the Songs list saying \"No liked songs loaded yet.\" over Load more, and a failed Start class on its own line with the results tray, selection and an enabled Start class kept and no Try again. Real provider rate limits, a screen reader and production were not exercised.",
+      "checkedOn": "2026-12-04"
     }
   ],
   "resolution": "A failed Start class on the Music tab shows its own line and no search Try again, and the results tray stays. TrackSearch search shows the Spotify allowlist sentence and detects a spent quota by its code. A Load more tap that removes its focused control moves focus to its replacement, the footer or the My likes toggle. A 429 on Load more stops offering Load more, and the Session expired footer has a Manage connections action through the shell's existing onOpenConnections prop. A class or plan-block change while My likes is open reads page one again, and an empty first page with more behind it no longer says \"No liked songs\". Tests for each; the other RF-249 lines stay on that record.",
