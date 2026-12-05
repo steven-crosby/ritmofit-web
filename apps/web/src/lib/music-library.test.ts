@@ -11,6 +11,7 @@ import {
   recordSongSearchAutoLoadSend,
   songSearchAutoLoadClock,
   songSearchAutoLoadDelay,
+  songSearchKeepLoadingTap,
   songSearchAutoLoadPaced,
   songSearchAutoLoadSpent,
   SONG_SEARCH_AUTOLOAD_PER_MINUTE,
@@ -500,7 +501,7 @@ describe('songSearchScopeNote while paced (RF-264)', () => {
   };
   it('says the wait is paced while no request is in flight', () => {
     expect(songSearchScopeNote({ ...base, paced: true })).toBe(
-      'Paused a moment to stay within the service’s request limit… 600 loaded so far.',
+      'Paused a moment to stay within the service’s request limit, then resumes on its own… 600 loaded so far.',
     );
   });
   it('says Searching while a request is in flight, paced or not', () => {
@@ -518,5 +519,50 @@ describe('songSearchScopeNote while paced (RF-264)', () => {
     expect(songSearchScopeNote({ ...base, paced: true, failed: true })).toBe(
       'Searched your first 600 liked songs.',
     );
+  });
+});
+
+describe('songSearchKeepLoadingTap (RF-264)', () => {
+  const now = 1_000_000;
+  const running = { key: 'spotify:a', bound: 1000, requests: 2 };
+  const spent = { key: 'spotify:a', bound: 1000, requests: 5 };
+  const sentAt = [now - 5_000];
+  it('counts a sending tap as one of a running round’s requests and records the send', () => {
+    const tap = songSearchKeepLoadingTap({
+      current: running,
+      key: 'spotify:a',
+      loadedCount: 400,
+      sentAt,
+      now,
+      sends: true,
+    });
+    expect(tap.budget).toEqual({ key: 'spotify:a', bound: 1000, requests: 3 });
+    expect(tap.sentAt).toEqual([now - 5_000, now]);
+  });
+  it('starts another round of 1,000 more songs when the last is spent', () => {
+    const tap = songSearchKeepLoadingTap({
+      current: spent,
+      key: 'spotify:a',
+      loadedCount: 600,
+      sentAt,
+      now,
+      sends: true,
+    });
+    expect(tap.budget).toEqual({ key: 'spotify:a', bound: 1600, requests: 1 });
+    expect(tap.sentAt).toEqual([now - 5_000, now]);
+  });
+  it('counts nothing and starts no round when the tap sends nothing (no cursor)', () => {
+    for (const current of [running, spent, { key: 'other', bound: 1000, requests: 0 }]) {
+      const tap = songSearchKeepLoadingTap({
+        current,
+        key: 'spotify:a',
+        loadedCount: 600,
+        sentAt,
+        now,
+        sends: false,
+      });
+      expect(tap.budget).toBe(current);
+      expect(tap.sentAt).toBe(sentAt);
+    }
   });
 });

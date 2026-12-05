@@ -6724,7 +6724,9 @@ describe('Music Songs paging and search (RF-132)', () => {
     fireEvent.change(search, { target: { value: 'third' } });
     await advance(1_000);
     expect(
-      screen.getByText(/^Paused a moment to stay within the service’s request limit/),
+      screen.getByText(
+        /^Paused a moment to stay within the service’s request limit, then resumes on its own… /,
+      ),
     ).toBeTruthy();
     expect(screen.queryByText(/^Searching your liked songs/)).toBeNull();
     await advance(30_000, 1_000);
@@ -6796,7 +6798,9 @@ describe('Music Songs paging and search (RF-132)', () => {
     await advance(5_000, 500);
     expect(cursorRequests()).toHaveLength(10);
     expect(
-      screen.getByText(/^Paused a moment to stay within the service’s request limit/),
+      screen.getByText(
+        /^Paused a moment to stay within the service’s request limit, then resumes on its own… /,
+      ),
     ).toBeTruthy();
   });
 
@@ -6919,12 +6923,49 @@ describe('Music Songs paging and search (RF-132)', () => {
     await new Promise((resolve) => setTimeout(resolve, 450));
     expect(searches).toBe(1);
 
-    // ... and Search again sends the same query once more.
-    fireEvent.click(screen.getByRole('button', { name: 'Search again' }));
+    // ... and Search again sends the same query once more. The button goes while the
+    // search runs, so a keyboard user's focus moves to the searchbox, not to the page.
+    const again = screen.getByRole('button', { name: 'Search again' });
+    again.focus();
+    expect(document.activeElement).toBe(again);
+    fireEvent.click(again);
+    expect(document.activeElement).toBe(search);
     expect(await screen.findByText('Deep Cut')).toBeTruthy();
     expect(searches).toBe(2);
     expect(screen.queryByRole('button', { name: 'Search again' })).toBeNull();
+    expect(document.activeElement).toBe(search);
     expect((search as HTMLInputElement).value).toBe('deep ');
+  });
+
+  // RF-264 line 8: a tap that never focused the button (touch) leaves focus, and the
+  // on-screen keyboard, alone.
+  it('leaves focus alone when Search again is tapped without focusing it (RF-264)', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([
+      { ...spotifyConnection(), provider: 'apple_music' },
+    ]);
+    vi.mocked(api.listPlaylists).mockResolvedValue([]);
+    let searches = 0;
+    vi.mocked(api.listLikesPage).mockImplementation(
+      async (_provider: Provider, options: LikesQuery = {}) => {
+        if (!options.q)
+          return { items: [song('l', 'Loaded Song', 'apple_music')], nextCursor: null };
+        searches += 1;
+        if (searches === 1) throw new Error('Too many requests');
+        return { items: [song('d', 'Deep Cut', 'apple_music')], nextCursor: null };
+      },
+    );
+
+    await openSongs('Apple Music');
+    expect(await screen.findByText('Loaded Song')).toBeTruthy();
+    const search = screen.getByRole('searchbox', { name: 'Search songs' });
+    fireEvent.change(search, { target: { value: 'deep' } });
+    const again = await screen.findByRole('button', { name: 'Search again' });
+    expect(document.activeElement).not.toBe(again);
+    fireEvent.click(again);
+    expect(document.activeElement).not.toBe(search);
+    expect(await screen.findByText('Deep Cut')).toBeTruthy();
+    expect(searches).toBe(2);
   });
 
   // RF-264 line 8: a result for the same query is not shown again after switching away

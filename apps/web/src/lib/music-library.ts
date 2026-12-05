@@ -286,6 +286,41 @@ export function shouldAutoLoadForSearch(
   );
 }
 
+/** The budget a typed search's autoload keeps while its round runs. */
+export type SongSearchAutoLoadRound = Omit<SongSearchAutoLoad, 'loadedCount'> & { key: string };
+
+/**
+ * What a "Keep loading" tap does to a search's autoload budget (RF-152, RF-264). A tap
+ * that sends a request counts as one of a running round's requests, or starts another
+ * round when the last is spent, and is recorded in the per-minute sends. A tap that sends
+ * nothing (no next-page cursor, or a page already in flight) changes neither, so it
+ * cannot use up budget for a request that never went out.
+ */
+export function songSearchKeepLoadingTap(input: {
+  current: SongSearchAutoLoadRound;
+  key: string;
+  loadedCount: number;
+  sentAt: readonly number[];
+  now: number;
+  /** A request goes out: a next-page cursor exists and none is in flight. */
+  sends: boolean;
+}): { budget: SongSearchAutoLoadRound; sentAt: readonly number[] } {
+  if (!input.sends) return { budget: input.current, sentAt: input.sentAt };
+  const running =
+    input.current.key === input.key &&
+    !songSearchAutoLoadSpent({ ...input.current, loadedCount: input.loadedCount });
+  return {
+    budget: running
+      ? { ...input.current, requests: input.current.requests + 1 }
+      : {
+          key: input.key,
+          bound: input.loadedCount + SONG_SEARCH_AUTOLOAD_BOUND,
+          requests: 1,
+        },
+    sentAt: recordSongSearchAutoLoadSend(input.sentAt, input.now),
+  };
+}
+
 /**
  * The line under a Songs search on a "loaded" service: what was searched, and
  * whether more of the library is left unsearched.
@@ -305,7 +340,7 @@ export function songSearchScopeNote(
   if (input.loading) return `Searching your liked songs… ${count} loaded so far.`;
   if (!input.failed && !songSearchAutoLoadSpent(input)) {
     return input.paced
-      ? `Paused a moment to stay within the service’s request limit… ${count} loaded so far.`
+      ? `Paused a moment to stay within the service’s request limit, then resumes on its own… ${count} loaded so far.`
       : `Searching your liked songs… ${count} loaded so far.`;
   }
   return `Searched your first ${count} liked songs.`;
