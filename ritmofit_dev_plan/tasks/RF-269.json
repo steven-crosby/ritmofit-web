@@ -37,13 +37,19 @@
     {
       "kind": "document",
       "ref": "https://github.com/steven-crosby/ritmofit-web/issues/865",
-      "summary": "Pre-approved batch item 3: \"RF-249 (slice → child): acceptance lines 37, 39, 40 and 44 only. TrackSearch bumps `reqId` when classId or planBlockId clears rows, so a stale first-page response cannot apply after a class change; playlist mode does not leave `searching` stuck when no request is in flight (`TrackSearch.tsx:485` vs the `saved_playlists` early return); `setError` no longer clears `searchFailureCode` in a brittle way; likes-footer refocus treats `document.documentElement` as well as `document.body` as \"focus was lost.\" (`TrackSearch.tsx`, `TrackSearch.test.tsx`)\"",
+      "summary": "Pre-approved batch item 3: \"RF-249 (slice \u2192 child): acceptance lines 37, 39, 40 and 44 only. TrackSearch bumps `reqId` when classId or planBlockId clears rows, so a stale first-page response cannot apply after a class change; playlist mode does not leave `searching` stuck when no request is in flight (`TrackSearch.tsx:485` vs the `saved_playlists` early return); `setError` no longer clears `searchFailureCode` in a brittle way; likes-footer refocus treats `document.documentElement` as well as `document.body` as \"focus was lost.\" (`TrackSearch.tsx`, `TrackSearch.test.tsx`)\"",
       "checkedOn": "2026-12-05"
     },
     {
       "kind": "observation",
       "ref": "https://github.com/steven-crosby/ritmofit-web/issues/865",
       "summary": "On the Ritmo box at branch head ed504391 (code, tests and this record; the next push adds only this evidence entry and the board), the CI-equivalent gate passed: format, owner-gate (4 changed files against origin/main, none owner-gated), owner-gate, rf-trace, release-status and task tests, tasks:check, typecheck, lint, design-system verify, theme-classes (self-test and check), unit tests (web 2090, api 983, music 30), API integration (351), web build with the SPA entry at 172.91 kB gzip of the 180 kB budget (172.92 kB on main before this change), e2e (111 passed, first run), openapi with no diff, contract-parity and audit. Not proven here: the full gate on the final head after this evidence push, which CI runs.",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/868",
+      "summary": "Pre-approved batch issue #865 item 3 (RF-269, child of RF-249). This PR ships the RF-249 slice of acceptance lines 37, 39, 40 and 44 only. The other RF-249 lines stay on that record.",
       "checkedOn": "2026-12-05"
     }
   ],
