@@ -174,14 +174,17 @@ describe('music library shelves', () => {
 
 describe('library rows', () => {
   it('omits a track count the provider did not report', () => {
-    expect(playlistMetaLine('Steven', null, 'Spotify')).toBe('Playlist · Steven');
-    expect(playlistMetaLine('Steven', 1, 'Spotify')).toBe('Playlist · Steven · 1 track');
-    expect(playlistMetaLine(null, 24, 'Spotify')).toBe('Playlist · Spotify · 24 tracks');
+    expect(playlistMetaLine('Steven', null, 'Spotify')).toBe('Steven');
+    expect(playlistMetaLine('Steven', 1, 'Spotify')).toBe('Steven · 1 track');
+    expect(playlistMetaLine(null, 24, 'Spotify')).toBe('Spotify · 24 tracks');
+    // Rows never repeat their own type (RF-142).
+    expect(playlistMetaLine('Steven', 3, 'Spotify')).not.toMatch(/^Playlist/);
   });
 
   it('puts artist and duration on one song line', () => {
-    expect(songMetaLine('Avicii', 200000)).toBe('Song · Avicii · 3:20');
-    expect(songMetaLine('Avicii', null)).toBe('Song · Avicii');
+    expect(songMetaLine('Avicii', 200000)).toBe('Avicii · 3:20');
+    expect(songMetaLine('Avicii', null)).toBe('Avicii');
+    expect(songMetaLine('Avicii', 1000)).not.toMatch(/^Song/);
   });
 
   it('keeps service order for Library order and sorts Name without inventing dates', () => {

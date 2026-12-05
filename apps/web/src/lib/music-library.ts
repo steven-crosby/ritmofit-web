@@ -398,12 +398,12 @@ export function playlistMetaLine(
   trackCount: number | null,
   fallbackOwner: string,
 ): string {
-  return `Playlist · ${ownerName ?? fallbackOwner}${playlistCountSuffix(trackCount)}`;
+  return `${ownerName ?? fallbackOwner}${playlistCountSuffix(trackCount)}`;
 }
 
 export function songMetaLine(artist: string, durationMs: number | null): string {
   const duration = durationMs == null ? '' : ` · ${formatDuration(durationMs)}`;
-  return `Song · ${artist}${duration}`;
+  return `${artist}${duration}`;
 }
 
 export function orderLibrary<T>(

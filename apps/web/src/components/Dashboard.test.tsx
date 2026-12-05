@@ -823,10 +823,12 @@ describe('Dashboard class library states', () => {
     await selectMusicService('Spotify');
 
     // No count claimed for the unknown one, and nothing anywhere reads "0 tracks".
-    expect(await screen.findByText('Playlist · Steven')).toBeTruthy();
+    expect(await screen.findByText('Steven')).toBeTruthy();
     expect(screen.queryByText(/0 tracks/)).toBeNull();
     // A known count still renders, and singular stays singular.
-    expect(screen.getByText('Playlist · Steven · 1 track')).toBeTruthy();
+    expect(screen.getByText('Steven · 1 track')).toBeTruthy();
+    // The row type is not repeated on every row (RF-142).
+    expect(screen.queryByText(/^Playlist ·/)).toBeNull();
   });
 
   it('shows connected Spotify liked tracks in Music and opens the likes browser', async () => {
@@ -858,7 +860,8 @@ describe('Dashboard class library states', () => {
     await selectMusicService('Spotify');
     fireEvent.click(screen.getByRole('button', { name: 'Songs' }));
     expect(await screen.findByText('Levels')).toBeTruthy();
-    expect(screen.getByText('Song · Avicii · 3:20')).toBeTruthy();
+    expect(screen.getByText('Avicii · 3:20')).toBeTruthy();
+    expect(screen.queryByText(/^Song ·/)).toBeNull();
 
     // Pick mode (RF-151): every row is a checkbox, and the old button is gone.
     expect(screen.queryByRole('button', { name: 'Create class from liked songs' })).toBeNull();
@@ -2627,7 +2630,7 @@ describe('Music tab library', () => {
     await selectMusicService('Spotify');
 
     const row = await screen.findByRole('button', { name: 'Open Warmup Ride' });
-    expect(screen.getByText('Playlist · Steven · 24 tracks')).toBeTruthy();
+    expect(screen.getByText('Steven · 24 tracks')).toBeTruthy();
     const cover = row.querySelector('img');
     expect(cover?.getAttribute('src')).toBe('https://i.scdn.co/image/pl-1.jpg');
     expect(cover?.className).toContain('max-h-11');
@@ -2636,7 +2639,7 @@ describe('Music tab library', () => {
     expect(screen.queryByRole('button', { name: /Build a class/i })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Songs' }));
-    expect(await screen.findByText('Song · Avicii · 3:20')).toBeTruthy();
+    expect(await screen.findByText('Avicii · 3:20')).toBeTruthy();
     const songArt = document.querySelector('[data-build-class-slot="song"] img');
     expect(songArt?.className).toContain('max-h-11');
     expect(songArt?.className).toContain('max-w-11');
