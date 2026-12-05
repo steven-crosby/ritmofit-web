@@ -6202,6 +6202,28 @@ describe('Music Songs paging and search (RF-132)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Songs' }));
   }
 
+  // RF-264: the search autoload tests run its debounce and per-minute window on fake
+  // timers (started after the first page loads) instead of waiting seconds for real, so
+  // they are fast and cannot flake on a slow runner. Testing Library's waitFor does not
+  // tick Vitest's fake clock, so these tests advance it and then read the page.
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  // Each step is its own act(), so React commits the render (and the effect that sets the
+  // next timer) before the clock moves again, as it does in a browser.
+  async function advance(ms: number, step = 100) {
+    for (let left = ms; left > 0; left -= step) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(Math.min(step, left));
+      });
+    }
+    if (ms <= 0) await act(async () => {});
+  }
+  const cursorRequests = () =>
+    vi
+      .mocked(api.listLikesPage)
+      .mock.calls.filter((call: unknown[]) => (call[1] as LikesQuery | undefined)?.cursor);
+
   it('labels the provider-order sort "Library order", not Recents', async () => {
     vi.mocked(api.listClasses).mockResolvedValue(page([]));
     vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection()]);
@@ -6324,18 +6346,19 @@ describe('Music Songs paging and search (RF-132)', () => {
 
     await openSongs('Spotify');
     expect(await screen.findByText('Song s0')).toBeTruthy();
+    vi.useFakeTimers();
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search songs' }), {
       target: { value: 'not in the first thousand' },
     });
 
-    expect(
-      await screen.findByText('Searched your first 1,000 liked songs.', {}, { timeout: 5000 }),
-    ).toBeTruthy();
+    await advance(2_000);
+    expect(screen.getByText('Searched your first 1,000 liked songs.')).toBeTruthy();
     expect(calls).toBe(5);
     expect(screen.getByText('No matches.')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Keep loading' }));
-    await waitFor(() => expect(calls).toBeGreaterThan(5));
+    await advance(400);
+    expect(calls).toBeGreaterThan(5);
   });
 
   // Regression (#665 review item 1): a connections refresh re-ran the first-page
@@ -6436,15 +6459,15 @@ describe('Music Songs paging and search (RF-132)', () => {
 
     await openSongs('Spotify');
     expect(await screen.findByText('Same Song')).toBeTruthy();
+    vi.useFakeTimers();
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search songs' }), {
       target: { value: 'nothing matches' },
     });
 
-    expect(
-      await screen.findByText('Searched your first 1 liked songs.', {}, { timeout: 5000 }),
-    ).toBeTruthy();
+    await advance(2_000);
+    expect(screen.getByText('Searched your first 1 liked songs.')).toBeTruthy();
     // First page plus 5 autoload requests for this query, then it stops.
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    await advance(400);
     expect(calls).toBe(6);
     expect(screen.getByRole('button', { name: 'Keep loading' })).toBeTruthy();
   });
@@ -6465,20 +6488,17 @@ describe('Music Songs paging and search (RF-132)', () => {
     await openSongs('Spotify');
     expect(await screen.findByText('Same Song')).toBeTruthy();
     const search = screen.getByRole('searchbox', { name: 'Search songs' });
+    vi.useFakeTimers();
     const query = 'nothing matches';
     for (let i = 1; i <= query.length; i += 1) {
       fireEvent.change(search, { target: { value: query.slice(0, i) } });
-      await new Promise((resolve) => setTimeout(resolve, 40));
+      await advance(40);
     }
 
-    expect(
-      await screen.findByText('Searched your first 1 liked songs.', {}, { timeout: 5000 }),
-    ).toBeTruthy();
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    const pageRequests = vi
-      .mocked(api.listLikesPage)
-      .mock.calls.filter((call: unknown[]) => (call[1] as LikesQuery | undefined)?.cursor);
-    expect(pageRequests.length).toBeLessThanOrEqual(5);
+    await advance(2_000);
+    expect(screen.getByText('Searched your first 1 liked songs.')).toBeTruthy();
+    await advance(400);
+    expect(cursorRequests().length).toBeLessThanOrEqual(5);
   });
 
   // RF-152 item 1: clearing and retyping searches each got a fresh 5-request budget,
@@ -6496,17 +6516,15 @@ describe('Music Songs paging and search (RF-132)', () => {
     await openSongs('Spotify');
     expect(await screen.findByText('Same Song')).toBeTruthy();
     const search = screen.getByRole('searchbox', { name: 'Search songs' });
+    vi.useFakeTimers();
     for (const query of ['first', 'second', 'third']) {
       fireEvent.change(search, { target: { value: query } });
-      await new Promise((resolve) => setTimeout(resolve, 2_200));
+      await advance(2_200);
       fireEvent.change(search, { target: { value: '' } });
     }
-    const pageRequests = vi
-      .mocked(api.listLikesPage)
-      .mock.calls.filter((call: unknown[]) => (call[1] as LikesQuery | undefined)?.cursor);
-    expect(pageRequests.length).toBeGreaterThanOrEqual(5);
-    expect(pageRequests.length).toBeLessThanOrEqual(10);
-  }, 15_000);
+    expect(cursorRequests().length).toBeGreaterThanOrEqual(5);
+    expect(cursorRequests().length).toBeLessThanOrEqual(10);
+  });
 
   // RF-152 review: the server's likes limit is per user, so searching one service and
   // then another must share one per-minute autoload budget.
@@ -6527,22 +6545,24 @@ describe('Music Songs paging and search (RF-132)', () => {
     await openSongs('Spotify');
     expect(await screen.findByText('Same Song')).toBeTruthy();
     let search = screen.getByRole('searchbox', { name: 'Search songs' });
+    vi.useFakeTimers();
     for (const query of ['first', 'second']) {
       fireEvent.change(search, { target: { value: query } });
-      await new Promise((resolve) => setTimeout(resolve, 2_200));
+      await advance(2_200);
       fireEvent.change(search, { target: { value: '' } });
     }
-    await selectMusicService('SoundCloud');
+    // The service switch and page loads need the real clock's promise handling only;
+    // a tick of the fake clock settles them.
+    fireEvent.click(screen.getByRole('button', { name: /^SoundCloud,/ }));
+    await advance(50);
     fireEvent.click(screen.getByRole('button', { name: 'Songs' }));
-    expect(await screen.findByText('Same Song')).toBeTruthy();
+    await advance(50);
+    expect(screen.getByText('Same Song')).toBeTruthy();
     search = screen.getByRole('searchbox', { name: 'Search songs' });
     fireEvent.change(search, { target: { value: 'third' } });
-    await new Promise((resolve) => setTimeout(resolve, 2_200));
-    const pageRequests = vi
-      .mocked(api.listLikesPage)
-      .mock.calls.filter((call: unknown[]) => (call[1] as LikesQuery | undefined)?.cursor);
-    expect(pageRequests.length).toBeLessThanOrEqual(10);
-  }, 15_000);
+    await advance(2_200);
+    expect(cursorRequests().length).toBeLessThanOrEqual(10);
+  });
 
   // RF-152 review: leaving Music and coming back must not reset the per-minute budget.
   it('keeps the per-minute search autoload budget across leaving Music (RF-152)', async () => {
@@ -6557,26 +6577,27 @@ describe('Music Songs paging and search (RF-132)', () => {
 
     await openSongs('Spotify');
     expect(await screen.findByText('Same Song')).toBeTruthy();
+    vi.useFakeTimers();
     for (const query of ['first', 'second']) {
       const search = screen.getByRole('searchbox', { name: 'Search songs' });
       fireEvent.change(search, { target: { value: query } });
-      await new Promise((resolve) => setTimeout(resolve, 2_200));
+      await advance(2_200);
       fireEvent.change(search, { target: { value: '' } });
     }
     fireEvent.click(screen.getByRole('button', { name: 'Classes' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
-    const songs = await screen.findByRole('button', { name: 'Songs' });
+    await advance(50);
+    fireEvent.click(screen.getByRole('button', { name: 'Music' }));
+    await advance(50);
+    const songs = screen.getByRole('button', { name: 'Songs' });
     if (songs.getAttribute('aria-pressed') !== 'true') fireEvent.click(songs);
-    expect(await screen.findByText('Same Song')).toBeTruthy();
+    await advance(50);
+    expect(screen.getByText('Same Song')).toBeTruthy();
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search songs' }), {
       target: { value: 'third' },
     });
-    await new Promise((resolve) => setTimeout(resolve, 2_200));
-    const pageRequests = vi
-      .mocked(api.listLikesPage)
-      .mock.calls.filter((call: unknown[]) => (call[1] as LikesQuery | undefined)?.cursor);
-    expect(pageRequests.length).toBeLessThanOrEqual(10);
-  }, 15_000);
+    await advance(2_200);
+    expect(cursorRequests().length).toBeLessThanOrEqual(10);
+  });
 
   // RF-152 item 2: a whitespace-only edit re-sent the Apple library search.
   it('does not search the Apple library again for a whitespace-only edit (RF-152)', async () => {
@@ -6657,24 +6678,337 @@ describe('Music Songs paging and search (RF-132)', () => {
 
     await openSongs('Spotify');
     expect(await screen.findByText('Same Song')).toBeTruthy();
+    vi.useFakeTimers();
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search songs' }), {
       target: { value: 'nothing matches' },
     });
     // Tap Keep loading twice while the round's 5 requests are still running.
     for (let i = 0; i < 2; i += 1) {
-      const keep = await screen.findByRole('button', { name: 'Keep loading' });
-      await waitFor(() => expect(keep).toHaveProperty('disabled', false));
+      await advance(0);
+      const keep = screen.getByRole('button', { name: 'Keep loading' });
+      expect(keep).toHaveProperty('disabled', false);
       fireEvent.click(keep);
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await advance(50);
     }
+    await advance(2_000);
+    expect(screen.getByText('Searched your first 1 liked songs.')).toBeTruthy();
+    await advance(500);
+    expect(cursorRequests()).toHaveLength(5);
+  });
+
+  // RF-264 line 1: a wait for the per-minute budget is not "Searching…" with nothing in
+  // flight. RF-264 line 6: autoload resumes once the oldest request leaves the window.
+  it('says a search autoload wait is paced, then resumes when the oldest request leaves the minute (RF-264)', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection()]);
+    let calls = 0;
+    vi.mocked(api.listLikesPage).mockImplementation(async () => {
+      calls += 1;
+      if (calls > 40) throw new Error('Runaway autoload');
+      return { items: [song('same', 'Same Song')], nextCursor: `cursor-${calls}` };
+    });
+
+    await openSongs('Spotify');
+    expect(await screen.findByText('Same Song')).toBeTruthy();
+    const search = screen.getByRole('searchbox', { name: 'Search songs' });
+    vi.useFakeTimers();
+    // Two searches send the minute's 10 autoload requests.
+    for (const query of ['first', 'second']) {
+      fireEvent.change(search, { target: { value: query } });
+      await advance(2_200);
+      fireEvent.change(search, { target: { value: '' } });
+    }
+    expect(cursorRequests()).toHaveLength(10);
+
+    // A third search must wait, and says so instead of claiming a search is running.
+    fireEvent.change(search, { target: { value: 'third' } });
+    await advance(1_000);
     expect(
-      await screen.findByText('Searched your first 1 liked songs.', {}, { timeout: 5000 }),
+      screen.getByText(
+        /^Paused a moment to stay within the service’s request limit, then resumes on its own… /,
+      ),
     ).toBeTruthy();
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    const pageRequests = vi
-      .mocked(api.listLikesPage)
-      .mock.calls.filter((call: unknown[]) => (call[1] as LikesQuery | undefined)?.cursor);
-    expect(pageRequests).toHaveLength(5);
+    expect(screen.queryByText(/^Searching your liked songs/)).toBeNull();
+    await advance(30_000, 1_000);
+    expect(cursorRequests()).toHaveLength(10);
+
+    // Once the oldest request is a minute old, autoload sends again.
+    await advance(31_000, 1_000);
+    expect(cursorRequests().length).toBeGreaterThan(10);
+  });
+
+  // RF-264 line 2: the budget reads a monotonic clock, so a wall clock set back an hour
+  // cannot pause autoload for that hour.
+  it('keeps pacing search autoload by a monotonic clock when the wall clock goes back (RF-264)', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection()]);
+    let calls = 0;
+    vi.mocked(api.listLikesPage).mockImplementation(async () => {
+      calls += 1;
+      if (calls > 40) throw new Error('Runaway autoload');
+      return { items: [song('same', 'Same Song')], nextCursor: `cursor-${calls}` };
+    });
+
+    await openSongs('Spotify');
+    expect(await screen.findByText('Same Song')).toBeTruthy();
+    const search = screen.getByRole('searchbox', { name: 'Search songs' });
+    vi.useFakeTimers();
+    for (const query of ['first', 'second']) {
+      fireEvent.change(search, { target: { value: query } });
+      await advance(2_200);
+      fireEvent.change(search, { target: { value: '' } });
+    }
+    expect(cursorRequests()).toHaveLength(10);
+
+    // The wall clock jumps back an hour while the minute's budget is spent.
+    vi.setSystemTime(new Date(Date.now() - 3_600_000));
+    fireEvent.change(search, { target: { value: 'third' } });
+    await advance(61_000, 1_000);
+    expect(cursorRequests().length).toBeGreaterThan(10);
+  });
+
+  // RF-264 line 1: a Keep loading tap is a likes read too, so it uses the minute's budget.
+  it('counts a Keep loading tap against the per-minute search autoload budget (RF-264)', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection()]);
+    let calls = 0;
+    vi.mocked(api.listLikesPage).mockImplementation(async () => {
+      calls += 1;
+      if (calls > 40) throw new Error('Runaway autoload');
+      return { items: [song('same', 'Same Song')], nextCursor: `cursor-${calls}` };
+    });
+
+    await openSongs('Spotify');
+    expect(await screen.findByText('Same Song')).toBeTruthy();
+    const search = screen.getByRole('searchbox', { name: 'Search songs' });
+    vi.useFakeTimers();
+    fireEvent.change(search, { target: { value: 'first' } });
+    await advance(2_200);
+    fireEvent.change(search, { target: { value: '' } });
+    fireEvent.change(search, { target: { value: 'second' } });
+    // Stop the second search after 4 more requests: 9 in the minute.
+    for (let i = 0; i < 60 && cursorRequests().length < 9; i += 1) await advance(100);
+    expect(cursorRequests()).toHaveLength(9);
+    fireEvent.change(search, { target: { value: '' } });
+    await advance(100);
+
+    // The tap is the 10th request of the minute, so the third search's autoload must wait.
+    fireEvent.change(search, { target: { value: 'third' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Keep loading' }));
+    await advance(5_000, 500);
+    expect(cursorRequests()).toHaveLength(10);
+    expect(
+      screen.getByText(
+        /^Paused a moment to stay within the service’s request limit, then resumes on its own… /,
+      ),
+    ).toBeTruthy();
+  });
+
+  // RF-264 line 5 (owner, 2026-12-04: "Keep counting it, as today"): a retry tap after a
+  // load error is one of the round's requests, not the start of a new round.
+  it('counts a retry tap after a load error as one of the round’s 5 requests (RF-264)', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection()]);
+    let cursorCalls = 0;
+    vi.mocked(api.listLikesPage).mockImplementation(
+      async (_provider: Provider, options: LikesQuery = {}) => {
+        if (!options.cursor)
+          return { items: [song('first', 'First Song')], nextCursor: 'cursor-0' };
+        cursorCalls += 1;
+        if (cursorCalls > 20) throw new Error('Runaway autoload');
+        // The round's second request fails; every other page repeats one song.
+        if (cursorCalls === 2) throw new Error('Spotify is slow');
+        return { items: [song('same', 'Same Song')], nextCursor: `cursor-${cursorCalls}` };
+      },
+    );
+
+    await openSongs('Spotify');
+    expect(await screen.findByText('First Song')).toBeTruthy();
+    vi.useFakeTimers();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search songs' }), {
+      target: { value: 'nothing matches' },
+    });
+    await advance(2_000);
+    // Request 1 worked, request 2 failed, and autoload stopped on the error.
+    expect(cursorRequests()).toHaveLength(2);
+    expect(screen.getByRole('alert').textContent).toContain('Couldn’t load more songs');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keep loading' }));
+    await advance(3_000);
+    // The retry was request 3 of the round, so autoload sends only 4 and 5 after it.
+    expect(cursorRequests()).toHaveLength(5);
+    expect(screen.getByText('Searched your first 2 liked songs.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Keep loading' })).toBeTruthy();
+  });
+
+  // RF-264 line 7: RF-152 keys an Apple library result to the connection's account; no
+  // component test reached a connection refresh from the Songs view until now.
+  it('does not show an Apple library result from the previous account after a switch while the query stays typed (RF-264)', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    let account = 'acct-a';
+    vi.mocked(api.listConnections).mockImplementation(async () => [
+      { ...spotifyConnection(), provider: 'apple_music', providerUserId: account },
+    ]);
+    vi.mocked(api.listPlaylists).mockResolvedValue([]);
+    // Re-authorizing another account keeps the connection row; only providerUserId changes.
+    vi.mocked(api.disconnectProvider).mockImplementation(async () => {
+      account = 'acct-b';
+    });
+    const accountB = deferred<{ items: ReturnType<typeof song>[]; nextCursor: string | null }>();
+    let searches = 0;
+    vi.mocked(api.listLikesPage).mockImplementation(
+      async (_provider: Provider, options: LikesQuery = {}) => {
+        if (!options.q)
+          return { items: [song('l', 'Loaded Song', 'apple_music')], nextCursor: null };
+        searches += 1;
+        if (searches === 1) {
+          return { items: [song('a', 'Account A Deep Cut', 'apple_music')], nextCursor: null };
+        }
+        return accountB.promise;
+      },
+    );
+
+    await openSongs('Apple Music');
+    expect(await screen.findByText('Loaded Song')).toBeTruthy();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search songs' }), {
+      target: { value: 'deep' },
+    });
+    expect(await screen.findByText('Account A Deep Cut')).toBeTruthy();
+
+    // Another account is linked to Apple Music: the connection list refreshes while
+    // "deep" stays typed.
+    fireEvent.click(screen.getByRole('button', { name: 'Manage connections' }));
+    await screen.findByRole('dialog', { name: 'Music connections' });
+    fireEvent.click(screen.getByRole('button', { name: 'Disconnect Apple Music' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm disconnect Apple Music' }));
+    await waitFor(() => expect(searches).toBe(2));
+    expect(screen.queryByText('Account A Deep Cut')).toBeNull();
+    expect(screen.getByText('Searching your Apple Music library…')).toBeTruthy();
+
+    accountB.resolve({ items: [song('b', 'Account B Deep Cut', 'apple_music')], nextCursor: null });
+    expect(await screen.findByText('Account B Deep Cut')).toBeTruthy();
+    expect(screen.queryByText('Account A Deep Cut')).toBeNull();
+  });
+
+  // RF-264 line 8: a failed Apple library search retries without clearing the query.
+  it('retries a failed Apple library search with Search again, not by editing the query (RF-264)', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([
+      { ...spotifyConnection(), provider: 'apple_music' },
+    ]);
+    vi.mocked(api.listPlaylists).mockResolvedValue([]);
+    let searches = 0;
+    vi.mocked(api.listLikesPage).mockImplementation(
+      async (_provider: Provider, options: LikesQuery = {}) => {
+        if (!options.q)
+          return { items: [song('l', 'Loaded Song', 'apple_music')], nextCursor: null };
+        searches += 1;
+        if (searches === 1) throw new Error('Too many requests');
+        return { items: [song('d', 'Deep Cut', 'apple_music')], nextCursor: null };
+      },
+    );
+
+    await openSongs('Apple Music');
+    expect(await screen.findByText('Loaded Song')).toBeTruthy();
+    const search = screen.getByRole('searchbox', { name: 'Search songs' });
+    fireEvent.change(search, { target: { value: 'deep' } });
+    expect(
+      await screen.findByText(
+        'Couldn’t search your whole Apple Music library. Showing matches in loaded songs.',
+      ),
+    ).toBeTruthy();
+
+    // A whitespace-only edit still sends nothing (RF-152) ...
+    fireEvent.change(search, { target: { value: 'deep ' } });
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    expect(searches).toBe(1);
+
+    // ... and Search again sends the same query once more. The button goes while the
+    // search runs, so a keyboard user's focus moves to the searchbox, not to the page.
+    const again = screen.getByRole('button', { name: 'Search again' });
+    again.focus();
+    expect(document.activeElement).toBe(again);
+    fireEvent.click(again);
+    expect(document.activeElement).toBe(search);
+    expect(await screen.findByText('Deep Cut')).toBeTruthy();
+    expect(searches).toBe(2);
+    expect(screen.queryByRole('button', { name: 'Search again' })).toBeNull();
+    expect(document.activeElement).toBe(search);
+    expect((search as HTMLInputElement).value).toBe('deep ');
+  });
+
+  // RF-264 line 8: a tap that never focused the button (touch) leaves focus, and the
+  // on-screen keyboard, alone.
+  it('leaves focus alone when Search again is tapped without focusing it (RF-264)', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([
+      { ...spotifyConnection(), provider: 'apple_music' },
+    ]);
+    vi.mocked(api.listPlaylists).mockResolvedValue([]);
+    let searches = 0;
+    vi.mocked(api.listLikesPage).mockImplementation(
+      async (_provider: Provider, options: LikesQuery = {}) => {
+        if (!options.q)
+          return { items: [song('l', 'Loaded Song', 'apple_music')], nextCursor: null };
+        searches += 1;
+        if (searches === 1) throw new Error('Too many requests');
+        return { items: [song('d', 'Deep Cut', 'apple_music')], nextCursor: null };
+      },
+    );
+
+    await openSongs('Apple Music');
+    expect(await screen.findByText('Loaded Song')).toBeTruthy();
+    const search = screen.getByRole('searchbox', { name: 'Search songs' });
+    fireEvent.change(search, { target: { value: 'deep' } });
+    const again = await screen.findByRole('button', { name: 'Search again' });
+    expect(document.activeElement).not.toBe(again);
+    fireEvent.click(again);
+    expect(document.activeElement).not.toBe(search);
+    expect(await screen.findByText('Deep Cut')).toBeTruthy();
+    expect(searches).toBe(2);
+  });
+
+  // RF-264 line 8: a result for the same query is not shown again after switching away
+  // and back.
+  it('does not show an old Apple library result for the same query after switching away and back (RF-264)', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([
+      { ...spotifyConnection(), provider: 'apple_music' },
+    ]);
+    vi.mocked(api.listPlaylists).mockResolvedValue([]);
+    const second = deferred<{ items: ReturnType<typeof song>[]; nextCursor: string | null }>();
+    let searches = 0;
+    vi.mocked(api.listLikesPage).mockImplementation(
+      async (_provider: Provider, options: LikesQuery = {}) => {
+        if (!options.q)
+          return { items: [song('l', 'Loaded Song', 'apple_music')], nextCursor: null };
+        searches += 1;
+        if (searches === 1) {
+          return { items: [song('o', 'Old Deep Result', 'apple_music')], nextCursor: null };
+        }
+        return second.promise;
+      },
+    );
+
+    await openSongs('Apple Music');
+    expect(await screen.findByText('Loaded Song')).toBeTruthy();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search songs' }), {
+      target: { value: 'deep' },
+    });
+    expect(await screen.findByText('Old Deep Result')).toBeTruthy();
+
+    // Away to Playlists and back to Songs, then the same query again.
+    fireEvent.click(screen.getByRole('button', { name: 'Playlists' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Songs' }));
+    fireEvent.change(await screen.findByRole('searchbox', { name: 'Search songs' }), {
+      target: { value: 'deep' },
+    });
+    expect(screen.queryByText('Old Deep Result')).toBeNull();
+    await waitFor(() => expect(searches).toBe(2));
+    expect(screen.queryByText('Old Deep Result')).toBeNull();
+
+    second.resolve({ items: [song('n', 'New Deep Result', 'apple_music')], nextCursor: null });
+    expect(await screen.findByText('New Deep Result')).toBeTruthy();
   });
 
   // Regression (#665 second review item 1): during a first-page reload for a new

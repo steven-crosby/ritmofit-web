@@ -18,7 +18,7 @@
     "A failed Apple library search can be retried without clearing the query (a whitespace edit no longer re-sends it), and a result for the same query is not shown again after switching away and back.",
     "Liked songs and the Apple search result are keyed to the provider account, not only the connection row: the API stores providerUserId as null and keeps the row id when a service is re-authorized without a disconnect (for example from iOS), so likesConnectionKey cannot tell two accounts apart."
   ],
-  "nextAction": "Logged from the fresh-context reviews of the RF-152 PR (2026-11-05 unattended Neo session). Agent-created: Backlog until the owner sets Ready.",
+  "nextAction": "Remaining after RF-264 (lines 1, 2 and 4 to 8 are done there): line 3, a product decision on server-side protection for the likes limit (a separate autoload limiter, or honouring a 429 Retry-After), and line 9, keying liked songs and the Apple search result to the provider account (the API stores providerUserId as null and keeps the row id on a re-authorization, so this needs API and provider changes: owner-gated paths, plan first). Line 5 is decided: a retry tap counts as one of the round's requests (owner, issue #856).",
   "blocker": null,
   "evidence": [
     {
@@ -26,6 +26,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/issues/730",
       "summary": "Non-blocking findings from the four RF-152 pre-PR reviews, not fixed in that PR.",
       "checkedOn": "2026-11-05"
+    },
+    {
+      "kind": "source",
+      "ref": "ritmofit_dev_plan/tasks/RF-264.json",
+      "summary": "RF-264 (child, done) finished lines 1, 2, 4, 5, 6, 7 and 8 of this record: the paced note and Keep loading taps in the per-minute budget, the monotonic clock, fake-timer autoload tests, a test locking that a retry tap counts as one of the round's requests, the resume-after-window test, the account-switch test and Search again for a failed Apple library search. Not done by it: line 3 (a decision) and line 9 (needs API and provider changes). Checked on main 59f18f1d.",
+      "checkedOn": "2026-12-04"
     }
   ],
   "resolution": null,

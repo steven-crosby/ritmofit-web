@@ -190,6 +190,32 @@ export function songSearchAutoLoadDelay(
   return Math.max(debounceMs, oldest + SONG_SEARCH_AUTOLOAD_WINDOW_MS - now);
 }
 
+/**
+ * The clock the per-minute autoload budget reads (RF-264). `performance.now()` is
+ * monotonic, so a wall-clock change (a time-zone or NTP correction, a manual edit)
+ * can neither push a send time into the future, which would pause autoload for the
+ * whole difference, nor pull it into the past, which would let the budget over-send.
+ */
+export function songSearchAutoLoadClock(): number {
+  return performance.now();
+}
+
+/** True while the last minute already holds the per-minute cap, so the next request waits. */
+export function songSearchAutoLoadPaced(sentAt: readonly number[], now: number): boolean {
+  return (
+    sentAt.filter((at) => now - at < SONG_SEARCH_AUTOLOAD_WINDOW_MS).length >=
+    SONG_SEARCH_AUTOLOAD_PER_MINUTE
+  );
+}
+
+/**
+ * The send times to keep after a request goes out at `now`: those still inside the
+ * window, then this one. Autoload requests and Keep loading taps both record here (RF-264).
+ */
+export function recordSongSearchAutoLoadSend(sentAt: readonly number[], now: number): number[] {
+  return [...sentAt.filter((at) => now - at < SONG_SEARCH_AUTOLOAD_WINDOW_MS), now];
+}
+
 /** Which Songs search a service supports: Apple searches the library server-side. */
 export function songSearchMode(provider: Provider): 'server' | 'loaded' {
   return provider === 'apple_music' ? 'server' : 'loaded';
@@ -260,6 +286,41 @@ export function shouldAutoLoadForSearch(
   );
 }
 
+/** The budget a typed search's autoload keeps while its round runs. */
+export type SongSearchAutoLoadRound = Omit<SongSearchAutoLoad, 'loadedCount'> & { key: string };
+
+/**
+ * What a "Keep loading" tap does to a search's autoload budget (RF-152, RF-264). A tap
+ * that sends a request counts as one of a running round's requests, or starts another
+ * round when the last is spent, and is recorded in the per-minute sends. A tap that sends
+ * nothing (no next-page cursor, or a page already in flight) changes neither, so it
+ * cannot use up budget for a request that never went out.
+ */
+export function songSearchKeepLoadingTap(input: {
+  current: SongSearchAutoLoadRound;
+  key: string;
+  loadedCount: number;
+  sentAt: readonly number[];
+  now: number;
+  /** A request goes out: a next-page cursor exists and none is in flight. */
+  sends: boolean;
+}): { budget: SongSearchAutoLoadRound; sentAt: readonly number[] } {
+  if (!input.sends) return { budget: input.current, sentAt: input.sentAt };
+  const running =
+    input.current.key === input.key &&
+    !songSearchAutoLoadSpent({ ...input.current, loadedCount: input.loadedCount });
+  return {
+    budget: running
+      ? { ...input.current, requests: input.current.requests + 1 }
+      : {
+          key: input.key,
+          bound: input.loadedCount + SONG_SEARCH_AUTOLOAD_BOUND,
+          requests: 1,
+        },
+    sentAt: recordSongSearchAutoLoadSend(input.sentAt, input.now),
+  };
+}
+
 /**
  * The line under a Songs search on a "loaded" service: what was searched, and
  * whether more of the library is left unsearched.
@@ -270,12 +331,17 @@ export function songSearchScopeNote(
     hasMore: boolean;
     loading: boolean;
     failed: boolean;
+    /** The per-minute cap is full: the next request is waiting, not in flight (RF-264). */
+    paced?: boolean;
   },
 ): string | null {
   if (!input.query.trim() || !input.hasMore) return null;
   const count = input.loadedCount.toLocaleString('en-US');
-  if (input.loading || (!input.failed && !songSearchAutoLoadSpent(input))) {
-    return `Searching your liked songs… ${count} loaded so far.`;
+  if (input.loading) return `Searching your liked songs… ${count} loaded so far.`;
+  if (!input.failed && !songSearchAutoLoadSpent(input)) {
+    return input.paced
+      ? `Paused a moment to stay within the service’s request limit, then resumes on its own… ${count} loaded so far.`
+      : `Searching your liked songs… ${count} loaded so far.`;
   }
   return `Searched your first ${count} liked songs.`;
 }
