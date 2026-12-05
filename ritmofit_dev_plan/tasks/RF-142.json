@@ -9,14 +9,14 @@
   "dependsOn": [],
   "acceptance": [
     "\"Jump back in\" no longer repeats the Recents rows beside it; the fix keeps its [QA]-title filtering and four-item cap, or replaces them deliberately.",
-    "Music rows drop the \"Playlist ·\"/\"Song ·\" prefixes, and the playlist dialog has one exit.",
+    "Music rows drop the \"Playlist \u00b7\"/\"Song \u00b7\" prefixes, and the playlist dialog has one exit.",
     "Account shows identity once, Sign out sits outside the profile form, Security has a heading, and each section has an accessible name.",
     "The show-password toggle is at least 44px; the landing nav has a fallback below lg; the Classes tab sets its own document title; the \"Steven\" nav label is clearly an identity marker.",
     "Every Classes control's accessible name includes its visible text (WCAG 2.5.3 label in name; absorbed from RF-73), checked at desktop and phone widths with the keyboard.",
     "Browser checks done and recorded: Apple sign-in button logo, panel heading order, 10px badges, \"SoundC...\" and class-length truncation at 713 and 375px, Live sort label.",
     "Optional, owner call: Exit from preflight returns focus to the card that opened it instead of the landmark H1 (#250)."
   ],
-  "nextAction": "Remaining after RF-263 (Music row prefixes, Classes tab title, Classes label-in-name): the playlist dialog's single exit (parked draft #811 rewrites that dialog's close behavior, so wait for it), the optional preflight focus return (#250, an owner call), \"Jump back in\" duplicates (done by RF-259), and the Account, Sign-in and Landing lines: Account identity once, Sign out outside the profile form, Security heading and section names, show-password toggle at least 44px, landing nav fallback below lg, the \"Steven\" nav label, and the browser checks. Files: PasswordField.tsx, MarketingPage.tsx, Login.tsx, Dashboard.tsx. Surface: web.",
+  "nextAction": "Remaining after RF-263 (Music row prefixes, Classes tab title, and the Classes label-in-name unit check): the keyboard check of the Classes label-in-name at 390 and 1440 px widths (the remaining part of acceptance line 5), the playlist dialog's single exit (parked draft #811 rewrites that dialog's close behavior, so wait for it), the optional preflight focus return (#250, an owner call), \"Jump back in\" duplicates (done by RF-259), and the Account, Sign-in and Landing lines: Account identity once, Sign out outside the profile form, Security heading and section names, show-password toggle at least 44px, landing nav fallback below lg, the \"Steven\" nav label, and the browser checks. Files: PasswordField.tsx, MarketingPage.tsx, Login.tsx, Dashboard.tsx. Surface: web.",
   "blocker": null,
   "evidence": [
     {
@@ -46,7 +46,7 @@
     {
       "kind": "source",
       "ref": "ritmofit_dev_plan/tasks/RF-263.json",
-      "summary": "RF-263 (child, done) finished three lines of this record: Music rows without the \"Playlist ·\" and \"Song ·\" prefixes, the Classes tab's own document title, and the Classes label-in-name check (already met on main after RF-259, now locked by a test). Not done by it: the playlist dialog's one exit (parked #811 changes that dialog), the optional preflight focus line, and every Account, Sign-in and Landing line. Checked on main 31000726.",
+      "summary": "RF-263 (child, done) finished three lines of this record: Music rows without the \"Playlist \u00b7\" and \"Song \u00b7\" prefixes, the Classes tab's own document title, and the Classes label-in-name check (already met on main after RF-259, now locked by a test). Not done by it: the playlist dialog's one exit (parked #811 changes that dialog), the optional preflight focus line, and every Account, Sign-in and Landing line. Checked on main 31000726.",
       "checkedOn": "2026-12-04"
     }
   ],

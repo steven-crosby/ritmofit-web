@@ -8,7 +8,7 @@
   "parent": "RF-142",
   "dependsOn": [],
   "acceptance": [
-    "Music playlist rows no longer start with \"Playlist ·\" and song rows no longer start with \"Song ·\"; the owner or artist, track count and duration still show.",
+    "Music playlist rows no longer start with \"Playlist \u00b7\" and song rows no longer start with \"Song \u00b7\"; the owner or artist, track count and duration still show.",
     "The Classes tab sets its own document title (\"Classes - Ritmo Studio\"); an open class still names the page after the class, and Music, Live and Account keep their own titles.",
     "Every Classes control's accessible name includes its visible text, and a test fails if one stops doing so."
   ],
@@ -18,7 +18,7 @@
     {
       "kind": "source",
       "ref": "apps/web/src/lib/music-library.ts",
-      "summary": "Step 0 audit on main 31000726: playlistMetaLine returned \"Playlist · <owner> · N tracks\" and songMetaLine returned \"Song · <artist> · m:ss\". Both prefixes are removed; the count and duration suffixes are unchanged. SongPicks and the saved-playlist list are the only callers.",
+      "summary": "Step 0 audit on main 31000726: playlistMetaLine returned \"Playlist \u00b7 <owner> \u00b7 N tracks\" and songMetaLine returned \"Song \u00b7 <artist> \u00b7 m:ss\". Both prefixes are removed; the count and duration suffixes are unchanged. SongPicks and the saved-playlist list are the only callers.",
       "checkedOn": "2026-12-04"
     },
     {
@@ -48,14 +48,20 @@
     {
       "kind": "test",
       "ref": "apps/web/src/components/Dashboard.test.tsx",
-      "summary": "New test fails without the title change (verified by reverting only Dashboard.tsx): the Classes home reads \"Classes - Ritmo Studio\", an open class reads its own title, Back to Classes returns to \"Classes - Ritmo Studio\", and Music reads \"Music - Ritmo Studio\". Existing row-text tests now expect rows without the prefixes and assert that no \"Playlist ·\" or \"Song ·\" text remains.",
+      "summary": "New test fails without the title change (verified by reverting only Dashboard.tsx): the Classes home reads \"Classes - Ritmo Studio\", an open class reads its own title, Back to Classes returns to \"Classes - Ritmo Studio\", and Music reads \"Music - Ritmo Studio\". Existing row-text tests now expect rows without the prefixes and assert that no \"Playlist \u00b7\" or \"Song \u00b7\" text remains.",
       "checkedOn": "2026-12-04"
     },
     {
-      "kind": "test",
-      "ref": "apps/web/src/components/ClassesHome.test.tsx",
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/commit/0f9463a81e2c65ace4fc17ed86d57911dd8583d7",
       "summary": "On the Ritmo box at branch head 0f9463a8, the CI-equivalent gate passed: format, owner-gate, rf-trace, release-status and task tests, tasks:check, typecheck, lint, design-system verify, theme classes, unit (web 1999, api 983, music 30), D1 integration (351), build, Playwright e2e (111 passed, 3 skipped, at 1440 and 390), OpenAPI with no diff, contract-parity and audit:ci. The SPA entry measured 172.60 kB gzip of the 180 kB budget (7.40 kB headroom). Production playback, real devices and signed-in production were not exercised.",
       "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/857",
+      "summary": "Pre-approved batch issue #856 item 1 (RF-263, child of RF-142). Verifier and both reviewers passed on 1ae3d7e3ade798b5478f8e81c8e42e140725e39c. This PR ships the slice and records the leftover RF-142 line-5 keyboard check.",
+      "checkedOn": "2026-12-05"
     }
   ],
   "resolution": "The Music row prefixes are gone, the Classes tab titles itself, and a label-in-name check now covers the Classes home and the class builder. The Classes controls already met Label in Name on main after RF-259 (#851), so no name changed. The playlist dialog's one-exit line and the optional preflight-focus line were left out of this slice as the pre-approved batch (issue #856) requires; both stay on RF-142.",
