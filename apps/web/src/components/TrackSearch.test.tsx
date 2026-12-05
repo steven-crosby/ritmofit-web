@@ -3223,25 +3223,28 @@ describe('TrackSearch RF-249 slice', () => {
   });
 
   describe('line 22: a plan-block or class change while My likes is open', () => {
-    it.each([
+    it.each<[string, { planBlockId?: string; classId?: string }]>([
       ['plan block', { planBlockId: '00000000-0000-4000-8000-0000000000b1' }],
       ['class', { classId: 'c2' }],
-    ] as const)('reads the first likes page again after a %s change', async (_label, change) => {
-      const view = await openLikes({ items: [liked('a', 'Before')], nextCursor: 'cursor-2' });
-      await screen.findByRole('button', { name: addButton('Before') });
+    ])(
+      'reads the first likes page again after a %s change',
+      async (_label: string, change: { planBlockId?: string; classId?: string }) => {
+        const view = await openLikes({ items: [liked('a', 'Before')], nextCursor: 'cursor-2' });
+        await screen.findByRole('button', { name: addButton('Before') });
 
-      vi.mocked(api.listLikesPage).mockResolvedValueOnce({
-        items: [liked('n', 'After')],
-        nextCursor: null,
-      });
-      view.rerender(<TrackSearch classId="c1" onAdded={() => {}} {...change} />);
+        vi.mocked(api.listLikesPage).mockResolvedValueOnce({
+          items: [liked('n', 'After')],
+          nextCursor: null,
+        });
+        view.rerender(<TrackSearch classId="c1" onAdded={() => {}} {...change} />);
 
-      // Without the refetch the rows were cleared and nothing replaced them.
-      await screen.findByRole('button', { name: addButton('After') });
-      expect(screen.queryByRole('button', { name: addButton('Before') })).toBeNull();
-      expect(vi.mocked(api.listLikesPage).mock.calls).toEqual([['soundcloud'], ['soundcloud']]);
-      expect(browseStatus().textContent).toBe('1 liked track on SoundCloud.');
-    });
+        // Without the refetch the rows were cleared and nothing replaced them.
+        await screen.findByRole('button', { name: addButton('After') });
+        expect(screen.queryByRole('button', { name: addButton('Before') })).toBeNull();
+        expect(vi.mocked(api.listLikesPage).mock.calls).toEqual([['soundcloud'], ['soundcloud']]);
+        expect(browseStatus().textContent).toBe('1 liked track on SoundCloud.');
+      },
+    );
 
     it('searches again after a plan-block change with the query typed', async () => {
       vi.mocked(api.searchProvider)
