@@ -18,6 +18,7 @@ import * as api from '../lib/api.js';
 import { rememberConnectionReturn } from '../lib/connection-return.js';
 import { isLiveActive } from '../lib/session-guard.js';
 import { settleAppRouteForTests } from '../lib/app-route.js';
+import { labelInNameMismatches } from '../lib/label-in-name.js';
 import type { ClassListPage } from '../lib/api.js';
 import { DEFAULT_SCAFFOLD_DURATION, scaffoldRecipeId } from '../lib/class-scaffold.js';
 import {
@@ -483,6 +484,27 @@ describe('Dashboard class library states', () => {
     expect(screen.queryByText('Open')).toBeNull();
   });
 
+  it('titles the Classes tab itself, and an open class by its own name (RF-142)', async () => {
+    const ride = makeClass('Morning ride');
+    vi.mocked(api.listClasses).mockResolvedValue(page([ride]));
+    vi.mocked(api.listClassTracks).mockResolvedValue([]);
+    renderDashboard();
+
+    await screen.findByRole('heading', { name: 'Your Classes' });
+    expect(document.title).toBe('Classes - Ritmo Studio');
+
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('Morning ride') }));
+    const header = await screen.findByRole('region', { name: 'Class builder' });
+    expect(document.title).toBe('Morning ride - Ritmo Studio');
+
+    fireEvent.click(within(header).getByRole('button', { name: 'Back to Classes' }));
+    await screen.findByRole('heading', { name: 'Your Classes' });
+    expect(document.title).toBe('Classes - Ritmo Studio');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Music' }));
+    expect(document.title).toBe('Music - Ritmo Studio');
+  });
+
   it('shows a distinct error state when the class list fails to load, and retries', async () => {
     vi.mocked(api.listClasses).mockRejectedValueOnce(new Error('network down'));
 
@@ -823,10 +845,12 @@ describe('Dashboard class library states', () => {
     await selectMusicService('Spotify');
 
     // No count claimed for the unknown one, and nothing anywhere reads "0 tracks".
-    expect(await screen.findByText('Playlist · Steven')).toBeTruthy();
+    expect(await screen.findByText('Steven')).toBeTruthy();
     expect(screen.queryByText(/0 tracks/)).toBeNull();
     // A known count still renders, and singular stays singular.
-    expect(screen.getByText('Playlist · Steven · 1 track')).toBeTruthy();
+    expect(screen.getByText('Steven · 1 track')).toBeTruthy();
+    // The row type is not repeated on every row (RF-142).
+    expect(screen.queryByText(/^Playlist ·/)).toBeNull();
   });
 
   it('shows connected Spotify liked tracks in Music and opens the likes browser', async () => {
@@ -858,7 +882,8 @@ describe('Dashboard class library states', () => {
     await selectMusicService('Spotify');
     fireEvent.click(screen.getByRole('button', { name: 'Songs' }));
     expect(await screen.findByText('Levels')).toBeTruthy();
-    expect(screen.getByText('Song · Avicii · 3:20')).toBeTruthy();
+    expect(screen.getByText('Avicii · 3:20')).toBeTruthy();
+    expect(screen.queryByText(/^Song ·/)).toBeNull();
 
     // Pick mode (RF-151): every row is a checkbox, and the old button is gone.
     expect(screen.queryByRole('button', { name: 'Create class from liked songs' })).toBeNull();
@@ -2627,7 +2652,7 @@ describe('Music tab library', () => {
     await selectMusicService('Spotify');
 
     const row = await screen.findByRole('button', { name: 'Open Warmup Ride' });
-    expect(screen.getByText('Playlist · Steven · 24 tracks')).toBeTruthy();
+    expect(screen.getByText('Steven · 24 tracks')).toBeTruthy();
     const cover = row.querySelector('img');
     expect(cover?.getAttribute('src')).toBe('https://i.scdn.co/image/pl-1.jpg');
     expect(cover?.className).toContain('max-h-11');
@@ -2636,7 +2661,7 @@ describe('Music tab library', () => {
     expect(screen.queryByRole('button', { name: /Build a class/i })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Songs' }));
-    expect(await screen.findByText('Song · Avicii · 3:20')).toBeTruthy();
+    expect(await screen.findByText('Avicii · 3:20')).toBeTruthy();
     const songArt = document.querySelector('[data-build-class-slot="song"] img');
     expect(songArt?.className).toContain('max-h-11');
     expect(songArt?.className).toContain('max-w-11');
@@ -4433,6 +4458,22 @@ describe('Dashboard track focus management', () => {
     ).toBe('false');
     expect(screen.queryByRole('region', { name: 'Timeline precision' })).toBeNull();
     expect(api.listSections).not.toHaveBeenCalled();
+  });
+
+  it('keeps every Classes and class-builder control name containing its visible text (RF-142)', async () => {
+    const ride = installClassWithTracks('Label ride', [
+      { classTrackId: 'ct-1', durationMs: 240000, title: 'First Light' },
+      { classTrackId: 'ct-2', durationMs: 200000, title: 'Second Wind' },
+    ]);
+    vi.mocked(api.listClasses).mockResolvedValue(page([ride]));
+    vi.mocked(api.listConnections).mockResolvedValue([]);
+    renderDashboard();
+
+    await screen.findAllByText('Label ride');
+    expect(labelInNameMismatches(document.body)).toEqual([]);
+    fireEvent.click(await screen.findByRole('button', { name: /^Label ride/ }));
+    await screen.findByRole('heading', { name: 'Playback order' });
+    expect(labelInNameMismatches(document.body)).toEqual([]);
   });
 
   it('explains free timeline timing without exposing sequential reorder controls', async () => {

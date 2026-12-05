@@ -5,6 +5,7 @@ import type { ClassListItem, ClassPlanBlock, RunPayload } from '@ritmofit/shared
 import { ClassesHome } from './ClassesHome.js';
 import * as api from '../lib/api.js';
 import type { LibraryTemplate } from '../lib/library-shell.js';
+import { labelInNameMismatches } from '../lib/label-in-name.js';
 
 vi.mock('../lib/api.js');
 
@@ -362,6 +363,43 @@ describe('ClassesHome library shell', () => {
     await waitFor(() => expect(api.getClassShelfPayload).toHaveBeenCalledTimes(3));
     expect(await screen.findAllByText('Needs cues')).toHaveLength(3);
     expect(api.listClassTracks).not.toHaveBeenCalled();
+  });
+
+  it('keeps every control name containing its visible text, in every state (RF-142, WCAG 2.5.3)', async () => {
+    vi.mocked(api.getClassShelfPayload).mockRejectedValue(new Error('offline'));
+    const classes = [1, 2, 3, 4, 5].map((index) => cls(index, { tags: ['morning'] }));
+    const view = renderHome(classes, { hasMore: true, knownTags: ['morning'] });
+    await screen.findAllByText('Unavailable');
+    const check = () => labelInNameMismatches(view.container.ownerDocument.body);
+    expect(check()).toEqual([]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    expect(screen.getByRole('button', { name: 'New class' })).toBeTruthy();
+    expect(check()).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    // The row menu, with its owner actions and the failed-detail retry, at once.
+    fireEvent.click(screen.getAllByRole('button', { name: /^More actions — / })[0]!);
+    expect(screen.getByRole('button', { name: /^Retry details — / })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Duplicate — / })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Delete — / })).toBeTruthy();
+    expect(check()).toEqual([]);
+
+    fireEvent.click(screen.getByRole('button', { name: /^Delete — / }));
+    expect(screen.getByRole('button', { name: 'Delete class' })).toBeTruthy();
+    expect(check()).toEqual([]);
+  });
+
+  it('keeps the empty and filtered-empty control names containing their visible text', () => {
+    const empty = renderHome([]);
+    expect(labelInNameMismatches(empty.container)).toEqual([]);
+    empty.unmount();
+    const filtered = renderHome([cls(1)]);
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search classes' }), {
+      target: { value: 'zzz' },
+    });
+    expect(screen.getByRole('button', { name: 'Show all classes' })).toBeTruthy();
+    expect(labelInNameMismatches(filtered.container)).toEqual([]);
   });
 
   it('keeps a failed detail distinct and retries without hiding the class', async () => {

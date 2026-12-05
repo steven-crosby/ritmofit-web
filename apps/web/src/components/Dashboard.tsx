@@ -612,8 +612,12 @@ export function Dashboard({
   }, []);
 
   useEffect(() => {
-    const title = destination === 'classes' ? selected?.title : destinationLabels[destination];
-    document.title = title == null ? 'Ritmo Studio' : `${title} - Ritmo Studio`;
+    // The Classes library names itself; an open class names the page after the class.
+    const title =
+      destination === 'classes'
+        ? (selected?.title ?? destinationLabels.classes)
+        : destinationLabels[destination];
+    document.title = `${title} - Ritmo Studio`;
   }, [destination, selected]);
 
   // Load (or reload) one class detail under a monotonic request generation. The
