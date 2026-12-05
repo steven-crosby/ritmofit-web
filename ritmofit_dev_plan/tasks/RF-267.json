@@ -39,6 +39,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/issues/865",
       "summary": "Pre-approved batch item 1: \"RF-249 (slice → child): acceptance line 26 only. The label-in-name checker matches visible text on word boundaries, adds a count assert, handles comment nodes without treating them as Elements, and documents how form fields are treated. (apps/web/src/lib/label-in-name.ts, label-in-name.test.ts)\"",
       "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/issues/865",
+      "summary": "On the Ritmo box at branch head d290d743 (code, tests and this record; the next push adds only this evidence entry and the board), the CI-equivalent gate passed: format, owner-gate (4 changed files against main, none owner-gated), owner-gate, rf-trace, release-status and task tests, tasks:check, typecheck, lint, design-system verify, theme-classes (self-test and check), unit tests (web 2074, api 983), API integration, web build with the SPA entry at 172.92 kB gzip of the 180 kB budget (no change in size; the checker is test-only), e2e (111 passed), openapi with no diff, contract-parity and audit. Not proven here: the full gate on the final head after this evidence push, which CI runs.",
+      "checkedOn": "2026-12-05"
     }
   ],
   "resolution": "The label-in-name checker now compares whole words, reports how many controls it compared (labelInNameReport) so tests can prove a clean result is not empty, skips comment nodes, and documents that form fields are not checked. Existing callers of labelInNameMismatches are unchanged. The other RF-249 lines stay on that record.",
