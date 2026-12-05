@@ -3,16 +3,55 @@
   "id": "RF-263",
   "title": "Music rows drop their type prefixes, the Classes tab sets its own title and Classes control names include their visible text (RF-142 slice)",
   "kind": "task",
-  "status": "backlog",
-  "priority": "untriaged",
-  "parent": null,
+  "status": "done",
+  "priority": "P2",
+  "parent": "RF-142",
   "dependsOn": [],
   "acceptance": [
-    "Replace with a concrete observable acceptance check before starting work."
+    "Music playlist rows no longer start with \"Playlist ·\" and song rows no longer start with \"Song ·\"; the owner or artist, track count and duration still show.",
+    "The Classes tab sets its own document title (\"Classes - Ritmo Studio\"); an open class still names the page after the class, and Music, Live and Account keep their own titles.",
+    "Every Classes control's accessible name includes its visible text, and a test fails if one stops doing so."
   ],
-  "nextAction": "Define scope and acceptance criteria; obtain any required owner approval.",
+  "nextAction": null,
   "blocker": null,
-  "evidence": [],
-  "resolution": null,
+  "evidence": [
+    {
+      "kind": "source",
+      "ref": "apps/web/src/lib/music-library.ts",
+      "summary": "Step 0 audit on main 31000726: playlistMetaLine returned \"Playlist · <owner> · N tracks\" and songMetaLine returned \"Song · <artist> · m:ss\". Both prefixes are removed; the count and duration suffixes are unchanged. SongPicks and the saved-playlist list are the only callers.",
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/Dashboard.tsx",
+      "summary": "Step 0 audit on main 31000726: the document title effect gave the Classes tab the bare \"Ritmo Studio\" whenever no class was open. It now falls back to \"Classes - Ritmo Studio\"; an open class and the other tabs are unchanged.",
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/ClassesHome.tsx",
+      "summary": "Step 0 audit on main 31000726: every explicit accessible name on the Classes home (More actions, Rehearsal view or Retry details, Duplicate and Delete, each followed by the class title) already starts with the control's visible text or has only an aria-hidden glyph; the template, filter, Create, Recents and Load more controls are named from their content. RF-259 (#851, 64d2e1cd) made this change, so it is recorded here and not rebuilt.",
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/lib/label-in-name.test.ts",
+      "summary": "New helper apps/web/src/lib/label-in-name.ts lists controls whose aria-label or aria-labelledby leaves out their visible text (jsdom cannot run axe's label-content-name-mismatch: it reported no violation for a button named \"Go\" that shows \"Delete\"). Its own tests cover a mismatch, a match, hidden glyphs, content-named controls and aria-labelledby.",
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/ClassesHome.test.tsx",
+      "summary": "New tests run the label-in-name check on the Classes home with the Create menu, a row menu (retry, duplicate, delete), the delete dialog, the empty state and the filtered-empty state open; the same check runs on the Classes home and an open class builder in Dashboard.test.tsx. A temporary rename of Duplicate's label to \"Copy\" made the Classes tests fail.",
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "New test fails without the title change (verified by reverting only Dashboard.tsx): the Classes home reads \"Classes - Ritmo Studio\", an open class reads its own title, Back to Classes returns to \"Classes - Ritmo Studio\", and Music reads \"Music - Ritmo Studio\". Existing row-text tests now expect rows without the prefixes and assert that no \"Playlist ·\" or \"Song ·\" text remains.",
+      "checkedOn": "2026-12-04"
+    }
+  ],
+  "resolution": "The Music row prefixes are gone, the Classes tab titles itself, and a label-in-name check now covers the Classes home and the class builder. The Classes controls already met Label in Name on main after RF-259 (#851), so no name changed. The playlist dialog's one-exit line and the optional preflight-focus line were left out of this slice as the pre-approved batch (issue #856) requires; both stay on RF-142.",
   "followUps": []
 }
