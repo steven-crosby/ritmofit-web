@@ -67,6 +67,15 @@
     transform: translateY(1px);
   }
 
+  /* Apple sign-in button (Login): `safe center` keeps the logo in view if the
+     title overflows, with `center` as a fallback for engines that don't
+     implement `safe` (RF-249, from #807). One class holds both declarations so
+     Tailwind source order cannot drop the fallback or override `safe`. */
+  .justify-safe-center {
+    justify-content: center;
+    justify-content: safe center;
+  }
+
   /* ── Live-scoped AAA role re-maps ──────────────────────────────────────
      Design system 07 targets AAA on Live: text ≥ 7:1, large display ≥ 4.5:1.
      On bg/live (ink-950) two standard roles miss it — text/tertiary at 6.79:1

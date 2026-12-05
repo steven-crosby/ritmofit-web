@@ -33,6 +33,10 @@ secondary/ghost controls lighten their neutral fill; destructive controls gain a
 Pressed: a subtle depress (`transform: translateY(1px)`). Disabled drops to 40% opacity and removes
 hover. Only one primary per surface. **Plasma is never a button fill.**
 
+Sign in with Apple (the product Login and `mockups/login.html`) is not one of the variants above: it
+is Apple's white button with a black title. In the light theme a 1px black outline gives the white
+fill an edge against a light page; the dark default has no outline.
+
 **Radius exceptions** (RF-237). Only these keep a radius of their own, each for the reason given;
 `apps/web/src/button-radius.test.ts` fails on any other web button that does not follow the rule.
 

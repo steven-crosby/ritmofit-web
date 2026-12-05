@@ -58,6 +58,14 @@ for (const width of [320, 390, 1440]) {
     await expect(page.locator('#class-shape')).toBeInViewport();
 
     await page.goto('/sign-in');
+    const formHeading = page.getByRole('heading', { level: 1 });
+    const brandHeading = page.getByRole('heading', { level: 2, name: 'The room starts here.' });
+    const [formSize, brandSize] = await Promise.all([
+      formHeading.evaluate((element) => parseFloat(getComputedStyle(element).fontSize)),
+      brandHeading.evaluate((element) => parseFloat(getComputedStyle(element).fontSize)),
+    ]);
+    expect(formSize).toBeGreaterThan(brandSize);
+    expect(formSize).toBeGreaterThanOrEqual(24);
     await expectPasswordReveal(page, 'Password');
     await page.screenshot({
       path: `.state/shots/${testInfo.project.name}-rf-256-sign-in-${width}.png`,

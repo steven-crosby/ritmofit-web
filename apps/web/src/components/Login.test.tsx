@@ -4,6 +4,25 @@ import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/re
 import { APPLE_SIGN_IN_FAILED, Login } from './Login.js';
 import * as api from '../lib/api.js';
 
+/** The Apple title's Tailwind class is the source of truth; tests evaluate it at known widths. */
+type AppleTitleSize = { rem: number; minPx: number; logoPx: number; divisor: number };
+
+function parseAppleTitleSize(className: string): AppleTitleSize {
+  const match =
+    /^text-\[length:min\((\d+)rem,max\((\d+)px,calc\(\(100cqi_-_(\d+)px\)_\/_([\d.]+)\)\)\)\]$/.exec(
+      className,
+    );
+  if (!match) {
+    throw new Error(`Apple title size class was not a floored min/max cqi length: ${className}`);
+  }
+  return {
+    rem: Number(match[1]),
+    minPx: Number(match[2]),
+    logoPx: Number(match[3]),
+    divisor: Number(match[4]),
+  };
+}
+
 const authMocks = vi.hoisted(() => ({
   requestPasswordReset: vi.fn(),
   signInEmail: vi.fn(),
@@ -44,6 +63,9 @@ describe('Login accessible labels', () => {
     expect(
       formHeading.compareDocumentPosition(brandHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+    // Token lock: the form heading uses the next size up and the brand heading is not the
+    // display-xl used on marketing. Computed sizes at 320, 390 and 1440 px are asserted in
+    // e2e/signed-out-accessibility.spec.ts (jsdom has no typography layout).
     expect(formHeading.className.split(/\s+/)).toContain('text-3xl');
     expect(brandHeading.className.split(/\s+/)).toContain('text-2xl');
     expect(brandHeading.className).not.toContain('text-display-xl');
@@ -171,7 +193,7 @@ describe('Login accessible labels', () => {
     expect(authMocks.signInSocial()).toBeUndefined();
   });
 
-  it('scales the Apple title to the button so it never clips, at rest and busy (RF-235)', async () => {
+  it('scales the Apple title to the button so it never clips, at rest and busy (RF-235, RF-249)', async () => {
     vi.mocked(api.getAuthCapabilities).mockResolvedValue({
       access: { mode: 'invite_only' },
       socialProviders: { apple: true },
@@ -185,17 +207,48 @@ describe('Login accessible labels', () => {
     // The button is the size container its title's `cqi` font size reads.
     expect(classes).toContain('[container-type:inline-size]');
     expect(classes).toContain('min-w-[140px]');
-    // If content ever overflows, the logo's left edge stays in view.
-    expect(classes).toContain('[justify-content:safe_center]');
-    const restSize = screen.getByText('Continue with Apple').className;
-    expect(restSize).toMatch(/^text-\[length:min\(1rem,calc\(\(100cqi_-_31px\)_\/_[\d.]+\)\)\]$/);
+    // If content ever overflows, the logo's left edge stays in view. The CSS
+    // class carries a `center` fallback (see the test below).
+    expect(classes).toContain('justify-safe-center');
+    expect(classes).not.toContain('[justify-content:safe_center]');
 
+    const restSize = screen.getByText('Continue with Apple').className;
     fireEvent.click(button);
     const busySize = (await screen.findByText('Opening Apple sign-in…')).className;
-    expect(busySize).toMatch(/^text-\[length:min\(1rem,calc\(\(100cqi_-_31px\)_\/_[\d.]+\)\)\]$/);
+
+    const rest = parseAppleTitleSize(restSize);
+    const busy = parseAppleTitleSize(busySize);
     // The longer busy title gets its own, larger divisor.
-    const divisor = (cls: string) => Number(/_\/_([\d.]+)\)/.exec(cls)?.[1]);
-    expect(divisor(busySize)).toBeGreaterThan(divisor(restSize));
+    expect(busy.divisor).toBeGreaterThan(rest.divisor);
+    expect(rest.minPx).toBe(11);
+    expect(busy.minPx).toBe(11);
+
+    // Evaluate the actual class formula at the button widths measured in #807.
+    // jsdom has no layout, so this is the layout lock: the title is 16px at
+    // normal widths, and never drops below the 11px caption floor, including
+    // below the supported 320px viewport (200 and 214px in that table).
+    const at = (parsed: AppleTitleSize, cqi: number, remPx = 16) =>
+      Math.min(parsed.rem * remPx, Math.max(parsed.minPx, (cqi - parsed.logoPx) / parsed.divisor));
+
+    expect(at(rest, 448)).toBe(16);
+    expect(at(busy, 448)).toBe(16);
+    expect(at(rest, 350)).toBe(16);
+    expect(at(rest, 240)).toBe(16);
+    expect(at(busy, 240)).toBeCloseTo(15.481, 3);
+    expect(at(rest, 200)).toBeCloseTo(14.696, 3);
+    expect(at(rest, 174)).toBeCloseTo(12.435, 3);
+    expect(at(busy, 174)).toBe(11);
+    expect(at(rest, 160)).toBeCloseTo(11.217, 3);
+    expect(at(busy, 160)).toBe(11);
+    expect(at(rest, 140)).toBe(11);
+    expect(at(busy, 140)).toBe(11);
+
+    for (let width = 100; width <= 500; width += 10) {
+      expect(at(rest, width)).toBeGreaterThanOrEqual(11);
+      expect(at(busy, width)).toBeGreaterThanOrEqual(11);
+      expect(at(rest, width)).toBeLessThanOrEqual(16);
+      expect(at(busy, width)).toBeLessThanOrEqual(16);
+    }
   });
 
   it('outlines the white Apple button only where the light theme is on (RF-235)', async () => {
