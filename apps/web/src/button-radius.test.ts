@@ -264,7 +264,7 @@ const ALLOWLIST: Record<string, string> = {};
 
 /** Rows whose lone cyan inline action sits below, not beside, a rule-following button. */
 const PAIR_ALLOWLIST: Record<string, string> = {
-  'Login.tsx:361': 'stacked form links below the submit button (flex-col, self-start), not a row',
+  'Login.tsx:365': 'stacked form links below the submit button (flex-col, self-start), not a row',
 };
 
 const label = (f: Found): string => f.text.replace(/\s+/g, ' ').trim();
