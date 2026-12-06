@@ -501,7 +501,7 @@ describe('songSearchScopeNote while paced (RF-264)', () => {
   };
   it('says the wait is paced while no request is in flight', () => {
     expect(songSearchScopeNote({ ...base, paced: true })).toBe(
-      'Paused a moment to stay within the service’s request limit, then resumes on its own… 600 loaded so far.',
+      'Waiting a moment for the service’s request limit, then the search continues… 600 loaded so far.',
     );
   });
   it('says Searching while a request is in flight, paced or not', () => {
