@@ -48,13 +48,19 @@
     {
       "kind": "document",
       "ref": "https://github.com/steven-crosby/ritmofit-web/issues/865",
-      "summary": "Pre-approved batch item 6: \"RF-249 (slice → child; after item 5, same Dashboard files): acceptance line 34 only. A Start class `startError` stays visible and retryable while Start class is in the sticky tray, and a failure still has a retry after the tray is gone. (`Dashboard.tsx`, `Dashboard.test.tsx`)\" Item 5 (RF-270, lines 27-32, 36, 38) merged first as #869.",
+      "summary": "Pre-approved batch item 6: \"RF-249 (slice \u2192 child; after item 5, same Dashboard files): acceptance line 34 only. A Start class `startError` stays visible and retryable while Start class is in the sticky tray, and a failure still has a retry after the tray is gone. (`Dashboard.tsx`, `Dashboard.test.tsx`)\" Item 5 (RF-270, lines 27-32, 36, 38) merged first as #869.",
       "checkedOn": "2026-12-05"
     },
     {
       "kind": "observation",
       "ref": "https://github.com/steven-crosby/ritmofit-web/issues/865",
       "summary": "On the Ritmo box at branch head 82ffa21e (code, tests and this record; the next push adds only this evidence entry and the board), on main f1430e7f, the CI-equivalent gate passed: format, owner-gate (6 changed files against origin/main, none owner-gated), owner-gate, rf-trace, release-status and task tests, tasks:check, typecheck, lint, design-system verify, theme-classes (self-test and check), unit tests (web 2102, api 983, music 30), API integration (351), web build with the SPA entry at 173.05 kB gzip of the 180 kB budget (main 172.97 kB), e2e (111 passed, 3 skipped, first run), openapi with no diff, contract-parity and audit. Not proven here: the full gate on the final head after this evidence push, which CI runs.",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/871",
+      "summary": "Pre-approved batch issue #865 item 6 (RF-272, child of RF-249). This PR ships the RF-249 slice of acceptance line 34 only. The sticky tray change also touches SourceList, as described in the PR. The other RF-249 lines stay on that record.",
       "checkedOn": "2026-12-05"
     }
   ],
