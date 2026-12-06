@@ -14,6 +14,7 @@ import {
   TrackSearch as AccountTrackSearch,
   browseAnnouncement,
   classifyLoadMoreFailure,
+  startsCatalogRead,
 } from './TrackSearch.js';
 import * as api from '../lib/api.js';
 import { providerTrackKeysFromRun } from '../lib/ordered-import.js';
@@ -3263,6 +3264,347 @@ describe('TrackSearch RF-249 slice', () => {
       );
       expect(await screen.findByText('Fresh Track')).toBeTruthy();
       expect(api.searchProvider).toHaveBeenCalledTimes(2);
+    });
+  });
+});
+
+describe('TrackSearch RF-249 races and focus (lines 37, 39, 40, 44)', () => {
+  const liked = (id: string, title: string): TrackSearchResult => ({
+    provider: 'soundcloud',
+    providerTrackId: id,
+    providerUri: null,
+    title,
+    artist: 'Liked Artist',
+    albumArtUrl: null,
+    durationMs: 180000,
+  });
+
+  beforeEach(() => {
+    vi.mocked(api.listConnections).mockResolvedValue([soundcloudConnection(null)]);
+  });
+
+  describe('line 44: the paste-a-link tab starts no read, so nothing is left searching', () => {
+    it.each<[Parameters<typeof startsCatalogRead>[0], boolean, boolean]>([
+      ['search', true, true],
+      ['search', false, true],
+      ['likes', true, true],
+      ['likes', false, false],
+      ['saved_playlists', true, false],
+      ['playlist', true, false],
+      ['playlist', false, false],
+    ])(
+      'startsCatalogRead(%s, canUseLikes %s) is %s',
+      (mode: Parameters<typeof startsCatalogRead>[0], canUseLikes: boolean, expected: boolean) => {
+        expect(startsCatalogRead(mode, canUseLikes)).toBe(expected);
+      },
+    );
+
+    it('fires no request on the paste-a-link tab through a class change', async () => {
+      const view = render(
+        <TrackSearch
+          classId="c1"
+          onAdded={() => {}}
+          requestedMode="playlist"
+          requestedModeKey={1}
+        />,
+      );
+      await screen.findByLabelText('Playlist URL');
+      view.rerender(
+        <TrackSearch
+          classId="c2"
+          onAdded={() => {}}
+          requestedMode="playlist"
+          requestedModeKey={1}
+        />,
+      );
+      await screen.findByLabelText('Playlist URL');
+      expect(api.searchProvider).not.toHaveBeenCalled();
+      expect(api.listLikesPage).not.toHaveBeenCalled();
+      expect(browseStatus().textContent).toBe('');
+    });
+
+    // The results region carries aria-busy while a catalog read is in flight, so it is the one
+    // place a flag left set with no request behind it shows (RF-249 line 44). Neither the paste-a-link
+    // tab's copy nor browseAnnouncement renders `searching`, so nothing else would.
+    const busyRegions = (container: HTMLElement) =>
+      container.querySelectorAll('[aria-busy="true"]').length;
+
+    it('marks the results region busy while a search or a likes read is in flight, and not after', async () => {
+      const slowSearch = deferred<TrackSearchResult[]>();
+      vi.mocked(api.searchProvider).mockReturnValueOnce(slowSearch.promise);
+      const view = render(<TrackSearch classId="c1" onAdded={() => {}} />);
+      expect(busyRegions(view.container)).toBe(0);
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'house' } });
+      await waitFor(() => expect(api.searchProvider).toHaveBeenCalledTimes(1));
+      expect(busyRegions(view.container)).toBe(1);
+      await act(async () => {
+        slowSearch.resolve([staleResult]);
+        await slowSearch.promise;
+      });
+      await screen.findByText('Stale Track');
+      expect(busyRegions(view.container)).toBe(0);
+
+      const slowLikes = deferred<api.LikesPage>();
+      vi.mocked(api.listLikesPage).mockReturnValueOnce(slowLikes.promise);
+      await screen.findByText('SoundCloud library is available.');
+      fireEvent.click(screen.getByRole('button', { name: 'My likes' }));
+      await waitFor(() => expect(api.listLikesPage).toHaveBeenCalledTimes(1));
+      expect(busyRegions(view.container)).toBe(1);
+      await act(async () => {
+        slowLikes.resolve({ items: [liked('a', 'First')], nextCursor: null });
+        await slowLikes.promise;
+      });
+      await screen.findByRole('button', { name: 'Add First by Liked Artist' });
+      expect(busyRegions(view.container)).toBe(0);
+    });
+
+    it('is never busy when the paste-a-link tab is requested', async () => {
+      const view = render(
+        <TrackSearch
+          classId="c1"
+          onAdded={() => {}}
+          requestedMode="playlist"
+          requestedModeKey={1}
+        />,
+      );
+      await screen.findByLabelText('Playlist URL');
+      expect(busyRegions(view.container)).toBe(0);
+    });
+
+    it('is never busy when the paste-a-link tab is opened over a typed search', async () => {
+      vi.mocked(api.searchProvider).mockResolvedValueOnce([staleResult]);
+      const view = render(<TrackSearch classId="c1" onAdded={() => {}} />);
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'house' } });
+      await waitFor(() => expect(api.searchProvider).toHaveBeenCalledTimes(1));
+      await screen.findByText('Stale Track');
+      fireEvent.click(screen.getByRole('button', { name: 'Import Playlist URL' }));
+      await screen.findByLabelText('Playlist URL');
+      expect(busyRegions(view.container)).toBe(0);
+    });
+
+    it('is never busy on the paste-a-link tab after a class change', async () => {
+      const view = render(
+        <TrackSearch
+          classId="c1"
+          onAdded={() => {}}
+          requestedMode="playlist"
+          requestedModeKey={1}
+        />,
+      );
+      await screen.findByLabelText('Playlist URL');
+      view.rerender(
+        <TrackSearch
+          classId="c2"
+          onAdded={() => {}}
+          requestedMode="playlist"
+          requestedModeKey={1}
+        />,
+      );
+      await screen.findByLabelText('Playlist URL');
+      expect(busyRegions(view.container)).toBe(0);
+    });
+
+    it('opens My likes cleanly from the paste-a-link tab after a class change', async () => {
+      const view = render(
+        <TrackSearch
+          classId="c1"
+          onAdded={() => {}}
+          requestedMode="playlist"
+          requestedModeKey={1}
+        />,
+      );
+      await screen.findByLabelText('Playlist URL');
+      view.rerender(
+        <TrackSearch
+          classId="c2"
+          onAdded={() => {}}
+          requestedMode="playlist"
+          requestedModeKey={1}
+        />,
+      );
+      vi.mocked(api.listLikesPage).mockResolvedValueOnce({
+        items: [liked('a', 'First')],
+        nextCursor: null,
+      });
+      await screen.findByText('SoundCloud library is available.');
+      fireEvent.click(screen.getByRole('button', { name: 'My likes' }));
+      await screen.findByRole('button', { name: 'Add First by Liked Artist' });
+      expect(browseStatus().textContent).toBe('1 liked track on SoundCloud.');
+    });
+
+    it('drops a search that was in flight when the paste-a-link tab opened', async () => {
+      const slow = deferred<TrackSearchResult[]>();
+      vi.mocked(api.searchProvider).mockReturnValueOnce(slow.promise);
+      render(<TrackSearch classId="c1" onAdded={() => {}} />);
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'house' } });
+      await waitFor(() => expect(api.searchProvider).toHaveBeenCalledTimes(1));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Import Playlist URL' }));
+      await screen.findByLabelText('Playlist URL');
+      await act(async () => {
+        slow.resolve([staleResult]);
+        await slow.promise;
+      });
+      expect(screen.queryByText('Stale Track')).toBeNull();
+      // Back on Search the same query reads again and the late page never shows first.
+      vi.mocked(api.searchProvider).mockResolvedValueOnce([
+        { ...staleResult, providerTrackId: 't2', title: 'Fresh Track' },
+      ]);
+      fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+      expect(await screen.findByText('Fresh Track')).toBeTruthy();
+      expect(screen.queryByText('Stale Track')).toBeNull();
+    });
+  });
+
+  describe('line 39: a first page still in flight cannot land after a class change', () => {
+    it('drops a late search page and shows the new class its own read', async () => {
+      const slow = deferred<TrackSearchResult[]>();
+      vi.mocked(api.searchProvider)
+        .mockReturnValueOnce(slow.promise)
+        .mockResolvedValueOnce([{ ...staleResult, providerTrackId: 't2', title: 'Fresh Track' }]);
+      const view = render(<TrackSearch classId="c1" onAdded={() => {}} />);
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'house' } });
+      await waitFor(() => expect(api.searchProvider).toHaveBeenCalledTimes(1));
+
+      view.rerender(<TrackSearch classId="c2" onAdded={() => {}} />);
+      await act(async () => {
+        slow.resolve([staleResult]);
+        await slow.promise;
+      });
+      expect(screen.queryByText('Stale Track')).toBeNull();
+      expect(await screen.findByText('Fresh Track')).toBeTruthy();
+      expect(screen.queryByText('Stale Track')).toBeNull();
+    });
+
+    it('drops a late first likes page after a class change', async () => {
+      const slow = deferred<api.LikesPage>();
+      vi.mocked(api.listLikesPage)
+        .mockReturnValueOnce(slow.promise)
+        .mockResolvedValueOnce({
+          items: [liked('n', 'After')],
+          nextCursor: null,
+        });
+      const view = render(<TrackSearch classId="c1" onAdded={() => {}} />);
+      await screen.findByText('SoundCloud library is available.');
+      fireEvent.click(screen.getByRole('button', { name: 'My likes' }));
+      await waitFor(() => expect(api.listLikesPage).toHaveBeenCalledTimes(1));
+
+      view.rerender(<TrackSearch classId="c2" onAdded={() => {}} />);
+      await act(async () => {
+        slow.resolve({ items: [liked('b', 'Before')], nextCursor: 'cursor-2' });
+        await slow.promise;
+      });
+      expect(screen.queryByRole('button', { name: 'Add Before by Liked Artist' })).toBeNull();
+      await screen.findByRole('button', { name: 'Add After by Liked Artist' });
+      expect(screen.queryByRole('button', { name: 'Add Before by Liked Artist' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Load more songs' })).toBeNull();
+    });
+  });
+
+  describe('line 37: a search failure code travels with its own error', () => {
+    const quota = () => new api.ApiError(QUOTA_MESSAGE, 'PROVIDER_QUOTA_EXCEEDED', 429);
+
+    it('ends the spent-quota state when the class changes and the search succeeds', async () => {
+      vi.mocked(api.searchProvider)
+        .mockRejectedValueOnce(quota())
+        .mockResolvedValueOnce([staleResult]);
+      const view = render(<TrackSearch classId="c1" onAdded={() => {}} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Spotify' }));
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'house' } });
+      const spent = await screen.findByRole('alert');
+      expect(spent.className).toContain('text-state-caution');
+      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+
+      view.rerender(<TrackSearch classId="c2" onAdded={() => {}} />);
+      expect(await screen.findByText('Stale Track')).toBeTruthy();
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('shows a generic failure after a spent quota as a retryable danger alert', async () => {
+      vi.mocked(api.searchProvider)
+        .mockRejectedValueOnce(quota())
+        .mockRejectedValueOnce(new Error('Failed to fetch'));
+      const view = render(<TrackSearch classId="c1" onAdded={() => {}} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Spotify' }));
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'house' } });
+      await waitFor(() =>
+        expect(screen.getByRole('alert').className).toContain('text-state-caution'),
+      );
+
+      view.rerender(<TrackSearch classId="c2" onAdded={() => {}} />);
+      await waitFor(() => expect(api.searchProvider).toHaveBeenCalledTimes(2));
+      await waitFor(() =>
+        expect(screen.getByRole('alert').textContent).toBe(
+          'Couldn’t search Spotify right now. Try again.',
+        ),
+      );
+      expect(screen.getByRole('alert').className).toContain('text-state-danger');
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    });
+  });
+
+  describe('line 40: focus lost to the root element is lost focus too', () => {
+    afterEach(() => {
+      // Remove the instance override so document.activeElement reads normally again.
+      delete (document as unknown as { activeElement?: unknown }).activeElement;
+    });
+
+    it('moves focus to My likes when focus fell to documentElement after the last page', async () => {
+      vi.mocked(api.listLikesPage).mockResolvedValueOnce({
+        items: [liked('a', 'Kept')],
+        nextCursor: 'cursor-2',
+      });
+      render(<TrackSearch classId="c1" onAdded={() => {}} />);
+      await screen.findByText('SoundCloud library is available.');
+      fireEvent.click(screen.getByRole('button', { name: 'My likes' }));
+      const more = await screen.findByRole('button', { name: 'Load more songs' });
+      more.focus();
+      expect(document.activeElement).toBe(more);
+
+      const lastPage = deferred<api.LikesPage>();
+      vi.mocked(api.listLikesPage).mockReturnValueOnce(lastPage.promise);
+      const toggle = screen.getByRole('button', { name: 'My likes' });
+      const focus = vi.spyOn(toggle, 'focus');
+      fireEvent.click(more);
+      // The tap began on the footer. Now the page settles with the root as the focus owner,
+      // as a browser can report once the focused control is removed.
+      Object.defineProperty(document, 'activeElement', {
+        configurable: true,
+        get: () => document.documentElement,
+      });
+      await act(async () => {
+        lastPage.resolve({ items: [liked('b', 'Last')], nextCursor: null });
+        await lastPage.promise;
+      });
+      await screen.findByRole('button', { name: 'Add Last by Liked Artist' });
+      await waitFor(() => expect(focus).toHaveBeenCalled());
+    });
+
+    it('leaves focus alone when it sits on a real control', async () => {
+      vi.mocked(api.listLikesPage).mockResolvedValueOnce({
+        items: [liked('a', 'Kept')],
+        nextCursor: 'cursor-2',
+      });
+      render(<TrackSearch classId="c1" onAdded={() => {}} />);
+      await screen.findByText('SoundCloud library is available.');
+      fireEvent.click(screen.getByRole('button', { name: 'My likes' }));
+      const more = await screen.findByRole('button', { name: 'Load more songs' });
+      more.focus();
+
+      const lastPage = deferred<api.LikesPage>();
+      vi.mocked(api.listLikesPage).mockReturnValueOnce(lastPage.promise);
+      const toggle = screen.getByRole('button', { name: 'My likes' });
+      const focus = vi.spyOn(toggle, 'focus');
+      fireEvent.click(more);
+      const elsewhere = screen.getByRole('button', { name: 'Search' });
+      elsewhere.focus();
+      await act(async () => {
+        lastPage.resolve({ items: [liked('b', 'Last')], nextCursor: null });
+        await lastPage.promise;
+      });
+      await screen.findByRole('button', { name: 'Add Last by Liked Artist' });
+      expect(document.activeElement).toBe(elsewhere);
+      expect(focus).not.toHaveBeenCalled();
     });
   });
 });

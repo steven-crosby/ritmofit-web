@@ -80,6 +80,17 @@ const EMPTY_PROVIDER_TRACK_KEYS: ReadonlySet<string> = new Set();
 const urlImportAttempts = new Map<string, Promise<boolean>>();
 
 /**
+ * Whether the fetch effect can start a catalog read in this mode: a search, or My likes
+ * on a provider that has them. It says nothing about the query: an empty search returns
+ * earlier in the effect and reads nothing. The paste-a-link tab and a mode the provider
+ * cannot serve read nothing from that effect, so it must not mark them as searching
+ * (RF-249). The saved playlists tab is handled before this check and is not asked here.
+ */
+export function startsCatalogRead(mode: Mode, canUseLikes: boolean): boolean {
+  return mode === 'search' || (mode === 'likes' && canUseLikes);
+}
+
+/**
  * A concise, screen-reader-only summary of the current browse outcome — mirrored
  * from the visible micro-labels plus the result *count* that sighted users read
  * straight off the list. Rendered in an always-mounted `role="status"` region so
@@ -250,13 +261,14 @@ export function TrackSearch({
   /**
    * The API code of a catalog search that failed with a sentence of its own, a spent
    * quota or the Spotify allowlist (RF-219, RF-249). `error` is shared with adds and
-   * imports, so every other write to it clears this code (`setError`); only the search
-   * effect sets it, right after its own error.
+   * imports, so every write to it replaces this code (`setError`): a caller that has
+   * none clears it, and only the search effect passes one, in the same call as its own
+   * error, so nothing can sit between the two writes (RF-249).
    */
   const [searchFailureCode, setSearchFailureCode] = useState<string | undefined>();
-  const setError = (message: string | null) => {
+  const setError = (message: string | null, failureCode?: string) => {
     setErrorText(message);
-    setSearchFailureCode(undefined);
+    setSearchFailureCode(failureCode);
   };
   const searchQuotaSpent =
     mode === 'search' && error !== null && searchFailureCode === PROVIDER_QUOTA_CODE;
@@ -360,6 +372,9 @@ export function TrackSearch({
     setSearching(false);
     setBulkImportAttempted(false);
     setError(null);
+    // A first page still in flight belonged to the rows just cleared, so it must not
+    // pass its `id === reqId.current` guard and land in the new class's list (RF-249).
+    reqId.current++;
     // The likes paging belonged to the rows just cleared (RF-149).
     likesPageGeneration.current++;
     loadingMoreLikesRef.current = false;
@@ -468,8 +483,6 @@ export function TrackSearch({
       setLibraryErrorCode(undefined);
       return;
     }
-    // Don't fire modes the provider cannot serve; reset effect switches to search.
-    if (mode === 'likes' && !canUseLikes) return;
     if (mode === 'saved_playlists') {
       // Saved playlists load in their own effect below, but opening them still ends
       // the read in flight: a late likes or search page would otherwise pass the
@@ -478,6 +491,16 @@ export function TrackSearch({
       // (RF-241). That read's `finally` no longer clears `searching`, so do it here.
       reqId.current++;
       setSearching(false);
+      return;
+    }
+    if (!startsCatalogRead(mode, canUseLikes)) {
+      // Nothing to read: the paste-a-link tab imports from its own button, and a mode the
+      // provider cannot serve is switched to search by the reset effect. Mark nothing as
+      // searching, since no request would ever clear the flag, and still end any read in
+      // flight from before, so a late response cannot land here (RF-249).
+      reqId.current++;
+      setSearching(false);
+      setError(null);
       return;
     }
     const id = ++reqId.current;
@@ -520,9 +543,8 @@ export function TrackSearch({
                 ? `Couldn’t load your ${providerLabel(provider)} likes.`
                 : `Couldn’t search ${providerLabel(provider)} right now. Try again.`;
           setResults(null);
-          setError(sentence);
+          setError(sentence, mode === 'search' && explained ? apiCode : undefined);
           setLibraryErrorCode(code);
-          setSearchFailureCode(mode === 'search' && explained ? apiCode : undefined);
           if (reauth) {
             setLibraryReauthProvider(provider);
           }
@@ -601,7 +623,8 @@ export function TrackSearch({
     if (!refocusLikes.current || loadingMoreLikes) return;
     refocusLikes.current = false;
     const active = document.activeElement;
-    if (active && active !== document.body) return;
+    // A removed control drops focus to the body, or in some browsers to the root element.
+    if (active && active !== document.body && active !== document.documentElement) return;
     const footer = likesFooterRef.current;
     (
       footer?.querySelector<HTMLElement>('button:not(:disabled)') ??
@@ -1526,132 +1549,136 @@ export function TrackSearch({
       </p>
 
       {/* States. Idle (search, no query) invites; the rest reflect the fetch. */}
-      {mode === 'playlist' ? (
-        <p className="font-ui text-xs text-text-tertiary">
-          Paste a public playlist link. Playlists longer than 15 songs let you choose which ones
-          become blocks.
-        </p>
-      ) : mode === 'saved_playlists' && !selectedPlaylist ? (
-        // Playlist index: loading · load-failed (retryable) · list · truly-empty.
-        // `savedPlaylists === null` without an error is the pre-fetch tick, not a
-        // failure — treat it as loading so a failed load never flashes prematurely.
-        loadingSavedPlaylists || (savedPlaylists === null && !error) ? (
+      {/* The results region is busy while a catalog read is in flight (RF-249): the flag
+          is only ever set for search and My likes, so the paste-a-link tab is never busy. */}
+      <div className="contents" aria-busy={searching}>
+        {mode === 'playlist' ? (
           <p className="font-ui text-xs text-text-tertiary">
-            Loading your {providerLabel(provider)} playlists…
+            Paste a public playlist link. Playlists longer than 15 songs let you choose which ones
+            become blocks.
           </p>
-        ) : error && playlistIndexFailure && playlistIndexFailure !== 'generic' ? (
-          <PlaylistCautionAlert
-            title={
-              playlistIndexFailure === 'reauth' &&
-              libraryErrorCode !== 'NOT_CONNECTED' &&
-              !/^connect your /i.test(error)
-                ? 'Session expired'
-                : undefined
-            }
-            message={error}
-          />
-        ) : savedPlaylists === null ? (
-          <p role="alert" className="flex flex-col gap-1 font-ui text-sm text-state-danger">
-            <span>{error ?? `Couldn’t load your ${providerLabel(provider)} playlists.`}</span>
-            <button
-              type="button"
-              onClick={() => setReloadKey((k) => k + 1)}
-              className="min-h-11 self-start rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-xs font-semibold text-text-secondary hover:text-text-primary"
-            >
-              Try again
-            </button>
-          </p>
-        ) : savedPlaylists.length > 0 ? (
-          <ul className="flex flex-col gap-1.5">
-            {savedPlaylists.map((playlist) => (
-              <li
-                key={`${playlist.provider}:${playlist.playlistId}`}
-                className="flex items-center gap-3 rounded-card bg-bg-base px-2 py-1.5"
+        ) : mode === 'saved_playlists' && !selectedPlaylist ? (
+          // Playlist index: loading · load-failed (retryable) · list · truly-empty.
+          // `savedPlaylists === null` without an error is the pre-fetch tick, not a
+          // failure — treat it as loading so a failed load never flashes prematurely.
+          loadingSavedPlaylists || (savedPlaylists === null && !error) ? (
+            <p className="font-ui text-xs text-text-tertiary">
+              Loading your {providerLabel(provider)} playlists…
+            </p>
+          ) : error && playlistIndexFailure && playlistIndexFailure !== 'generic' ? (
+            <PlaylistCautionAlert
+              title={
+                playlistIndexFailure === 'reauth' &&
+                libraryErrorCode !== 'NOT_CONNECTED' &&
+                !/^connect your /i.test(error)
+                  ? 'Session expired'
+                  : undefined
+              }
+              message={error}
+            />
+          ) : savedPlaylists === null ? (
+            <p role="alert" className="flex flex-col gap-1 font-ui text-sm text-state-danger">
+              <span>{error ?? `Couldn’t load your ${providerLabel(provider)} playlists.`}</span>
+              <button
+                type="button"
+                onClick={() => setReloadKey((k) => k + 1)}
+                className="min-h-11 self-start rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-xs font-semibold text-text-secondary hover:text-text-primary"
               >
-                {playlist.coverImageUrl ? (
-                  <img
-                    src={playlist.coverImageUrl}
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
-                    className="h-11 w-11 shrink-0 rounded-card object-cover"
-                  />
-                ) : (
-                  <span
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-card bg-bg-raised text-text-tertiary"
-                    aria-hidden
-                  >
-                    ▤
-                  </span>
-                )}
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-ui text-sm font-semibold text-text-primary">
-                    {playlist.name}
-                  </p>
-                  <p className="truncate font-ui text-xs text-text-secondary">
-                    {playlist.ownerName ?? providerLabel(provider)} · {playlist.trackCount} tracks
-                  </p>
-                  {providerPlaylistHref(playlist.provider, playlist.providerUri) && (
-                    <a
-                      href={providerPlaylistHref(playlist.provider, playlist.providerUri)!}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="mt-0.5 inline-flex rounded-control font-ui text-[11px] font-semibold text-interactive hover:text-interactive-hover rf-focus-ring"
-                      aria-label={`Open ${playlist.name} on ${providerLabel(playlist.provider)}`}
-                    >
-                      Source: {providerLabel(playlist.provider)} ↗
-                    </a>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void openSavedPlaylist(playlist)}
-                  className="min-h-11 shrink-0 rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-xs font-semibold text-text-secondary hover:text-text-primary"
+                Try again
+              </button>
+            </p>
+          ) : savedPlaylists.length > 0 ? (
+            <ul className="flex flex-col gap-1.5">
+              {savedPlaylists.map((playlist) => (
+                <li
+                  key={`${playlist.provider}:${playlist.playlistId}`}
+                  className="flex items-center gap-3 rounded-card bg-bg-base px-2 py-1.5"
                 >
-                  Open
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : (
+                  {playlist.coverImageUrl ? (
+                    <img
+                      src={playlist.coverImageUrl}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      className="h-11 w-11 shrink-0 rounded-card object-cover"
+                    />
+                  ) : (
+                    <span
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-card bg-bg-raised text-text-tertiary"
+                      aria-hidden
+                    >
+                      ▤
+                    </span>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-ui text-sm font-semibold text-text-primary">
+                      {playlist.name}
+                    </p>
+                    <p className="truncate font-ui text-xs text-text-secondary">
+                      {playlist.ownerName ?? providerLabel(provider)} · {playlist.trackCount} tracks
+                    </p>
+                    {providerPlaylistHref(playlist.provider, playlist.providerUri) && (
+                      <a
+                        href={providerPlaylistHref(playlist.provider, playlist.providerUri)!}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-0.5 inline-flex rounded-control font-ui text-[11px] font-semibold text-interactive hover:text-interactive-hover rf-focus-ring"
+                        aria-label={`Open ${playlist.name} on ${providerLabel(playlist.provider)}`}
+                      >
+                        Source: {providerLabel(playlist.provider)} ↗
+                      </a>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void openSavedPlaylist(playlist)}
+                    className="min-h-11 shrink-0 rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-xs font-semibold text-text-secondary hover:text-text-primary"
+                  >
+                    Open
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="font-ui text-xs text-text-tertiary">
+              No saved playlists found on {providerLabel(provider)}.
+            </p>
+          )
+        ) : mode === 'saved_playlists' && selectedPlaylist ? (
+          // Opened playlist: loading · error (forbidden/reauth/generic) · empty · tracks.
+          searching && results === null ? (
+            <p className="font-ui text-xs text-text-tertiary">
+              Loading tracks from {selectedPlaylist.name}…
+            </p>
+          ) : error ? (
+            renderDrillInError(selectedPlaylist, error)
+          ) : results && results.length === 0 ? (
+            <p className="font-ui text-xs text-text-tertiary">This playlist has no tracks.</p>
+          ) : results ? (
+            renderTrackList(results)
+          ) : null
+        ) : mode === 'search' && query.trim() === '' ? (
           <p className="font-ui text-xs text-text-tertiary">
-            No saved playlists found on {providerLabel(provider)}.
+            Find a track to add — building the playlist is building the class.
           </p>
-        )
-      ) : mode === 'saved_playlists' && selectedPlaylist ? (
-        // Opened playlist: loading · error (forbidden/reauth/generic) · empty · tracks.
-        searching && results === null ? (
+        ) : searching && results === null ? (
           <p className="font-ui text-xs text-text-tertiary">
-            Loading tracks from {selectedPlaylist.name}…
+            {mode === 'likes'
+              ? `Loading your ${providerLabel(provider)} likes…`
+              : `Searching ${providerLabel(provider)}…`}
           </p>
-        ) : error ? (
-          renderDrillInError(selectedPlaylist, error)
         ) : results && results.length === 0 ? (
-          <p className="font-ui text-xs text-text-tertiary">This playlist has no tracks.</p>
-        ) : results ? (
-          renderTrackList(results)
-        ) : null
-      ) : mode === 'search' && query.trim() === '' ? (
-        <p className="font-ui text-xs text-text-tertiary">
-          Find a track to add — building the playlist is building the class.
-        </p>
-      ) : searching && results === null ? (
-        <p className="font-ui text-xs text-text-tertiary">
-          {mode === 'likes'
-            ? `Loading your ${providerLabel(provider)} likes…`
-            : `Searching ${providerLabel(provider)}…`}
-        </p>
-      ) : results && results.length === 0 ? (
-        <p className="font-ui text-xs text-text-tertiary">
-          {mode === 'likes'
-            ? likesNext != null
-              ? `No liked tracks loaded so far from ${providerLabel(provider)}.`
-              : `No liked tracks on ${providerLabel(provider)}.`
-            : `No results for "${query.trim()}" on ${providerLabel(provider)}.`}
-        </p>
-      ) : (
-        results && renderTrackList(results)
-      )}
+          <p className="font-ui text-xs text-text-tertiary">
+            {mode === 'likes'
+              ? likesNext != null
+                ? `No liked tracks loaded so far from ${providerLabel(provider)}.`
+                : `No liked tracks on ${providerLabel(provider)}.`
+              : `No results for "${query.trim()}" on ${providerLabel(provider)}.`}
+          </p>
+        ) : (
+          results && renderTrackList(results)
+        )}
+      </div>
       {/* Liked songs past the first page (RF-149). Same copy and control as the
           Music workspace's Songs list (RF-132), which also offers Load more under
           an empty first page that has a next cursor (RF-242). */}
