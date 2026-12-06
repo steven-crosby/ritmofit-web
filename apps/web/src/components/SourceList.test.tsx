@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { TrackSearchResult } from '@ritmofit/shared';
 import { SourceList, sourceCandidateKey } from './SourceList.js';
 
@@ -101,6 +101,33 @@ describe('SourceList shared consumer grammar', () => {
     expect(onToggle).toHaveBeenCalledTimes(2);
     expect(screen.getByRole('status').textContent).toContain('1 selected');
     expect(screen.getByRole('status').textContent).toContain('4:03 total');
+  });
+
+  it('shows the tray error as an alert inside the tray, and nothing without one (RF-249 line 34)', () => {
+    const action = (error?: string | null) =>
+      ({
+        kind: 'selection',
+        selectedKeys: new Set([sourceCandidateKey(track)]),
+        selectedTracks: [track],
+        onToggle: vi.fn(),
+        tray: {
+          title: 'Climb set',
+          template: 'cycle',
+          templateControl: <span>Cycle</span>,
+          primaryLabel: 'Start class',
+          primaryBusyLabel: 'Starting…',
+          primaryBusy: false,
+          onPrimary: vi.fn(),
+          error,
+        },
+      }) as const;
+    const { rerender } = render(<SourceList tracks={[track]} action={action(null)} />);
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    rerender(<SourceList tracks={[track]} action={action('Could not create the class.')} />);
+    const tray = screen.getByRole('complementary', { name: 'Music selection' });
+    expect(within(tray).getByRole('alert').textContent).toBe('Could not create the class.');
+    expect(within(tray).getByRole('button', { name: 'Start class' })).toBeTruthy();
   });
 
   it('keeps a 20px checkbox in a 44px hit area and a neutral selected row', () => {

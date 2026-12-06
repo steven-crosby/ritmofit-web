@@ -340,7 +340,7 @@ export function songSearchScopeNote(
   if (input.loading) return `Searching your liked songs… ${count} loaded so far.`;
   if (!input.failed && !songSearchAutoLoadSpent(input)) {
     return input.paced
-      ? `Paused a moment to stay within the service’s request limit, then resumes on its own… ${count} loaded so far.`
+      ? `Waiting a moment for the service’s request limit, then the search continues… ${count} loaded so far.`
       : `Searching your liked songs… ${count} loaded so far.`;
   }
   return `Searched your first ${count} liked songs.`;

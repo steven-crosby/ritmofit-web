@@ -2793,6 +2793,9 @@ function MusicWorkspace({
   // the state copy only re-renders the note.
   const songAutoLoadRef = useRef({ key: '', bound: SONG_SEARCH_AUTOLOAD_BOUND, requests: 0 });
   const [songAutoLoad, setSongAutoLoad] = useState(songAutoLoadRef.current);
+  // RF-270: set by the autoload effect, which knows the delay it chose, so the note never
+  // reads the send-time ref or the clock while rendering.
+  const [songAutoLoadPaced, setSongAutoLoadPaced] = useState(false);
   const [librarySearch, setLibrarySearch] = useState<{
     provider: Provider;
     /** RF-152: the connection and account the result came from (`likesConnectionKey`). */
@@ -2805,6 +2808,9 @@ function MusicWorkspace({
   // RF-264: bumped by "Search again" so a failed Apple library search re-sends without
   // the query changing (a whitespace-only edit still sends nothing).
   const [librarySearchRetry, setLibrarySearchRetry] = useState(0);
+  // RF-270: the retry count the library search last acted on. A new count means "Search
+  // again" was tapped, which sends at once; only typing waits out the 300 ms debounce.
+  const librarySearchRetrySeen = useRef(0);
   const librarySearchInput = useRef<HTMLInputElement>(null);
   const typeTouched = useRef(false);
   // Until connections first load, the provider is provisional; a chip tap settles it too.
@@ -2819,7 +2825,8 @@ function MusicWorkspace({
   /**
    * Why Start class failed (RF-249). Its own line, not the search error line: a search
    * Try again beside it would repeat the search, clear the results and drop the tray
-   * the failed start came from. The tray's Start class is the retry.
+   * the failed start came from. The tray shows it beside Start class, the retry; with
+   * the tray gone it keeps a Start class again button (line 34).
    */
   const [startError, setStartError] = useState<string | null>(null);
   const [selectedTracks, setSelectedTracks] = useState<TrackSearchResult[]>([]);
@@ -2928,18 +2935,25 @@ function MusicWorkspace({
   const libraryQueryTrimmed = libraryQuery.trim();
   useEffect(() => {
     const trimmed = libraryQueryTrimmed;
+    const retried = librarySearchRetry !== librarySearchRetrySeen.current;
     if (libraryKind !== 'songs' || songSearchMode(selectedProvider) !== 'server' || !trimmed) {
+      librarySearchRetrySeen.current = librarySearchRetry;
       librarySearchId.current += 1;
       // RF-152: a cleared search forgets its result, so retyping the same query waits
       // for a fresh answer instead of briefly showing the old result or failure.
       if (!trimmed) setLibrarySearch(null);
       return;
     }
-    if (searchConnectionState !== 'connected') return;
+    if (searchConnectionState !== 'connected') {
+      librarySearchRetrySeen.current = librarySearchRetry;
+      return;
+    }
     const id = ++librarySearchId.current;
     const provider = selectedProvider;
     const connectionKey = searchConnectionKey;
+    const delayMs = retried ? 0 : 300;
     const timeout = window.setTimeout(() => {
+      librarySearchRetrySeen.current = librarySearchRetry;
       void listLikesPage(provider, { q: trimmed })
         .then((page) => {
           if (id !== librarySearchId.current) return;
@@ -2961,7 +2975,7 @@ function MusicWorkspace({
             failed: true,
           });
         });
-    }, 300);
+    }, delayMs);
     return () => window.clearTimeout(timeout);
   }, [
     selectedProvider,
@@ -2993,7 +3007,10 @@ function MusicWorkspace({
       // the note of a new search at "Searched your first N" while its autoload waits.
       setSongAutoLoad(songAutoLoadRef.current);
     }
-    if (libraryKind !== 'songs' || songSearchMode(selectedProvider) !== 'loaded') return;
+    if (libraryKind !== 'songs' || songSearchMode(selectedProvider) !== 'loaded') {
+      setSongAutoLoadPaced(false);
+      return;
+    }
     const budget = songAutoLoadRef.current;
     if (
       !shouldAutoLoadForSearch({
@@ -3007,11 +3024,15 @@ function MusicWorkspace({
         requests: budget.requests,
       })
     ) {
+      setSongAutoLoadPaced(false);
       return;
     }
     const provider = selectedProvider;
-    const delay = songSearchAutoLoadDelay(songAutoLoadSentAt.current, songSearchAutoLoadClock());
+    const now = songSearchAutoLoadClock();
+    setSongAutoLoadPaced(songSearchAutoLoadPaced(songAutoLoadSentAt.current, now));
+    const delay = songSearchAutoLoadDelay(songAutoLoadSentAt.current, now);
     const timeout = window.setTimeout(() => {
+      setSongAutoLoadPaced(false);
       const current = songAutoLoadRef.current;
       const loadedCount = autoLoadLikedTracks?.length ?? 0;
       if (current.key !== provider || songSearchAutoLoadSpent({ ...current, loadedCount })) return;
@@ -3231,7 +3252,7 @@ function MusicWorkspace({
           hasMore: likesHasMore,
           loading: loadingMoreLikes || Boolean(likesLoading[selectedProvider]),
           failed: Boolean(loadMoreLikesError),
-          paced: songSearchAutoLoadPaced(songAutoLoadSentAt.current, songSearchAutoLoadClock()),
+          paced: songAutoLoadPaced,
         });
   const chooseProvider = (provider: Provider) => {
     returnProvider.current = null;
@@ -3602,10 +3623,25 @@ function MusicWorkspace({
             </div>
           )}
 
-          {startError && (
-            <p role="alert" className="mt-3 font-ui text-sm text-state-danger">
-              {startError}
-            </p>
+          {/* With the tray up the failure shows inside it, next to Start class, the retry.
+              With no results the tray is gone, so the line carries its own retry
+              (RF-249 line 34). */}
+          {startError && !(results && results.length > 0) && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <p role="alert" className="font-ui text-sm text-state-danger">
+                {startError}
+              </p>
+              {selectedTracks.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void startClass()}
+                  disabled={creating}
+                  className="min-h-11 rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring disabled:opacity-50"
+                >
+                  Start class again
+                </button>
+              )}
+            </div>
           )}
 
           {searching && results === null && query.trim() !== '' ? (
@@ -3665,6 +3701,7 @@ function MusicWorkspace({
                     primaryBusyLabel: 'Starting…',
                     primaryBusy: creating,
                     onPrimary: () => void startClass(),
+                    error: startError,
                   },
                 }}
               />
@@ -3791,9 +3828,8 @@ function PlaylistShelf({
   }
   return (
     <ul aria-label={`${label} playlists`} className="flex flex-col gap-1">
-      {rows.map((playlist, index) => {
+      {rows.map((playlist) => {
         const meta = playlistMetaLine(playlist.ownerName, playlist.trackCount, label);
-        const metaId = `playlist-meta-${index}`;
         return (
           <li
             key={playlist.playlistId}
@@ -3801,10 +3837,11 @@ function PlaylistShelf({
             className="flex items-center"
           >
             {/* Build a class (pull request C) mounts as the next sibling of this row. */}
+            {/* RF-270: the name carries the whole visible text (title, then the owner and
+                track count) after the verb, so a voice-control user can say what they see. */}
             <button
               type="button"
-              aria-label={`Open ${playlist.name}`}
-              aria-describedby={metaId}
+              aria-label={`Open ${playlist.name}, ${meta}`}
               onClick={() => onOpen(playlist.playlistId)}
               className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-control px-1 text-left rf-focus-ring"
             >
@@ -3828,9 +3865,7 @@ function PlaylistShelf({
                 <span className="block truncate font-ui text-sm font-semibold text-text-primary">
                   {playlist.name}
                 </span>
-                <span id={metaId} className="block truncate font-ui text-xs text-text-secondary">
-                  {meta}
-                </span>
+                <span className="block truncate font-ui text-xs text-text-secondary">{meta}</span>
               </span>
             </button>
           </li>
@@ -3995,7 +4030,7 @@ function SongShelf({
             ? 'No matches.'
             : // An empty first page with more behind it is not an empty library (RF-249).
               loadMore
-              ? 'No liked songs loaded yet.'
+              ? 'No liked songs loaded yet'
               : 'No liked songs'}
         </p>
         {footer}

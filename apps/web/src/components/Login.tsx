@@ -15,10 +15,13 @@ const APPLE_LOGO_URL = '/sign-in-with-apple/logo-left-aligned-black-medium.svg';
  * a size container, so `100cqi` is its content width (the padding is already out); 31px is the
  * logo. Each divisor is that title's width in em, measured in the UI font (10.6 at rest, 12.5
  * busy) and rounded up so a wider fallback font still fits. The title is 1rem whenever the button
- * is at least about 230px wide (265px busy), and still unclipped at the 140px minimum width.
+ * is at least about 230px wide (265px busy). An 11px floor (the design-system caption size) keeps
+ * the title at or above that size even below the supported 320px viewport, so a browser
+ * minimum-font-size setting is less likely to inflate a sub-11px size and clip the label (RF-249).
+ * `overflow-hidden` plus `justify-safe-center` keeps the logo in view if the title still overflows.
  */
-const APPLE_TITLE_SIZE = 'text-[length:min(1rem,calc((100cqi_-_31px)_/_11.5))]';
-const APPLE_BUSY_TITLE_SIZE = 'text-[length:min(1rem,calc((100cqi_-_31px)_/_13.5))]';
+const APPLE_TITLE_SIZE = 'text-[length:min(1rem,max(11px,calc((100cqi_-_31px)_/_11.5)))]';
+const APPLE_BUSY_TITLE_SIZE = 'text-[length:min(1rem,max(11px,calc((100cqi_-_31px)_/_13.5)))]';
 
 interface LoginProps {
   /** Acquisition intent selected on marketing. Defaults to returning-user sign-in. */
@@ -317,13 +320,14 @@ export function Login({
             {mode === 'signin' && appleAvailability === 'available' && (
               // Apple's white custom button (RF-231): Apple's own left-aligned logo file at the
               // button's full height (never cropped or padded), black title on a white fill.
-              // `safe center` keeps the logo's left edge in view if the content ever overflows.
+              // `justify-safe-center` keeps the logo's left edge in view if the content overflows,
+              // with `center` as a fallback for engines that don't implement `safe` (RF-249).
               <button
                 type="button"
                 disabled={socialBusy || busy}
                 aria-busy={socialBusy}
                 onClick={signInWithApple}
-                className="relative flex h-11 min-w-[140px] items-center overflow-hidden whitespace-nowrap rounded-control bg-white [container-type:inline-size] [justify-content:safe_center] sm:rounded-pill pr-4 font-ui font-semibold text-black disabled:cursor-not-allowed disabled:opacity-50"
+                className="relative flex h-11 min-w-[140px] items-center justify-safe-center overflow-hidden whitespace-nowrap rounded-control bg-white [container-type:inline-size] sm:rounded-pill pr-4 font-ui font-semibold text-black disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <img
                   src={APPLE_LOGO_URL}
