@@ -1011,7 +1011,7 @@ describe('TrackSearch provider readiness', () => {
     // Default provider is SoundCloud → expired, before any search is attempted.
     expect(await screen.findByText('Session expired')).toBeTruthy();
     expect(document.querySelector('[data-connection-state="expired"]')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Manage connections' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Manage connections for SoundCloud' }));
     expect(onOpenConnections).toHaveBeenCalledTimes(1);
   });
 
@@ -1070,7 +1070,9 @@ describe('TrackSearch SoundCloud library expiry', () => {
     expect(alert.textContent).toMatch(/Reconnect your SoundCloud account/i);
     expect(alert.className).toContain('text-state-caution');
     // The alert carries its own action (RF-249) besides the provider row's.
-    fireEvent.click(within(alert).getByRole('button', { name: 'Manage connections' }));
+    fireEvent.click(
+      within(alert).getByRole('button', { name: 'Manage connections (session expired)' }),
+    );
     expect(onOpenConnections).toHaveBeenCalledTimes(1);
   });
 
@@ -1086,7 +1088,7 @@ describe('TrackSearch SoundCloud library expiry', () => {
     expect(alert.textContent).toMatch(/Session expired/i);
     expect(alert.className).toContain('text-state-caution');
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Manage connections' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Manage connections for SoundCloud' }));
     expect(onOpenConnections).toHaveBeenCalledTimes(1);
   });
 
@@ -2744,9 +2746,16 @@ describe('TrackSearch Load more follow-ups (RF-242)', () => {
     // The provider itself now reads as expired, with the way to reconnect.
     expect(screen.getByText(/Reconnect SoundCloud to browse your library/)).toBeTruthy();
     // RF-249: the failure's own footer carries the action, as well as the provider row.
-    fireEvent.click(within(alert).getByRole('button', { name: 'Manage connections' }));
+    fireEvent.click(
+      within(alert).getByRole('button', { name: 'Manage connections (session expired)' }),
+    );
     expect(onOpenConnections).toHaveBeenCalledTimes(1);
-    expect(screen.getAllByRole('button', { name: 'Manage connections' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /Manage connections/ })).toHaveLength(2);
+    expect(
+      screen.getByRole('button', { name: 'Manage connections (session expired)' }),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Manage connections for SoundCloud' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Manage connections' })).toBeNull();
     // The same page would fail again until the account is reconnected.
     expect(screen.queryByRole('button', { name: 'Load more songs' })).toBeNull();
     expect(screen.getByRole('button', { name: addButton('Kept') })).toBeTruthy();
@@ -2972,7 +2981,7 @@ describe('TrackSearch late My likes page after Saved playlists opens (RF-241)', 
     const alert = screen.getByRole('alert');
     expect(alert.textContent).toMatch(/Session expired/i);
     expect(alert.textContent).toMatch(/Reconnect your Spotify account/i);
-    expect(screen.getByRole('button', { name: 'Manage connections' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Manage connections for Spotify' })).toBeTruthy();
     expect(screen.queryByText('Loading your Spotify playlists…')).toBeNull();
     expect(screen.queryByText('Late Like')).toBeNull();
   });
@@ -3105,7 +3114,9 @@ describe('TrackSearch RF-249 slice', () => {
 
       const alert = await screen.findByRole('alert');
       expect(alert.textContent).toMatch(/Session expired/);
-      fireEvent.click(within(alert).getByRole('button', { name: 'Manage connections' }));
+      fireEvent.click(
+        within(alert).getByRole('button', { name: 'Manage connections (session expired)' }),
+      );
       expect(onOpenConnections).toHaveBeenCalledTimes(1);
     });
 
@@ -3118,7 +3129,9 @@ describe('TrackSearch RF-249 slice', () => {
 
       const alert = await screen.findByRole('alert');
       expect(alert.textContent).toMatch(/Session expired/);
-      fireEvent.click(within(alert).getByRole('button', { name: 'Manage connections' }));
+      fireEvent.click(
+        within(alert).getByRole('button', { name: 'Manage connections (session expired)' }),
+      );
       expect(onOpenConnections).toHaveBeenCalledTimes(1);
     });
 
@@ -3129,6 +3142,29 @@ describe('TrackSearch RF-249 slice', () => {
 
       const alert = await screen.findByRole('alert');
       expect(alert.textContent).toMatch(/Session expired/);
+      expect(screen.queryByRole('button', { name: /Manage connections/ })).toBeNull();
+    });
+  });
+
+  describe('line 33: the two Manage connections buttons have distinct names', () => {
+    it('gives the Session expired footer and the provider row different names', async () => {
+      const onOpenConnections = vi.fn();
+      await openLikes(
+        { items: [liked('a', 'Kept')], nextCursor: 'cursor-2' },
+        { onOpenConnections },
+      );
+      vi.mocked(api.listLikesPage).mockRejectedValueOnce(reauthError());
+      fireEvent.click(await screen.findByRole('button', { name: 'Load more songs' }));
+
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toMatch(/Session expired/);
+      const footer = within(alert).getByRole('button', {
+        name: 'Manage connections (session expired)',
+      });
+      const row = screen.getByRole('button', { name: 'Manage connections for SoundCloud' });
+      expect(footer).not.toBe(row);
+      expect(screen.getAllByRole('button', { name: /Manage connections/ })).toHaveLength(2);
+      // The bare name would match both on main.
       expect(screen.queryByRole('button', { name: 'Manage connections' })).toBeNull();
     });
   });
@@ -3145,20 +3181,23 @@ describe('TrackSearch RF-249 slice', () => {
       const alert = await screen.findByRole('alert');
       await waitFor(() =>
         expect(document.activeElement).toBe(
-          within(alert).getByRole('button', { name: 'Manage connections' }),
+          within(alert).getByRole('button', { name: 'Manage connections (session expired)' }),
         ),
       );
     });
 
-    it('moves focus to the footer when only a sentence replaces Load more', async () => {
+    it('does not move focus onto a container that wraps the quota alert', async () => {
       await openLikes({ items: [liked('a', 'Kept')], nextCursor: 'cursor-2' });
       vi.mocked(api.listLikesPage).mockRejectedValueOnce(quotaError());
       await pressLoadMore();
 
       const alert = await screen.findByRole('alert');
-      await waitFor(() => expect(document.activeElement).toBe(alert.parentElement));
-      expect(document.activeElement?.textContent).toBe(QUOTA_MESSAGE);
-      expect(document.activeElement?.getAttribute('tabindex')).toBe('-1');
+      expect(alert.textContent).toBe(QUOTA_MESSAGE);
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'My likes' })),
+      );
+      expect(alert.parentElement?.getAttribute('tabindex')).toBeNull();
+      expect(document.activeElement?.contains(alert)).toBe(false);
     });
 
     it('moves focus to Start again when the API rejects the cursor', async () => {
