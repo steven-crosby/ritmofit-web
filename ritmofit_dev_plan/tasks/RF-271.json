@@ -37,6 +37,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/issues/865",
       "summary": "Pre-approved batch item 4: \"RF-249 (slice → child, after item 3): acceptance lines 33 and 35 only. The two Manage connections buttons (Session expired footer and provider row) get distinct accessible names or aria-describedby, and quota-footer focus does not land on a container that wraps role=alert, which would announce the sentence twice. (TrackSearch.tsx, TrackSearch.test.tsx). Item 3 (lines 37, 39, 40, 44) will already have changed TrackSearch.\"",
       "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/issues/865",
+      "summary": "On the Ritmo box at branch head 19135b65 (code, tests and this record; the next push adds only this evidence entry and the board), on main 3373ee6b, the CI-equivalent gate passed: format, owner-gate (4 changed files against origin/main, none owner-gated), owner-gate, rf-trace, release-status and task tests, tasks:check, typecheck, lint, design-system verify, theme-classes (self-test and check), unit tests (web 2097, api 983, music 30), API integration (351), web build with the SPA entry at 172.91 kB gzip of the 180 kB budget, e2e (111 passed, first run), openapi with no diff, contract-parity and audit. Not proven here: the full gate on the final head after this evidence push, which CI runs.",
+      "checkedOn": "2026-12-05"
     }
   ],
   "resolution": "The Session expired footer and the provider-row Manage connections buttons now have distinct accessible names, and after a spent-quota Load more the focus moves to My likes instead of a footer that wraps the role=alert sentence. The other RF-249 lines stay on that record.",
