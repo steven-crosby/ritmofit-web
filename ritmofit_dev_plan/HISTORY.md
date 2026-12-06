@@ -13,6 +13,14 @@ detail). Current focus and `main` vs production live in the "Now" block of
 
 ## Deploy and session log (newest first)
 
+**2026-12-05 · Web production release, `a1d2720`.** The owner approved the single production step on the Neo with “All of them. I approve them all.” The release shipped #866–#871 and carried records or snapshots from #863, #862, #872 and #864.
+
+- Cloudflare deployed Worker `a444afd0-72ea-4f13-b903-9725cec6ce71` at 06:14:32 UTC on December 6 (11:14 p.m. MST on December 5). The new version served 100% of traffic. The previous Worker was `3749b4bc-d095-4e92-9266-0464271a85d1`. The script pushed [`deploy/2026-12-06T0614Z-a1d2720`](https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-06T0614Z-a1d2720).
+- The deploy gates passed. Three consecutive cache-busted fetches returned `assets/index-xDlOMFs7.js`. The homepage and health returned 200, the three protected smoke routes returned 401 without a session, and the security-header checks passed. Remote D1 required no migrations.
+- During a 316-second Worker tail, all six observed requests returned 200. No Worker exceptions or failed outcomes appeared.
+- The saved QA session returned 401 on both signed-in reads (classes and Spotify playlists). The owner was asked to renew the session before a retry.
+- Codex covers both native and web maintenance until Wednesday, December 9. [Owner decision](https://github.com/steven-crosby/ritmofit-ios/issues/113#issuecomment-7452818094)
+
 **2026-12-05 · ios-snapshot refresh merged, not a deploy.** [#863](https://github.com/steven-crosby/ritmofit-web/pull/863) squash-merged as `72d20b46` at 12:27 PM MST (America/Denver). It copies `RunPayload.swift` and `APIDTOs.swift` from ritmofit-ios `064cd86` (native #281 / iOS RF-1124) and updates the snapshot README provenance. Steven approved the squash-merge in the Ritmo session at 12:25 PM MST: “Squash and merge is approved. I want to run close-session and get the repo/project cleaned up before another batch.” The approved head was `49b19916`. No shipped web product code changed.
 
 - `pnpm release:status` reports production still on [`deploy/2026-12-05T0513Z-cc454bc`](https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-05T0513Z-cc454bc) (commit `cc454bc`, Worker `3749b4bc-d095-4e92-9266-0464271a85d1`) and “nothing to ship (no commit changes shipped code).”
