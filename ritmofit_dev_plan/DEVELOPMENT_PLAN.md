@@ -36,6 +36,7 @@
 <!-- Claude Code (Neo), 2026-11-23: Deploy of 1eed288 from the Neo (#789 RF-130, #790 RF-149, #792 RF-241, #793 RF-157). -->
 <!-- Claude Code (Neo), 2026-11-24: Round 1124 close: RF-244 (#796) deploy tags, release:status and the deploy-alone guard; the 1eed288 tag backfilled. -->
 <!-- Ritmo (Ritmo box), 2026-12-04: Machines line: the Ritmo box may hold the owner's wrangler login and run web deploys; web work is handed to Ritmo (RF-262). -->
+<!-- Ritmo (Ritmo box), 2026-12-05: #863 ios-snapshot merged as 72d20b46; production still cc454bc; release:status nothing to ship. -->
 
 **Focus (D26, 2026-11-07):** native iOS and macOS apps on TestFlight first, so the owner's wife uses
 them now: M0a iOS on TestFlight, M0b macOS, M1 Spotify in native Live, then native class building
@@ -43,9 +44,7 @@ them now: M0a iOS on TestFlight, M0b macOS, M1 Spotify in native Live, then nati
 work is tracked as iOS RF records). Web work below continues as maintenance and production checks.
 **Current actionable state:** [RF board](./tasks.md), backed by canonical [task records](./tasks/README.md).
 The order of work is [Phases](#phases) below; each phase lists RF records, not a second backlog.
-**Main vs production** — On December 4, 2026 (10:13 PM MST), `cc454bc` shipped [#857](https://github.com/steven-crosby/ritmofit-web/pull/857) through [#860](https://github.com/steven-crosby/ritmofit-web/pull/860) to [ritmofit.studio](https://ritmofit.studio), after the 13-step release that ended at `58d90fa`.
-Worker `3749b4bc-d095-4e92-9266-0464271a85d1` served 100% with SPA entry `assets/index-DkGdX069.js`. Production matched `main` at verification; authed smoke was skipped (no `.qa-beta-token` on the Ritmo box).
-The [deploy history](./HISTORY.md) records the tag, checks and rollback version.
+**Main vs production** — Production is `cc454bc` at [ritmofit.studio](https://ritmofit.studio) since December 4, 2026, 10:13 PM MST: Worker `3749b4bc-d095-4e92-9266-0464271a85d1` serves 100% with SPA entry `assets/index-DkGdX069.js`. [#862](https://github.com/steven-crosby/ritmofit-web/pull/862), squash-merged as `c4abf47f`, records that deploy (tag [`deploy/2026-12-05T0513Z-cc454bc`](https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-05T0513Z-cc454bc); it shipped #857–#860 and carried #855 and #861). `main` is now `c4abf47f` after [#863](https://github.com/steven-crosby/ritmofit-web/pull/863) refreshed `ios-snapshot/` from ritmofit-ios `064cd86`. `pnpm release:status` says nothing to ship, because that snapshot refresh does not change shipped code. Authed smoke remains skipped (no `.qa-beta-token` on the Ritmo box).
 **In flight:** [RF-183](./tasks/RF-183.json) is Blocked on the owner's checks: sign in again after
 sign-out (the rest of the native check passed on the simulator, #715), and on web two `expiresAt`
 readings from the app's own get-session at least 24 hours apart (first not yet taken). The signed-in
