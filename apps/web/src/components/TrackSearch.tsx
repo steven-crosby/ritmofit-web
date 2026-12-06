@@ -616,9 +616,10 @@ export function TrackSearch({
   };
 
   // After a Load more tap settles, put focus where the tap left it: the control that
-  // replaced Load more (Manage connections, Start again), the footer itself when only a
-  // sentence replaced it, or the My likes toggle when the list ended (RF-249). A control
-  // that kept focus, or focus moved on purpose, is left alone.
+  // replaced Load more (Manage connections, Start again), or the My likes toggle when
+  // only a sentence replaced it or the list ended (RF-249). Focusing the footer itself
+  // would wrap role=alert and announce the sentence twice. A control that kept focus,
+  // or focus moved on purpose, is left alone.
   useEffect(() => {
     if (!refocusLikes.current || loadingMoreLikes) return;
     refocusLikes.current = false;
@@ -627,9 +628,7 @@ export function TrackSearch({
     if (active && active !== document.body && active !== document.documentElement) return;
     const footer = likesFooterRef.current;
     (
-      footer?.querySelector<HTMLElement>('button:not(:disabled)') ??
-      footer ??
-      likesToggleRef.current
+      footer?.querySelector<HTMLElement>('button:not(:disabled)') ?? likesToggleRef.current
     )?.focus();
   }, [loadingMoreLikes, likesNext, loadMoreLikesError, results]);
 
@@ -1128,6 +1127,7 @@ export function TrackSearch({
         <button
           type="button"
           onClick={onOpenConnections}
+          aria-label="Manage connections (session expired)"
           className="min-h-11 rounded-control sm:rounded-pill border border-state-caution/40 px-3 font-ui text-xs font-semibold text-state-caution rf-focus-ring"
         >
           Manage connections
@@ -1184,6 +1184,7 @@ export function TrackSearch({
           <button
             type="button"
             onClick={onOpenConnections}
+            aria-label={`Manage connections for ${providerLabel(provider)}`}
             className="min-h-11 rounded-control sm:rounded-pill border border-state-caution/40 px-3 font-ui text-xs font-semibold text-state-caution rf-focus-ring"
           >
             Manage connections
@@ -1690,11 +1691,7 @@ export function TrackSearch({
           loadMoreCursorRejected ||
           loadMoreQuotaSpent ||
           loadMoreGenericError) && (
-          <div
-            ref={likesFooterRef}
-            tabIndex={-1}
-            className="flex flex-col items-start gap-2 outline-none rf-focus-ring"
-          >
+          <div ref={likesFooterRef} className="flex flex-col items-start gap-2">
             {loadMoreNeedsReconnect && renderLibraryReauth(loadMoreLikesError.message)}
             {loadMoreQuotaSpent && (
               <p role="alert" className="font-ui text-xs text-state-caution">

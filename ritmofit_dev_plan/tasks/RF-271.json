@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-271",
+  "title": "TrackSearch: distinct Manage connections names and quota-footer focus that does not wrap role=alert (RF-249 slice)",
+  "kind": "task",
+  "status": "done",
+  "priority": "P3",
+  "parent": "RF-249",
+  "dependsOn": [],
+  "acceptance": [
+    "TrackSearch (RF-249 line 33): the Session expired footer button and the provider-row button no longer share the accessible name \"Manage connections\"; the footer is named \"Manage connections (session expired)\" and the row is named \"Manage connections for <provider>\", visible text stays \"Manage connections\", and a test fails on main where both were named the same.",
+    "TrackSearch (RF-249 line 35): after Load more is replaced by only a quota sentence, focus does not land on a container that wraps the role=alert sentence (which would announce it twice); the sentence stays a live region, the footer is no longer a tabindex=-1 target, and focus moves to My likes; a test fails on main where focus landed on the footer's wrapper."
+  ],
+  "nextAction": null,
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/TrackSearch.tsx",
+      "summary": "Step 0 audit on main 3373ee6b (RF-249 lines 33 and 35; the other lines are outside this slice). Line 33: renderLibraryReauth (used for a first likes page and a Load more reauth) and the provider-row expired button both used the accessible name \"Manage connections\", and a Load more reauth shows both at once. The Import Playlist URL connect button still uses the bare name; it is not in this slice because it is not the Session expired footer or the provider row. Line 35: after Load more settled with no replacement button, the refocus effect focused the likes footer (tabindex=-1), which wraps the quota (and generic) role=alert sentence.",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/TrackSearch.test.tsx",
+      "summary": "Proving tests, confirmed by reverting each fix on the final test file. Line 33: \"gives the Session expired footer and the provider row different names\" fails on main and when only the aria-labels are removed (both buttons still named \"Manage connections\"). The updated assertions in \"shows the provider's Reconnect when Load more needs reauthorization\" fail the same way. Line 35: \"does not move focus onto a container that wraps the quota alert\" fails on main and when only the focus/footer change is reverted (focus stays on the tabindex=-1 wrapper that contains the alert); it passes when only the names are reverted. Seven other updated queries (provider-readiness, likes and saved-playlist expiry, first-page and Load more Session expired actions, Saved playlists reconnect, and focus moving to the footer Manage connections button) fail on main only because they now look up the new exact names; they already passed on main with the shared name, so they lock the new names rather than reproduce the bugs. Playlist-import Manage connections tests and \"adds no action when the shell provides none\" still pass on main.",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "document",
+      "ref": "ritmofit_dev_plan/tasks/RF-249.json",
+      "summary": "Parent record. This slice covers acceptance lines 33 and 35 only. The other lines stay open there.",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "document",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/issues/865",
+      "summary": "Pre-approved batch item 4: \"RF-249 (slice \u2192 child, after item 3): acceptance lines 33 and 35 only. The two Manage connections buttons (Session expired footer and provider row) get distinct accessible names or aria-describedby, and quota-footer focus does not land on a container that wraps role=alert, which would announce the sentence twice. (TrackSearch.tsx, TrackSearch.test.tsx). Item 3 (lines 37, 39, 40, 44) will already have changed TrackSearch.\"",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/issues/865",
+      "summary": "On the Ritmo box at branch head 19135b65 (code, tests and this record; the next push adds only this evidence entry and the board), on main 3373ee6b, the CI-equivalent gate passed: format, owner-gate (4 changed files against origin/main, none owner-gated), owner-gate, rf-trace, release-status and task tests, tasks:check, typecheck, lint, design-system verify, theme-classes (self-test and check), unit tests (web 2097, api 983, music 30), API integration (351), web build with the SPA entry at 172.91 kB gzip of the 180 kB budget, e2e (111 passed, first run), openapi with no diff, contract-parity and audit. Not proven here: the full gate on the final head after this evidence push, which CI runs.",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/870",
+      "summary": "Pre-approved batch issue #865 item 4 (RF-271, child of RF-249). This PR ships the RF-249 slice of acceptance lines 33 and 35 only. The other RF-249 lines stay on that record.",
+      "checkedOn": "2026-12-05"
+    }
+  ],
+  "resolution": "The Session expired footer and the provider-row Manage connections buttons now have distinct accessible names, and after a spent-quota Load more the focus moves to My likes instead of a footer that wraps the role=alert sentence. The other RF-249 lines stay on that record.",
+  "followUps": []
+}
