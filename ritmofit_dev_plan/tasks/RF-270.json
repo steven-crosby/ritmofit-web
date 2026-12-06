@@ -60,6 +60,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/issues/865",
       "summary": "On the Ritmo box at branch head bf6172e9 (code, tests and this record; the next push adds only this evidence entry and the board), on main 3373ee6b, the CI-equivalent gate passed: format, owner-gate (6 changed files against origin/main, none owner-gated), owner-gate, rf-trace, release-status and task tests, tasks:check, typecheck, lint, design-system verify, theme-classes (self-test and check), unit tests (web 2099, api 983, music 30), API integration (351), web build with the SPA entry at 172.97 kB gzip of the 180 kB budget (172.91 kB on main before RF-269's evidence), e2e (111 passed, first run), openapi with no diff, contract-parity and audit. Not proven here: the full gate on the final head after this evidence push, which CI runs.",
       "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/869",
+      "summary": "Pre-approved batch issue #865 item 5 (RF-270, child of RF-249). This PR ships the RF-249 slice of acceptance lines 27, 28, 29, 30, 31, 32, 36 and 38 only. The other RF-249 lines stay on that record.",
+      "checkedOn": "2026-12-05"
     }
   ],
   "resolution": "The Music playlist row's name now holds its whole visible text, Search again sends at once while typing keeps its 300 ms wait, the paced note comes from the autoload effect with a plainer sentence, the first-page likes loading, the empty-likes copy and the Start class retry have component tests, and three test-setup problems are gone. The other RF-249 lines stay on that record.",
