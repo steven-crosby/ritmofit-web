@@ -777,6 +777,104 @@ describe('Dashboard class library states', () => {
     await waitFor(() => expect(screen.queryByText('Could not create the class.')).toBeNull());
   });
 
+  it('shows a failed Start class inside the selection tray, next to the retry (RF-249 line 34)', async () => {
+    const results = ['tr-1', 'tr-2'].map((id, index) => ({
+      provider: 'soundcloud' as const,
+      providerTrackId: id,
+      providerUri: `https://soundcloud.com/ritmo/${id}`,
+      title: `Result ${index + 1}`,
+      artist: 'Artist',
+      albumArtUrl: null,
+      durationMs: 180000,
+    }));
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([]);
+    vi.mocked(api.searchProvider).mockResolvedValue(results);
+    vi.mocked(api.createClass).mockRejectedValueOnce(new Error('Could not create the class.'));
+    renderDashboard();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search SoundCloud catalog' }), {
+      target: { value: 'climb' },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Select Result 1 by Artist' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start class' }));
+
+    // The failure sits in the sticky tray with Start class, not above the list where a
+    // long result list can push it off-screen. It is the only alert on the page.
+    const tray = await screen.findByRole('complementary', { name: 'Music selection' });
+    const failure = await within(tray).findByRole('alert');
+    expect(failure.textContent).toBe('Could not create the class.');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    // Start class is the retry while the tray is up, so there is no second button for it.
+    expect(within(tray).getByRole('button', { name: 'Start class' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Start class again' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('keeps a retry for a failed Start class once the tray is gone (RF-249 line 34)', async () => {
+    const results = [
+      {
+        provider: 'soundcloud' as const,
+        providerTrackId: 'tr-1',
+        providerUri: 'https://soundcloud.com/ritmo/tr-1',
+        title: 'Result 1',
+        artist: 'Artist',
+        albumArtUrl: null,
+        durationMs: 180000,
+      },
+    ];
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([]);
+    // The second search stays pending, so the results and the tray are gone while the
+    // first start is still running.
+    const nextSearch = deferred<Awaited<ReturnType<typeof api.searchProvider>>>();
+    vi.mocked(api.searchProvider)
+      .mockResolvedValueOnce(results)
+      .mockImplementationOnce(() => nextSearch.promise);
+    const firstStart = deferred<Awaited<ReturnType<typeof api.createClass>>>();
+    const retryStart = deferred<Awaited<ReturnType<typeof api.createClass>>>();
+    vi.mocked(api.createClass)
+      .mockImplementationOnce(() => firstStart.promise)
+      .mockImplementationOnce(() => retryStart.promise);
+    renderDashboard();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
+    const search = screen.getByRole('searchbox', { name: 'Search SoundCloud catalog' });
+    fireEvent.change(search, { target: { value: 'climb' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Select Result 1 by Artist' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start class' }));
+    await waitFor(() => expect(api.createClass).toHaveBeenCalledTimes(1));
+    fireEvent.change(search, { target: { value: 'climbs' } });
+    await waitFor(() => expect(api.searchProvider).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('complementary', { name: 'Music selection' })).toBeNull();
+
+    await act(async () => {
+      firstStart.reject(new Error('Could not create the class.'));
+    });
+    // No tray to retry from, so the failure line carries its own retry.
+    const failure = await screen.findByRole('alert');
+    expect(failure.textContent).toBe('Could not create the class.');
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    const again = screen.getByRole('button', { name: 'Start class again' }) as HTMLButtonElement;
+    expect(again.disabled).toBe(false);
+
+    // It starts the class from the same selection, and the old failure goes while it runs.
+    fireEvent.click(again);
+    await waitFor(() => expect(api.createClass).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.createClass).mock.calls[1]?.[0]).toEqual(
+      vi.mocked(api.createClass).mock.calls[0]?.[0],
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start class again' })).toBeNull();
+    // A second failure shows the same line and the same retry.
+    await act(async () => {
+      retryStart.reject(new Error('Could not create the class.'));
+    });
+    expect((await screen.findByRole('alert')).textContent).toBe('Could not create the class.');
+    expect(screen.getByRole('button', { name: 'Start class again' })).toBeTruthy();
+  });
+
   it('searches, selects in instructor order, and starts a class from Music', async () => {
     const results = [
       {
