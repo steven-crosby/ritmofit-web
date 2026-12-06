@@ -2825,7 +2825,8 @@ function MusicWorkspace({
   /**
    * Why Start class failed (RF-249). Its own line, not the search error line: a search
    * Try again beside it would repeat the search, clear the results and drop the tray
-   * the failed start came from. The tray's Start class is the retry.
+   * the failed start came from. The tray shows it beside Start class, the retry; with
+   * the tray gone it keeps a Start class again button (line 34).
    */
   const [startError, setStartError] = useState<string | null>(null);
   const [selectedTracks, setSelectedTracks] = useState<TrackSearchResult[]>([]);
@@ -3622,10 +3623,25 @@ function MusicWorkspace({
             </div>
           )}
 
-          {startError && (
-            <p role="alert" className="mt-3 font-ui text-sm text-state-danger">
-              {startError}
-            </p>
+          {/* With the tray up the failure shows inside it, next to Start class, the retry.
+              With no results the tray is gone, so the line carries its own retry
+              (RF-249 line 34). */}
+          {startError && !(results && results.length > 0) && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <p role="alert" className="font-ui text-sm text-state-danger">
+                {startError}
+              </p>
+              {selectedTracks.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void startClass()}
+                  disabled={creating}
+                  className="min-h-11 rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring disabled:opacity-50"
+                >
+                  Start class again
+                </button>
+              )}
+            </div>
           )}
 
           {searching && results === null && query.trim() !== '' ? (
@@ -3685,6 +3701,7 @@ function MusicWorkspace({
                     primaryBusyLabel: 'Starting…',
                     primaryBusy: creating,
                     onPrimary: () => void startClass(),
+                    error: startError,
                   },
                 }}
               />
