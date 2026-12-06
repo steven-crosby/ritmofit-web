@@ -18,7 +18,7 @@ import * as api from '../lib/api.js';
 import { rememberConnectionReturn } from '../lib/connection-return.js';
 import { isLiveActive } from '../lib/session-guard.js';
 import { settleAppRouteForTests } from '../lib/app-route.js';
-import { labelInNameMismatches } from '../lib/label-in-name.js';
+import { labelInNameMismatches, labelInNameReport } from '../lib/label-in-name.js';
 import type { ClassListPage } from '../lib/api.js';
 import { DEFAULT_SCAFFOLD_DURATION, scaffoldRecipeId } from '../lib/class-scaffold.js';
 import {
@@ -250,7 +250,10 @@ async function selectMusicService(name: string) {
 
 async function openSavedPlaylist(service: string, playlistName: string) {
   await selectMusicService(service);
-  fireEvent.click(await screen.findByRole('button', { name: `Open ${playlistName}` }));
+  // The row's name is "Open <name>, <owner · count>" (RF-270); fixture names have no regex characters.
+  fireEvent.click(
+    await screen.findByRole('button', { name: new RegExp(`^Open ${playlistName},`) }),
+  );
 }
 
 /** Tick every liked song on Music › Songs, then open the Create a class sheet (RF-151). */
@@ -728,7 +731,12 @@ describe('Dashboard class library states', () => {
     vi.mocked(api.listClasses).mockResolvedValue(page([]));
     vi.mocked(api.listConnections).mockResolvedValue([]);
     vi.mocked(api.searchProvider).mockResolvedValue(results);
-    vi.mocked(api.createClass).mockRejectedValue(new Error('Could not create the class.'));
+    // The first start fails at once; the retry stays pending, so the page can be read while
+    // it runs, and then fails again (RF-249 line 38).
+    const retryStart = deferred<Awaited<ReturnType<typeof api.createClass>>>();
+    vi.mocked(api.createClass)
+      .mockRejectedValueOnce(new Error('Could not create the class.'))
+      .mockImplementationOnce(() => retryStart.promise);
     renderDashboard();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
@@ -752,6 +760,13 @@ describe('Dashboard class library states', () => {
     expect(retry.disabled).toBe(false);
     fireEvent.click(retry);
     await waitFor(() => expect(api.createClass).toHaveBeenCalledTimes(2));
+    // While the retry runs, the old failure is gone, and the results stay.
+    expect(screen.queryByText('Could not create the class.')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('Result 2')).toBeTruthy();
+    await act(async () => {
+      retryStart.reject(new Error('Could not create the class.'));
+    });
     expect(await screen.findByText('Could not create the class.')).toBeTruthy();
     expect(api.searchProvider).toHaveBeenCalledTimes(1);
 
@@ -1435,7 +1450,7 @@ describe('Dashboard class library states', () => {
     renderDashboard();
     fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
     await selectMusicService('Spotify');
-    expect(await screen.findByRole('button', { name: 'Open Warmup Ride' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Open Warmup Ride,/ })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Songs' }));
     expect(await screen.findByText('Levels')).toBeTruthy();
     manageMusicConnections();
@@ -1448,7 +1463,7 @@ describe('Dashboard class library states', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm disconnect Spotify' }));
 
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: 'Open Warmup Ride' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Open Warmup Ride,/ })).toBeNull();
       expect(screen.queryByText('Levels')).toBeNull();
     });
     expect(
@@ -1486,7 +1501,7 @@ describe('Dashboard class library states', () => {
     renderDashboard();
     fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
     await selectMusicService('Spotify');
-    expect(await screen.findByRole('button', { name: 'Open Last Known Ride' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Open Last Known Ride,/ })).toBeTruthy();
     manageMusicConnections();
     expect(
       within(await screen.findByRole('dialog', { name: 'Music connections' })).getByText(
@@ -1499,7 +1514,7 @@ describe('Dashboard class library states', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain("Music connections didn't load.");
     expect(alert.textContent).toContain('Showing your last known sources.');
-    expect(screen.getByRole('button', { name: 'Open Last Known Ride' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Open Last Known Ride,/ })).toBeTruthy();
   });
 
   it('ignores late shelf responses after authoritative disconnect truth arrives', async () => {
@@ -2479,7 +2494,7 @@ describe('Dashboard class library states', () => {
     renderDashboard();
     fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
     await selectMusicService('Spotify');
-    expect(await screen.findByRole('button', { name: 'Open Recovery Ride' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Open Recovery Ride,/ })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Songs' }));
     expect(await screen.findByText('Levels')).toBeTruthy();
 
@@ -2496,7 +2511,7 @@ describe('Dashboard class library states', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Search music' }));
     expect(screen.getByRole('searchbox', { name: 'Search Spotify catalog' })).toBeTruthy();
     await waitFor(() =>
-      expect(screen.queryByRole('button', { name: 'Open Recovery Ride' })).toBeNull(),
+      expect(screen.queryByRole('button', { name: /^Open Recovery Ride,/ })).toBeNull(),
     );
     expect(
       screen.queryByRole('button', { name: 'Connect this provider to browse liked tracks.' }),
@@ -2583,7 +2598,7 @@ describe('Dashboard class library states', () => {
     fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
 
     await selectMusicService('Spotify');
-    expect(await screen.findByRole('button', { name: 'Open Recovery Ride' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Open Recovery Ride,/ })).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 });
@@ -2702,7 +2717,9 @@ describe('Music tab library', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
     await selectMusicService('Spotify');
 
-    const row = await screen.findByRole('button', { name: 'Open Warmup Ride' });
+    // RF-270: the name holds the whole visible text, title then owner and count.
+    const row = await screen.findByRole('button', { name: 'Open Warmup Ride, Steven · 24 tracks' });
+    expect(row.hasAttribute('aria-describedby')).toBe(false);
     expect(screen.getByText('Steven · 24 tracks')).toBeTruthy();
     const cover = row.querySelector('img');
     expect(cover?.getAttribute('src')).toBe('https://i.scdn.co/image/pl-1.jpg');
@@ -2719,9 +2736,45 @@ describe('Music tab library', () => {
     expect(screen.queryByRole('button', { name: /Build a class/i })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Playlists' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Open Warmup Ride' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Open Warmup Ride,/ }));
     expect(await screen.findByRole('heading', { name: 'Warmup Ride' })).toBeTruthy();
     expect(screen.getByText('Climb Track')).toBeTruthy();
+  });
+
+  it('keeps each Music playlist row name containing its visible title, owner and count (RF-249)', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection()]);
+    vi.mocked(api.listPlaylists).mockResolvedValue([
+      {
+        provider: 'spotify',
+        playlistId: 'pl-1',
+        name: 'Warmup Ride',
+        ownerName: 'Steven',
+        trackCount: 24,
+        coverImageUrl: null,
+      },
+      {
+        provider: 'spotify',
+        playlistId: 'pl-2',
+        name: 'Hill Repeats',
+        ownerName: null,
+        trackCount: null,
+        coverImageUrl: null,
+      },
+    ]);
+
+    renderDashboard();
+    fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
+    await selectMusicService('Spotify');
+    const list = await screen.findByRole('list', { name: 'Spotify playlists' });
+    expect(within(list).getAllByRole('button')).toHaveLength(2);
+    expect(within(list).getByRole('button', { name: 'Open Hill Repeats, Spotify' })).toBeTruthy();
+
+    // Both rows are named by aria-label, so both are compared: none may leave out the line
+    // under the title (the old name was only "Open <title>").
+    const report = labelInNameReport(list);
+    expect(report.compared).toBe(2);
+    expect(report.mismatches).toEqual([]);
   });
 
   it('searches a catalog when no account is connected', async () => {
@@ -6270,6 +6323,12 @@ describe('Music Songs paging and search (RF-132)', () => {
     }
     if (ms <= 0) await act(async () => {});
   }
+  // RF-270: tick the fake clock until what the test needs is on screen, instead of a fixed
+  // wait that is either too short on a slow runner or longer than the test needs.
+  async function advanceUntil(done: () => boolean, limitMs = 5_000, step = 100) {
+    for (let spent = 0; !done() && spent < limitMs; spent += step) await advance(step, step);
+    expect(done()).toBe(true);
+  }
   const cursorRequests = () =>
     vi
       .mocked(api.listLikesPage)
@@ -6324,12 +6383,14 @@ describe('Music Songs paging and search (RF-132)', () => {
     await openSongs('Spotify');
     const more = await screen.findByRole('button', { name: 'Load more songs' });
     // More songs sit behind the empty page, so the library is not known to be empty.
-    expect(screen.getByText('No liked songs loaded yet.')).toBeTruthy();
+    const loadedYet = screen.getByText('No liked songs loaded yet');
+    // RF-249 line 36: like its sibling "No liked songs", this empty-likes line has no period.
+    expect(loadedYet.textContent).not.toMatch(/[.…]$/);
     expect(screen.queryByText('No liked songs')).toBeNull();
 
     fireEvent.click(more);
     expect(await screen.findByText('Second Page Song')).toBeTruthy();
-    expect(screen.queryByText('No liked songs loaded yet.')).toBeNull();
+    expect(screen.queryByText('No liked songs loaded yet')).toBeNull();
   });
 
   it('still says No liked songs when the empty first page is the last (RF-249)', async () => {
@@ -6338,9 +6399,46 @@ describe('Music Songs paging and search (RF-132)', () => {
     vi.mocked(api.listLikesPage).mockResolvedValue({ items: [], nextCursor: null });
 
     await openSongs('Spotify');
-    expect(await screen.findByText('No liked songs')).toBeTruthy();
+    const empty = await screen.findByText('No liked songs');
+    expect(empty.textContent).not.toMatch(/[.…]$/);
     expect(screen.queryByRole('button', { name: 'Load more songs' })).toBeNull();
-    expect(screen.queryByText('No liked songs loaded yet.')).toBeNull();
+    expect(screen.queryByText('No liked songs loaded yet')).toBeNull();
+  });
+
+  // RF-249 line 32: nothing wired the first page's loading flag into the Songs note or the
+  // search autoload. A query typed while the first page loads must not read as a search
+  // that is running, and must send nothing until the first page brings its cursor.
+  it('shows Loading songs and neither notes nor autoloads a typed search while the first page loads (RF-249)', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection()]);
+    const firstPage = deferred<{ items: ReturnType<typeof song>[]; nextCursor: string | null }>();
+    vi.mocked(api.listLikesPage).mockImplementation(
+      async (_provider: Provider, options: LikesQuery = {}) =>
+        options.cursor
+          ? { items: [song('2', 'Second Song')], nextCursor: null }
+          : firstPage.promise,
+    );
+
+    await openSongs('Spotify');
+    expect((await screen.findByText('Loading songs…')).getAttribute('role')).toBe('status');
+    const search = screen.getByRole('searchbox', { name: 'Search songs' });
+    vi.useFakeTimers();
+    fireEvent.change(search, { target: { value: 'song' } });
+    await advance(2_000);
+    expect(cursorRequests()).toHaveLength(0);
+    expect(screen.queryByText(/^Searching your liked songs/)).toBeNull();
+    expect(screen.queryByText(/Waiting a moment/)).toBeNull();
+    expect(screen.getByText('Loading songs…')).toBeTruthy();
+
+    // The first page arrives with a cursor: now the note speaks and autoload follows.
+    await act(async () => {
+      firstPage.resolve({ items: [song('1', 'First Song')], nextCursor: 'cursor-1' });
+    });
+    expect(screen.queryByText('Loading songs…')).toBeNull();
+    expect(screen.getByText('Searching your liked songs… 1 loaded so far.')).toBeTruthy();
+    await advanceUntil(() => cursorRequests().length === 1);
+    expect(screen.getByText('Second Song')).toBeTruthy();
+    expect(screen.queryByText(/^Searching your liked songs/)).toBeNull();
   });
 
   it('keeps loaded songs and offers a retry when loading more fails', async () => {
@@ -6637,10 +6735,17 @@ describe('Music Songs paging and search (RF-132)', () => {
     // The service switch and page loads need the real clock's promise handling only;
     // a tick of the fake clock settles them.
     fireEvent.click(screen.getByRole('button', { name: /^SoundCloud,/ }));
-    await advance(50);
+    await advanceUntil(
+      () =>
+        screen.getByRole('button', { name: /^SoundCloud,/ }).getAttribute('aria-pressed') ===
+        'true',
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Songs' }));
-    await advance(50);
-    expect(screen.getByText('Same Song')).toBeTruthy();
+    await advanceUntil(
+      () =>
+        screen.queryByRole('searchbox', { name: 'Search songs' }) !== null &&
+        screen.queryByText('Same Song') !== null,
+    );
     search = screen.getByRole('searchbox', { name: 'Search songs' });
     fireEvent.change(search, { target: { value: 'third' } });
     await advance(2_200);
@@ -6668,13 +6773,16 @@ describe('Music Songs paging and search (RF-132)', () => {
       fireEvent.change(search, { target: { value: '' } });
     }
     fireEvent.click(screen.getByRole('button', { name: 'Classes' }));
-    await advance(50);
+    await advanceUntil(() => screen.queryByRole('searchbox', { name: 'Search songs' }) === null);
     fireEvent.click(screen.getByRole('button', { name: 'Music' }));
-    await advance(50);
+    await advanceUntil(() => screen.queryByRole('button', { name: 'Songs' }) !== null);
     const songs = screen.getByRole('button', { name: 'Songs' });
     if (songs.getAttribute('aria-pressed') !== 'true') fireEvent.click(songs);
-    await advance(50);
-    expect(screen.getByText('Same Song')).toBeTruthy();
+    await advanceUntil(
+      () =>
+        screen.queryByRole('searchbox', { name: 'Search songs' }) !== null &&
+        screen.queryByText('Same Song') !== null,
+    );
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search songs' }), {
       target: { value: 'third' },
     });
@@ -6808,7 +6916,7 @@ describe('Music Songs paging and search (RF-132)', () => {
     await advance(1_000);
     expect(
       screen.getByText(
-        /^Paused a moment to stay within the service’s request limit, then resumes on its own… /,
+        /^Waiting a moment for the service’s request limit, then the search continues… /,
       ),
     ).toBeTruthy();
     expect(screen.queryByText(/^Searching your liked songs/)).toBeNull();
@@ -6882,7 +6990,7 @@ describe('Music Songs paging and search (RF-132)', () => {
     expect(cursorRequests()).toHaveLength(10);
     expect(
       screen.getByText(
-        /^Paused a moment to stay within the service’s request limit, then resumes on its own… /,
+        /^Waiting a moment for the service’s request limit, then the search continues… /,
       ),
     ).toBeTruthy();
   });
@@ -6933,7 +7041,9 @@ describe('Music Songs paging and search (RF-132)', () => {
       { ...spotifyConnection(), provider: 'apple_music', providerUserId: account },
     ]);
     vi.mocked(api.listPlaylists).mockResolvedValue([]);
-    // Re-authorizing another account keeps the connection row; only providerUserId changes.
+    // RF-270: the Disconnect tap only makes the connection list refresh. Its mocked handler
+    // flips the account, so the refreshed row is the same connection with another
+    // providerUserId. This is not RF-202 line 9's re-authorization without a disconnect.
     vi.mocked(api.disconnectProvider).mockImplementation(async () => {
       account = 'acct-b';
     });
@@ -7020,6 +7130,55 @@ describe('Music Songs paging and search (RF-132)', () => {
     expect((search as HTMLInputElement).value).toBe('deep ');
   });
 
+  // RF-249 line 28: Search again re-sent the search only after the typing debounce.
+  it('sends Search again at once, while typing still waits out the 300 ms debounce (RF-249)', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([
+      { ...spotifyConnection(), provider: 'apple_music' },
+    ]);
+    vi.mocked(api.listPlaylists).mockResolvedValue([]);
+    let searches = 0;
+    vi.mocked(api.listLikesPage).mockImplementation(
+      async (_provider: Provider, options: LikesQuery = {}) => {
+        if (!options.q)
+          return { items: [song('l', 'Loaded Song', 'apple_music')], nextCursor: null };
+        searches += 1;
+        if (searches === 1) throw new Error('Too many requests');
+        return { items: [song('d', 'Deep Cut', 'apple_music')], nextCursor: null };
+      },
+    );
+
+    await openSongs('Apple Music');
+    expect(await screen.findByText('Loaded Song')).toBeTruthy();
+    const search = screen.getByRole('searchbox', { name: 'Search songs' });
+    vi.useFakeTimers();
+    // Typing waits out the debounce: nothing is sent at 299 ms, the search goes at 300.
+    fireEvent.change(search, { target: { value: 'deep' } });
+    await advance(299, 299);
+    expect(searches).toBe(0);
+    await advance(1, 1);
+    await advance(0);
+    expect(searches).toBe(1);
+    expect(screen.getByRole('button', { name: 'Search again' })).toBeTruthy();
+
+    // Search again goes out in the same tick, with no wait at all.
+    fireEvent.click(screen.getByRole('button', { name: 'Search again' }));
+    expect(searches).toBe(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(searches).toBe(2);
+    expect(screen.getByText('Deep Cut')).toBeTruthy();
+
+    // A later edit is typing again and waits as before.
+    fireEvent.change(search, { target: { value: 'deeper' } });
+    await advance(299, 299);
+    expect(searches).toBe(2);
+    await advance(1, 1);
+    await advance(0);
+    expect(searches).toBe(3);
+  });
+
   // RF-264 line 8: a tap that never focused the button (touch) leaves focus, and the
   // on-screen keyboard, alone.
   it('leaves focus alone when Search again is tapped without focusing it (RF-264)', async () => {
@@ -7051,25 +7210,23 @@ describe('Music Songs paging and search (RF-132)', () => {
     expect(searches).toBe(2);
   });
 
-  // RF-264 line 8: a result for the same query is not shown again after switching away
-  // and back.
-  it('does not show an old Apple library result for the same query after switching away and back (RF-264)', async () => {
+  // RF-264 line 8, RF-249 line 29: a result for the same query is not shown again after
+  // switching away and back. Retyping a cleared query, which this test used to do too, is
+  // locked by the RF-152 retype test above; this one locks what is specific to leaving: the
+  // box comes back empty with the full list, and nothing is searched again.
+  it('comes back to an empty Songs search with no old Apple library result after switching away and back (RF-264)', async () => {
     vi.mocked(api.listClasses).mockResolvedValue(page([]));
     vi.mocked(api.listConnections).mockResolvedValue([
       { ...spotifyConnection(), provider: 'apple_music' },
     ]);
     vi.mocked(api.listPlaylists).mockResolvedValue([]);
-    const second = deferred<{ items: ReturnType<typeof song>[]; nextCursor: string | null }>();
     let searches = 0;
     vi.mocked(api.listLikesPage).mockImplementation(
       async (_provider: Provider, options: LikesQuery = {}) => {
         if (!options.q)
           return { items: [song('l', 'Loaded Song', 'apple_music')], nextCursor: null };
         searches += 1;
-        if (searches === 1) {
-          return { items: [song('o', 'Old Deep Result', 'apple_music')], nextCursor: null };
-        }
-        return second.promise;
+        return { items: [song('o', 'Old Deep Result', 'apple_music')], nextCursor: null };
       },
     );
 
@@ -7079,19 +7236,18 @@ describe('Music Songs paging and search (RF-132)', () => {
       target: { value: 'deep' },
     });
     expect(await screen.findByText('Old Deep Result')).toBeTruthy();
+    expect(searches).toBe(1);
 
-    // Away to Playlists and back to Songs, then the same query again.
+    // Away to Playlists and back to Songs.
     fireEvent.click(screen.getByRole('button', { name: 'Playlists' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Songs' }));
-    fireEvent.change(await screen.findByRole('searchbox', { name: 'Search songs' }), {
-      target: { value: 'deep' },
-    });
+    const search = await screen.findByRole('searchbox', { name: 'Search songs' });
+    expect((search as HTMLInputElement).value).toBe('');
+    expect(await screen.findByText('Loaded Song')).toBeTruthy();
     expect(screen.queryByText('Old Deep Result')).toBeNull();
-    await waitFor(() => expect(searches).toBe(2));
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    expect(searches).toBe(1);
     expect(screen.queryByText('Old Deep Result')).toBeNull();
-
-    second.resolve({ items: [song('n', 'New Deep Result', 'apple_music')], nextCursor: null });
-    expect(await screen.findByText('New Deep Result')).toBeTruthy();
   });
 
   // Regression (#665 second review item 1): during a first-page reload for a new
