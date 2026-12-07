@@ -28,7 +28,7 @@ the contract surface above.
 
 ## Provenance
 
-- Synced from `ritmofit-ios` `main` at commit `064cd86ed8e70f91db6892170d101f03b0194135` on 2026-12-05 (refreshed `Core/Models/RunPayload.swift` and `Core/Networking/APIDTOs.swift` for RF-1124, iOS #281: `ClassTemplate.sculpt` is labeled Pilates, section labels use Warm-up and Cool-down, and `ClassSummary.disciplineLabel(for:)` delegates to `ClassTemplate(wire:).label`; the other files already matched).
+- Synced from `ritmofit-ios` `main` at commit `11dae4c14963be35369d7b2297fb530a034b8e49` on 2026-12-06. The refresh updates `Core/Networking/APIClient.swift` and `Core/Networking/AuthStore.swift` for RF-1198 (iOS #298). All other mirrored files already matched.
 
 ## Refreshing
 
