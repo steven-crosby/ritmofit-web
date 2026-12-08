@@ -18,7 +18,7 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| [RF-273](tasks/RF-273.json) Dashboard allows one Start class request at a time | P3 / task | parent RF-249 | Owner approved in the 2026-12-08 Codex chat through a reviewed PR. Conductor claim branch fix/rf-273-dashboard-start-single-flight. Reproduce the rapid activations in Dashboard before adding a synchronous guard shared by Start class and its retry. | recorded |
+| [RF-273](tasks/RF-273.json) Dashboard allows one Start class request at a time | P3 / task | parent RF-249 | Owner approved in the 2026-12-08 Codex chat through a reviewed PR. Conductor claim branch fix/rf-273-dashboard-start-single-flight. Reproduce the rapid activations in Dashboard before adding a synchronous guard shared by Start class and its retry. | recorded; checked 2026-12-08 |
 
 ## Blocked / waiting
 
