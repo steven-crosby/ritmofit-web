@@ -51,6 +51,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/878#issuecomment-7502057422",
       "summary": "Independent Stage 3 verification proved all four acceptance criteria on head 67701a26674406f57ce3bc2aa4b239dee154bc89. System Chromium checked the named controls at 390, 639, 640 and 1440 px, the radius and pair audit passed, and a stale exemption was rejected.",
       "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-08T1529Z-84993d2",
+      "summary": "The provider and Live button radius change shipped alone. Asset propagation and public route checks passed. Signed-in class and Spotify playlist reads returned HTTP 200. The 314-second Worker tail observed six HTTP 200 responses.",
+      "checkedOn": "2026-12-08"
     }
   ],
   "resolution": "Applied the 05 responsive button radius to the seven outlined controls and four related cyan actions, including both stacked Cancels. Restored audit coverage for all three components and added a liveness check for the remaining exemptions. Independent Stage 3 verification proved all four web acceptance criteria.",
