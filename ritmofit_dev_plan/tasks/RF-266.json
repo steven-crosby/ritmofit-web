@@ -3,7 +3,7 @@
   "id": "RF-266",
   "title": "Live Mode, provider-connect and Spotify-activation outlined buttons follow 05's radius rule (RF-237 remainder, owner-gated files)",
   "kind": "task",
-  "status": "in_progress",
+  "status": "review",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -13,7 +13,7 @@
     "The class-radius audit test in apps/web/src/button-radius.test.ts no longer exempts those three files, and passes.",
     "The class-radius audit's EXEMPT_FILES map (apps/web/src/button-radius.test.ts:26-36) is checked for liveness: every remaining key names a real file under apps/web/src/components/. Found in the https://github.com/steven-crosby/ritmofit-web/pull/860 reviews during batch #856."
   ],
-  "nextAction": "Apply the responsive button radius to the named Live Mode and provider actions, restore audit coverage and verify both breakpoints on local Chromium.",
+  "nextAction": "Independently verify and review draft PR #878 on its current head. The owner gate applies to the provider and playback paths. Both stacked Cancel actions use the shared responsive radius. For a real-provider check, open Live Mode with a provider-backed class, confirm the connect or activation controls, and verify that playback starts and recovery still works.",
   "blocker": null,
   "evidence": [
     {
@@ -33,6 +33,18 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/860",
       "summary": "Batch #856 close-out: the #860 reviews also found that EXEMPT_FILES has no liveness check. That tightening is acceptance line 4 of this record, not RF-249, because it is tied to the exemption list this task removes the three gated files from.",
       "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/878",
+      "summary": "Draft builder PR for responsive radii on the seven outlined controls and four related cyan actions. The two stacked Cancels take the same radius rule as their primaries.",
+      "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/button-radius.test.ts",
+      "summary": "The radius and pair audits passed with the three components included. A separate liveness assertion checks each remaining exemption against the component source glob.",
+      "checkedOn": "2026-12-08"
     }
   ],
   "resolution": null,
