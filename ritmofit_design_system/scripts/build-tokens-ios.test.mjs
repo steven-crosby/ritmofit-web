@@ -44,6 +44,13 @@ renamedSegment.color.segment.warmupRenamed = original.color.segment.warmup;
 const renamedGlass = change("surface.glass.header");
 renamedGlass.surface.glass.headerRenamed = original.surface.glass.header;
 const missingReference = change("surface.glass.header", "{color.primitive.copper.999}");
+const renamedHeatPosition = change("surface.gradient.heat.stops.1.at");
+renamedHeatPosition.surface.gradient.heat.stops[1].offset = original.surface.gradient.heat.stops[1].at;
+const shortenedRibbon = structuredClone(original);
+shortenedRibbon.color.ribbon.stops.splice(2, 1);
+const renamedTypeRole = change("typography.scale.body");
+renamedTypeRole.typography.scale.bodyRenamed = original.typography.scale.body;
+
 
 for (const [name, path, tokens] of [
   ["deleted semantic role", "color.semantic.bg.base", change("color.semantic.bg.base")],
@@ -74,6 +81,47 @@ for (const [name, path, tokens] of [
   ["malformed rgba", "surface.glass.border", change("surface.glass.border", "rgba(999,0,0,1.2.3)")],
   ["out-of-range channel", "surface.glass.border", change("surface.glass.border", "rgba(256,0,0,1)")],
   ["out-of-range alpha", "surface.glass.border", change("surface.glass.border", "rgba(0,0,0,1.01)")],
+  ["deleted ribbon position", "color.ribbon.stops.0.at", change("color.ribbon.stops.0.at")],
+  ["renamed campaign position", "surface.gradient.heat.stops.1.at", renamedHeatPosition],
+  ["removed ribbon stop", "color.ribbon.stops", shortenedRibbon],
+  ["invalid stop", "color.ribbon.stops.0.at", change("color.ribbon.stops.0", {})],
+  ["nonnumeric stop position", "color.ribbon.stops.0.at", change("color.ribbon.stops.0.at", "0")],
+  ["out-of-range stop position", "surface.gradient.heat.stops.1.at", change("surface.gradient.heat.stops.1.at", 1.2)],
+  ["missing heat angle", "surface.gradient.heat.angle", change("surface.gradient.heat.angle")],
+  ["missing fill opacity", "color.ribbon.fill-opacity", change("color.ribbon.fill-opacity")],
+  ["invalid line opacity", "color.ribbon.line-opacity", change("color.ribbon.line-opacity", -0.1)],
+  ["missing state icon", "color.semantic.state.info.icon", change("color.semantic.state.info.icon")],
+  ["missing intensity zone", "color.intensity.easy.zone", change("color.intensity.easy.zone")],
+  ["missing intensity label", "color.intensity.easy.label", change("color.intensity.easy.label")],
+  ["missing intensity bars", "color.intensity.easy.bars", change("color.intensity.easy.bars")],
+  ["fractional intensity bars", "color.intensity.easy.bars", change("color.intensity.easy.bars", 1.5)],
+  ["missing segment icon", "color.segment.warmup.icon", change("color.segment.warmup.icon")],
+  ["missing segment label", "color.segment.warmup.label", change("color.segment.warmup.label")],
+  ["missing move template", "color.move.template.cycle", change("color.move.template.cycle")],
+  ["missing move icon", "color.move.template.cycle.icon", change("color.move.template.cycle.icon")],
+  ["missing move label", "color.move.template.cycle.label", change("color.move.template.cycle.label")],
+  ["missing radius group", "radius", change("radius")],
+  ["missing radius role", "radius.card", change("radius.card")],
+  ["invalid radius", "radius.card", change("radius.card", "16px")],
+  ["missing spacing role", "space.4", change("space.4")],
+  ["invalid spacing", "space.4", change("space.4", "16")],
+  ["missing font group", "typography.family.ios", change("typography.family.ios")],
+  ["missing font role", "typography.family.ios.ui", change("typography.family.ios.ui")],
+  ["renamed type role", "typography.scale.body", renamedTypeRole],
+  ["missing type size", "typography.scale.body.size", change("typography.scale.body.size")],
+  ["missing type line height", "typography.scale.body.line", change("typography.scale.body.line")],
+  ["missing type tracking", "typography.scale.body.tracking", change("typography.scale.body.tracking")],
+  ["missing type weight", "typography.scale.body.weight", change("typography.scale.body.weight")],
+  ["invalid type weight", "typography.scale.body.weight", change("typography.scale.body.weight", 450)],
+  ["missing type family", "typography.scale.body.family", change("typography.scale.body.family")],
+  ["unknown type family", "typography.scale.body.family", change("typography.scale.body.family", "unknown")],
+  ["missing duration role", "motion.duration.fast", change("motion.duration.fast")],
+  ["invalid duration", "motion.duration.fast", change("motion.duration.fast", "140")],
+  ["missing easing role", "motion.easing.standard", change("motion.easing.standard")],
+  ["malformed easing", "motion.easing.standard", change("motion.easing.standard", "cubic-bezier(0, nah, 1, 1)")],
+  ["missing default tempo", "tempo.default-bpm", change("tempo.default-bpm")],
+  ["missing pulse scale", "tempo.pulse.scale-max", change("tempo.pulse.scale-max")],
+  ["missing live pulse scale", "tempo.pulse.live-scale-max", change("tempo.pulse.live-scale-max")],
 ]) {
   test(`${name} fails generation and check with its path`, (t) => {
     const { output, run } = fixture(t, tokens);
@@ -101,13 +149,20 @@ test("clean generation reproduces the artifact and check leaves a missing output
   assert.equal(checked.status, 0, checked.stderr);
 });
 
-test("valid palette, semantic, segment, and gradient extensions regenerate and pass check", (t) => {
+test("valid extensions regenerate and pass check", (t) => {
   const tokens = structuredClone(original);
   tokens.color.primitive.ink[750] = "#123abc";
   tokens.color.primitive.test = { 100: "#ABCDEF", $comment: "New palette family" };
   tokens.color.semantic.bg.extra = { dark: "#123abc", light: "{color.primitive.test.100}" };
   tokens.color.segment.extra = { tint: "rgba(255,0,128,.5)", icon: "dot", label: "Extra" };
   tokens.surface.gradient.heat.stops.splice(1, 0, { at: 0.5, color: "{color.primitive.ink.750}" });
+  tokens.color.ribbon.stops.splice(2, 0, { at: 0.75, color: "#ABCDEF" });
+  tokens.radius.extra = 14;
+  tokens.space[7] = 28;
+  tokens.typography.family.ios.extra = "Extra Font";
+  tokens.typography.scale.extra = { size: 13, line: 16, weight: 300, tracking: 0, family: "extra" };
+  tokens.motion.duration.extra = 100;
+  tokens.motion.easing.extra = "cubic-bezier(.25, 0, .75, 1)";
   const { output, run } = fixture(t, tokens);
 
   const stale = run("--check");
@@ -123,6 +178,14 @@ test("valid palette, semantic, segment, and gradient extensions regenerate and p
   assert.match(contents, /static let bgExtra = Color\(hex: "ABCDEF"\)/);
   assert.match(contents, /static let extraTint = Color\(hex: "FF0080"\).opacity\(0.5\)/);
   assert.match(contents, /\(0.5, Color\(hex: "123ABC"\)\)/);
+
+  assert.match(contents, /\(0.75, Color\(hex: "ABCDEF"\)\)/);
+  assert.match(contents, /static let extra: CGFloat = 14/);
+  assert.match(contents, /static let x28: CGFloat = 28/);
+  assert.match(contents, /case extra = "Extra Font"/);
+  assert.match(contents, /static let extra = RFTextStyle\(size: 13, lineHeight: 16, weight: \.light, trackingEm: 0, family: \.extra\)/);
+  assert.match(contents, /static let extra: TimeInterval = 0.1/);
+  assert.match(contents, /static let easeExtra:.* = \(0.25, 0, 0.75, 1\)/);
 
   const checked = run("--check");
   assert.equal(checked.status, 0, checked.stderr);

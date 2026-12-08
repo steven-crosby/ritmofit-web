@@ -12,7 +12,7 @@
     "The generated RFColorLight comment no longer says glass has no light variant: RFGlass exists (dark only) and tokens.json has headerLight and borderLight. ios/RFTokens.swift is regenerated, and --check passes.",
     "ritmofit-ios vendors the emitter's output through its own token build, so the iOS side is regenerated in an iOS PR if the generated Swift changes."
   ],
-  "nextAction": "Independently verify and review the fix-round 1 candidate on draft PR #877. After the web artifact is available, regenerate the vendored copy through the native token build in a separate iOS PR.",
+  "nextAction": "Independently verify and review the fix-round 2 candidate on draft PR #877. After the web artifact is available, regenerate the vendored copy through the native token build in a separate iOS PR.",
   "blocker": null,
   "evidence": [
     {
@@ -49,6 +49,18 @@
       "kind": "test",
       "ref": "ritmofit_design_system/scripts/build-tokens-ios.test.mjs",
       "summary": "Fix round 1: design-system verify passed all 30 durable tests. Twenty-eight invalid inputs fail both modes with the affected path and recovery commands and preserve the output. Clean regeneration and valid palette, semantic, segment and gradient extensions also pass.",
+      "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/877#issuecomment-7502318166",
+      "summary": "Independent fix-round 1 verification on 650cae1 found missing or renamed gradient positions could emit invalid Swift. It also observed that removal of a whole ribbon stop passed.",
+      "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "test",
+      "ref": "ritmofit_design_system/scripts/build-tokens-ios.test.mjs",
+      "summary": "Fix round 2: design-system verify passed 71 tests. Each of 69 invalid fixtures fails both emitter modes with the token path and recovery commands while preserving existing output. Clean regeneration and supported extensions pass.",
       "checkedOn": "2026-12-08"
     }
   ],

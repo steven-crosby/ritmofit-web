@@ -41,7 +41,7 @@ const REQUIRED_SEMANTIC_ROLES = {
   live: ["text-supporting", "danger", "primary-from", "primary-to"],
 };
 
-function colorError(path, reason) {
+function tokenError(path, reason) {
   console.error(
     `ERROR: ${reason} at tokens.json:${path}. Restore the token or update its emitter path, then run ` +
       "node scripts/build-tokens-ios.mjs and node scripts/build-tokens-ios.mjs --check from ritmofit_design_system.",
@@ -50,18 +50,32 @@ function colorError(path, reason) {
 }
 
 function requiredToken(path) {
-  const value = path.split(".").reduce((node, key) => node?.[key], tokens);
-  if (value == null) colorError(path, "Missing required color token");
+  const value = path
+    .split(".")
+    .reduce((node, key) => (node != null && Object.hasOwn(node, key) ? node[key] : undefined), tokens);
+  if (value == null) tokenError(path, "Missing required token");
   return value;
 }
 
-function colorEntries(path, requiredKeys) {
+function tokenKeys(path, requiredKeys) {
   const group = requiredToken(path);
-  if (typeof group !== "object" || Array.isArray(group)) colorError(path, "Invalid color token group");
-  for (const key of requiredKeys) {
-    if (group[key] == null) colorError(`${path}.${key}`, "Missing required color token");
+  if (typeof group !== "object" || Array.isArray(group)) tokenError(path, "Invalid token group");
+  for (const key of requiredKeys) requiredToken(`${path}.${key}`);
+  return Object.keys(group).filter((key) => !key.startsWith("$"));
+}
+
+function numberToken(path, { min = -Infinity, max = Infinity, integer = false } = {}) {
+  const value = requiredToken(path);
+  if (!Number.isFinite(value) || value < min || value > max || (integer && !Number.isSafeInteger(value))) {
+    tokenError(path, "Invalid numeric token");
   }
-  return Object.entries(group).filter(([key]) => !key.startsWith("$"));
+  return value;
+}
+
+function textToken(path) {
+  const value = requiredToken(path);
+  if (typeof value !== "string" || !value.trim()) tokenError(path, "Invalid text token");
+  return value;
 }
 
 function hexColor(value) {
@@ -70,14 +84,14 @@ function hexColor(value) {
 
 function primitiveColor(path) {
   const value = requiredToken(path);
-  if (typeof value !== "string" || !HEX.test(value)) colorError(path, "Invalid primitive color token");
+  if (typeof value !== "string" || !HEX.test(value)) tokenError(path, "Invalid primitive color token");
   return hexColor(value);
 }
 
 // Resolve a token value to a Swift Color expression.
 function swiftColor(path) {
   const value = requiredToken(path);
-  if (typeof value !== "string") colorError(path, "Invalid required color token");
+  if (typeof value !== "string") tokenError(path, "Invalid required color token");
   const primitive = value.match(PRIM);
   if (primitive) return primitiveColor(`color.primitive.${primitive[1]}.${primitive[2]}`);
   if (HEX.test(value)) return hexColor(value);
@@ -91,15 +105,18 @@ function swiftColor(path) {
       return `${hexColor("#" + hex)}.opacity(${alpha})`;
     }
   }
-  colorError(path, "Invalid required color token");
+  tokenError(path, "Invalid required color token");
 }
 
-function gradientStops(path) {
+// The existing stops define the minimum ramp size. Positions and added stops can vary.
+function gradientStops(path, minimumStops) {
   const stops = requiredToken(path);
-  if (!Array.isArray(stops) || stops.length < 2) colorError(path, "Invalid gradient stops");
-  return stops.map((stop, index) => {
+  if (!Array.isArray(stops)) tokenError(path, "Invalid gradient stops");
+  if (stops.length < minimumStops) tokenError(path, `Expected at least ${minimumStops} gradient stops`);
+  return stops.map((_, index) => {
+    const position = numberToken(`${path}.${index}.at`, { min: 0, max: 1 });
     const color = swiftColor(`${path}.${index}.color`);
-    return `        (${stop.at}, ${color}),`;
+    return `        (${position}, ${color}),`;
   });
 }
 
@@ -118,10 +135,10 @@ p("");
 // Primitives
 p("/// Raw palette. Prefer the semantic RFColor roles below in product code.");
 p("enum RFColorPrimitive {");
-for (const [family] of colorEntries("color.primitive", Object.keys(REQUIRED_PRIMITIVES))) {
+for (const family of tokenKeys("color.primitive", Object.keys(REQUIRED_PRIMITIVES))) {
   const path = `color.primitive.${family}`;
   const requiredSteps = Object.hasOwn(REQUIRED_PRIMITIVES, family) ? REQUIRED_PRIMITIVES[family] : [];
-  for (const [step] of colorEntries(path, requiredSteps)) {
+  for (const step of tokenKeys(path, requiredSteps)) {
     p(`    static let ${family}${step} = ${primitiveColor(`${path}.${step}`)}`);
   }
 }
@@ -132,11 +149,11 @@ p("");
 const camel = (k) => k.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
 function colorMembers(variant) {
   const out = [];
-  const roles = (group) => colorEntries(`color.semantic.${group}`, REQUIRED_SEMANTIC_ROLES[group]);
+  const roles = (group) => tokenKeys(`color.semantic.${group}`, REQUIRED_SEMANTIC_ROLES[group]);
   const pick = (role) => swiftColor(`color.semantic.${role}.${variant}`);
   const add = (name, val) => out.push(`    static let ${name} = ${val}`);
-  for (const [k] of roles("bg")) add(`bg${cap(k)}`, pick(`bg.${k}`));
-  for (const [k] of roles("text")) add(`text${cap(camel(k))}`, pick(`text.${k}`));
+  for (const k of roles("bg")) add(`bg${cap(k)}`, pick(`bg.${k}`));
+  for (const k of roles("text")) add(`text${cap(camel(k))}`, pick(`text.${k}`));
   add("brandPrimary", pick("brand.primary"));
   add("brandStrong", pick("brand.primary-strong"));
   add("brandHover", pick("brand.primary-hover"));
@@ -147,13 +164,13 @@ function colorMembers(variant) {
   add("focusRing", pick("interactive.focus-ring"));
   out.push(`    static let peak = ${pick("peak.glow")} // plasma — peak affect only`);
   add("peakBright", pick("peak.bright"));
-  for (const [k, node] of roles("state")) {
-    out.push(`    static let state${cap(k)} = ${pick(`state.${k}`)} // icon: ${node.icon}`);
+  for (const k of roles("state")) {
+    out.push(`    static let state${cap(k)} = ${pick(`state.${k}`)} // icon: ${textToken(`color.semantic.state.${k}.icon`)}`);
   }
-  for (const [k] of roles("border")) add(`border${cap(k)}`, pick(`border.${k}`));
+  for (const k of roles("border")) add(`border${cap(k)}`, pick(`border.${k}`));
   // Live-scoped re-maps: apply these onto the standard roles inside a Live screen
   // only (Live targets AAA on bgLive). Dark-equal, like bgLive itself.
-  for (const [k] of roles("live")) {
+  for (const k of roles("live")) {
     add(`live${cap(camel(k))}`, pick(`live.${k}`));
   }
   return out;
@@ -175,9 +192,8 @@ p("");
 
 // Radius
 p("enum RFRadius {");
-for (const [k, n] of Object.entries(tokens.radius)) {
-  if (k.startsWith("$")) continue;
-  p(`    static let ${k}: CGFloat = ${n}`);
+for (const key of tokenKeys("radius", ["sheet", "panel", "card", "input", "control", "pill"])) {
+  p(`    static let ${key}: CGFloat = ${numberToken(`radius.${key}`, { min: 0 })}`);
 }
 p("}");
 p("");
@@ -185,20 +201,30 @@ p("");
 // Spacing (4pt grid; named by point value)
 p("/// 4pt grid. Named by point value (RFSpace.x16 == 16pt).");
 p("enum RFSpace {");
-for (const [, n] of Object.entries(tokens.space)) {
-  if (typeof n !== "number") continue;
-  p(`    static let x${n}: CGFloat = ${n}`);
+for (const key of tokenKeys("space", [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 16])) {
+  const points = numberToken(`space.${key}`, { min: 0, integer: true });
+  p(`    static let x${points}: CGFloat = ${points}`);
 }
 p("}");
 p("");
 
 // Typography
-const FONT = tokens.typography.family.ios;
-const WEIGHT = { 300: ".light", 400: ".regular", 500: ".medium", 600: ".semibold", 700: ".bold", 800: ".heavy" };
+const fonts = tokenKeys("typography.family.ios", ["display", "ui", "data"]);
+const fontNames = new Set(fonts);
+const WEIGHT = {
+  100: ".ultraLight",
+  200: ".thin",
+  300: ".light",
+  400: ".regular",
+  500: ".medium",
+  600: ".semibold",
+  700: ".bold",
+  800: ".heavy",
+  900: ".black",
+};
 p("enum RFFontFamily: String {");
-for (const [k, v] of Object.entries(FONT)) {
-  if (k.startsWith("$")) continue; // skip the $comment metadata key
-  p(`    case ${k} = "${v}"`);
+for (const key of fonts) {
+  p(`    case ${key} = "${textToken(`typography.family.ios.${key}`)}"`);
 }
 p("}");
 p("");
@@ -215,11 +241,21 @@ p("    var lineSpacing: CGFloat { lineHeight - size }");
 p("}");
 p("");
 p("enum RFType {");
-for (const [k, s] of Object.entries(tokens.typography.scale)) {
-  if (k.startsWith("$")) continue;
-  const w = WEIGHT[s.weight] || ".regular";
+const typeRoles = [
+  "display-xl", "display-lg", "display", "title", "heading", "body", "body-strong",
+  "label", "caption", "data-hero", "data-lg", "data",
+];
+for (const key of tokenKeys("typography.scale", typeRoles)) {
+  const path = `typography.scale.${key}`;
+  const size = numberToken(`${path}.size`, { min: 0 });
+  const line = numberToken(`${path}.line`, { min: 0 });
+  const weight = WEIGHT[numberToken(`${path}.weight`)];
+  if (!weight) tokenError(`${path}.weight`, "Unsupported Swift font weight");
+  const tracking = numberToken(`${path}.tracking`);
+  const family = textToken(`${path}.family`);
+  if (!fontNames.has(family)) tokenError(`${path}.family`, `Unknown Swift font family "${family}"`);
   p(
-    `    static let ${camel(k)} = RFTextStyle(size: ${s.size}, lineHeight: ${s.line}, weight: ${w}, trackingEm: ${s.tracking}, family: .${s.family})`,
+    `    static let ${camel(key)} = RFTextStyle(size: ${size}, lineHeight: ${line}, weight: ${weight}, trackingEm: ${tracking}, family: .${family})`,
   );
 }
 p("}");
@@ -229,11 +265,22 @@ p("");
 const ms = (x) => (x / 1000).toFixed(3).replace(/0+$/, "").replace(/\.$/, ".0");
 p("enum RFMotion {");
 p("    /// Durations in seconds.");
-for (const [k, n] of Object.entries(tokens.motion.duration)) p(`    static let ${k}: TimeInterval = ${ms(n)}`);
+for (const key of tokenKeys("motion.duration", ["instant", "fast", "base", "slow"])) {
+  p(`    static let ${key}: TimeInterval = ${ms(numberToken(`motion.duration.${key}`, { min: 0 }))}`);
+}
 p("    /// Cubic-bezier control points (x1, y1, x2, y2) — feed UnitCurve.bezier (iOS 17+).");
-for (const [k, v] of Object.entries(tokens.motion.easing)) {
-  const pts = v.match(/cubic-bezier\(([^)]+)\)/);
-  if (pts) p(`    static let ease${cap(k)}: (CGFloat, CGFloat, CGFloat, CGFloat) = (${pts[1].replace(/\s+/g, " ").trim()})`);
+for (const key of tokenKeys("motion.easing", ["standard", "decelerate", "snap", "onBeat"])) {
+  const path = `motion.easing.${key}`;
+  const curve = /^cubic-bezier\(([^)]+)\)$/.exec(textToken(path));
+  const points = curve?.[1].split(",").map((point) => point.trim());
+  if (
+    points?.length !== 4 ||
+    points.some((point) => !/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?$/i.test(point) || !Number.isFinite(Number(point))) ||
+    [points[0], points[2]].some((point) => Number(point) < 0 || Number(point) > 1)
+  ) {
+    tokenError(path, "Invalid cubic-bezier easing token");
+  }
+  p(`    static let ease${cap(key)}: (CGFloat, CGFloat, CGFloat, CGFloat) = (${points.map(Number).join(", ")})`);
 }
 p("}");
 p("");
@@ -241,12 +288,12 @@ p("");
 // Tempo
 p("/// The signature primitive — the interface keeps time. Beat derives from BPM.");
 p("enum RFTempo {");
-p(`    static let defaultBPM: Double = ${tokens.tempo["default-bpm"]}`);
+p(`    static let defaultBPM: Double = ${numberToken("tempo.default-bpm", { min: 0 })}`);
 p("    /// Seconds per beat at a given BPM. Pulse animations repeat on this duration.");
 p("    static func beatDuration(bpm: Double) -> Double { 60.0 / bpm }");
 p("    /// On-beat pulse amplitude — subtle in planning's selected track, pronounced in Live.");
-p(`    static let pulseScaleMax: CGFloat = ${tokens.tempo.pulse["scale-max"]}`);
-p(`    static let pulseLiveScaleMax: CGFloat = ${tokens.tempo.pulse["live-scale-max"]}`);
+p(`    static let pulseScaleMax: CGFloat = ${numberToken("tempo.pulse.scale-max", { min: 0 })}`);
+p(`    static let pulseLiveScaleMax: CGFloat = ${numberToken("tempo.pulse.live-scale-max", { min: 0 })}`);
 p("}");
 p("");
 
@@ -263,9 +310,13 @@ p("/// Intensity ramp. ALWAYS render zone number + bar count + label; color rein
 p("/// all_out additionally earns the plasma peak glow (affect only).");
 p("enum RFIntensity {");
 p("    static let zones: [RFIntensityZone] = [");
-for (const [k, z] of colorEntries("color.intensity", ["none", "easy", "mod", "hard", "all_out"])) {
-  const tint = swiftColor(`color.intensity.${k}.value`);
-  p(`        RFIntensityZone(enumValue: "${k}", zone: ${z.zone}, label: "${z.label}", bars: ${z.bars}, color: ${tint}),`);
+for (const key of tokenKeys("color.intensity", ["none", "easy", "mod", "hard", "all_out"])) {
+  const path = `color.intensity.${key}`;
+  const tint = swiftColor(`${path}.value`);
+  const zone = numberToken(`${path}.zone`, { min: 0, integer: true });
+  const bars = numberToken(`${path}.bars`, { min: 0, integer: true });
+  const label = textToken(`${path}.label`);
+  p(`        RFIntensityZone(enumValue: "${key}", zone: ${zone}, label: "${label}", bars: ${bars}, color: ${tint}),`);
 }
 p("    ]");
 p("    static let peakGlow = RFColor.peak // layered on all_out only");
@@ -275,8 +326,9 @@ p("");
 // Segments
 p("/// Class sections — identified by icon + label first; tint is a soft reinforcing dot.");
 p("enum RFSegment {");
-for (const [k, s] of colorEntries("color.segment", ["warmup", "climb", "sprint", "recovery", "cooldown"])) {
-  p(`    static let ${camel(k)}Tint = ${swiftColor(`color.segment.${k}.tint`)} // ${s.icon} · ${s.label}`);
+for (const k of tokenKeys("color.segment", ["warmup", "climb", "sprint", "recovery", "cooldown"])) {
+  const path = `color.segment.${k}`;
+  p(`    static let ${camel(k)}Tint = ${swiftColor(`${path}.tint`)} // ${textToken(`${path}.icon`)} · ${textToken(`${path}.label`)}`);
 }
 p("}");
 p("");
@@ -286,8 +338,9 @@ p("/// Movement vocabulary. Placed moves reference the moves library, user_moves
 p("/// Grouped by the real moves.template enum. Identity = icon + label; moves stay color-neutral.");
 p("enum RFMove {");
 p(`    static let tint = ${swiftColor("color.move.tint")} // neutral; icon + label carry move identity`);
-for (const [k, t] of colorEntries("color.move.template", ["cycle", "hiit", "sculpt", "tread"])) {
-  p(`    static let ${k} = (icon: "${t.icon}", label: "${t.label}")`);
+for (const k of tokenKeys("color.move.template", ["cycle", "hiit", "sculpt", "tread"])) {
+  const path = `color.move.template.${k}`;
+  p(`    static let ${k} = (icon: "${textToken(`${path}.icon`)}", label: "${textToken(`${path}.label`)}")`);
 }
 p("}");
 p("");
@@ -296,10 +349,10 @@ p("");
 p("/// Energy ribbon gradient ramp (height encodes zone; color reinforces).");
 p("enum RFRibbon {");
 p("    static let stops: [(at: CGFloat, color: Color)] = [");
-gradientStops("color.ribbon.stops").forEach((stop) => p(stop));
+gradientStops("color.ribbon.stops", 4).forEach((stop) => p(stop));
 p("    ]");
-p(`    static let fillOpacity: CGFloat = ${requiredToken("color.ribbon.fill-opacity")}`);
-p(`    static let lineOpacity: CGFloat = ${requiredToken("color.ribbon.line-opacity")}`);
+p(`    static let fillOpacity: CGFloat = ${numberToken("color.ribbon.fill-opacity", { min: 0, max: 1 })}`);
+p(`    static let lineOpacity: CGFloat = ${numberToken("color.ribbon.line-opacity", { min: 0, max: 1 })}`);
 p("}");
 p("");
 
@@ -308,8 +361,8 @@ p("");
 p("/// Campaign heat gradient — brand-front affect only (copper→ember→plasma). Never a control and");
 p("/// never on a working surface. Build a LinearGradient from these stops at heatAngleDegrees.");
 p("enum RFGradient {");
-const heatStops = gradientStops("surface.gradient.heat.stops");
-p(`    static let heatAngleDegrees: Double = ${requiredToken("surface.gradient.heat.angle")}`);
+const heatStops = gradientStops("surface.gradient.heat.stops", 2);
+p(`    static let heatAngleDegrees: Double = ${numberToken("surface.gradient.heat.angle")}`);
 p("    static let heatStops: [(at: CGFloat, color: Color)] = [");
 heatStops.forEach((stop) => p(stop));
 p("    ]");
