@@ -26,6 +26,12 @@
       "ref": "ritmofit_dev_plan/tasks/RF-115.json",
       "summary": "Parent recording-attachment task. This child takes only its C-22 SoundCloud endpoint scope.",
       "checkedOn": null
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/885",
+      "summary": "Draft claim #885 opened for RF-275 and confirmed as the open claim. The claim contains the authorized scope and acceptance checks.",
+      "checkedOn": "2026-12-08"
     }
   ],
   "resolution": null,

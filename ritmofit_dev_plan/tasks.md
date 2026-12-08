@@ -18,7 +18,7 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| [RF-275](tasks/RF-275.json) Live advances after a confirmed SoundCloud end within the recording tolerance | P2 / task | parent RF-115 | Owner approved in the 2026-12-08 Codex chat through a reviewed PR. Conductor claim branch fix/rf-275-soundcloud-confirmed-end. Re-read the C-22 audit and adapt its archived repro to current main before editing the end-of-track path. Exercise actual SoundCloud playback in a real browser as the owner check. | recorded |
+| [RF-275](tasks/RF-275.json) Live advances after a confirmed SoundCloud end within the recording tolerance | P2 / task | parent RF-115 | Owner approved in the 2026-12-08 Codex chat through a reviewed PR. Conductor claim branch fix/rf-275-soundcloud-confirmed-end. Re-read the C-22 audit and adapt its archived repro to current main before editing the end-of-track path. Exercise actual SoundCloud playback in a real browser as the owner check. | recorded; checked 2026-12-08 |
 
 ## Blocked / waiting
 
