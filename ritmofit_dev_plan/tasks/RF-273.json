@@ -3,7 +3,7 @@
   "id": "RF-273",
   "title": "Dashboard allows one Start class request at a time",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P3",
   "parent": "RF-249",
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "A failed start releases the guard so the existing retry starts once and preserves the selection and error recovery.",
     "A focused Dashboard regression fails on the baseline and passes with the fix."
   ],
-  "nextAction": "Owner approved in the 2026-12-08 Codex chat through a reviewed PR. Conductor claim branch fix/rf-273-dashboard-start-single-flight. Reproduce the rapid activations in Dashboard before adding a synchronous guard shared by Start class and its retry.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -26,8 +26,14 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/884",
       "summary": "Draft claim #884 opened for RF-273 and confirmed as the open claim. The claim contains the authorized scope and acceptance checks.",
       "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "Both same-turn click regressions failed with the baseline implementation: two creates instead of one on the initial start, and three total instead of two after retry. With the guard, the initial start creates once and imports the selected tracks once in order, and the retry starts once and retains the existing error recovery. All 332 tests across Dashboard, SourceList and button radius passed with local fixtures.",
+      "checkedOn": "2026-12-08"
     }
   ],
-  "resolution": null,
+  "resolution": "Dashboard Music admits one Start class flow at a time. The Start class and Start class again buttons share a synchronous guard that releases after a failed start, preserving the selected tracks and existing error recovery.",
   "followUps": []
 }

@@ -859,8 +859,12 @@ describe('Dashboard class library states', () => {
     const again = screen.getByRole('button', { name: 'Start class again' }) as HTMLButtonElement;
     expect(again.disabled).toBe(false);
 
-    // It starts the class from the same selection, and the old failure goes while it runs.
-    fireEvent.click(again);
+    // Both clicks run before React commits the retry's busy state.
+    act(() => {
+      fireEvent.click(again);
+      fireEvent.click(again);
+    });
+    // The retry starts once from the same selection and clears the old failure.
     await waitFor(() => expect(api.createClass).toHaveBeenCalledTimes(2));
     expect(vi.mocked(api.createClass).mock.calls[1]?.[0]).toEqual(
       vi.mocked(api.createClass).mock.calls[0]?.[0],
@@ -875,7 +879,7 @@ describe('Dashboard class library states', () => {
     expect(screen.getByRole('button', { name: 'Start class again' })).toBeTruthy();
   });
 
-  it('searches, selects in instructor order, and starts a class from Music', async () => {
+  it('starts one class from Music after two same-turn clicks and imports in instructor order (RF-273)', async () => {
     const results = [
       {
         provider: 'soundcloud' as const,
@@ -921,9 +925,14 @@ describe('Dashboard class library states', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Select Second result by Artist' }));
     fireEvent.click(screen.getByRole('button', { name: 'Select First result by Artist' }));
     expect(screen.getByText(/2 selected/).textContent).toContain('2 selected');
-    fireEvent.click(screen.getByRole('button', { name: 'Start class' }));
+    const start = screen.getByRole('button', { name: 'Start class' });
+    await act(async () => {
+      fireEvent.click(start);
+      fireEvent.click(start);
+    });
 
-    await waitFor(() => expect(api.importClassTracks).toHaveBeenCalledTimes(1));
+    expect(api.createClass).toHaveBeenCalledTimes(1);
+    expect(api.importClassTracks).toHaveBeenCalledTimes(1);
     expect(api.createClass).toHaveBeenCalledWith({
       title: 'New music class',
       template: 'cycle',

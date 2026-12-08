@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-270 tasks. backlog: 53 · ready: 0 · in_progress: 1 · blocked: 2 · review: 10 · done: 199 · cancelled: 5.
+270 tasks. backlog: 53 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 200 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| [RF-273](tasks/RF-273.json) Dashboard allows one Start class request at a time | P3 / task | parent RF-249 | Owner approved in the 2026-12-08 Codex chat through a reviewed PR. Conductor claim branch fix/rf-273-dashboard-start-single-flight. Reproduce the rapid activations in Dashboard before adding a synchronous guard shared by Start class and its retry. | recorded; checked 2026-12-08 |
+| — | — | — | — | — |
 
 ## Blocked / waiting
 
@@ -227,6 +227,7 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-270](tasks/RF-270.json) Dashboard Songs polish: Music playlist-row accessible name, Search again skips the debounce, paced note and wording, likesLoading, empty-likes copy and Start class retry tests (RF-249 slice) | P3 / task | parent RF-249 | The Music playlist row's name now holds its whole visible text, Search again sends at once while typing keeps its 300 ms wait, the paced note comes from the autoload effect with a plainer sentence, the first-page likes loading, the empty-likes copy and the Start class retry have component tests, and three test-setup problems are gone. The other RF-249 lines stay on that record. | checked 2026-12-05 |
 | [RF-271](tasks/RF-271.json) TrackSearch: distinct Manage connections names and quota-footer focus that does not wrap role=alert (RF-249 slice) | P3 / task | parent RF-249 | The Session expired footer and the provider-row Manage connections buttons now have distinct accessible names, and after a spent-quota Load more the focus moves to My likes instead of a footer that wraps the role=alert sentence. The other RF-249 lines stay on that record. | checked 2026-12-05 |
 | [RF-272](tasks/RF-272.json) Dashboard: a failed Start class shows inside the selection tray, and keeps a retry once the tray is gone (RF-249 slice) | P3 / task | parent RF-249 | A failed Start class now shows inside the sticky selection tray, next to Start class, the retry, so a long results list cannot push it off-screen. When a newer search has already cleared the results and the tray, the failure line carries a Start class again button that starts the class from the same selection. The other RF-249 lines stay on that record. | checked 2026-12-05 |
+| [RF-273](tasks/RF-273.json) Dashboard allows one Start class request at a time | P3 / task | parent RF-249 | Dashboard Music admits one Start class flow at a time. The Start class and Start class again buttons share a synchronous guard that releases after a failed start, preserving the selected tracks and existing error recovery. | recorded; checked 2026-12-08 |
 | [RF-1](tasks/RF-1.json) Desktop hold, BPM, and effort recorded on the QA cycle song | untriaged / task | — | Recorded complete on the imported board; product behavior was not re-tested during task migration. | recorded |
 | [RF-2](tasks/RF-2.json) Teaching-screen deploy record on main | untriaged / documentation | — | Recorded complete on the imported board; product behavior was not re-tested during task migration. | recorded; checked 2026-10-27 |
 | [RF-3](tasks/RF-3.json) Teaching screen live | untriaged / task | — | Recorded complete on the imported board; product behavior was not re-tested during task migration. | recorded; checked 2026-10-27 |
