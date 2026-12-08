@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-269 tasks. backlog: 53 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 199 · cancelled: 5.
+270 tasks. backlog: 53 · ready: 0 · in_progress: 1 · blocked: 2 · review: 10 · done: 199 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-275](tasks/RF-275.json) Live advances after a confirmed SoundCloud end within the recording tolerance | P2 / task | parent RF-115 | Owner approved in the 2026-12-08 Codex chat through a reviewed PR. Conductor claim branch fix/rf-275-soundcloud-confirmed-end. Re-read the C-22 audit and adapt its archived repro to current main before editing the end-of-track path. Exercise actual SoundCloud playback in a real browser as the owner check. | recorded |
 
 ## Blocked / waiting
 

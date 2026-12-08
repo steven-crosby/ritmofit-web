@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-275",
+  "title": "Live advances after a confirmed SoundCloud end within the recording tolerance",
+  "kind": "task",
+  "status": "in_progress",
+  "priority": "P2",
+  "parent": "RF-115",
+  "dependsOn": [],
+  "acceptance": [
+    "Reproduce C-22 on current main with a focused test before coding, using the archived audit reproduction as a reference.",
+    "A provider-confirmed SoundCloud end 3.5 seconds short of the stored duration advances the queue. A stop more than 4 seconds short, or an unverified early stop outside the generic tolerance, stays visible as a failure.",
+    "The generic endpoint tolerance and behavior of other providers are preserved. Use focused runtime coverage and record the remaining owner real SoundCloud playback check in the reviewed PR."
+  ],
+  "nextAction": "Owner approved in the 2026-12-08 Codex chat through a reviewed PR. Conductor claim branch fix/rf-275-soundcloud-confirmed-end. Re-read the C-22 audit and adapt its archived repro to current main before editing the end-of-track path. Exercise actual SoundCloud playback in a real browser as the owner check.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "document",
+      "ref": "docs/audits/codex-code-audit-2026-10-27-4e0b150/lanes/provider-music.md",
+      "summary": "The provider-music audit records C-22, a mismatch between recording-match and runtime-end tolerances. Recheck against current main before treating the audit scenario as current.",
+      "checkedOn": null
+    },
+    {
+      "kind": "document",
+      "ref": "ritmofit_dev_plan/tasks/RF-115.json",
+      "summary": "Parent recording-attachment task. This child takes only its C-22 SoundCloud endpoint scope.",
+      "checkedOn": null
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}
