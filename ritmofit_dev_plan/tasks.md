@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-269 tasks. backlog: 57 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 195 · cancelled: 5.
+269 tasks. backlog: 56 · ready: 0 · in_progress: 1 · blocked: 2 · review: 10 · done: 195 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-266](tasks/RF-266.json) Live Mode, provider-connect and Spotify-activation outlined buttons follow 05's radius rule (RF-237 remainder, owner-gated files) | P3 / task | — | Apply the responsive button radius to the named Live Mode and provider actions, restore audit coverage and verify both breakpoints on local Chromium. | checked 2026-12-04 |
 
 ## Blocked / waiting
 
@@ -106,7 +106,6 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-249](tasks/RF-249.json) Polish notes from reviews (rolling record): small fixes reviewers found outside their PR's scope | P3 / task | — | Collects P3 review notes under agent-prompts/rf-pipeline.md › Findings: fix or drop (RF-248). Triage proposes it for a batch once its notes are worth a PR. Backlog until the owner sets Ready. | checked 2026-12-04; checked 2026-12-05 |
 | [RF-254](tasks/RF-254.json) Verify the RF-235 Apple sign-in button in Safari and at real phone zoom | P3 / verification | needs RF-235 | Ask the owner to run the Safari and phone checks on a build containing RF-235. Run the real sign-in check after an approved deploy publishes #807. | checked 2026-11-27 |
 | [RF-261](tasks/RF-261.json) Refresh iOS web contract snapshots after RF-257 and RF-258 | P3 / task | needs RF-257, RF-258 | Backlog pending owner scheduling. On the Neo, use the documented refresh block in ritmofit-ios/web-contract/README.md and open a separate iOS PR. Obtain approval for its reviewed head before squash-merging. | checked 2026-12-03 |
-| [RF-266](tasks/RF-266.json) Live Mode, provider-connect and Spotify-activation outlined buttons follow 05's radius rule (RF-237 remainder, owner-gated files) | P3 / task | — | Not started. These three files are owner-gated (provider / playback in scripts/owner-gate.mjs), so the PR stops for the owner and cannot ride a pre-approved batch. Change the seven outlined class strings named in acceptance line 1, and Live Mode's Manage music connection and Skip track so they share the recovery grid's radius. For the stacked Cancel buttons under the ProviderConnect and SpotifyActivation primaries, either apply the same rule or add a PAIR_ALLOWLIST entry with the stacked reason (as Login.tsx:361 does for Forgot password?); pick one and record it. Remove the three files from EXEMPT_FILES in button-radius.test.ts, and ask the owner to approve the PR. Found while building RF-237 (batch issue #856); scope widened in RF-237 fix round 2 after review, because converting only the seven outlined controls would leave the pair test failing on these siblings. Also add a liveness check that every remaining EXEMPT_FILES key still names a real file under apps/web/src/components/ (the #860 reviews found the EXEMPT_FILES map has no liveness check). | checked 2026-12-04 |
 | [RF-224](tasks/RF-224.json) Owner browser check: Live preflight groups with a provider disconnected (RF-136) | untriaged / verification | — | Owed by the owner on production: RF-136 is deployed (Worker 1fa79a87, main 35b5e73, 2026-11-21). CI uses mock providers, and the PR's screenshots are the component alone with fixture tracks, so the signed-in screen with a real connection has not been seen. Agent-created: Backlog until the owner sets Ready. | checked 2026-11-13; checked 2026-11-21 |
 | [RF-226](tasks/RF-226.json) Class Pulse card is revisited and refined | untriaged / plan | — | Owner note (2026-11-15): revisit and refine the Class Pulse card/feature; no specifics given yet. Next: owner says what bothers them about Class Pulse today, then turn that into concrete acceptance or child tasks. Related: RF-141 already covers Class Pulse accessible-label copy (D17 effort words, summary instead of a track list). This record authorizes no implementation. Surface: web (ClassPulse.tsx); check iOS impact if it changes. | none |
 
