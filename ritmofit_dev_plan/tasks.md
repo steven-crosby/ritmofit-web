@@ -18,7 +18,7 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| [RF-274](tasks/RF-274.json) TrackSearch exposes loading state and returns focus after a session error | P3 / task | parent RF-249 | Owner approved in the 2026-12-08 Codex chat through a reviewed PR. Conductor claim branch fix/rf-274-track-search-accessibility. Reproduce the loading and recovery states in TrackSearch, then cover the rendered busy region, contextual recovery label, and My likes focus fallback. | recorded |
+| [RF-274](tasks/RF-274.json) TrackSearch exposes loading state and returns focus after a session error | P3 / task | parent RF-249 | Owner approved in the 2026-12-08 Codex chat through a reviewed PR. Conductor claim branch fix/rf-274-track-search-accessibility. Reproduce the loading and recovery states in TrackSearch, then cover the rendered busy region, contextual recovery label, and My likes focus fallback. | recorded; checked 2026-12-08 |
 
 ## Blocked / waiting
 

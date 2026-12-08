@@ -20,6 +20,12 @@
       "ref": "ritmofit_dev_plan/tasks/RF-249.json",
       "summary": "Acceptance items 47 and 50 record the busy wrapper, the playlist-import recovery label, and the My likes fallback-focus gap. Review sources: #868 and #870.",
       "checkedOn": null
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/882",
+      "summary": "Draft claim #882 opened for RF-274 and confirmed as the open claim. The claim contains the authorized scope and acceptance checks.",
+      "checkedOn": "2026-12-08"
     }
   ],
   "resolution": null,
