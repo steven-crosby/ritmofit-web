@@ -3,7 +3,7 @@
   "id": "RF-274",
   "title": "TrackSearch exposes loading state and returns focus after a session error",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P3",
   "parent": "RF-249",
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "The Import Playlist URL recovery action has a contextual accessible name containing its visible Manage connections text.",
     "When a keyboard-activated Load more disappears after session expiry and there is no Manage connections callback, focus returns to My likes. Verify the affected keyboard and rendered layout behavior at 390 and 1440 CSS px."
   ],
-  "nextAction": "Owner approved in the 2026-12-08 Codex chat through a reviewed PR. Conductor claim branch fix/rf-274-track-search-accessibility. Reproduce the loading and recovery states in TrackSearch, then cover the rendered busy region, contextual recovery label, and My likes focus fallback.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -26,8 +26,26 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/882",
       "summary": "Draft claim #882 opened for RF-274 and confirmed as the open claim. The claim contains the authorized scope and acceptance checks.",
       "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/TrackSearch.test.tsx",
+      "summary": "At the claim head, the named results region and both playlist recovery name assertions failed, while the existing My likes focus fallback passed. After implementation, all 197 TrackSearch tests passed, including the recovery suite.",
+      "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "observation",
+      "ref": "apps/web/src/components/TrackSearch.tsx",
+      "summary": "Local Chromium component fixtures at 390 and 1440 CSS px verified a rendered busy region, busy clearing on settlement, stable results alignment, and no horizontal page overflow. Tab and Enter activated Load more and focus returned to My likes after the simulated provider session expired without a connections callback. Enter activated the contextual playlist recovery action.",
+      "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/playlist-url-retry.spec.ts",
+      "summary": "The web build and all 30 playlist URL retry browser checks passed against a fresh local D1 database across 390 and 1440 CSS px. Independent verification and review are pending on the draft PR.",
+      "checkedOn": "2026-12-08"
     }
   ],
-  "resolution": null,
+  "resolution": "TrackSearch exposes its existing catalog busy state on a rendered results region and gives playlist import recovery a contextual Manage connections name. The existing My likes focus fallback is covered for session expiry without a connections callback.",
   "followUps": []
 }
