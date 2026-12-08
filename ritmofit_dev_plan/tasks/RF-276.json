@@ -3,7 +3,7 @@
   "id": "RF-276",
   "title": "Live preflight and recovery fit short viewports with a safe-center fallback",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P3",
   "parent": "RF-249",
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "At 390 × 480 CSS px the affected preflight and recovery content and actions remain reachable by keyboard and scrolling. At desktop size verify focus and controls are reachable and check the centered layout.",
     "Capture accessible layout verification for both states and keep playback behavior intact."
   ],
-  "nextAction": "Owner approved in the 2026-12-08 Codex chat through a reviewed PR. Conductor claim branch fix/rf-276-live-safe-center. Inspect the existing Login fallback utility and LiveMode preflight and recovery. Reproduce the short-height layout, then apply the fallback and verify both states.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -26,8 +26,20 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/883",
       "summary": "Draft claim #883 opened for RF-276 and confirmed as the open claim. The claim contains the authorized scope and acceptance checks.",
       "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/live-mode-layout.spec.ts",
+      "summary": "The 390 × 480 baseline reported normal alignment for all three surfaces. The rebuilt app passed at 390 × 480 and 1440 × 900 in Chromium on local D1. Checks cover desktop centering, keyboard focus, short-screen scrolling, and continuing without music from a simulated SoundCloud load failure. The test captures screenshots at both sizes.",
+      "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/LiveMode.test.tsx",
+      "summary": "All 198 focused LiveMode and LivePreflight cases and both shared fallback layout cases passed. The web build and e2e typecheck passed. Provider behavior was exercised with mocks.",
+      "checkedOn": "2026-12-08"
     }
   ],
-  "resolution": null,
+  "resolution": "LiveMode reuses the center fallback and safe alignment for preflight, playback recovery, and the cue card. Keyboard focus and scrolling were verified with local fixtures at 390 × 480 and 1440 × 900 CSS px. Playback logic is unchanged.",
   "followUps": []
 }
