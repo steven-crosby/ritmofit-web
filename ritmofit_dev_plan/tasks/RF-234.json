@@ -3,7 +3,7 @@
   "id": "RF-234",
   "title": "The iOS token emitter fails on a missing token, and its RFColorLight comment matches RFGlass",
   "kind": "task",
-  "status": "ready",
+  "status": "in_progress",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "The generated RFColorLight comment no longer says glass has no light variant: RFGlass exists (dark only) and tokens.json has headerLight and borderLight. ios/RFTokens.swift is regenerated, and --check passes.",
     "ritmofit-ios vendors the emitter's output through its own token build, so the iOS side is regenerated in an iOS PR if the generated Swift changes."
   ],
-  "nextAction": "Owner approved RF-234 for web-only implementation in the cloud on 2026-12-08. Claim the work on fix/rf-234-ios-token-emitter.",
+  "nextAction": "Cloud builder on fix/rf-234-ios-token-emitter: make missing iOS emitter color tokens fail by name, regenerate the web-owned Swift artifact and verify both emitter modes.",
   "blocker": null,
   "evidence": [
     {
