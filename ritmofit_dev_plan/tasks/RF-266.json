@@ -3,7 +3,7 @@
   "id": "RF-266",
   "title": "Live Mode, provider-connect and Spotify-activation outlined buttons follow 05's radius rule (RF-237 remainder, owner-gated files)",
   "kind": "task",
-  "status": "review",
+  "status": "done",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -13,7 +13,7 @@
     "The class-radius audit test in apps/web/src/button-radius.test.ts no longer exempts those three files, and passes.",
     "The class-radius audit's EXEMPT_FILES map (apps/web/src/button-radius.test.ts:26-36) is checked for liveness: every remaining key names a real file under apps/web/src/components/. Found in the https://github.com/steven-crosby/ritmofit-web/pull/860 reviews during batch #856."
   ],
-  "nextAction": "Independently verify and review draft PR #878 on its current head. The owner gate applies to the provider and playback paths. Both stacked Cancel actions use the shared responsive radius. For a real-provider check, open Live Mode with a provider-backed class, confirm the connect or activation controls, and verify that playback starts and recovery still works.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -45,8 +45,14 @@
       "ref": "apps/web/src/button-radius.test.ts",
       "summary": "The radius and pair audits passed with the three components included. A separate liveness assertion checks each remaining exemption against the component source glob.",
       "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/878#issuecomment-7502057422",
+      "summary": "Independent Stage 3 verification proved all four acceptance criteria on head 67701a26674406f57ce3bc2aa4b239dee154bc89. System Chromium checked the named controls at 390, 639, 640 and 1440 px, the radius and pair audit passed, and a stale exemption was rejected.",
+      "checkedOn": "2026-12-08"
     }
   ],
-  "resolution": null,
+  "resolution": "Applied the 05 responsive button radius to the seven outlined controls and four related cyan actions, including both stacked Cancels. Restored audit coverage for all three components and added a liveness check for the remaining exemptions. Independent Stage 3 verification proved all four web acceptance criteria.",
   "followUps": []
 }
