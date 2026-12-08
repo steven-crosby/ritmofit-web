@@ -15,13 +15,31 @@ import { dirname, join } from "node:path";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const tokens = JSON.parse(readFileSync(join(root, "tokens.json"), "utf8"));
-const color = tokens.color;
 
 // --- value resolution -------------------------------------------------------
 const PRIM = /^\{color\.primitive\.(\w+)\.(\w+)\}$/;
-const RGBA = /^rgba\(\s*(\d+),\s*(\d+),\s*(\d+),\s*([0-9.]+)\s*\)$/;
+const HEX = /^#[0-9a-f]{6}$/i;
+const RGBA = /^rgba\(\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+(?:\.\d+)?|\.\d+)\s*\)$/;
 
-const tokenAt = (path) => path.split(".").reduce((node, key) => node?.[key], tokens);
+// These names already appear in the generated Swift API. Check for them even
+// when the source group also allows additional entries.
+const REQUIRED_PRIMITIVES = {
+  ink: [500, 600, 700, 800, 850, 900, 950],
+  bone: [0, 50, 100, 200, 300, 400, 500],
+  copper: [200, 300, 400, 500, 600, 700],
+  ember: [200, 300, 400, 500, 600],
+  cyan: [300, 400, 500, 600, 700],
+  plasma: [400, 500, 600],
+  amber: [400, 500, 600],
+  violet: [400, 500],
+};
+const REQUIRED_SEMANTIC_ROLES = {
+  bg: ["base", "raised", "overlay", "sunken", "live"],
+  text: ["primary", "secondary", "tertiary", "on-accent"],
+  state: ["positive", "caution", "danger", "info"],
+  border: ["subtle", "default", "strong"],
+  live: ["text-supporting", "danger", "primary-from", "primary-to"],
+};
 
 function colorError(path, reason) {
   console.error(
@@ -31,29 +49,59 @@ function colorError(path, reason) {
   process.exit(1);
 }
 
-// Resolve a token value to a Swift Color expression.
-const swiftColor = (path) => {
-  const value = tokenAt(path);
+function requiredToken(path) {
+  const value = path.split(".").reduce((node, key) => node?.[key], tokens);
   if (value == null) colorError(path, "Missing required color token");
+  return value;
+}
+
+function colorEntries(path, requiredKeys) {
+  const group = requiredToken(path);
+  if (typeof group !== "object" || Array.isArray(group)) colorError(path, "Invalid color token group");
+  for (const key of requiredKeys) {
+    if (group[key] == null) colorError(`${path}.${key}`, "Missing required color token");
+  }
+  return Object.entries(group).filter(([key]) => !key.startsWith("$"));
+}
+
+function hexColor(value) {
+  return `Color(hex: "${value.slice(1).toUpperCase()}")`;
+}
+
+function primitiveColor(path) {
+  const value = requiredToken(path);
+  if (typeof value !== "string" || !HEX.test(value)) colorError(path, "Invalid primitive color token");
+  return hexColor(value);
+}
+
+// Resolve a token value to a Swift Color expression.
+function swiftColor(path) {
+  const value = requiredToken(path);
   if (typeof value !== "string") colorError(path, "Invalid required color token");
   const primitive = value.match(PRIM);
-  const hex = primitive ? tokenAt(`color.primitive.${primitive[1]}.${primitive[2]}`) : value;
-  if (primitive && hex == null) {
-    colorError(`color.primitive.${primitive[1]}.${primitive[2]}`, `Missing required color token referenced by ${path}`);
-  }
-  if (typeof hex === "string" && /^#[0-9a-f]{6}$/i.test(hex)) {
-    return `Color(hex: "${hex.slice(1).toUpperCase()}")`;
-  }
-  const c = value.match(RGBA);
-  if (c) {
-    const hex = [c[1], c[2], c[3]]
-      .map((n) => Number(n).toString(16).padStart(2, "0"))
-      .join("")
-      .toUpperCase();
-    return `Color(hex: "${hex}").opacity(${parseFloat(c[4])})`;
+  if (primitive) return primitiveColor(`color.primitive.${primitive[1]}.${primitive[2]}`);
+  if (HEX.test(value)) return hexColor(value);
+
+  const rgba = value.match(RGBA);
+  if (rgba) {
+    const [red, green, blue, alpha] = rgba.slice(1).map(Number);
+    const channels = [red, green, blue];
+    if (channels.every((channel) => channel <= 255) && alpha <= 1) {
+      const hex = channels.map((channel) => channel.toString(16).padStart(2, "0")).join("");
+      return `${hexColor("#" + hex)}.opacity(${alpha})`;
+    }
   }
   colorError(path, "Invalid required color token");
-};
+}
+
+function gradientStops(path) {
+  const stops = requiredToken(path);
+  if (!Array.isArray(stops) || stops.length < 2) colorError(path, "Invalid gradient stops");
+  return stops.map((stop, index) => {
+    const color = swiftColor(`${path}.${index}.color`);
+    return `        (${stop.at}, ${color}),`;
+  });
+}
 
 // --- builder ----------------------------------------------------------------
 const L = [];
@@ -70,10 +118,11 @@ p("");
 // Primitives
 p("/// Raw palette. Prefer the semantic RFColor roles below in product code.");
 p("enum RFColorPrimitive {");
-for (const [fam, steps] of Object.entries(color.primitive)) {
-  for (const [step, hex] of Object.entries(steps)) {
-    if (step.startsWith("$")) continue;
-    p(`    static let ${fam}${step} = Color(hex: "${hex.replace("#", "").toUpperCase()}")`);
+for (const [family] of colorEntries("color.primitive", Object.keys(REQUIRED_PRIMITIVES))) {
+  const path = `color.primitive.${family}`;
+  const requiredSteps = Object.hasOwn(REQUIRED_PRIMITIVES, family) ? REQUIRED_PRIMITIVES[family] : [];
+  for (const [step] of colorEntries(path, requiredSteps)) {
+    p(`    static let ${family}${step} = ${primitiveColor(`${path}.${step}`)}`);
   }
 }
 p("}");
@@ -83,10 +132,11 @@ p("");
 const camel = (k) => k.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
 function colorMembers(variant) {
   const out = [];
+  const roles = (group) => colorEntries(`color.semantic.${group}`, REQUIRED_SEMANTIC_ROLES[group]);
   const pick = (role) => swiftColor(`color.semantic.${role}.${variant}`);
   const add = (name, val) => out.push(`    static let ${name} = ${val}`);
-  for (const k of Object.keys(color.semantic.bg)) add(`bg${cap(k)}`, pick(`bg.${k}`));
-  for (const k of Object.keys(color.semantic.text)) add(`text${cap(camel(k))}`, pick(`text.${k}`));
+  for (const [k] of roles("bg")) add(`bg${cap(k)}`, pick(`bg.${k}`));
+  for (const [k] of roles("text")) add(`text${cap(camel(k))}`, pick(`text.${k}`));
   add("brandPrimary", pick("brand.primary"));
   add("brandStrong", pick("brand.primary-strong"));
   add("brandHover", pick("brand.primary-hover"));
@@ -97,15 +147,13 @@ function colorMembers(variant) {
   add("focusRing", pick("interactive.focus-ring"));
   out.push(`    static let peak = ${pick("peak.glow")} // plasma — peak affect only`);
   add("peakBright", pick("peak.bright"));
-  for (const [k, node] of Object.entries(color.semantic.state)) {
-    if (k.startsWith("$")) continue;
+  for (const [k, node] of roles("state")) {
     out.push(`    static let state${cap(k)} = ${pick(`state.${k}`)} // icon: ${node.icon}`);
   }
-  for (const k of Object.keys(color.semantic.border)) add(`border${cap(k)}`, pick(`border.${k}`));
+  for (const [k] of roles("border")) add(`border${cap(k)}`, pick(`border.${k}`));
   // Live-scoped re-maps: apply these onto the standard roles inside a Live screen
   // only (Live targets AAA on bgLive). Dark-equal, like bgLive itself.
-  for (const k of Object.keys(color.semantic.live)) {
-    if (k.startsWith("$")) continue;
+  for (const [k] of roles("live")) {
     add(`live${cap(camel(k))}`, pick(`live.${k}`));
   }
   return out;
@@ -215,9 +263,9 @@ p("/// Intensity ramp. ALWAYS render zone number + bar count + label; color rein
 p("/// all_out additionally earns the plasma peak glow (affect only).");
 p("enum RFIntensity {");
 p("    static let zones: [RFIntensityZone] = [");
-for (const [k, z] of Object.entries(color.intensity)) {
-  if (k.startsWith("$")) continue;
-  p(`        RFIntensityZone(enumValue: "${k}", zone: ${z.zone}, label: "${z.label}", bars: ${z.bars}, color: ${swiftColor(`color.intensity.${k}.value`)}),`);
+for (const [k, z] of colorEntries("color.intensity", ["none", "easy", "mod", "hard", "all_out"])) {
+  const tint = swiftColor(`color.intensity.${k}.value`);
+  p(`        RFIntensityZone(enumValue: "${k}", zone: ${z.zone}, label: "${z.label}", bars: ${z.bars}, color: ${tint}),`);
 }
 p("    ]");
 p("    static let peakGlow = RFColor.peak // layered on all_out only");
@@ -227,8 +275,7 @@ p("");
 // Segments
 p("/// Class sections — identified by icon + label first; tint is a soft reinforcing dot.");
 p("enum RFSegment {");
-for (const [k, s] of Object.entries(color.segment)) {
-  if (k.startsWith("$")) continue;
+for (const [k, s] of colorEntries("color.segment", ["warmup", "climb", "sprint", "recovery", "cooldown"])) {
   p(`    static let ${camel(k)}Tint = ${swiftColor(`color.segment.${k}.tint`)} // ${s.icon} · ${s.label}`);
 }
 p("}");
@@ -239,7 +286,7 @@ p("/// Movement vocabulary. Placed moves reference the moves library, user_moves
 p("/// Grouped by the real moves.template enum. Identity = icon + label; moves stay color-neutral.");
 p("enum RFMove {");
 p(`    static let tint = ${swiftColor("color.move.tint")} // neutral; icon + label carry move identity`);
-for (const [k, t] of Object.entries(color.move.template)) {
+for (const [k, t] of colorEntries("color.move.template", ["cycle", "hiit", "sculpt", "tread"])) {
   p(`    static let ${k} = (icon: "${t.icon}", label: "${t.label}")`);
 }
 p("}");
@@ -249,12 +296,10 @@ p("");
 p("/// Energy ribbon gradient ramp (height encodes zone; color reinforces).");
 p("enum RFRibbon {");
 p("    static let stops: [(at: CGFloat, color: Color)] = [");
-for (const [index, stop] of color.ribbon.stops.entries()) {
-  p(`        (${stop.at}, ${swiftColor(`color.ribbon.stops.${index}.color`)}),`);
-}
+gradientStops("color.ribbon.stops").forEach((stop) => p(stop));
 p("    ]");
-p(`    static let fillOpacity: CGFloat = ${color.ribbon["fill-opacity"]}`);
-p(`    static let lineOpacity: CGFloat = ${color.ribbon["line-opacity"]}`);
+p(`    static let fillOpacity: CGFloat = ${requiredToken("color.ribbon.fill-opacity")}`);
+p(`    static let lineOpacity: CGFloat = ${requiredToken("color.ribbon.line-opacity")}`);
 p("}");
 p("");
 
@@ -263,11 +308,10 @@ p("");
 p("/// Campaign heat gradient — brand-front affect only (copper→ember→plasma). Never a control and");
 p("/// never on a working surface. Build a LinearGradient from these stops at heatAngleDegrees.");
 p("enum RFGradient {");
-p(`    static let heatAngleDegrees: Double = ${tokens.surface.gradient.heat.angle}`);
+const heatStops = gradientStops("surface.gradient.heat.stops");
+p(`    static let heatAngleDegrees: Double = ${requiredToken("surface.gradient.heat.angle")}`);
 p("    static let heatStops: [(at: CGFloat, color: Color)] = [");
-for (const [index, stop] of tokens.surface.gradient.heat.stops.entries()) {
-  p(`        (${stop.at}, ${swiftColor(`surface.gradient.heat.stops.${index}.color`)}),`);
-}
+heatStops.forEach((stop) => p(stop));
 p("    ]");
 p("}");
 p("");

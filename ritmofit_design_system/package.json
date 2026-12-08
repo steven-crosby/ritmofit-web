@@ -11,6 +11,6 @@
     "fonts": "node scripts/fetch-fonts.mjs",
     "lint": "node scripts/lint-tokens.mjs",
     "contrast": "node scripts/check-contrast.mjs",
-    "verify": "node scripts/build-tokens.mjs --check && node scripts/build-tokens-ios.mjs --check && node scripts/lint-tokens.mjs && node scripts/check-contrast.mjs"
+    "verify": "node scripts/build-tokens.mjs --check && node scripts/build-tokens-ios.mjs --check && node --test scripts/build-tokens-ios.test.mjs && node scripts/lint-tokens.mjs && node scripts/check-contrast.mjs"
   }
 }

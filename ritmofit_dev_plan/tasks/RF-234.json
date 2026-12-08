@@ -12,7 +12,7 @@
     "The generated RFColorLight comment no longer says glass has no light variant: RFGlass exists (dark only) and tokens.json has headerLight and borderLight. ios/RFTokens.swift is regenerated, and --check passes.",
     "ritmofit-ios vendors the emitter's output through its own token build, so the iOS side is regenerated in an iOS PR if the generated Swift changes."
   ],
-  "nextAction": "Independently verify and review the final draft PR head. After the web artifact is available, regenerate the vendored copy through the native token build in a separate iOS PR.",
+  "nextAction": "Independently verify and review the fix-round 1 candidate on draft PR #877. After the web artifact is available, regenerate the vendored copy through the native token build in a separate iOS PR.",
   "blocker": null,
   "evidence": [
     {
@@ -37,6 +37,18 @@
       "kind": "source",
       "ref": "ritmofit_design_system/ios/RFTokens.swift",
       "summary": "Regenerated Swift diff is limited to the RFColorLight comment, which describes dark RFGlass and the source headerLight and borderLight tokens.",
+      "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/877#issuecomment-7502051821",
+      "summary": "Independent verification on 74611ac found silent removal and rename of required names, a raw missing-group error, malformed RGBA acceptance, and a raw error for a numeric primitive.",
+      "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "test",
+      "ref": "ritmofit_design_system/scripts/build-tokens-ios.test.mjs",
+      "summary": "Fix round 1: design-system verify passed all 30 durable tests. Twenty-eight invalid inputs fail both modes with the affected path and recovery commands and preserve the output. Clean regeneration and valid palette, semantic, segment and gradient extensions also pass.",
       "checkedOn": "2026-12-08"
     }
   ],
