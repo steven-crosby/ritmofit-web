@@ -3,7 +3,7 @@
   "id": "RF-266",
   "title": "Live Mode, provider-connect and Spotify-activation outlined buttons follow 05's radius rule (RF-237 remainder, owner-gated files)",
   "kind": "task",
-  "status": "backlog",
+  "status": "done",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -13,7 +13,7 @@
     "The class-radius audit test in apps/web/src/button-radius.test.ts no longer exempts those three files, and passes.",
     "The class-radius audit's EXEMPT_FILES map (apps/web/src/button-radius.test.ts:26-36) is checked for liveness: every remaining key names a real file under apps/web/src/components/. Found in the https://github.com/steven-crosby/ritmofit-web/pull/860 reviews during batch #856."
   ],
-  "nextAction": "Not started. These three files are owner-gated (provider / playback in scripts/owner-gate.mjs), so the PR stops for the owner and cannot ride a pre-approved batch. Change the seven outlined class strings named in acceptance line 1, and Live Mode's Manage music connection and Skip track so they share the recovery grid's radius. For the stacked Cancel buttons under the ProviderConnect and SpotifyActivation primaries, either apply the same rule or add a PAIR_ALLOWLIST entry with the stacked reason (as Login.tsx:361 does for Forgot password?); pick one and record it. Remove the three files from EXEMPT_FILES in button-radius.test.ts, and ask the owner to approve the PR. Found while building RF-237 (batch issue #856); scope widened in RF-237 fix round 2 after review, because converting only the seven outlined controls would leave the pair test failing on these siblings. Also add a liveness check that every remaining EXEMPT_FILES key still names a real file under apps/web/src/components/ (the #860 reviews found the EXEMPT_FILES map has no liveness check).",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -33,8 +33,26 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/860",
       "summary": "Batch #856 close-out: the #860 reviews also found that EXEMPT_FILES has no liveness check. That tightening is acceptance line 4 of this record, not RF-249, because it is tied to the exemption list this task removes the three gated files from.",
       "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/878",
+      "summary": "Draft builder PR for responsive radii on the seven outlined controls and four related cyan actions. The two stacked Cancels take the same radius rule as their primaries.",
+      "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/button-radius.test.ts",
+      "summary": "The radius and pair audits passed with the three components included. A separate liveness assertion checks each remaining exemption against the component source glob.",
+      "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/878#issuecomment-7502057422",
+      "summary": "Independent Stage 3 verification proved all four acceptance criteria on head 67701a26674406f57ce3bc2aa4b239dee154bc89. System Chromium checked the named controls at 390, 639, 640 and 1440 px, the radius and pair audit passed, and a stale exemption was rejected.",
+      "checkedOn": "2026-12-08"
     }
   ],
-  "resolution": null,
+  "resolution": "Applied the 05 responsive button radius to the seven outlined controls and four related cyan actions, including both stacked Cancels. Restored audit coverage for all three components and added a liveness check for the remaining exemptions. Independent Stage 3 verification proved all four web acceptance criteria.",
   "followUps": []
 }

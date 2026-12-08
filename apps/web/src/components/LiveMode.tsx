@@ -234,7 +234,7 @@ function ProviderHandoffLinks({ entry }: { entry: RunPayloadTrackEntry }) {
           target="_blank"
           rel="noreferrer"
           aria-label={`Open ${entry.track.title} in ${providerLabel(provider)}`}
-          className="inline-flex min-h-11 items-center rounded-pill border border-interactive px-4 py-2 font-ui text-sm font-semibold text-interactive transition-colors hover:bg-interactive/10 rf-focus-ring"
+          className="inline-flex min-h-11 items-center rounded-control sm:rounded-pill border border-interactive px-4 py-2 font-ui text-sm font-semibold text-interactive transition-colors hover:bg-interactive/10 rf-focus-ring"
         >
           Open in {providerLabel(provider)}
         </a>
@@ -1181,7 +1181,7 @@ export function LiveMode({
               {payload.class.title}
             </h1>
             <button
-              className="min-h-11 rounded-pill border border-interactive px-4 py-2 font-ui text-sm text-interactive rf-focus-ring"
+              className="min-h-11 rounded-control sm:rounded-pill border border-interactive px-4 py-2 font-ui text-sm text-interactive rf-focus-ring"
               onClick={onExit}
             >
               Exit
@@ -1350,7 +1350,7 @@ export function LiveMode({
                 <button
                   type="button"
                   onClick={retryPlayback}
-                  className="min-h-11 rounded-control border border-interactive/40 px-2 font-ui text-xs text-interactive rf-focus-ring"
+                  className="min-h-11 rounded-control sm:rounded-pill border border-interactive/40 px-2 font-ui text-xs text-interactive rf-focus-ring"
                 >
                   Retry playback
                 </button>
@@ -1358,14 +1358,14 @@ export function LiveMode({
               <button
                 type="button"
                 onClick={continueWithoutMusic}
-                className="min-h-11 rounded-control border border-interactive/40 px-2 font-ui text-xs text-interactive rf-focus-ring"
+                className="min-h-11 rounded-control sm:rounded-pill border border-interactive/40 px-2 font-ui text-xs text-interactive rf-focus-ring"
               >
                 Continue without music
               </button>
               <button
                 type="button"
                 onClick={() => setConnectionsOpen(true)}
-                className="min-h-11 rounded-control px-2 font-ui text-xs text-interactive rf-focus-ring"
+                className="min-h-11 rounded-control sm:rounded-pill px-2 font-ui text-xs text-interactive rf-focus-ring"
               >
                 Manage music connection
               </button>
@@ -1373,7 +1373,7 @@ export function LiveMode({
                 <button
                   type="button"
                   onClick={() => jumpTo(payload.tracks[liveIndex + 1]!.startOffsetMs ?? 0)}
-                  className="min-h-11 rounded-control px-2 font-ui text-xs text-interactive rf-focus-ring"
+                  className="min-h-11 rounded-control sm:rounded-pill px-2 font-ui text-xs text-interactive rf-focus-ring"
                 >
                   Skip track
                 </button>
@@ -2537,7 +2537,7 @@ function Transport({
           aria-controls="live-transport-more"
           aria-label={moreOpen ? 'Less controls' : 'More controls'}
           onClick={() => setMoreOpen((open) => !open)}
-          className="hidden min-h-11 rounded-control border border-interactive px-2 py-2 font-ui text-xs text-interactive rf-focus-ring [@media(max-height:480px)]:block [@media(max-height:800px)_and_(max-width:639px)]:block"
+          className="hidden min-h-11 rounded-control sm:rounded-pill border border-interactive px-2 py-2 font-ui text-xs text-interactive rf-focus-ring [@media(max-height:480px)]:block [@media(max-height:800px)_and_(max-width:639px)]:block"
         >
           {moreOpen ? 'Less' : 'More'}
         </button>

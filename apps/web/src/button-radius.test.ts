@@ -28,11 +28,6 @@ const EXEMPT_FILES: Record<string, string> = {
   'ExploreDialog.tsx': 'deferred surface (AGENTS.md › Product Boundaries)',
   'ShareDialog.tsx': 'deferred surface (AGENTS.md › Product Boundaries)',
   'TeamsDialog.tsx': 'deferred surface (AGENTS.md › Product Boundaries)',
-  // Owner-gated paths (scripts/owner-gate.mjs, "provider / playback"): a pre-approved batch cannot
-  // change them. RF-266 holds the change; remove these three lines with it.
-  'LiveMode.tsx': 'owner-gated; RF-266',
-  'ProviderConnectAction.tsx': 'owner-gated; RF-266',
-  'SpotifyActivationAction.tsx': 'owner-gated; RF-266',
 };
 
 type Verdict =
@@ -375,6 +370,13 @@ describe('RF-237: buttons follow 05 › Buttons radius rule', () => {
     }
   });
 
+  it('every EXEMPT_FILES entry still names a component file', () => {
+    const missing = Object.keys(EXEMPT_FILES).filter(
+      (file) => !Object.hasOwn(sources, `./components/${file}`),
+    );
+    expect(missing).toEqual([]);
+  });
+
   // Paired controls (05: "the paired buttons of one dialog, card or row"; RF-237 line 4). A cyan
   // inline action that shares its row with a button that follows the rule must follow it too, or
   // the row's corners differ from 640 px up. Only a lone inline action keeps `rounded-control`.
@@ -488,7 +490,7 @@ describe('RF-237: stylesheet buttons and the mockup', () => {
     expect(keep).toContain('border-radius: var(--rf-radius-control);');
   });
 
-  it('05 › Buttons states the rule, names the exceptions and the known gap', () => {
+  it('05 › Buttons states the rule and names the exceptions', () => {
     expect(components).toContain('`rounded-control sm:rounded-pill`');
     expect(components).toContain('**Radius exceptions**');
     for (const row of [
@@ -501,6 +503,5 @@ describe('RF-237: stylesheet buttons and the mockup', () => {
     ]) {
       expect(components, row).toContain(row);
     }
-    expect(components).toContain('RF-266');
   });
 });
