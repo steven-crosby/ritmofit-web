@@ -49,14 +49,6 @@ fill an edge against a light page; the dark default has no outline.
 | The signed-out marketing page's calls to action | `pill` at every width | Unchanged until the owner decides whether they follow the rule on phones. |
 | The Explore, Share and Teams dialogs (deferred surfaces) | As built | Unchanged until the owner reopens those surfaces. |
 
-Known gap: seven outlined buttons in `LiveMode.tsx`, `ProviderConnectAction.tsx` and
-`SpotifyActivationAction.tsx` still keep one radius at every width, as do the cyan actions that share
-a surface with them: Live Mode's Manage music connection and Skip track (in the recovery grid with
-Retry playback and Continue without music) and the stacked Cancel buttons under the two connect and
-activation primaries. Those files are owner-gated, so RF-237's batch could not change them; RF-266
-holds the change, including that the recovery-grid actions follow the rule and that the stacked
-Cancels either follow it or are named in the pair allowlist with the stacked reason.
-
 ## Chips & toggles
 
 - **Filter/selection chips:** `pill` radius, `bg/raised`; selected = neutral structure + heavier weight.

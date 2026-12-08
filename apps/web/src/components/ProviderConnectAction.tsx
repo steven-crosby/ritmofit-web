@@ -25,7 +25,7 @@ export function ProviderConnectAction({
           else void flow.start(provider);
         }}
         disabled={!!busy}
-        className="min-h-11 min-w-0 max-w-full whitespace-normal break-words rounded-control border border-interactive/50 px-3 font-ui text-xs font-semibold text-interactive hover:bg-interactive/10 rf-focus-ring disabled:opacity-50"
+        className="min-h-11 min-w-0 max-w-full whitespace-normal break-words rounded-control sm:rounded-pill border border-interactive/50 px-3 font-ui text-xs font-semibold text-interactive hover:bg-interactive/10 rf-focus-ring disabled:opacity-50"
       >
         {own?.reloadRequired
           ? 'Reload page'
@@ -54,7 +54,7 @@ export function ProviderConnectAction({
         <button
           type="button"
           onClick={flow.cancel}
-          className="min-h-11 self-start rounded-control px-3 font-ui text-xs text-interactive rf-focus-ring"
+          className="min-h-11 self-start rounded-control sm:rounded-pill px-3 font-ui text-xs text-interactive rf-focus-ring"
         >
           Cancel {providerLabel(provider)} connection
         </button>
