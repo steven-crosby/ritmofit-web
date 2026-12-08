@@ -59,8 +59,10 @@
 - Production secrets live in Cloudflare (`wrangler secret put`), not in the repo.
 
 ## Git
-- Small, focused commits aligned to the current milestone (solo creator refinement and web-first product
-  definition; iOS parity wrap deferred).
+- Small, focused commits aligned to the current milestone. Under
+  [D26](./decisions.md#d26--native-ios-and-macos-apps-on-testflight-come-first-resolved-2026-11-07),
+  native iOS and macOS come first on TestFlight, and the web app stays maintained. This repo remains
+  authoritative for the backend, API contract, design tokens, and product decisions.
 - Conventional-commit style (`feat:`, `fix:`, `chore:`, `docs:`).
 - Branch per focused change; PR back to main.
 
