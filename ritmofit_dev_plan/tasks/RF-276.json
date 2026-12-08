@@ -8,7 +8,7 @@
   "parent": "RF-249",
   "dependsOn": [],
   "acceptance": [
-    "LiveMode preflight and recovery use the existing center fallback with safe center where supported.",
+    "LiveMode preflight, recovery and the cue card center content when it fits and keep the start reachable on overflow, including without safe center support.",
     "At 390 × 480 CSS px the affected preflight and recovery content and actions remain reachable by keyboard and scrolling. At desktop size verify focus and controls are reachable and check the centered layout.",
     "Capture accessible layout verification for both states and keep playback behavior intact."
   ],
@@ -38,8 +38,14 @@
       "ref": "apps/web/src/components/LiveMode.test.tsx",
       "summary": "All 198 focused LiveMode and LivePreflight cases and both shared fallback layout cases passed. The web build and e2e typecheck passed. Provider behavior was exercised with mocks.",
       "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/live-mode-layout.spec.ts",
+      "summary": "Fix round 1 strips the safe center declaration from served CSS to exercise the fallback. At 390 × 480, the candidate 0f5d7ae placed the Full List recovery heading 27.5 CSS px above the scroll origin after the handoff expanded. The fix keeps the heading and error reachable at the origin and the link reachable by Tab. Local D1 and system Chromium passed both stylesheet variants at 390 × 480 and 1440 × 900, including desktop preflight centering and short-screen cue growth. The existing Live smoke and 200 focused unit tests also passed.",
+      "checkedOn": "2026-12-08"
     }
   ],
-  "resolution": "LiveMode reuses the center fallback and safe alignment for preflight, playback recovery, and the cue card. Keyboard focus and scrolling were verified with local fixtures at 390 × 480 and 1440 × 900 CSS px. Playback logic is unchanged.",
+  "resolution": "LiveMode preflight, recovery and the cue card use flex auto margins to center content when space is available and align it to the start when it overflows. The keyboard and scroll checks passed at 390 × 480 and 1440 × 900 CSS px on local fixtures. Playback logic and the shared Login utility are unchanged.",
   "followUps": []
 }
