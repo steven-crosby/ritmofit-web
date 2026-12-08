@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-276",
+  "title": "Live preflight and recovery fit short viewports with a safe-center fallback",
+  "kind": "task",
+  "status": "in_progress",
+  "priority": "P3",
+  "parent": "RF-249",
+  "dependsOn": [],
+  "acceptance": [
+    "LiveMode preflight and recovery use the existing center fallback with safe center where supported.",
+    "At 390 × 480 CSS px the affected preflight and recovery content and actions remain reachable by keyboard and scrolling. At desktop size verify focus and controls are reachable and check the centered layout.",
+    "Capture accessible layout verification for both states and keep playback behavior intact."
+  ],
+  "nextAction": "Owner approved in the 2026-12-08 Codex chat through a reviewed PR. Conductor claim branch fix/rf-276-live-safe-center. Inspect the existing Login fallback utility and LiveMode preflight and recovery. Reproduce the short-height layout, then apply the fallback and verify both states.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "document",
+      "ref": "ritmofit_dev_plan/tasks/RF-249.json",
+      "summary": "Acceptance item 45 records the missing safe-center fallback in LiveMode, following the Login fallback fix in #867.",
+      "checkedOn": null
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}
