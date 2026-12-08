@@ -665,8 +665,9 @@ the music service she teaches with.
 5. **M3 — Choreography depth:** moves, plan blocks, BPM, covers, tags.
 
 **Known limits (recorded 2026-11-07):** Spotify development-mode apps allow 5 allowlisted users
-including the owner, and the app owner's account needs Premium; extended quota is not available to
-this project. Apple Music in-app playback on macOS is documented for macOS 14+ but reported unreliable,
+including the owner, and the app owner's account needs Premium. The 2026-11-07 reading of secondary
+sources was that this project did not qualify for extended quota. Current eligibility remains
+unverified. Apple Music in-app playback on macOS is documented for macOS 14+ but reported unreliable,
 and is unverified here. SoundCloud's embedded widget may stop when an iPhone locks.
 
 **Unchanged:** the music constraints, official-SDK-only playback, D22's invite-only, non-monetized
@@ -703,9 +704,9 @@ hiding it, the owner chose "Park, leave in app"
 - Reopening Apple Music is the owner's call; a parked record restarts only then.
 
 **Known limit:** D26 records that Spotify development-mode apps allow 5 allowlisted users including
-the owner, and that extended quota is not available to this project (RF-213 tracks backing that with
-Spotify's own page). Instructors outside the allowlist, such as the owner's wife's peers, cannot use
-Ritmo with Spotify until that changes.
+the owner, and that the 2026-11-07 reading of secondary sources was that this project did not qualify
+for extended quota. While the app remains in development mode, instructors outside the allowlist,
+such as the owner's wife's peers, cannot use Ritmo with Spotify.
 
 **Unchanged:** D26's native-first order, the music constraints, official-SDK-only playback, D25, the
 owner gate and deploy approvals.
