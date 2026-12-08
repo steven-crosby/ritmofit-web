@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-269 tasks. backlog: 53 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 199 · cancelled: 5.
+270 tasks. backlog: 53 · ready: 0 · in_progress: 1 · blocked: 2 · review: 10 · done: 199 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-274](tasks/RF-274.json) TrackSearch exposes loading state and returns focus after a session error | P3 / task | parent RF-249 | Owner approved in the 2026-12-08 Codex chat through a reviewed PR. Conductor claim branch fix/rf-274-track-search-accessibility. Reproduce the loading and recovery states in TrackSearch, then cover the rendered busy region, contextual recovery label, and My likes focus fallback. | recorded |
 
 ## Blocked / waiting
 
