@@ -3,7 +3,7 @@
   "id": "RF-213",
   "title": "Docs that still say web-first agree with D26",
   "kind": "task",
-  "status": "review",
+  "status": "done",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -13,7 +13,7 @@
     "D26's 'extended quota is not available to this project' is either backed by Spotify's own quota page (linked, with the check date) or reworded as the 2026-11-07 reading of secondary sources.",
     "The ritmofit-ios web-contract snapshot of conventions.md is refreshed in a separate iOS PR afterwards."
   ],
-  "nextAction": "Conductor: arrange independent verification and review of draft PR #876. After the web change lands, refresh the conventions.md web-contract snapshot in a separate ritmofit-ios PR and record its evidence before closing RF-213.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -39,8 +39,14 @@
       "ref": "https://developer.spotify.com/documentation/web-api/concepts/quota-modes",
       "summary": "The cloud proxy refused access (CONNECT 403). D26 and D27 carry the 2026-11-07 secondary-source assessment without claiming current project eligibility.",
       "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-ios/pull/300",
+      "summary": "Web guidance follows D26 on web main. Native PR #300 refreshed the conventions snapshot and passed cross-repository parity. All 21 comparisons passed against web main 27fa9edc.",
+      "checkedOn": "2026-12-08"
     }
   ],
-  "resolution": null,
+  "resolution": "Web guidance follows D26 on web main. Native PR #300 refreshed the conventions snapshot and passed cross-repository parity.",
   "followUps": []
 }
