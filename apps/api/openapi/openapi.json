@@ -223,6 +223,16 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "expectedUpdatedAt no longer matches",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaleWriteError"
+                }
+              }
+            }
           }
         }
       },
@@ -1209,6 +1219,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Cue"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "expectedUpdatedAt no longer matches",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaleWriteError"
                 }
               }
             }
@@ -3704,6 +3724,12 @@
                 "type": "null"
               }
             ]
+          },
+          "expectedUpdatedAt": {
+            "description": "The updatedAt value last read for this resource. Omit for an unconditional update.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
           }
         },
         "additionalProperties": false
@@ -5729,8 +5755,41 @@
                 "type": "null"
               }
             ]
+          },
+          "expectedUpdatedAt": {
+            "description": "The updatedAt value last read for this resource. Omit for an unconditional update.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
           }
         },
+        "additionalProperties": false
+      },
+      "StaleWriteError": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "const": "STALE_WRITE"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "error"
+        ],
         "additionalProperties": false
       },
       "ClassSection": {
