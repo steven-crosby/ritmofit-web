@@ -82,8 +82,9 @@ enum RFColor {
     static let livePrimaryTo = Color(hex: "F0975A")
 }
 
-/// Opt-in light theme. Live (bgLive) stays dark in both themes; glass surfaces have no
-/// light variant yet (a documented follow-up). Wire to the active color scheme at use site.
+/// Opt-in light theme. Live (bgLive) stays dark in both themes.
+/// RFGlass emits dark navigation colors. The source tokens also define headerLight and borderLight.
+/// Wire to the active color scheme at use site.
 enum RFColorLight {
     static let bgBase = Color(hex: "F3EDE2")
     static let bgRaised = Color(hex: "FBF7F0")
