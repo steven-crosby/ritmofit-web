@@ -120,6 +120,13 @@ track playback duration and are deliberately absent from the initial Live run pa
 | PATCH | `/cues/:id` | Update a cue. |
 | DELETE | `/cues/:id` | Delete a cue. |
 
+For class and cue PATCH, clients can send the optional `expectedUpdatedAt` field with the integer
+`updatedAt` from the resource they edited. A mismatch returns HTTP 412 with
+`{ "error": { "code": "STALE_WRITE", "message": "…" } }` and leaves the resource unchanged.
+Refresh and reconcile before retrying. Omitting the field keeps the existing unconditional PATCH.
+Every successful PATCH advances `updatedAt` even if consecutive saves land in the same millisecond.
+Use the value returned by the server as the next precondition.
+
 ## Sections (segment bands)
 
 | Method | Path | Purpose |

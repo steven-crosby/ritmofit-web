@@ -45,6 +45,7 @@ import {
   cueSchema,
   createCueSchema,
   updateCueSchema,
+  staleWriteErrorSchema,
   classSectionSchema,
   createClassSectionSchema,
   updateClassSectionSchema,
@@ -111,6 +112,7 @@ const named: Record<string, z.ZodType> = {
   Cue: cueSchema,
   CreateCue: createCueSchema,
   UpdateCue: updateCueSchema,
+  StaleWriteError: staleWriteErrorSchema,
   ClassSection: classSectionSchema,
   CreateClassSection: createClassSectionSchema,
   UpdateClassSection: updateClassSectionSchema,
@@ -277,7 +279,10 @@ const doc = {
       patch: {
         summary: 'Update class fields (edit)',
         requestBody: jsonBody('UpdateClass'),
-        responses: { '200': jsonResp('Class', 'Updated') },
+        responses: {
+          '200': jsonResp('Class', 'Updated'),
+          '412': jsonResp('StaleWriteError', 'expectedUpdatedAt no longer matches'),
+        },
       },
       delete: {
         summary: 'Delete a class (owner)',
@@ -589,7 +594,10 @@ const doc = {
       patch: {
         summary: 'Update a cue',
         requestBody: jsonBody('UpdateCue'),
-        responses: { '200': jsonResp('Cue', 'Updated') },
+        responses: {
+          '200': jsonResp('Cue', 'Updated'),
+          '412': jsonResp('StaleWriteError', 'expectedUpdatedAt no longer matches'),
+        },
       },
       delete: { summary: 'Delete a cue', responses: { '204': { description: 'Deleted' } } },
     },

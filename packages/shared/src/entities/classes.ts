@@ -2,7 +2,13 @@
  * Classes & their tracks — `classes`, `class_tracks` (schema.md).
  */
 import { z } from 'zod';
-import { uuidSchema, timestampMsSchema, timestampsShape, MAX_DURATION_MS } from '../common.js';
+import {
+  uuidSchema,
+  timestampMsSchema,
+  timestampsShape,
+  MAX_DURATION_MS,
+  expectedUpdatedAtSchema,
+} from '../common.js';
 import {
   classTemplateSchema,
   classStatusSchema,
@@ -154,7 +160,9 @@ export type CreateClass = z.infer<typeof createClassSchema>;
  * Patch a class — every mutable field optional. Ownership and ids are immutable.
  * `visibility` is how an owner publishes to / unpublishes from Explore (M4).
  */
-export const updateClassSchema = legacyCreateClassSchema.partial();
+export const updateClassSchema = legacyCreateClassSchema.partial().extend({
+  expectedUpdatedAt: expectedUpdatedAtSchema,
+});
 export type UpdateClass = z.infer<typeof updateClassSchema>;
 
 /** A class plus the caller's effective access level — the shape of the single-class GET. */

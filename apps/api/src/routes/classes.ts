@@ -24,7 +24,7 @@ import { rateLimit } from '../lib/rate-limit.js';
 import { createDb } from '../lib/db.js';
 import { requireAccess, listVisibleClasses } from '../lib/authz.js';
 import { HttpError } from '../lib/errors.js';
-import { buildPatch } from '../lib/patch.js';
+import { expectedUpdatedAtWhere, nextUpdatedAt, throwStaleWrite } from '../lib/patch.js';
 import { serializeClass } from '../lib/serialize.js';
 import { assembleRunPayload } from '../lib/run-payload.js';
 import { decodeClassListCursor, encodeClassListCursor } from '../lib/class-list-pagination.js';
@@ -456,7 +456,7 @@ classRoutes.patch('/:id', async (c) => {
   const db = createDb(c.env);
   const id = c.req.param('id');
   await requireAccess(db, c.get('userId'), id, 'edit');
-  const body = updateClassSchema.parse(await c.req.json());
+  const { expectedUpdatedAt, ...body } = updateClassSchema.parse(await c.req.json());
 
   // Detect a timeline-mode switch so we can seed/repack offsets afterward.
   let modeSwitch: 'to_free' | 'to_sequential' | null = null;
@@ -471,19 +471,26 @@ classRoutes.patch('/:id', async (c) => {
     }
   }
 
-  await db.update(classes).set(buildPatch(body)).where(eq(classes.id, id));
+  const [row] = await db
+    .update(classes)
+    .set({ ...body, updatedAt: nextUpdatedAt(classes.updatedAt) })
+    .where(and(eq(classes.id, id), expectedUpdatedAtWhere(classes.updatedAt, expectedUpdatedAt)))
+    .returning();
+  if (!row) {
+    if (expectedUpdatedAt !== undefined) throwStaleWrite();
+    throw new HttpError(404, 'NOT_FOUND', 'Not found.');
+  }
   // Switching into free seeds authored offsets from the current sequential layout
   // (so the timeline looks identical, then tracks can be dragged apart); switching
   // back to sequential re-packs them back-to-back.
   if (modeSwitch === 'to_free') await seedFreeOffsets(db, id);
   else if (modeSwitch === 'to_sequential') await resequence(db, id);
-  const row = await db.select().from(classes).where(eq(classes.id, id)).get();
   const tagsRow = await db
     .select({ tag: classTags.tag })
     .from(classTags)
     .where(eq(classTags.classId, id))
     .all();
-  return c.json(serializeClass({ ...row!, tags: tagsRow.map((t) => t.tag) }));
+  return c.json(serializeClass({ ...row, tags: tagsRow.map((t) => t.tag) }));
 });
 
 /**

@@ -8,13 +8,14 @@ import { createCueSchema, updateCueSchema } from '@ritmofit/shared';
 import type { AppEnv } from '../lib/types.js';
 import { requireSession } from '../middleware/auth.js';
 import { createDb } from '../lib/db.js';
+import { HttpError } from '../lib/errors.js';
 import { requireClassTrackAccess, requireCueAccess } from '../lib/authz.js';
 import {
   anchorWithinTrackWhere,
   assertAnchorWithinTrack,
   throwAnchorWriteConflict,
 } from '../lib/anchor.js';
-import { buildPatch } from '../lib/patch.js';
+import { expectedUpdatedAtWhere, nextUpdatedAt, throwStaleWrite } from '../lib/patch.js';
 import { cueNote, nextCuePosition } from '../lib/cue-order.js';
 import { serializeCue } from '../lib/serialize.js';
 import { classTracks, cues, tracks } from '../db/schema.js';
@@ -117,30 +118,42 @@ cueRoutes.patch('/cues/:id', async (c) => {
   const db = createDb(c.env);
   const id = c.req.param('id');
   const { classTrackId } = await requireCueAccess(db, c.get('userId'), id, 'edit');
-  const parsed = updateCueSchema.parse(await c.req.json());
+  const { expectedUpdatedAt, ...parsed } = updateCueSchema.parse(await c.req.json());
   const body = 'note' in parsed ? { ...parsed, note: cueNote(parsed.note) } : parsed;
-  if ('anchorMs' in body) await assertAnchorWithinTrack(db, classTrackId, body.anchorMs!);
-
-  let updated: (typeof cues.$inferSelect)[];
-  if ('anchorMs' in body) {
-    const validParent = db
+  const { anchorMs } = body;
+  let validParent;
+  if (anchorMs !== undefined) {
+    if (expectedUpdatedAt === undefined) await assertAnchorWithinTrack(db, classTrackId, anchorMs);
+    validParent = db
       .select({ id: classTracks.id })
       .from(classTracks)
       .innerJoin(tracks, eq(tracks.id, classTracks.trackId))
-      .where(anchorWithinTrackWhere(classTrackId, body.anchorMs!));
-    updated = await db
-      .update(cues)
-      .set(buildPatch(body))
-      .where(and(eq(cues.id, id), exists(validParent)))
-      .returning();
-    if (updated.length === 0) {
-      await throwAnchorWriteConflict(db, classTrackId, body.anchorMs!);
+      .where(anchorWithinTrackWhere(classTrackId, anchorMs));
+  }
+  const [updated] = await db
+    .update(cues)
+    .set({ ...body, updatedAt: nextUpdatedAt(cues.updatedAt) })
+    .where(
+      and(
+        eq(cues.id, id),
+        expectedUpdatedAtWhere(cues.updatedAt, expectedUpdatedAt),
+        validParent && exists(validParent),
+      ),
+    )
+    .returning();
+  if (!updated) {
+    if (expectedUpdatedAt !== undefined) {
+      // A guarded anchor write can also miss because the window changed.
+      const current = validParent
+        ? await db.select({ updatedAt: cues.updatedAt }).from(cues).where(eq(cues.id, id)).get()
+        : undefined;
+      if (current?.updatedAt !== expectedUpdatedAt) throwStaleWrite();
     }
-  } else {
-    updated = await db.update(cues).set(buildPatch(body)).where(eq(cues.id, id)).returning();
+    if (anchorMs !== undefined) await throwAnchorWriteConflict(db, classTrackId, anchorMs);
+    throw new HttpError(404, 'NOT_FOUND', 'Not found.');
   }
   await touchClassTrackParentUpdatedAt(db, classTrackId);
-  return c.json(serializeCue(updated[0]!));
+  return c.json(serializeCue(updated));
 });
 
 /** DELETE /cues/:id — remove a cue (edit access). */
