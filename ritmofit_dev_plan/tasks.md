@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-269 tasks. backlog: 53 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 199 · cancelled: 5.
+270 tasks. backlog: 53 · ready: 0 · in_progress: 1 · blocked: 2 · review: 10 · done: 199 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-273](tasks/RF-273.json) Dashboard allows one Start class request at a time | P3 / task | parent RF-249 | Owner approved in the 2026-12-08 Codex chat through a reviewed PR. Conductor claim branch fix/rf-273-dashboard-start-single-flight. Reproduce the rapid activations in Dashboard before adding a synchronous guard shared by Start class and its retry. | recorded |
 
 ## Blocked / waiting
 
