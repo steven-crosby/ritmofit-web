@@ -3,7 +3,7 @@
   "id": "RF-234",
   "title": "The iOS token emitter fails on a missing token, and its RFColorLight comment matches RFGlass",
   "kind": "task",
-  "status": "in_progress",
+  "status": "review",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "The generated RFColorLight comment no longer says glass has no light variant: RFGlass exists (dark only) and tokens.json has headerLight and borderLight. ios/RFTokens.swift is regenerated, and --check passes.",
     "ritmofit-ios vendors the emitter's output through its own token build, so the iOS side is regenerated in an iOS PR if the generated Swift changes."
   ],
-  "nextAction": "Cloud builder on fix/rf-234-ios-token-emitter: make missing iOS emitter color tokens fail by name, regenerate the web-owned Swift artifact and verify both emitter modes.",
+  "nextAction": "Independently verify and review the final draft PR head. After the web artifact is available, regenerate the vendored copy through the native token build in a separate iOS PR.",
   "blocker": null,
   "evidence": [
     {
@@ -20,6 +20,24 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/779#issuecomment-7065306563",
       "summary": "#779's final review (fresh context, head 62dc322): non-blocking notes 1 (build-tokens-ios.mjs:261-262, a missing glass token emits Color.clear) and 2 (the RFColorLight comment at build-tokens-ios.mjs:106). Recorded from the review; not re-read on 2026-11-22.",
       "checkedOn": null
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/877",
+      "summary": "RF-234 web emitter and its generated Swift artifact.",
+      "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "test",
+      "ref": "ritmofit_design_system/scripts/build-tokens-ios.mjs",
+      "summary": "Cloud fixture checks passed: nine invalid, removed or renamed color token cases each exited 1 in regeneration and --check, named the affected path, gave both commands, and preserved existing output. Clean generation and --check passed.",
+      "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "source",
+      "ref": "ritmofit_design_system/ios/RFTokens.swift",
+      "summary": "Regenerated Swift diff is limited to the RFColorLight comment, which describes dark RFGlass and the source headerLight and borderLight tokens.",
+      "checkedOn": "2026-12-08"
     }
   ],
   "resolution": null,

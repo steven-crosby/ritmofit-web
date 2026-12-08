@@ -21,15 +21,30 @@ const color = tokens.color;
 const PRIM = /^\{color\.primitive\.(\w+)\.(\w+)\}$/;
 const RGBA = /^rgba\(\s*(\d+),\s*(\d+),\s*(\d+),\s*([0-9.]+)\s*\)$/;
 
-const hexOf = (fam, step) => color.primitive[fam][step].replace("#", "").toUpperCase();
+const tokenAt = (path) => path.split(".").reduce((node, key) => node?.[key], tokens);
+
+function colorError(path, reason) {
+  console.error(
+    `ERROR: ${reason} at tokens.json:${path}. Restore the token or update its emitter path, then run ` +
+      "node scripts/build-tokens-ios.mjs and node scripts/build-tokens-ios.mjs --check from ritmofit_design_system.",
+  );
+  process.exit(1);
+}
 
 // Resolve a token value to a Swift Color expression.
-const swiftColor = (val) => {
-  if (typeof val !== "string") return "Color.clear";
-  const p = val.match(PRIM);
-  if (p) return `Color(hex: "${hexOf(p[1], p[2])}")`;
-  if (val.startsWith("#")) return `Color(hex: "${val.replace("#", "").toUpperCase()}")`;
-  const c = val.match(RGBA);
+const swiftColor = (path) => {
+  const value = tokenAt(path);
+  if (value == null) colorError(path, "Missing required color token");
+  if (typeof value !== "string") colorError(path, "Invalid required color token");
+  const primitive = value.match(PRIM);
+  const hex = primitive ? tokenAt(`color.primitive.${primitive[1]}.${primitive[2]}`) : value;
+  if (primitive && hex == null) {
+    colorError(`color.primitive.${primitive[1]}.${primitive[2]}`, `Missing required color token referenced by ${path}`);
+  }
+  if (typeof hex === "string" && /^#[0-9a-f]{6}$/i.test(hex)) {
+    return `Color(hex: "${hex.slice(1).toUpperCase()}")`;
+  }
+  const c = value.match(RGBA);
   if (c) {
     const hex = [c[1], c[2], c[3]]
       .map((n) => Number(n).toString(16).padStart(2, "0"))
@@ -37,9 +52,8 @@ const swiftColor = (val) => {
       .toUpperCase();
     return `Color(hex: "${hex}").opacity(${parseFloat(c[4])})`;
   }
-  return "Color.clear";
+  colorError(path, "Invalid required color token");
 };
-const dark = (node) => swiftColor(node.dark);
 
 // --- builder ----------------------------------------------------------------
 const L = [];
@@ -67,32 +81,32 @@ p("");
 
 // Semantic colors — emitted twice: RFColor (dark, default) + RFColorLight (opt-in).
 const camel = (k) => k.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
-const pick = (node, variant) => swiftColor(node[variant]);
 function colorMembers(variant) {
   const out = [];
+  const pick = (role) => swiftColor(`color.semantic.${role}.${variant}`);
   const add = (name, val) => out.push(`    static let ${name} = ${val}`);
-  for (const [k, node] of Object.entries(color.semantic.bg)) add(`bg${cap(k)}`, pick(node, variant));
-  for (const [k, node] of Object.entries(color.semantic.text)) add(`text${cap(camel(k))}`, pick(node, variant));
-  add("brandPrimary", pick(color.semantic.brand.primary, variant));
-  add("brandStrong", pick(color.semantic.brand["primary-strong"], variant));
-  add("brandHover", pick(color.semantic.brand["primary-hover"], variant));
-  add("brandMuted", pick(color.semantic.brand["primary-muted"], variant));
-  add("interactive", pick(color.semantic.interactive.default, variant));
-  add("interactiveHover", pick(color.semantic.interactive.hover, variant));
-  add("interactivePressed", pick(color.semantic.interactive.pressed, variant));
-  add("focusRing", pick(color.semantic.interactive["focus-ring"], variant));
-  out.push(`    static let peak = ${pick(color.semantic.peak.glow, variant)} // plasma — peak affect only`);
-  add("peakBright", pick(color.semantic.peak.bright, variant));
+  for (const k of Object.keys(color.semantic.bg)) add(`bg${cap(k)}`, pick(`bg.${k}`));
+  for (const k of Object.keys(color.semantic.text)) add(`text${cap(camel(k))}`, pick(`text.${k}`));
+  add("brandPrimary", pick("brand.primary"));
+  add("brandStrong", pick("brand.primary-strong"));
+  add("brandHover", pick("brand.primary-hover"));
+  add("brandMuted", pick("brand.primary-muted"));
+  add("interactive", pick("interactive.default"));
+  add("interactiveHover", pick("interactive.hover"));
+  add("interactivePressed", pick("interactive.pressed"));
+  add("focusRing", pick("interactive.focus-ring"));
+  out.push(`    static let peak = ${pick("peak.glow")} // plasma — peak affect only`);
+  add("peakBright", pick("peak.bright"));
   for (const [k, node] of Object.entries(color.semantic.state)) {
     if (k.startsWith("$")) continue;
-    out.push(`    static let state${cap(k)} = ${pick(node, variant)} // icon: ${node.icon}`);
+    out.push(`    static let state${cap(k)} = ${pick(`state.${k}`)} // icon: ${node.icon}`);
   }
-  for (const [k, node] of Object.entries(color.semantic.border)) add(`border${cap(k)}`, pick(node, variant));
+  for (const k of Object.keys(color.semantic.border)) add(`border${cap(k)}`, pick(`border.${k}`));
   // Live-scoped re-maps: apply these onto the standard roles inside a Live screen
   // only (Live targets AAA on bgLive). Dark-equal, like bgLive itself.
-  for (const [k, node] of Object.entries(color.semantic.live)) {
+  for (const k of Object.keys(color.semantic.live)) {
     if (k.startsWith("$")) continue;
-    add(`live${cap(camel(k))}`, pick(node, variant));
+    add(`live${cap(camel(k))}`, pick(`live.${k}`));
   }
   return out;
 }
@@ -103,8 +117,9 @@ p("enum RFColor {");
 colorMembers("dark").forEach((l) => p(l));
 p("}");
 p("");
-p("/// Opt-in light theme. Live (bgLive) stays dark in both themes; glass surfaces have no");
-p("/// light variant yet (a documented follow-up). Wire to the active color scheme at use site.");
+p("/// Opt-in light theme. Live (bgLive) stays dark in both themes.");
+p("/// RFGlass emits dark navigation colors. The source tokens also define headerLight and borderLight.");
+p("/// Wire to the active color scheme at use site.");
 p("enum RFColorLight {");
 colorMembers("light").forEach((l) => p(l));
 p("}");
@@ -202,7 +217,7 @@ p("enum RFIntensity {");
 p("    static let zones: [RFIntensityZone] = [");
 for (const [k, z] of Object.entries(color.intensity)) {
   if (k.startsWith("$")) continue;
-  p(`        RFIntensityZone(enumValue: "${k}", zone: ${z.zone}, label: "${z.label}", bars: ${z.bars}, color: ${swiftColor(z.value)}),`);
+  p(`        RFIntensityZone(enumValue: "${k}", zone: ${z.zone}, label: "${z.label}", bars: ${z.bars}, color: ${swiftColor(`color.intensity.${k}.value`)}),`);
 }
 p("    ]");
 p("    static let peakGlow = RFColor.peak // layered on all_out only");
@@ -214,7 +229,7 @@ p("/// Class sections — identified by icon + label first; tint is a soft reinf
 p("enum RFSegment {");
 for (const [k, s] of Object.entries(color.segment)) {
   if (k.startsWith("$")) continue;
-  p(`    static let ${camel(k)}Tint = ${swiftColor(s.tint)} // ${s.icon} · ${s.label}`);
+  p(`    static let ${camel(k)}Tint = ${swiftColor(`color.segment.${k}.tint`)} // ${s.icon} · ${s.label}`);
 }
 p("}");
 p("");
@@ -223,7 +238,7 @@ p("");
 p("/// Movement vocabulary. Placed moves reference the moves library, user_moves, or a freeform name.");
 p("/// Grouped by the real moves.template enum. Identity = icon + label; moves stay color-neutral.");
 p("enum RFMove {");
-p(`    static let tint = ${swiftColor(color.move.tint)} // neutral; icon + label carry move identity`);
+p(`    static let tint = ${swiftColor("color.move.tint")} // neutral; icon + label carry move identity`);
 for (const [k, t] of Object.entries(color.move.template)) {
   p(`    static let ${k} = (icon: "${t.icon}", label: "${t.label}")`);
 }
@@ -234,7 +249,9 @@ p("");
 p("/// Energy ribbon gradient ramp (height encodes zone; color reinforces).");
 p("enum RFRibbon {");
 p("    static let stops: [(at: CGFloat, color: Color)] = [");
-for (const s of color.ribbon.stops) p(`        (${s.at}, ${swiftColor(s.color)}),`);
+for (const [index, stop] of color.ribbon.stops.entries()) {
+  p(`        (${stop.at}, ${swiftColor(`color.ribbon.stops.${index}.color`)}),`);
+}
 p("    ]");
 p(`    static let fillOpacity: CGFloat = ${color.ribbon["fill-opacity"]}`);
 p(`    static let lineOpacity: CGFloat = ${color.ribbon["line-opacity"]}`);
@@ -248,7 +265,9 @@ p("/// never on a working surface. Build a LinearGradient from these stops at he
 p("enum RFGradient {");
 p(`    static let heatAngleDegrees: Double = ${tokens.surface.gradient.heat.angle}`);
 p("    static let heatStops: [(at: CGFloat, color: Color)] = [");
-for (const s of tokens.surface.gradient.heat.stops) p(`        (${s.at}, ${swiftColor(s.color)}),`);
+for (const [index, stop] of tokens.surface.gradient.heat.stops.entries()) {
+  p(`        (${stop.at}, ${swiftColor(`surface.gradient.heat.stops.${index}.color`)}),`);
+}
 p("    ]");
 p("}");
 p("");
@@ -258,8 +277,8 @@ p("");
 p("/// Glass navigation surfaces (dark theme). Planning headers are opaque, so content scrolling");
 p("/// under them never muddies the boundary; the hairline under them is the glass border.");
 p("enum RFGlass {");
-p(`    static let header = ${swiftColor(tokens.surface.glass.header)}`);
-p(`    static let border = ${swiftColor(tokens.surface.glass.border)}`);
+p(`    static let header = ${swiftColor("surface.glass.header")}`);
+p(`    static let border = ${swiftColor("surface.glass.border")}`);
 p("}");
 p("");
 
@@ -268,7 +287,6 @@ function cap(s) {
 }
 
 const outDir = join(root, "ios");
-mkdirSync(outDir, { recursive: true });
 const outPath = join(outDir, "RFTokens.swift");
 const nextSwift = L.join("\n") + "\n";
 const currentSwift = existsSync(outPath) ? readFileSync(outPath, "utf8") : null;
@@ -280,6 +298,7 @@ if (currentSwift === nextSwift) {
   console.error("ERROR: ios/RFTokens.swift is out of sync with tokens.json — run: node scripts/build-tokens-ios.mjs");
   process.exit(1);
 } else {
+  mkdirSync(outDir, { recursive: true });
   writeFileSync(outPath, nextSwift);
   console.log(`Wrote ${outPath}`);
 }
