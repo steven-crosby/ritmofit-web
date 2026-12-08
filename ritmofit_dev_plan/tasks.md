@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-269 tasks. backlog: 56 · ready: 1 · in_progress: 0 · blocked: 2 · review: 10 · done: 195 · cancelled: 5.
+269 tasks. backlog: 56 · ready: 0 · in_progress: 1 · blocked: 2 · review: 10 · done: 195 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-213](tasks/RF-213.json) Docs that still say web-first agree with D26 | P3 / task | — | Cloud builder on docs/rf-213-align-d26-guidance: reconcile current web documentation with D26, check Spotify quota sourcing and validate the web diff. | checked 2026-11-07 |
 
 ## Blocked / waiting
 
@@ -46,7 +46,7 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| [RF-213](tasks/RF-213.json) Docs that still say web-first agree with D26 | P3 / task | — | Owner approved promotion to Ready and web development through review and fixes on 2026-12-08. | checked 2026-11-07 |
+| — | — | — | — | — |
 
 ## Backlog
 

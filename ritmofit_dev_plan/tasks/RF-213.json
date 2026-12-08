@@ -3,7 +3,7 @@
   "id": "RF-213",
   "title": "Docs that still say web-first agree with D26",
   "kind": "task",
-  "status": "ready",
+  "status": "in_progress",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -13,7 +13,7 @@
     "D26's 'extended quota is not available to this project' is either backed by Spotify's own quota page (linked, with the check date) or reworded as the 2026-11-07 reading of secondary sources.",
     "The ritmofit-ios web-contract snapshot of conventions.md is refreshed in a separate iOS PR afterwards."
   ],
-  "nextAction": "Owner approved promotion to Ready and web development through review and fixes on 2026-12-08.",
+  "nextAction": "Cloud builder on docs/rf-213-align-d26-guidance: reconcile current web documentation with D26, check Spotify quota sourcing and validate the web diff.",
   "blocker": null,
   "evidence": [
     {
