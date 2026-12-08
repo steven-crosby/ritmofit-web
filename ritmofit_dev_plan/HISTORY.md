@@ -13,6 +13,12 @@ detail). Current focus and `main` vs production live in the "Now" block of
 
 ## Deploy and session log (newest first)
 
+**2026-12-08 · Two web production releases.** The owner approved both ordered deploys in session.
+
+- At 2026-12-08T15:29:34Z, [84993d2](https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-08T1529Z-84993d2) shipped #878 alone (provider and Live button radii). Worker 59575f44-ae59-430a-8181-0822c89b3f36 replaced a444afd0-72ea-4f13-b903-9725cec6ce71 (100%) and served 100% of traffic. The SPA entry was assets/index-DiVY8CWm.js. The 314-second tail observed 6 events with no Worker exceptions or 5xx responses.
+- At 2026-12-08T15:38:28Z, [f2bf7ab](https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-08T1538Z-f2bf7ab) shipped #879 (stale-edit protection for classes and cues). Worker 674c8411-eb3a-4b44-b275-f07d876e15c1 replaced 59575f44-ae59-430a-8181-0822c89b3f36 (100%) and served 100% of traffic. The SPA entry was assets/index-DrJW81dH.js. The 314-second tail observed 6 events with no Worker exceptions or 5xx responses.
+- Both deploys passed the public route, asset propagation and security-header checks. Both signed-in smoke checks returned HTTP 200 for classes and Spotify playlists after each deploy. Remote D1 had no pending migrations. The first deploy attempt stopped during local tests before upload. The full checks passed on retry with reduced test concurrency.
+
 **2026-12-05 · Web production release, `a1d2720`.** The owner approved the single production step on the Neo with “All of them. I approve them all.” The release shipped #866–#871 and carried records or snapshots from #863, #862, #872 and #864.
 
 - Cloudflare deployed Worker `a444afd0-72ea-4f13-b903-9725cec6ce71` at 06:14:32 UTC on December 6 (11:14 p.m. MST on December 5). The new version served 100% of traffic. The previous Worker was `3749b4bc-d095-4e92-9266-0464271a85d1`. The script pushed [`deploy/2026-12-06T0614Z-a1d2720`](https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-06T0614Z-a1d2720).

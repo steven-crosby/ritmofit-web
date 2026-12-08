@@ -44,6 +44,12 @@
       "ref": "ritmofit_dev_plan/api.md",
       "summary": "Documents expectedUpdatedAt, HTTP 412 STALE_WRITE, and the refresh/reconcile flow.",
       "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-08T1538Z-f2bf7ab",
+      "summary": "The stale-edit protection shipped in the second release. Asset propagation and public route checks passed. Signed-in class and Spotify playlist reads returned HTTP 200. The 314-second Worker tail observed six HTTP 200 responses.",
+      "checkedOn": "2026-12-08"
     }
   ],
   "resolution": "Class and cue PATCH accept optional expectedUpdatedAt and reject stale writes atomically with HTTP 412 STALE_WRITE. Successful writes advance the timestamp even in the same millisecond. Unconditional class PATCHes retain the post-layout read so overlapping timeline switches return the current mode. Shared schemas, OpenAPI and api.md document the contract. Local D1 verifies matching, stale and omitted preconditions, same-millisecond writes, and overlapping timeline switches. iOS RF-1011 can adopt the precondition after this web contract lands.",
