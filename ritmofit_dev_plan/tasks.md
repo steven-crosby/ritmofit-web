@@ -12,7 +12,7 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-269 tasks. backlog: 57 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 195 · cancelled: 5.
+269 tasks. backlog: 56 · ready: 1 · in_progress: 0 · blocked: 2 · review: 10 · done: 195 · cancelled: 5.
 
 ## In progress
 
@@ -46,7 +46,7 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-234](tasks/RF-234.json) The iOS token emitter fails on a missing token, and its RFColorLight comment matches RFGlass | P3 / task | — | Owner approved RF-234 for web-only implementation in the cloud on 2026-12-08. Claim the work on fix/rf-234-ios-token-emitter. | recorded |
 
 ## Backlog
 
@@ -102,7 +102,6 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-221](tasks/RF-221.json) Token refresh classification: follow-ups from the RF-218 final review | P3 / task | — | Non-blocking findings from the #767 final review (2026-11-13). The SoundCloud items come from the RF-218 agent's report to the conducting session, which is not on the PR: there is no prod-like SoundCloud route harness today, and SoundCloud's real token endpoint was not probed. Provider code and OpenAPI are owner-gated. Agent-created: Backlog until the owner sets Ready. | checked 2026-11-13 |
 | [RF-223](tasks/RF-223.json) Live preflight groups: follow-ups from the RF-136 final review and build | P3 / task | — | Non-blocking findings from the #768 final review and the RF-136 agent's suggested follow-ups (2026-11-13). The two owner decisions come first; the rest is cleanup. Playback and LiveMode paths are owner-gated. Agent-created: Backlog until the owner sets Ready. | checked 2026-11-13 |
 | [RF-230](tasks/RF-230.json) Follow-ups from the #776 reviews: records and rules that still name the Air or disagree, and iOS CI vs a running dev:api | P3 / task | — | Backlog until the owner sets it Ready. | checked 2026-11-20 |
-| [RF-234](tasks/RF-234.json) The iOS token emitter fails on a missing token, and its RFColorLight comment matches RFGlass | P3 / task | — | Agent-created (Neo, 2026-11-22) from notes 1 and 2 of #779's final review, routed here when RF-233 started. Backlog until the owner sets Ready. Notes 3 and 4 (the README's emitter list and glass wording, and 08's glass row) landed with RF-233. | recorded |
 | [RF-249](tasks/RF-249.json) Polish notes from reviews (rolling record): small fixes reviewers found outside their PR's scope | P3 / task | — | Collects P3 review notes under agent-prompts/rf-pipeline.md › Findings: fix or drop (RF-248). Triage proposes it for a batch once its notes are worth a PR. Backlog until the owner sets Ready. | checked 2026-12-04; checked 2026-12-05 |
 | [RF-254](tasks/RF-254.json) Verify the RF-235 Apple sign-in button in Safari and at real phone zoom | P3 / verification | needs RF-235 | Ask the owner to run the Safari and phone checks on a build containing RF-235. Run the real sign-in check after an approved deploy publishes #807. | checked 2026-11-27 |
 | [RF-261](tasks/RF-261.json) Refresh iOS web contract snapshots after RF-257 and RF-258 | P3 / task | needs RF-257, RF-258 | Backlog pending owner scheduling. On the Neo, use the documented refresh block in ritmofit-ios/web-contract/README.md and open a separate iOS PR. Obtain approval for its reviewed head before squash-merging. | checked 2026-12-03 |
