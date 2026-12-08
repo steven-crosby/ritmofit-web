@@ -152,12 +152,12 @@ Pilates, and HIIT.
 - **Solo-first product:** perfect the individual creator experience until instructors naturally want to
   share, publish, and collaborate. Community features come later because the solo workflow has earned
   them, not because the app assumes them.
-- **Web-first product definition:** the web app is the surface where the core creative loop, information
-  architecture, and interaction model are being dialed in now. The iOS app remains a future/native client
-  of the same backend, but current web work is not blocked by parity bookkeeping.
-- **One shared backend:** the backend in this repo remains the source of truth for accounts, classes,
-  choreography, tracks, moves, provider references, and run payloads. A later iOS app should inherit the
-  proven web decisions through the same API and design canon.
+- **Native-first product development ([D26](./decisions.md#d26--native-ios-and-macos-apps-on-testflight-come-first-resolved-2026-11-07)):**
+  the iOS and macOS apps come first on TestFlight for the owner's household. The web app stays live
+  and maintained while native development proceeds on its own schedule.
+- **One shared backend:** this repo remains the source of truth for the backend, API contract,
+  design tokens, and product decisions. When a native feature needs an API change, the change lands
+  here first, followed by a refresh of the native contract snapshot.
 - **Creator workstation shell over trusted services (D21):** Spotify, Apple Music, and SoundCloud are the
   reliable music substrate; Ritmo adds the instructor layer — class structure, choreography, rehearsal,
   playback windows, readiness, and Live Mode. Provider libraries are the raw material and class-building
