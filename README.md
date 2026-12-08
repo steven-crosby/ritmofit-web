@@ -2,10 +2,13 @@
 
 Ritmo Studio helps individual rhythm fitness instructors (Cycle, Pilates, HIIT) build, choreograph,
 organize, rehearse, and run their own classes in one continuous creative flow. The current product is
-**solo-first and web-first** (D20): this web app is the product-definition surface, framed as a
-**creator workstation shell over trusted music services** (D21) — Spotify, Apple Music, and SoundCloud
-are the music substrate, and Ritmo adds the instructor layer. A native iOS app follows later from the
-proven backend contract; community surfaces (teams, sharing, publish, explore) are deferred.
+**solo-first and native-first**. The SwiftUI apps for iOS and macOS come first on TestFlight for the
+owner's household, and the web app stays live and maintained
+([D26](ritmofit_dev_plan/decisions.md#d26--native-ios-and-macos-apps-on-testflight-come-first-resolved-2026-11-07)).
+This repository remains the source of truth for the backend, API contract, design tokens, and product
+decisions. Ritmo is a **creator workstation shell over trusted music services** (D21) — Spotify,
+Apple Music, and SoundCloud are the music substrate, and Ritmo adds the instructor layer. Community
+surfaces (teams, sharing, publish, explore) are deferred.
 
 The current release target is an **invite-only, non-monetized private beta** for a small group of
 instructors. Production must set the `BETA_ALLOWED_EMAILS` Worker secret; existing users may sign in,

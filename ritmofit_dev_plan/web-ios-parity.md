@@ -1,5 +1,8 @@
 # Web ↔ iOS Surface Parity (Paused)
 
+> This page is historical. See [D26](./decisions.md#d26--native-ios-and-macos-apps-on-testflight-come-first-resolved-2026-11-07)
+> for the native-first product decision.
+
 > **Current status (2026-07-05):** decision [`decisions.md`](./decisions.md) **D20** supersedes D18 as
 > the active product gate. Web is the product-definition surface now; iOS follows later after the solo
 > creator loop is proven. Keep this doc for contract/design sync context and historical backlog, but do
