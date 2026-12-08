@@ -18,7 +18,7 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| [RF-276](tasks/RF-276.json) Live preflight and recovery fit short viewports with a safe-center fallback | P3 / task | parent RF-249 | Owner approved in the 2026-12-08 Codex chat through a reviewed PR. Conductor claim branch fix/rf-276-live-safe-center. Inspect the existing Login fallback utility and LiveMode preflight and recovery. Reproduce the short-height layout, then apply the fallback and verify both states. | recorded |
+| [RF-276](tasks/RF-276.json) Live preflight and recovery fit short viewports with a safe-center fallback | P3 / task | parent RF-249 | Owner approved in the 2026-12-08 Codex chat through a reviewed PR. Conductor claim branch fix/rf-276-live-safe-center. Inspect the existing Login fallback utility and LiveMode preflight and recovery. Reproduce the short-height layout, then apply the fallback and verify both states. | recorded; checked 2026-12-08 |
 
 ## Blocked / waiting
 

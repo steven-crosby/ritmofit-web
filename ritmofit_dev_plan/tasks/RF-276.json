@@ -20,6 +20,12 @@
       "ref": "ritmofit_dev_plan/tasks/RF-249.json",
       "summary": "Acceptance item 45 records the missing safe-center fallback in LiveMode, following the Login fallback fix in #867.",
       "checkedOn": null
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/883",
+      "summary": "Draft claim #883 opened for RF-276 and confirmed as the open claim. The claim contains the authorized scope and acceptance checks.",
+      "checkedOn": "2026-12-08"
     }
   ],
   "resolution": null,
