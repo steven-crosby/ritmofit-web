@@ -471,12 +471,12 @@ classRoutes.patch('/:id', async (c) => {
     }
   }
 
-  const [row] = await db
+  const [written] = await db
     .update(classes)
     .set({ ...body, updatedAt: nextUpdatedAt(classes.updatedAt) })
     .where(and(eq(classes.id, id), expectedUpdatedAtWhere(classes.updatedAt, expectedUpdatedAt)))
     .returning();
-  if (!row) {
+  if (!written) {
     if (expectedUpdatedAt !== undefined) throwStaleWrite();
     throw new HttpError(404, 'NOT_FOUND', 'Not found.');
   }
@@ -485,6 +485,13 @@ classRoutes.patch('/:id', async (c) => {
   // back to sequential re-packs them back-to-back.
   if (modeSwitch === 'to_free') await seedFreeOffsets(db, id);
   else if (modeSwitch === 'to_sequential') await resequence(db, id);
+  // Legacy callers use the current mode after layout work, which may have
+  // overlapped another edit. Conditional callers get the version they saved.
+  const row =
+    expectedUpdatedAt === undefined
+      ? await db.select().from(classes).where(eq(classes.id, id)).get()
+      : written;
+  if (!row) throw new HttpError(404, 'NOT_FOUND', 'Not found.');
   const tagsRow = await db
     .select({ tag: classTags.tag })
     .from(classTags)

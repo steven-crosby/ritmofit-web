@@ -1,5 +1,7 @@
+import { createExecutionContext, env, waitOnExecutionContext } from 'cloudflare:test';
 import { STALE_WRITE_CODE } from '@ritmofit/shared';
 import { expect, it, vi } from 'vitest';
+import worker from '../src/index.js';
 import { authed, signUpUser } from './helpers.js';
 
 type Snapshot = { id: string; updatedAt: number };
@@ -93,3 +95,81 @@ it.each(['class', 'cue'] as const)(
     }
   },
 );
+
+it('returns the current timeline mode when an unconditional switch finishes after a newer switch', async () => {
+  const { cookie } = await signUpUser();
+  const api = authed(cookie);
+  const created = await api('/api/v1/classes', {
+    method: 'POST',
+    body: JSON.stringify({ title: 'Overlap timeline switches' }),
+  });
+  expect(created.status).toBe(201);
+  const { id } = (await created.json()) as Snapshot;
+  const path = `/api/v1/classes/${id}`;
+  const track = await api('/api/v1/tracks', {
+    method: 'POST',
+    body: JSON.stringify({ title: 'Track', artist: 'Artist', durationMs: 180_000 }),
+  });
+  expect(track.status).toBe(201);
+  const { id: trackId } = (await track.json()) as Snapshot;
+  const placement = await api(`${path}/tracks`, {
+    method: 'POST',
+    body: JSON.stringify({ trackId }),
+  });
+  expect(placement.status).toBe(201);
+
+  let enteredLayout!: () => void;
+  const layoutStarted = new Promise<void>((resolve) => (enteredLayout = resolve));
+  let resumeLayout!: () => void;
+  const layoutPaused = new Promise<void>((resolve) => (resumeLayout = resolve));
+  // Pause only A's D1 layout batch, after its class UPDATE has committed.
+  const pausedDb = new Proxy(env.DB, {
+    get(target, key) {
+      if (key === 'batch') {
+        return async (statements: D1PreparedStatement[]) => {
+          enteredLayout();
+          await layoutPaused;
+          return target.batch(statements);
+        };
+      }
+      const value = Reflect.get(target, key, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  const ctx = createExecutionContext();
+  const first = worker.fetch(
+    new Request(`https://test.ritmofit.studio${path}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json', cookie },
+      body: JSON.stringify({ timelineMode: 'free' }),
+    }),
+    { ...env, DB: pausedDb },
+    ctx,
+  );
+
+  let sequential: unknown;
+  try {
+    await Promise.race([
+      layoutStarted,
+      first.then(() => {
+        throw new Error('The first PATCH finished before reaching the layout batch');
+      }),
+    ]);
+    expect(await (await api(path)).json()).toMatchObject({ timelineMode: 'free' });
+    const second = await api(path, {
+      method: 'PATCH',
+      body: JSON.stringify({ timelineMode: 'sequential' }),
+    });
+    expect(second.status).toBe(200);
+    sequential = await second.json();
+    expect(sequential).toMatchObject({ timelineMode: 'sequential' });
+  } finally {
+    resumeLayout();
+    await first;
+    await waitOnExecutionContext(ctx);
+  }
+
+  const response = await first;
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual(sequential);
+});
