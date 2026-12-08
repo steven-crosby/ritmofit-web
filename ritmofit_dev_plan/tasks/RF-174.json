@@ -3,7 +3,7 @@
   "id": "RF-174",
   "title": "A stale class or cue edit cannot silently overwrite a newer one",
   "kind": "task",
-  "status": "backlog",
+  "status": "in_progress",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "Requests without the precondition behave exactly as today, so the web app and current iOS builds keep working.",
     "The precondition and its error are in packages/shared, the OpenAPI document and api.md, with integration tests for match, mismatch and absent."
   ],
-  "nextAction": "Found on 2026-11-01 while setting iOS RF-1011's retry policy: the server applies class and cue PATCHes unconditionally, so an edit queued offline on iOS can silently overwrite a newer web edit when it replays. iOS holds edits older than 7 days for review as a stopgap. Contract change: land here first, then refresh the iOS snapshots and send the precondition from the iOS outbox. Agent-created: Backlog until the owner sets Ready.",
+  "nextAction": "Cloud builder on fix/rf-174-stale-class-cue-writes: add atomic conditional class and cue PATCHes and prove the contract in local D1.",
   "blocker": null,
   "evidence": [
     {
