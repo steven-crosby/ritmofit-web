@@ -54,6 +54,7 @@
   ],
   "resolution": "LiveMode preflight, recovery and the cue card use flex auto margins to center content when space is available and align it to the start when it overflows. The keyboard and scroll checks passed at 390 × 480 and 1440 × 900 CSS px on local fixtures. Playback logic and the shared Login utility are unchanged.",
   "followUps": [
-    "RF-277"
+    "RF-277",
+    "RF-279"
   ]
 }
