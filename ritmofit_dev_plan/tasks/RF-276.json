@@ -44,6 +44,12 @@
       "ref": "e2e/live-mode-layout.spec.ts",
       "summary": "Fix round 1 strips the safe center declaration from served CSS to exercise the fallback. At 390 × 480, the candidate 0f5d7ae placed the Full List recovery heading 27.5 CSS px above the scroll origin after the handoff expanded. The fix keeps the heading and error reachable at the origin and the link reachable by Tab. Local D1 and system Chromium passed both stylesheet variants at 390 × 480 and 1440 × 900, including desktop preflight centering and short-screen cue growth. The existing Live smoke and 200 focused unit tests also passed.",
       "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/883#issuecomment-7537481635",
+      "summary": "Independent review of final PR head 680193d7ca8b23f8fcb28feee6b510d3bcd19921 found no actionable regressions. All four focused browser layout cases passed with and without safe-center support. Required CI passed on that head. PR #883 records an additional owner playback exercise with audible SoundCloud covering cue progression, pause and resume, recovery focus, holding the teaching position, and Retry or Continue without music.",
+      "checkedOn": "2026-12-08"
     }
   ],
   "resolution": "LiveMode preflight, recovery and the cue card use flex auto margins to center content when space is available and align it to the start when it overflows. The keyboard and scroll checks passed at 390 × 480 and 1440 × 900 CSS px on local fixtures. Playback logic and the shared Login utility are unchanged.",
