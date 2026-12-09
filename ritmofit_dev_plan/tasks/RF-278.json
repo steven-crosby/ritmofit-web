@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-278",
+  "title": "TrackSearch ignores stale likes expiry after a connection refresh",
+  "kind": "task",
+  "status": "in_progress",
+  "priority": "P3",
+  "parent": "RF-249",
+  "dependsOn": [],
+  "acceptance": [
+    "An already pending first-page My likes request that began before a connection revision cannot restore a stale reconnect warning when it later rejects with HTTP 409 REAUTH_REQUIRED after the refreshed connection is current.",
+    "An already pending Load more request that began before a connection revision cannot restore stale reconnect state when it later rejects with HTTP 409 REAUTH_REQUIRED. Settling an obsolete request does not overwrite the current rows, cursor, or loading state.",
+    "A current-generation HTTP 409 REAUTH_REQUIRED still offers Reconnect. Preserve the existing settled-failure test: when that failure has already settled and the connection is refreshed in place, the valid saved cursor is still available for Load more and its retry appends rows without duplicates.",
+    "Use deterministic held promises for both stale request paths and negative controls for current expiry and the settled-cursor retry. Record focused TrackSearch evidence and a fixture-based keyboard/loading/reconnect check at 390 and 1440 CSS px on the reviewed Cloud head."
+  ],
+  "nextAction": "The qualified ritmofit-web Codex Cloud builder resumes fix/rf-278-tracksearch-reconnect from this draft claim. Reproduce the pending first-page and paging failures with canonical 409 fixtures before editing TrackSearch, then verify the settled valid-cursor retry separately. Leave product evidence on this PR for independent Cloud verification and review.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "document",
+      "ref": "ritmofit_dev_plan/tasks/RF-249.json",
+      "summary": "Acceptance item 20 records the in-flight failure after a connection revision and distinguishes in-place reconnect from SoundCloud's redirect.",
+      "checkedOn": null
+    },
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/TrackSearch.test.tsx",
+      "summary": "Existing in-place reconnect coverage exercises expiry after a settled failure and retries the saved cursor. Preserve that control when adding the two held requests.",
+      "checkedOn": "2026-12-09"
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}

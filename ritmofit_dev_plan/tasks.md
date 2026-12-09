@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-274 tasks. backlog: 54 · ready: 0 · in_progress: 0 · blocked: 3 · review: 10 · done: 202 · cancelled: 5.
+275 tasks. backlog: 54 · ready: 0 · in_progress: 1 · blocked: 3 · review: 10 · done: 202 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-278](tasks/RF-278.json) TrackSearch ignores stale likes expiry after a connection refresh | P3 / task | parent RF-249 | The qualified ritmofit-web Codex Cloud builder resumes fix/rf-278-tracksearch-reconnect from this draft claim. Reproduce the pending first-page and paging failures with canonical 409 fixtures before editing TrackSearch, then verify the settled valid-cursor retry separately. Leave product evidence on this PR for independent Cloud verification and review. | recorded; checked 2026-12-09 |
 
 ## Blocked / waiting
 
