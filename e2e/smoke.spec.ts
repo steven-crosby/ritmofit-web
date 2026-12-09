@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
@@ -208,15 +209,22 @@ async function expectNoSidewaysOverflow(page: Page, where: string) {
   ).toBeLessThanOrEqual(clientWidth);
 }
 
-// RF-189: iOS Safari zooms the page when a text field under 16px gets focus. On a phone
-// (the index.css query, copied here and kept in step by hand: under 640px wide, or a phone
-// turned sideways, RF-196) every visible text-entry field must compute to 16px or more.
-const PHONE_FIELDS_QUERY =
-  '(max-width: 639.98px), (pointer: coarse) and (max-height: 639.98px) and (max-width: 959.98px)';
+// Read the media condition attached to the actual text-entry rule. Checking a named
+// phone surface must fail if that condition stops matching the supported phone viewport.
+const indexCss = readFileSync(new URL('../apps/web/src/index.css', import.meta.url), 'utf8');
+const phoneFieldsQuery = indexCss.match(/@media\s+([^{}]+)\{\s*input:not\(/)?.[1]?.trim() ?? '';
+if (!phoneFieldsQuery) throw new Error('Missing text-entry media rule in index.css');
 
 async function expectNoZoomingFields(page: Page, where: string) {
-  const small = await page.evaluate((query) => {
-    if (!window.matchMedia(query).matches) return [];
+  const matches = await page.evaluate(
+    (query) => window.matchMedia(query).matches,
+    phoneFieldsQuery,
+  );
+  if (test.info().project.use.hasTouch) {
+    expect(matches, `${where}: the phone field rule must apply`).toBe(true);
+  }
+  if (!matches) return;
+  const small = await page.evaluate(() => {
     const skip = [
       'checkbox',
       'radio',
@@ -239,31 +247,38 @@ async function expectNoZoomingFields(page: Page, where: string) {
         const label = el.getAttribute('aria-label') || el.id || el.getAttribute('name') || '';
         return `${el.tagName.toLowerCase()} "${label}" ${size}px`;
       });
-  }, PHONE_FIELDS_QUERY);
+  });
   expect(small, `${where}: form fields under 16px zoom iOS Safari`).toEqual([]);
 }
 
-// Violations that are tracked but not fixed yet, by page. An entry that stops firing fails the
-// smoke too, so the list can only shrink.
-const KNOWN_AXE: Record<string, string[]> = {
-  // WCAG 2.5.3 Label in Name: the class row, Jump back in card, and template tile buttons set an
-  // aria-label that leaves out part of their visible text. axe 4.14 enables this rule by default.
-  Classes: ['label-content-name-mismatch'],
-};
+async function checkPhoneField(page: Page, field: Locator, surface: string) {
+  await expect(field).toBeVisible();
+  await expectNoZoomingFields(page, surface);
+  if (!test.info().project.use.hasTouch) return;
+
+  const original = page.viewportSize();
+  if (!original) throw new Error('The phone project needs a viewport');
+  const portrait = original.width < original.height;
+  if (portrait) await page.setViewportSize({ width: original.height, height: original.width });
+  try {
+    await expect(field).toBeVisible();
+    await expectNoZoomingFields(page, `${surface} (landscape)`);
+    await page.screenshot({
+      path: `.state/shots/${test.info().testId}-${surface}-landscape.png`,
+    });
+  } finally {
+    if (portrait) await page.setViewportSize(original);
+  }
+}
 
 async function expectNoAxeViolations(page: Page, where: string) {
   const { violations } = await new AxeBuilder({ page }).withTags(WCAG_22_AA).analyze();
-  const known = KNOWN_AXE[where] ?? [];
-  const summary = violations
-    .filter((v) => !known.includes(v.id))
-    .map(
-      (v) =>
-        `${v.id} (${v.impact}): ${v.help} — ` +
-        v.nodes.map((n) => `${n.target.join(' ')} ${n.html.slice(0, 160)}`).join(', '),
-    );
+  const summary = violations.map(
+    (v) =>
+      `${v.id} (${v.impact}): ${v.help} — ` +
+      v.nodes.map((n) => `${n.target.join(' ')} ${n.html.slice(0, 160)}`).join(', '),
+  );
   expect(summary, `${where}: axe WCAG 2.2 AA violations`).toEqual([]);
-  const fixed = known.filter((id) => !violations.some((v) => v.id === id));
-  expect(fixed, `${where}: fixed, so remove from KNOWN_AXE`).toEqual([]);
 }
 
 async function checkPage(page: Page, where: string) {
@@ -278,24 +293,15 @@ async function checkPage(page: Page, where: string) {
 async function signUp(page: Page, email: string) {
   await page.goto('/');
   await page.locator('#marketing-signin-btn').click();
-  await page.getByRole('button', { name: /Need an (invited )?account\? Sign up/ }).click();
+  await page
+    .getByRole('button', { name: /^(Invited\? Create your account\.|Need an account\? Sign up)$/ })
+    .click();
   // RF-129: sign-in and sign-up have their own paths.
   await expect(page).toHaveURL(/\/sign-up$/);
   await page.getByLabel('Name').fill(NAME);
   await page.getByLabel('Email').fill(email);
   await page.locator('#login-password').fill('e2e-pass-1234');
-  await expectNoZoomingFields(page, 'sign-up');
-  const portrait = page.viewportSize();
-  if (test.info().project.use.hasTouch && portrait) {
-    // RF-196: the same phone turned sideways is wider than sm but still zooms.
-    await page.setViewportSize({ width: portrait.height, height: portrait.width });
-    expect(
-      await page.evaluate((query) => window.matchMedia(query).matches, PHONE_FIELDS_QUERY),
-      'sign-up (landscape): the phone query matches a sideways touch screen',
-    ).toBe(true);
-    await expectNoZoomingFields(page, 'sign-up (landscape)');
-    await page.setViewportSize(portrait);
-  }
+  await checkPhoneField(page, page.getByLabel('Email'), 'sign-up');
   await page.getByRole('button', { name: 'Create account' }).click();
   const tutorial = page.getByRole('dialog', { name: 'New instructor four-count tutorial' });
   await tutorial.waitFor();
@@ -358,6 +364,7 @@ async function createClassFromPickedSongs(page: Page) {
   await openSongs(page, 'SoundCloud');
   await page.getByRole('button', { name: 'Connect SoundCloud' }).first().click();
   const list = page.getByRole('list', { name: 'Liked songs' });
+  await checkPhoneField(page, page.getByRole('searchbox', { name: 'Search songs' }), 'music-songs');
   await list.getByText('Instinct').click();
   await list.getByText('Baianá').click();
   await expect(page.getByText('2 of 15 selected')).toBeVisible();
@@ -365,7 +372,7 @@ async function createClassFromPickedSongs(page: Page) {
   await page.getByRole('button', { name: 'Create a class' }).click();
   const sheet = page.getByRole('dialog', { name: 'Create a class' });
   await sheet.getByLabel('Class name').fill(PICKED_TITLE);
-  await expectNoZoomingFields(page, 'Create a class sheet');
+  await checkPhoneField(page, sheet.getByLabel('Class name'), 'create-class');
   await sheet.getByRole('button', { name: 'Create class' }).click();
   await expect(page.getByRole('heading', { name: PICKED_TITLE })).toBeVisible();
 }

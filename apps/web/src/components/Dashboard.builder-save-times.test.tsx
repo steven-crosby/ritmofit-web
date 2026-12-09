@@ -291,7 +291,7 @@ describe('Builder saves keep timeline edits (RF-90)', () => {
     );
   });
 
-  it('RF-119: a delayed save acknowledgement preserves a post-submit anchor draft', async () => {
+  it('RF-119: a delayed acknowledgement preserves a newer edit with the submitted text', async () => {
     state.clipStartMs = 15000;
     state.cueAnchorMs = 30000;
     const inspector = await openInspectorWithTimeline();
@@ -308,17 +308,25 @@ describe('Builder saves keep timeline edits (RF-90)', () => {
     fireEvent.change(clipStart, { target: { value: '0:20' } });
     fireEvent.click(inspector.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(api.updateClassTrack).toHaveBeenCalledTimes(1));
-    fireEvent.change(clipStart, { target: { value: '0:15' } });
+    fireEvent.change(clipStart, { target: { value: '0:22' } });
+    fireEvent.change(clipStart, { target: { value: '0:20' } });
     await act(async () => pending.resolve(classTrack()));
+
+    state.clipStartMs = 25000;
+    await act(async () => fireEvent.click(inspector.getByRole('button', { name: 'Attack' })));
+    await waitFor(() =>
+      expect(api.updateClassTrack).toHaveBeenCalledWith(CT, { intensity: 'hard' }),
+    );
+    await waitFor(() => expect(api.listClassTracks).toHaveBeenCalledTimes(3));
     await waitFor(() =>
       expect((inspector.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(
         false,
       ),
     );
 
-    expect(clipStart.value).toBe('0:15');
+    expect(clipStart.value).toBe('0:20');
     expect(inspector.getByText(/unsaved typing/i)).toBeTruthy();
-    expect((await saveInspector(inspector)).clipStartMs).toBe(15000);
+    expect((await saveInspector(inspector)).clipStartMs).toBe(20000);
   });
 
   it.each([
@@ -383,7 +391,7 @@ describe('Builder saves keep timeline edits (RF-90)', () => {
     },
   );
 
-  it('RF-119: a saved anchor baseline survives a failed refresh before a newer refresh', async () => {
+  it('RF-119: a saved anchor baseline survives a failed refresh until a fresh row republishes the original number', async () => {
     state.clipStartMs = 15000;
     state.cueAnchorMs = 30000;
     const inspector = await openInspectorWithTimeline();
@@ -395,20 +403,21 @@ describe('Builder saves keep timeline edits (RF-90)', () => {
     expect((await saveInspector(inspector)).clipStartMs).toBe(20000);
     expect(clipStart.value).toBe('0:20');
 
-    state.clipStartMs = 25000;
+    state.clipStartMs = 15000;
     fireEvent.click(inspector.getByRole('button', { name: 'Attack' }));
-    await waitFor(() => expect(clipStart.value).toBe('0:25'));
+    await waitFor(() => expect(clipStart.value).toBe('0:15'));
     fireEvent.change(inspector.getByLabelText('Creator notes'), { target: { value: 'Push' } });
     expect(await saveInspector(inspector)).not.toHaveProperty('clipStartMs');
   });
 
   it('RF-119: explicit rounded intent survives a more precise remote anchor', async () => {
     state.clipStartMs = 1000;
-    state.beatAnchorMs = 1000;
+    state.beatAnchorMs = 2000;
     state.cueAnchorMs = 10000;
     const inspector = await openInspectorWithTimeline();
     fireEvent.click(inspector.getByText('Advanced timing and placement'));
     const downbeat = inspector.getByLabelText(/^Downbeat/) as HTMLInputElement;
+    fireEvent.change(downbeat, { target: { value: '0:03' } });
     fireEvent.change(downbeat, { target: { value: '0:02' } });
 
     state.beatAnchorMs = 2500;
@@ -480,6 +489,15 @@ describe('Builder saves keep timeline edits (RF-90)', () => {
     await waitFor(() =>
       expect((inspector.getByLabelText(/^Clip start/) as HTMLInputElement).value).toBe('0:25'),
     );
+    expect((inspector.getByLabelText(/^Clip end/) as HTMLInputElement).value).toBe('0:40');
+    const clipStart = inspector.getByLabelText(/^Clip start/);
+    const calls = vi.mocked(api.updateClassTrack).mock.calls.length;
+    fireEvent.change(clipStart, { target: { value: '0:45' } });
+    fireEvent.click(inspector.getByRole('button', { name: 'Save' }));
+    expect(inspector.getByText('Clip end must be after clip start.')).toBeTruthy();
+    expect(api.updateClassTrack).toHaveBeenCalledTimes(calls);
+
+    fireEvent.change(clipStart, { target: { value: '0:25' } });
     fireEvent.change(inspector.getByLabelText('Creator notes'), { target: { value: 'Push' } });
     const saved = await saveInspector(inspector);
     expect(saved).not.toHaveProperty('clipEndMs');

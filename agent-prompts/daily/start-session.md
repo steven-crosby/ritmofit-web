@@ -4,6 +4,7 @@
 <!-- Claude Code, 2026-10-27: Ready as the owner's queue, draft-PR claims, RF-cited merges count as recorded. -->
 <!-- Claude Code, 2026-11-24: RF-244: steps 5 and 9 read `pnpm release:status` (the newest deploy tag is production's record). -->
 <!-- Claude Code, 2026-11-24: RF-248: Builder mode for the RF pipeline. -->
+<!-- Ritmo (Ritmo box), 2026-12-04, RF-262: step 9 runs wrangler deployments status on the Neo or the Ritmo box. -->
 
 > **INTERACTIVE.** Use this whenever Steven starts a work session in `ritmofit-web` — any tool
 > (Codex, Claude Code, Cursor), local or cloud, solo or as one lane of a parallel round, even the
@@ -61,13 +62,13 @@ Pick one before deep reads; every mode still ends with **one** recommended next 
    (force-updated), names the newest `deploy/*` tag (production's record: `scripts/deploy.sh` tags
    each deploy), and lists every `origin/main` commit since with its PR, whether it ships and its
    owner-gate classes. Only when it reports no deploy tag, list the commits since the newest
-   `HISTORY.md` deploy entry instead. For each code commit, find its PR (GitHub's commit → pull-request lookup; a squash
-   subject may omit `(#N)`). A merge is recorded when an RF record's evidence cites that PR (CI's
-   RF-trace step requires this for product changes), or HISTORY or a handoff names it. Surface the
-   rest. Report `release:status`'s verdict as `main` vs production: "deploy due" with its steps
-   (each `scripts/deploy.sh <sha>`, a deploy-alone change on its own) or "nothing to ship", and any
-   warning that the newest tag is only local. A commit with no associated PR is a direct push:
-   report it, do not fix it.
+   `HISTORY.md` deploy entry instead. For each code commit, find its PR (GitHub's commit →
+   pull-request lookup; a squash subject may omit `(#N)`). A merge is recorded when an RF record's
+   evidence cites that PR (CI's RF-trace step requires this for product changes), or HISTORY or a
+   handoff names it. Surface the rest. Report `release:status`'s verdict as `main` vs production:
+   "deploy due" with its steps (each `scripts/deploy.sh <sha>`, a deploy-alone change on its own)
+   or "nothing to ship", and any warning that the newest tag is only local. A commit with no
+   associated PR is a direct push: report it, do not fix it.
 6. **RF orientation — every mode, including Lane and Deploy-only.** Read
    `ritmofit_dev_plan/tasks/README.md`, then run `pnpm tasks:check` and inspect the board and relevant
    `ritmofit_dev_plan/tasks/RF-*.json` records. The records are canonical; the board is generated.
@@ -90,7 +91,7 @@ Pick one before deep reads; every mode still ends with **one** recommended next 
      owner's queue: take its highest-priority task that no open PR already claims (a Ready task is
      already the owner's confirmation; report which one you took). Reconcile live PRs and dated handoffs.
      Existing In progress work needs a deliberate resume/ownership reconciliation, not a second
-     concurrent claim; an open draft PR whose head moves the task to In progress is a claim. If no
+     concurrent claim; use the [PR claim check](../../ritmofit_dev_plan/tasks/README.md#checking-a-pr-claim) across all open PRs. If no
      task exists, propose creating one after approval; it starts in Backlog. Who may set Ready is
      defined once in `AGENTS.md` › "Working Agreement". Surface missing
      plans and acceptance evidence instead of inventing them. Numbering is not priority, and a
@@ -112,10 +113,11 @@ Pick one before deep reads; every mode still ends with **one** recommended next 
    tag records what the script shipped, not what serves now (a rollback leaves no tag), so this
    live evidence still decides:
    - live Worker version via `pnpm --filter @ritmofit/api exec wrangler deployments status`; run it only
-     on the machine that holds Cloudflare credentials (the Neo, signed in by the owner; see
-     `ritmofit_dev_plan/two-machine-rules.md` › 1). It is read-only. Elsewhere, skip it and report this
-     item as needing the Neo; on the Neo with a missing or expired wrangler session, report it as
-     needing the owner's Cloudflare sign-in.
+     on a machine that holds Cloudflare credentials (the Neo or the Ritmo box, signed in by the
+     owner; see `ritmofit_dev_plan/two-machine-rules.md` › 1). It is read-only. Elsewhere, skip it
+     and report this item as needing the Neo or the Ritmo box; on a credentialed machine with a
+     missing or expired wrangler session, report it as needing the owner's Cloudflare sign-in
+     on that machine.
    - served SPA entry hash from **three consecutive** cache-busted fetches of `/` (see
      `ritmofit_dev_plan/deployment-runbook.md`); one agreeing fetch is not enough
    - state plainly: production matches `main`, `main` is ahead (name the tip and
@@ -158,7 +160,9 @@ proposed scope, use it; do not ask again. Otherwise wait for the required scope 
    session/branch plus concrete restart action in `nextAction`. Preserve historical evidence limits.
    Record updates can use `pnpm tasks update RF-N patch.json` or direct JSON edits.
 4. Run `pnpm tasks:render` and `pnpm tasks:check`, commit, push the branch and open a **draft PR**
-   (`gh pr create --draft`) as the visible claim. Add the PR URL to the record's evidence (kind
+   (`gh pr create --draft`) as the visible claim. Before implementation, confirm the new PR
+   wins the [PR claim check](../../ritmofit_dev_plan/tasks/README.md#checking-a-pr-claim).
+   Add the PR URL to the record's evidence (kind
    `pr`) in the next commit; the task's final state lands in this same PR at close. RF-trace stays
    red on product changes until then; that is expected while the draft is in progress. Then execute the
    approved scope. Record material

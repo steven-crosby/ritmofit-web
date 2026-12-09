@@ -109,6 +109,16 @@ describe('Dialog', () => {
     expect(document.activeElement).toBe(fallback);
   });
 
+  it('preserves focus deliberately moved to a surviving control during close', () => {
+    const { unmount } = renderDialog();
+    const destination = document.createElement('button');
+    document.body.appendChild(destination);
+    destination.focus();
+    unmount();
+    expect(document.activeElement).toBe(destination);
+    destination.remove();
+  });
+
   it('prefers a trigger that still exists over the marked fallback', () => {
     const { trigger, root, unmount } = renderDialog();
     const fallback = document.createElement('button');

@@ -91,7 +91,7 @@ final class APIClient {
     /// shape (HTTP status, the API's machine `code`, decode-error type) — never
     /// response bodies, headers, cookies, tokens, paths, or the server `message`
     /// (which can echo user input), per the no-secrets-in-logs rule.
-    private static let log = Logger(subsystem: "studio.ritmofit", category: "api")
+    private nonisolated static let log = Logger(subsystem: "studio.ritmofit", category: "api")
 
     convenience init(session: URLSession = .shared) {
         self.init(baseURL: APIClient.resolveBaseURL(), session: session)
@@ -162,14 +162,33 @@ final class APIClient {
         try await send(path: path, method: "POST", bodyData: nil, decode: Response.self)
     }
 
+    /// Shared run-payload read. Large timelines decode off the UI actor.
+    func runPayload(classID: String) async throws -> RunPayload {
+        let data = try await raw(path: LivePreflightRequest.runPayloadPath(classID: classID),
+                                 method: "GET", bodyData: nil)
+        return try await Self.decodeRunPayload(data)
+    }
+
+    @concurrent
+    private static func decodeRunPayload(_ data: Data) async throws -> RunPayload {
+        try Task.checkCancellation()
+        return try decode(RunPayload.self, from: data, using: JSONDecoder())
+    }
+
     // MARK: - Core
 
     private func send<Response: Decodable>(
         path: String, method: String, bodyData: Data?, decode: Response.Type
     ) async throws -> Response {
         let data = try await raw(path: path, method: method, bodyData: bodyData)
+        return try Self.decode(Response.self, from: data, using: decoder)
+    }
+
+    private nonisolated static func decode<Response: Decodable>(
+        _ responseType: Response.Type, from data: Data, using decoder: JSONDecoder
+    ) throws -> Response {
         do {
-            return try decoder.decode(Response.self, from: data)
+            return try decoder.decode(responseType, from: data)
         } catch {
             // Log the decode-failure type only (no body — it may carry session/PII).
             Self.log.error("decode failed for \(String(describing: Response.self), privacy: .public): \(String(describing: type(of: error)), privacy: .public)")

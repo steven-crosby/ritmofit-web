@@ -1,9 +1,10 @@
 import { useRef } from 'react';
-import { Dialog } from './Dialog.js';
+import { Dialog, useForegroundDialogOpen } from './Dialog.js';
 import { TutorialVideo } from './TutorialVideo.js';
 
 export function OnboardingVideoDialog({ onClose }: { onClose: () => void }) {
   const closeRef = useRef<HTMLButtonElement>(null);
+  if (useForegroundDialogOpen()) return null;
   const counts = [
     ['1 · Find', 'Bring music, a playlist, a movement pairing, or a manual track.'],
     ['2 · Shape', 'Order tracks and enter real durations so the clock stays honest.'],
@@ -13,6 +14,7 @@ export function OnboardingVideoDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog
+      automatic
       onClose={onClose}
       label="New instructor four-count tutorial"
       initialFocusRef={closeRef}

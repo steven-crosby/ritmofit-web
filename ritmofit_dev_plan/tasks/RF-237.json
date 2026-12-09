@@ -3,18 +3,18 @@
   "id": "RF-237",
   "title": "The web's remaining buttons follow 05's radius rule: 10 px on phones, a pill from 640 px",
   "kind": "task",
-  "status": "backlog",
+  "status": "done",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
   "acceptance": [
     "The 18 copper primaries that are pills at every width either take `rounded-control sm:rounded-pill` or are named in 05 › Buttons as exceptions, with the reason. On main after RF-236 they are ClassesHome.tsx:583, CustomMovesDialog.tsx:277, Dashboard.tsx:4296, MarketingPage.tsx:87, :117 and :187, PlaylistSongPicker.tsx:154, SongPicks.tsx:281, SourceList.tsx:184, TrackSearch.tsx:1056, :1082, :1118 and :1185, and, on deferred surfaces, ExploreDialog.tsx:191, ShareDialog.tsx:180 and :222 and TeamsDialog.tsx:171 and :255.",
-    "The outlined, ghost and destructive buttons follow the same rule or are named as exceptions. Today some keep the control, input, card or pill radius at every width, and others already use `rounded-control sm:rounded-pill`. Each is checked by eye: some lines that match a button's classes are cards, chips or rows, which keep their own radius.",
+    "The outlined, ghost and destructive buttons follow the same rule or are named as exceptions. Today some keep the control, input, card or pill radius at every width, and others already use `rounded-control sm:rounded-pill`. Each is checked by eye: some lines that match a button's classes are cards, chips or rows, which keep their own radius. Narrowed in the pre-approved batch (#856): the seven outlined buttons in the owner-gated files LiveMode.tsx, ProviderConnectAction.tsx and SpotifyActivationAction.tsx moved to RF-266.",
     "05 › Buttons and the web's buttons agree, and 08's rows still describe both platforms correctly.",
     "Check the paired controls cited in #786’s review at widths from 640 px: UpdatePrompt Later/Reload now, the Live queue secondary/primary, and the non-prominent Dashboard button branch. Align them with 05 or document the exceptions.",
     "Bring the mockup .button radius in theme.css into agreement with the intended design and assess focused radius coverage beyond Login for the primaries changed by RF-236."
   ],
-  "nextAction": "Agent-created (Neo, 2026-11-23) from RF-236 (#786). Backlog until the owner sets Ready. Unstarted. Find the primaries with `git grep -n rf-btn-primary -- 'apps/web/src/**/*.tsx' ':!*.test.tsx'` and keep the lines with `rounded-pill` but not `sm:rounded-pill`; SourceList's radius is on the line above its `rf-btn-primary`. Explore, Share and Teams are deferred surfaces (AGENTS.md › Product Boundaries), so leave them unchanged unless the owner reopens them. Whether the signed-out marketing page's calls to action stay pills on phones is the owner's call. Before reconciling design guidance, recheck the Mac call sites against iOS RF-1207 and #227, which landed after the review. Keep the documented radius target and any deliberate platform exceptions explicit.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -34,8 +34,70 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/786",
       "summary": "The Nov 23 final review routed the Mac target wording, three paired control locations, the mockup button radius and Login-only test coverage to RF-237. The Mac observation described iOS 94f6521 and predates iOS #227.",
       "checkedOn": "2026-11-23"
+    },
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/TrackSearch.tsx",
+      "summary": "Step 0 audit on main 4611f17c. Line 1: the record's TrackSearch primaries are now at lines 1311, 1349, 1381 and 1454 (they had moved from 1056, 1082, 1118 and 1185); all four, and every outlined and caution-coloured button in the file, now take `rounded-control sm:rounded-pill`, including the Manage connections buttons RF-265 added (their caution outline is a named outlined control). Dashboard.tsx:4310 (Save profile) already had the rule on main; the same file's playlist-dialog Start class, not in the record, did not and now has it. ClassesHome, CustomMovesDialog, PlaylistSongPicker, SongPicks and SourceList primaries changed the same way.",
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "source",
+      "ref": "apps/web/src/index.css",
+      "summary": "Three Classes buttons draw their radius in the stylesheet, not in a class string: .rf-classes-reset-filter (outlined), .rf-classes-confirm-delete (destructive) and .rf-classes-cancel-delete (ghost). They now apply `rounded-control sm:rounded-pill`. The Classes menu items, row-menu trigger and the Music header button stay (rows, icon-only, inline action).",
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/UpdatePrompt.tsx",
+      "summary": "Line 4. Later used rounded-input beside Reload now's rounded-control sm:rounded-pill; both now follow the rule. The Live queue's secondary is LIVE_QUEUE_SECONDARY_CLASS in LiveWorkspace.tsx (was control at every width, its primary already had the rule), and the non-prominent branch of the Dashboard empty-state action (\"Add a playlist\") was control at every width.",
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "document",
+      "ref": "ritmofit_design_system/05-components.md",
+      "summary": "Buttons: the radius rule now covers every variant and the paired buttons of one dialog, card or row, names the mockups' `.button`, and adds a table of radius exceptions with the reason for each (chips and toggles, inline actions, icon-only and fixed-size controls, row buttons, the marketing page's calls to action, the deferred Explore, Share and Teams dialogs), plus the known gap RF-266 holds.",
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "document",
+      "ref": "ritmofit_design_system/08-ios-web-alignment.md",
+      "summary": "Line 3, read only. No row is wrong: the only row that states a button radius (Sign in with Apple: 10 px below 640 px, a pill from 640 px) matches 05, Login.tsx and iOS RFButtonShape.swift on iOS main 48f514e (the pill on the Mac, RFRadius.control on the iPhone); the 'Radius and spacing scales' identical bullet still holds. 05-components.md and mockups/theme.css are not among the files the iOS parity check compares, so the edits above need no iOS copy.",
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "source",
+      "ref": "ritmofit_design_system/mockups/theme.css",
+      "summary": "Line 5. .button drew var(--rf-radius-input) (12 px) at every width. It now draws var(--rf-radius-control) and, from min-width 640px, var(--rf-radius-pill); .button-square and the iPhone frame (.phone .button) keep the control radius.",
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/button-radius.test.ts",
+      "summary": "Reads every component's source with the TypeScript parser, resolves each button's and button-styled link's className, and fails on any that is neither `rounded-control sm:rounded-pill` nor in an exception class of 05's table. Fix round 1 tightened it: a shaped control with no radius, or with rounded-md, -full, -card or a one-off value, fails; a lone inline action must be exactly `rounded-control`; a chip needs aria-pressed, -checked or -selected, or role radio, tab or switch; sliders and handles, unshaped icon close marks (aria-label starting Close, no border, fill or `rf-btn-*`) and icon-only controls are named classes; a row whose buttons include one that follows the rule may not hold an inline action (one stacked-links case, Login.tsx:361, is allowlisted with its reason). Named-label tests match the exact text and cover the record's controls (CustomMovesDialog Save, Dashboard Save profile and Start class, TrackSearch's, UpdatePrompt's, the Live queue's) and the fixed pairs (Choreography Save/Cancel and Edit/Delete, Segment band, Edit block with Move earlier and later, Rename with Change cover, Custom moves Edit/Delete, Later with Reload now). It also asserts the three index.css classes, the mockup .button rules and the text of 05's table. Shown failing on the pre-fix sources (9 tests). EXEMPT_FILES has seven entries: the marketing page, the three deferred dialogs (Explore, Share and Teams), and the three owner-gated files RF-266 holds. Fix round 2 limits the close-mark exception to unshaped icon marks (aria-label starting Close, and no border, fill or `rf-btn-*`), so a shaped labeled Close button is judged as a normal outlined control.",
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "observation",
+      "ref": "ritmofit_design_system/05-components.md",
+      "summary": "Fix round 1 (review finding: paired controls). Inline cyan actions beside rule-following Save/Cancel, Edit/Delete, Rename and Move buttons kept `rounded-control` while their siblings took `sm:rounded-pill`, so a row's corners differed from 640 px up. They now follow the rule, and 05's inline-actions row says only a lone inline action keeps `control`. The three dialog close marks the first round had changed (Create class, Custom moves, Songs by move) are back to the radius they had and are named as close marks. RF-266 stays parentless: a Done task needs all its children closed.",
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "observation",
+      "ref": "ritmofit_dev_plan/tasks/RF-266.json",
+      "summary": "Fix round 2 (review finding: RF-266's acceptance was too narrow, and 05 and the close-mark audit were loose). RF-266 now also covers Live Mode's Manage music connection and Skip track (they share the recovery grid with Retry playback and Continue without music, so they follow the rule) and the stacked Cancel buttons under the ProviderConnect and SpotifyActivation primaries (the implementer either gives them the rule or adds a PAIR_ALLOWLIST entry with the stacked reason, as Login.tsx:361 does for Forgot password?). 05's known-gap sentence matches that scope. 05's chip row now says a chip may be `control` or `pill`, and only role radio, tab or switch; it names the three `aria-pressed` controls that keep `control` (IntensitySegmentedControl, PasswordField, Dashboard's new-class template picks). The close-mark exception no longer matches a shaped labeled Close button. Evidence for the audit's exemptions now counts all seven EXEMPT_FILES entries, and the resolution's leftover-primaries blurb is the three marketing primaries plus the five deferred-dialog primaries. No product component code changed in this round.",
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/860",
+      "summary": "Pre-approved batch issue #856 item 4 (RF-237, whole record). Verifier and both reviewers passed on 182b16d5c9343c5588a01edd61effe59aa90e5bc after two fix rounds. This PR ships the in-scope radius work; the seven outlined buttons in owner-gated files, plus their siblings, stay on RF-266.",
+      "checkedOn": "2026-12-05"
     }
   ],
-  "resolution": null,
-  "followUps": []
+  "resolution": "Done on 2026-12-04 in the pre-approved batch (#856), with line 2 narrowed and moved in part to RF-266. Line 1: of the 18 named primaries, Dashboard's Save profile already followed the rule on main; ClassesHome Create, CustomMovesDialog Save, PlaylistSongPicker's confirm, SongPicks Create class, SourceList Add and TrackSearch's four (Import all, Confirm previous import, Add remaining songs at end, Import) now take `rounded-control sm:rounded-pill`; the three marketing primaries and the five deferred-dialog primaries (Explore, Share and Teams) stay unchanged and are named in 05 with the reason. One primary the record did not list (Dashboard's playlist dialog Start class) took the rule too. Line 2: every outlined, ghost and destructive button outside those surfaces now follows the rule (with line 1, 85 class strings in 19 components, plus three index.css classes); chips, lone inline actions, icon-only controls (the dialogs' close marks keep the radius they had) and row buttons are named in 05 as exceptions with the reason. A cyan inline action that shares a row with a button that follows the rule follows it too (fix round 1: Choreography editor Save and Edit, Segment band Save and Edit, Edit block, Change cover and Upload cover, Custom moves Edit, Songs by move's open link), so no row's corners differ from 640 px up. The seven outlined buttons in the three owner-gated files stay as they were and move to RF-266. Line 3: 05 › Buttons and the web agree, and 08's rows describe both platforms correctly (read only, not edited; its Sign in with Apple row is the only one that states a button radius, and Login.tsx and iOS RFButtonShape.swift both match it). Line 4: UpdatePrompt's Later (was rounded-input), the Live queue's secondary (LIVE_QUEUE_SECONDARY_CLASS) and the Dashboard empty-state button's non-prominent branch (was control at every width) take the rule beside their already-conforming primaries. Line 5: mockups/theme.css `.button` now draws the control radius and the pill from 640 px (it drew the 12 px input radius), and a new test audits every web button's class string against 05, including that a row's buttons agree, so a later button cannot slip back.",
+  "followUps": [
+    "RF-266"
+  ]
 }

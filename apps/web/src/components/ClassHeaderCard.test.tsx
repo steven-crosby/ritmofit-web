@@ -126,7 +126,7 @@ describe('ClassHeaderCard Live readiness', () => {
         cls={cls}
         isOwner
         canEdit
-        planLead="7 blocks still need music"
+        planLead={{ kind: 'empty', lead: '7 blocks still need music' }}
       />,
     );
 
@@ -155,7 +155,7 @@ describe('ClassHeaderCard Live readiness', () => {
         isOwner
         canEdit
         canRun
-        planLead="6 blocks still need music"
+        planLead={{ kind: 'empty', lead: '6 blocks still need music' }}
         onRun={onRun}
       />,
     );
@@ -772,6 +772,7 @@ describe('ClassHeaderCard class details', () => {
     fireEvent.change(input, { target: { files: [file] } });
     await waitFor(() =>
       expect(onClassUpdated).toHaveBeenCalledWith(
+        cls.id,
         expect.objectContaining({ coverImageUrl: 'https://example.com/new.jpg' }),
       ),
     );
@@ -794,7 +795,6 @@ describe('ClassHeaderCard builder focus', () => {
           note: 'Adds after your current 2 songs',
           noteId: 'playlist-append-note-test',
           onClick: onAddPlaylist,
-          buttonRef: { current: null as unknown as HTMLButtonElement },
         }}
       />,
     );

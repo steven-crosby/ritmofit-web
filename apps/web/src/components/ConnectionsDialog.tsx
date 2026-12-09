@@ -18,6 +18,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { type MusicConnectionView, type Provider } from '@ritmofit/shared';
+import { endProviderSession } from '../lib/provider-session.js';
 import { listConnections, disconnectProvider } from '../lib/api.js';
 import { errMessage } from '../lib/errors.js';
 import { useProviderConnect } from '../lib/use-provider-connect.js';
@@ -101,6 +102,13 @@ export function ConnectionsDialog({
     setError(null);
     try {
       await disconnectProvider(provider);
+      // Revocation is already recorded server-side. Refresh even if the
+      // browser SDK refuses to finish, and retry cleanup before the next use.
+      void endProviderSession(provider)?.catch(() =>
+        setError(
+          'The connection was removed. Browser sign-out will retry next time Apple Music opens.',
+        ),
+      );
       setConfirming(null);
       await refresh();
       onConnectionsChanged?.();
@@ -161,7 +169,7 @@ export function ConnectionsDialog({
               <button
                 type="button"
                 onClick={() => void refresh()}
-                className="min-h-11 rounded-pill border border-interactive px-3 font-ui text-sm text-interactive"
+                className="min-h-11 rounded-control sm:rounded-pill border border-interactive px-3 font-ui text-sm text-interactive"
               >
                 Try again
               </button>
@@ -218,8 +226,8 @@ export function ConnectionsDialog({
                 key={provider}
                 className="flex flex-col gap-2 rounded-card bg-bg-base px-3 py-2.5"
               >
-                <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-3">
-                  <div className="min-w-0 flex-1">
+                <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                  <div className="min-w-0 sm:shrink-0">
                     <p className="break-words font-ui text-sm font-semibold text-text-primary">
                       {providerLabel(provider)}
                     </p>
@@ -243,7 +251,7 @@ export function ConnectionsDialog({
                           onClick={() => disconnect(provider)}
                           disabled={busy}
                           aria-label={`Confirm disconnect ${providerLabel(provider)}`}
-                          className="min-h-11 rounded-pill border border-state-danger/50 px-3 font-ui text-xs text-state-danger rf-focus-ring disabled:opacity-50"
+                          className="min-h-11 rounded-control sm:rounded-pill border border-state-danger/50 px-3 font-ui text-xs text-state-danger rf-focus-ring disabled:opacity-50"
                         >
                           {busy ? `Removing ${providerLabel(provider)}…` : 'Confirm'}
                         </button>
@@ -251,7 +259,7 @@ export function ConnectionsDialog({
                           type="button"
                           onClick={() => setConfirming(null)}
                           aria-label={`Cancel ${providerLabel(provider)} disconnect`}
-                          className="min-h-11 rounded-pill px-2 font-ui text-xs text-text-tertiary hover:text-text-primary rf-focus-ring"
+                          className="min-h-11 rounded-control sm:rounded-pill px-2 font-ui text-xs text-text-tertiary hover:text-text-primary rf-focus-ring"
                         >
                           Cancel
                         </button>
@@ -262,7 +270,7 @@ export function ConnectionsDialog({
                         onClick={() => setConfirming(provider)}
                         disabled={busy}
                         aria-label={`Disconnect ${providerLabel(provider)}`}
-                        className="min-h-11 shrink-0 rounded-pill border border-interactive/40 px-3 font-ui text-xs text-text-secondary hover:text-text-primary rf-focus-ring"
+                        className="min-h-11 shrink-0 rounded-control sm:rounded-pill border border-interactive/40 px-3 font-ui text-xs text-text-secondary hover:text-text-primary rf-focus-ring"
                       >
                         Disconnect {providerLabel(provider)}
                       </button>

@@ -25,7 +25,8 @@ const fail = (file, msg) => problems.push(`${file}: ${msg}`);
 // --- 1 + 2. Raw hex discipline ---------------------------------------------
 const HEX = /#[0-9a-fA-F]{3,8}\b/g;
 // Documented one-off literals allowed in hand-written theme.css (each commented in-file).
-const THEME_HEX_ALLOW = new Set(["#050403", "#000"]);
+// #fff is Apple's required Sign in with Apple fill (`.button-apple`, RF-249).
+const THEME_HEX_ALLOW = new Set(["#050403", "#000", "#fff"]);
 
 const theme = read("mockups/theme.css");
 // Strip the two generated blocks (hex there is authored in tokens.json, not by hand).

@@ -321,13 +321,13 @@ describe('SegmentBand failure copy', () => {
 // RF-90 / Codex B-3 (audit 4e0b150, repro b-anchor-precision). A section save
 // sends the start only when the instructor edited the start field.
 describe('SegmentBand — untouched section starts survive an edit', () => {
-  async function editOnlySection(edit: () => void) {
+  async function editOnlySection(edit: () => void, totalDurationMs = 1800000) {
     vi.mocked(api.listSections).mockResolvedValue([section(SPRINT_ID, 'climb', 241500)]);
     vi.mocked(api.updateSection).mockResolvedValue(section(SPRINT_ID, 'sprint', 241500));
     render(
       <SegmentBand
         classId={CLASS_ID}
-        totalDurationMs={1800000}
+        totalDurationMs={totalDurationMs}
         canEdit
         trackStartsMs={[0, 241500]}
         onChanged={() => {}}
@@ -348,6 +348,15 @@ describe('SegmentBand — untouched section starts survive an edit', () => {
     );
     expect(body.type).toBe('sprint');
     expect(body.startOffsetMs ?? 241500).toBe(241500);
+  });
+
+  it('accepts a type-only edit when the rounded start exceeds the class end', async () => {
+    const body = await editOnlySection(
+      () =>
+        fireEvent.change(screen.getByLabelText('Segment type'), { target: { value: 'sprint' } }),
+      241800,
+    );
+    expect(body).toEqual({ type: 'sprint' });
   });
 
   it('sends a deliberately edited section start', async () => {

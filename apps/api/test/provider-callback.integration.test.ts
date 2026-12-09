@@ -10,8 +10,9 @@
  * 302 back to the canonical app origin with a specific `error=` reason rather than
  * leak detail or 500. (`state_missing` is covered in launch-blockers.)
  */
-import { env } from 'cloudflare:test';
-import { describe, expect, it } from 'vitest';
+import { createExecutionContext, env, waitOnExecutionContext } from 'cloudflare:test';
+import { describe, expect, it, vi } from 'vitest';
+import worker from '../src/index.js';
 import { encryptSecret } from '../src/lib/crypto.js';
 import { call } from './helpers.js';
 
@@ -117,6 +118,34 @@ describe('provider OAuth callback configuration (integration)', () => {
     const res = await callback('soundcloud', '?code=abc&state=state-token', await stateCookie());
     expect(res.status).toBe(302);
     expect(locationOf(res)).toBe(`${ORIGIN}/?error=connect_failed`);
+  });
+
+  it('logs a bounded diagnostic when the callback cannot save encrypted fixture tokens', async () => {
+    const cookie = await stateCookie(); // Synthetic user ID has no row for the foreign key.
+    const exchange = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(
+        Response.json({ access_token: 'fixture-access', refresh_token: 'fixture-refresh' }),
+      );
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const ctx = createExecutionContext();
+      const res = await worker.fetch(
+        new Request(`${ORIGIN}/api/v1/providers/soundcloud/callback?code=abc&state=state-token`, {
+          headers: { cookie },
+        }),
+        { ...env, SOUNDCLOUD_CLIENT_ID: 'fixture', SOUNDCLOUD_CLIENT_SECRET: 'fixture' },
+        ctx,
+      );
+      await waitOnExecutionContext(ctx);
+      expect(exchange).toHaveBeenCalledOnce();
+      expect(res.status).toBe(302);
+      expect(locationOf(res)).toBe(`${ORIGIN}/?error=connect_failed`);
+      expect(warn.mock.calls).toEqual([['[provider-connect:soundcloud] QueryError: D1_ERROR']]);
+    } finally {
+      warn.mockRestore();
+      exchange.mockRestore();
+    }
   });
 
   it('returns connect_failed when the Spotify token exchange cannot complete', async () => {

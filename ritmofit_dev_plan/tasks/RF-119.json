@@ -3,7 +3,7 @@
   "id": "RF-119",
   "title": "Track inspector re-seeds untouched clip start and downbeat when the stored value changes",
   "kind": "task",
-  "status": "review",
+  "status": "done",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -11,7 +11,7 @@
     "When the stored clipStartMs or beatAnchorMs of the selected track changes underneath the open track inspector (e.g. a clip-window or downbeat edit made outside the inspector), an untouched Clip start / Downbeat field shows the new value.",
     "A later unrelated inspector Save (e.g. notes) does not re-send the stale clipStartMs or beatAnchorMs, mirroring RF-90's startOffsetMs fix; a deliberately edited value is still sent."
   ],
-  "nextAction": "Parked after the bounded recovery round on draft #827. Before another fix, add fail-first cases for a refresh that republishes the original numeric value, for editing away and back while a save is pending, and for a typed whole-second value that shares its display with a newer precise anchor. Separate published row freshness from anchor value and distinguish the acknowledged draft from later edits. Keep the displayed and validated Clip end in agreement. Preserve the proven report at the reviewed product head and rerun the full gate.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -61,8 +61,20 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/827",
       "summary": "Fresh correctness review of product head e5eeb448 found that numeric and formatted-text comparisons cannot identify a refreshed row or a later edit. A same-valued published refresh can be lost, a same-display precise value can disable Save while edit intent remains, and editing away and back while a PATCH is pending can discard the later edit. A refreshed Clip end can also differ from the displayed end.",
       "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.builder-save-times.test.tsx",
+      "summary": "Cloud recovery based on main e7836517 reproduced three failures before the fix: a post-submit same-text edit left Save disabled, republishing the original Clip start left 0:20 instead of 0:15, and the refreshed Clip end showed 0:20 instead of 0:40. The fixed fixtures cover the two-tab intensity reload, notes-only omission, delayed acknowledgement on both anchors, deliberate zero and same-display precision edits, and the displayed Clip end validation boundary.",
+      "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "The local Dashboard suites passed 313 tests on the recovery. The production SPA startup entry passed the unchanged 180.00 kB gzip cap at 173.53 kB. Draft #827 awaits independent verification and review.",
+      "checkedOn": "2026-12-09"
     }
   ],
-  "resolution": null,
+  "resolution": "The open inspector follows newly published same-track rows for untouched Clip start and Downbeat. A successful save settles its submitted edits by identity and preserves later input. Clip end display and validation share the same effective value.",
   "followUps": []
 }

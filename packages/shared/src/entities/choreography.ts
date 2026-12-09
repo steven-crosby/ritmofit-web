@@ -2,7 +2,13 @@
  * Choreography anchored to a class_track — `cues`, `class_track_moves` (schema.md, D7).
  */
 import { z } from 'zod';
-import { uuidSchema, offsetMsSchema, timestampsShape, MAX_DURATION_MS } from '../common.js';
+import {
+  uuidSchema,
+  offsetMsSchema,
+  timestampsShape,
+  MAX_DURATION_MS,
+  expectedUpdatedAtSchema,
+} from '../common.js';
 import { cueIntensitySchema, intensitySchema } from '../enums.js';
 
 /**
@@ -96,7 +102,9 @@ export const createCueSchema = cueInputFields;
 export type CreateCue = z.infer<typeof createCueSchema>;
 
 /** Patch a cue — every field optional. */
-export const updateCueSchema = cueInputFields.partial();
+export const updateCueSchema = cueInputFields.partial().extend({
+  expectedUpdatedAt: expectedUpdatedAtSchema,
+});
 export type UpdateCue = z.infer<typeof updateCueSchema>;
 
 /** Client-settable placed-move fields (`!= null` treats omitted and explicit null alike). */

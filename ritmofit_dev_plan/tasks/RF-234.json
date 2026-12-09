@@ -3,7 +3,7 @@
   "id": "RF-234",
   "title": "The iOS token emitter fails on a missing token, and its RFColorLight comment matches RFGlass",
   "kind": "task",
-  "status": "backlog",
+  "status": "done",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "The generated RFColorLight comment no longer says glass has no light variant: RFGlass exists (dark only) and tokens.json has headerLight and borderLight. ios/RFTokens.swift is regenerated, and --check passes.",
     "ritmofit-ios vendors the emitter's output through its own token build, so the iOS side is regenerated in an iOS PR if the generated Swift changes."
   ],
-  "nextAction": "Agent-created (Neo, 2026-11-22) from notes 1 and 2 of #779's final review, routed here when RF-233 started. Backlog until the owner sets Ready. Notes 3 and 4 (the README's emitter list and glass wording, and 08's glass row) landed with RF-233.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -20,8 +20,56 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/779#issuecomment-7065306563",
       "summary": "#779's final review (fresh context, head 62dc322): non-blocking notes 1 (build-tokens-ios.mjs:261-262, a missing glass token emits Color.clear) and 2 (the RFColorLight comment at build-tokens-ios.mjs:106). Recorded from the review; not re-read on 2026-11-22.",
       "checkedOn": null
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/877",
+      "summary": "RF-234 web emitter and its generated Swift artifact.",
+      "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "test",
+      "ref": "ritmofit_design_system/scripts/build-tokens-ios.mjs",
+      "summary": "Cloud fixture checks passed: nine invalid, removed or renamed color token cases each exited 1 in regeneration and --check, named the affected path, gave both commands, and preserved existing output. Clean generation and --check passed.",
+      "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "source",
+      "ref": "ritmofit_design_system/ios/RFTokens.swift",
+      "summary": "Regenerated Swift diff is limited to the RFColorLight comment, which describes dark RFGlass and the source headerLight and borderLight tokens.",
+      "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/877#issuecomment-7502051821",
+      "summary": "Independent verification on 74611ac found silent removal and rename of required names, a raw missing-group error, malformed RGBA acceptance, and a raw error for a numeric primitive.",
+      "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "test",
+      "ref": "ritmofit_design_system/scripts/build-tokens-ios.test.mjs",
+      "summary": "Fix round 1: design-system verify passed all 30 durable tests. Twenty-eight invalid inputs fail both modes with the affected path and recovery commands and preserve the output. Clean regeneration and valid palette, semantic, segment and gradient extensions also pass.",
+      "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/877#issuecomment-7502318166",
+      "summary": "Independent fix-round 1 verification on 650cae1 found missing or renamed gradient positions could emit invalid Swift. It also observed that removal of a whole ribbon stop passed.",
+      "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "test",
+      "ref": "ritmofit_design_system/scripts/build-tokens-ios.test.mjs",
+      "summary": "Fix round 2: design-system verify passed 71 tests. Each of 69 invalid fixtures fails both emitter modes with the token path and recovery commands while preserving existing output. Clean regeneration and supported extensions pass.",
+      "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-ios/pull/300",
+      "summary": "The web emitter rejects missing tokens and its generated comment describes the glass colors. Native PR #300 regenerated matching Swift output and passed cross-repository parity. All 21 comparisons passed against web main 27fa9edc.",
+      "checkedOn": "2026-12-08"
     }
   ],
-  "resolution": null,
+  "resolution": "The web emitter rejects missing tokens and its generated comment describes the glass colors. Native PR #300 regenerated matching Swift output and passed cross-repository parity.",
   "followUps": []
 }

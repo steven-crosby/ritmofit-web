@@ -6,10 +6,9 @@ get owner confirmation before deploying (`AGENTS.md`). All commands run from the
 API-scoped Wrangler commands use `pnpm --filter @ritmofit/api exec wrangler …`.
 
 **Which machine.** Every Wrangler command against production in this runbook (deploy, tail,
-`deployments status`, rollback, secrets, remote D1) runs only on the machine that holds the Cloudflare
-credentials, the MacBook Neo, signed in by the owner with `wrangler login` (`two-machine-rules.md` › 1;
-the Air is retired). A conductor never runs `wrangler login` itself, on the Neo or anywhere else. On
-an auth error, or a missing or expired session, stop and ask the owner to sign the Neo in.
+`deployments status`, rollback, secrets, remote D1) runs only on a machine that holds the Cloudflare
+credentials, the MacBook Neo or the Ritmo box, signed in by the owner with `wrangler login`
+(`two-machine-rules.md` › 1; the Air is retired). A conductor may start `wrangler login` on the Neo or the Ritmo box so the owner can sign in and approve in that machine's browser; it never enters credentials or approves the consent screen, and it never runs `wrangler login` on any other machine. On an auth error, or a missing or expired session, start that flow when the owner is present, or stop and ask the owner to sign that machine in.
 
 ## Environment matrix
 
@@ -104,13 +103,13 @@ by hand unless you are debugging the script itself.
 scripts/deploy.sh --self-check   # local guards only; does not deploy or call Cloudflare
 scripts/deploy.sh                 # clean tree whose HEAD is origin/main
 scripts/deploy.sh <sha>           # clean tree; HEAD may differ from origin/main
-scripts/deploy.sh --allow-batch [sha]  # only when the owner said, in the session, to batch
-scripts/deploy.sh --accept-live <version-id> [sha]  # only when the owner accepted that live Worker
+scripts/deploy.sh --allow-batch [sha]  # owner approved the batch in session; record in HISTORY
+scripts/deploy.sh --accept-live <version-id> [sha]  # owner accepted this version in session; record in HISTORY
 ```
 
-The script fetches `origin main` and the deploy tags (force-updated, as `release:status` does), and
-refuses when `git status --porcelain` is not empty, with or without a SHA. A SHA does not override a dirty tree. With no SHA it also refuses
-unless `HEAD` equals `origin/main`. A SHA deploys that commit from a clean tree whose HEAD is not
+The script fetches `origin main` and the deploy tags (force-updated, as `release:status` does),
+and refuses when `git status --porcelain` is not empty, with or without a SHA. A SHA does not
+override a dirty tree. With no SHA it also refuses unless `HEAD` equals `origin/main`. A SHA deploys that commit from a clean tree whose HEAD is not
 `origin/main`.
 
 Before the guard, the script refuses unless `node -v`'s major matches `.nvmrc` (the file is `22`;
@@ -123,7 +122,8 @@ refuses (exit 1), names them, and prints the steps to deploy instead, one `scrip
 each. Nothing is built, uploaded or tagged. A range with one shipped change, or none (a redeploy of
 the tag's commit), passes. For a commit older than the tag it passes and says the deploy takes the
 newer changes back. **With no deploy tag yet it refuses:** the conductor backfills the first tag
-(RF-245) before any deploy, or the owner says to pass `--allow-batch`.
+(RF-245) before any deploy, or the owner approves `--allow-batch` in this session and the
+conductor records that approval in HISTORY.
 
 `--allow-batch` lets such a range through as one deploy. Pass it only when the owner, in the
 session, has seen the steps and said to batch those changes; record the owner's words in that
@@ -154,7 +154,10 @@ is unknown it says so and goes on.
 `--accept-live <version-id>` is the only way past that refusal; `--allow-batch` does not clear it.
 The ID must be the single live version at 100%, or the script refuses. Pass it only when the owner,
 in the session, has seen the live version and its source and said to deploy over it. Record the
-owner's words in that deploy's HISTORY entry. The tag message records it as
+owner's words in that deploy's HISTORY entry. For a [rollback rehearsal](#rollback-rehearsal),
+the approval request that names `<previous-version-id>` as the version the rollback will publish
+and the forward deploy will replace satisfies the requirement to show the owner the live version.
+The script still checks the actual live version before proceeding. The tag message records it as
 `live: accepted <version-id> (owner, in session)`.
 
 ## Deploy
@@ -194,8 +197,11 @@ clean checkout deploys a commit that is not `origin/main`.
 there is no `npm ci` for it. Do not add an install step. The gate is
 `(cd ritmofit_design_system && npm run verify)`, and it runs with node only.
 
-The script runs the CI-equivalent gates (the same list as `.github/workflows/ci.yml`, including one
-web build), then builds the SPA again, then deploys. `pnpm --filter @ritmofit/api run deploy` is
+The deploy script's `run_gates` checks formatting, types, lint, design tokens, theme classes, unit
+and integration tests, the web build, OpenAPI drift, iOS contract parity, and the dependency audit.
+CI also runs the owner-gate, RF-trace, release-status and theme-class self-tests, task-system tests
+and board validation, PR trace enforcement, and the Playwright browser smoke. Those checks run
+outside `run_gates`. After the local gates, the deploy script builds the SPA again, then deploys. `pnpm --filter @ritmofit/api run deploy` is
 only `wrangler deploy` and does not build web or set a message. The shell script calls:
 
 ```bash
@@ -267,8 +273,8 @@ creates an annotated tag on the deployed commit and pushes only that ref
   `wrangler deploy` writes when `WRANGLER_OUTPUT_FILE_PATH` is set), `rollback version:` (the
   version or versions `wrangler deployments status` showed before the upload), `spa entry:` (the
   built entry the propagation loop matched), `since:` (the previous deploy tag), and only when they
-  apply, `batch:` (an allowed batch) and `live: accepted …` (an accepted live version). A version the script could not read says `unknown`, with a warning; put the
-  real one in HISTORY.
+  apply, `batch:` (an allowed batch) and `live: accepted …` (an accepted live version). A version the
+  script could not read says `unknown`, with a warning; put the real one in HISTORY.
 - **Exit 3:** the deploy went out and passed its checks, but the tag was not created or not pushed.
   The deploy stands: do not roll back for this. The script prints the exact command. After a failed
   push the tag exists locally, and
@@ -281,7 +287,8 @@ creates an annotated tag on the deployed commit and pushes only that ref
   and prints the `git tag -a … && git push …` command and the message file for this deploy. Follow
   [Rollback / recovery](#rollback--recovery) first. Run that command only if the owner keeps the
   deploy instead of rolling it back.
-- **Upload failed:** when `wrangler deploy` itself fails, the script says so. Run
+- **Upload failed or interrupted:** if Wrangler fails or the script is interrupted before it
+  confirms the upload, the Worker may already be live. Run
   `pnpm --filter @ritmofit/api exec wrangler deployments status`. If a new version is at 100%,
   production changed without a tag: tell the owner, and follow this runbook (roll back, or deploy
   again once the owner accepts the live version).
@@ -370,7 +377,9 @@ secret boolean is reported as `false` and does not by itself change that status.
 
 ## Rollback / recovery
 
-Both paths are verified available for these production resources.
+The [recorded recovery check](archive/REVIEW.md) listed retained Worker versions and retrieved
+the current D1 Time Travel bookmark. Both were read-only observations. The check did not execute
+a Worker rollback or a D1 restore.
 
 ### Worker code rollback
 
@@ -386,11 +395,13 @@ This re-publishes that version's code **and bindings**; it does **not** touch D1
 no deploy tag, so the newest `deploy/*` tag is then ahead of production (see
 [What is due](#what-is-due-pnpm-releasestatus)); record the rollback in HISTORY.
 
-**If the Neo can't roll back** (it is off, or its wrangler session is missing or expired). The
-owner does it: either from the Cloudflare dashboard's deployments view for the `ritmofit-api` Worker
-(roll back to the version named as rollback in `DEVELOPMENT_PLAN.md`'s Now block), or by running the
-commands above on a machine where the owner is signed in to Cloudflare. A conductor never signs in
-to Cloudflare to do it.
+Run production Wrangler commands on the MacBook Neo or the Ritmo box using the owner's own
+Wrangler session on that machine
+([machine rules, §1](two-machine-rules.md#1-machines-and-their-limits)). If the session has
+expired, the owner signs that machine in again. If both credentialed machines are off, hand
+recovery to the owner. Once a credentialed machine is available, use the live
+`wrangler deployments list` output for the production Worker to select the last known-good
+Version ID before issuing the rollback command.
 
 ### D1 point-in-time restore (data recovery)
 
@@ -423,10 +434,10 @@ in the same message, and records the owner's words in HISTORY. Before asking, co
 `git rev-parse <newest deploy/* tag>^{commit}` equals `<sha>`, so the forward deploy re-ships only
 what the rollback took back.
 
-`<previous-version-id>` is the Version ID to roll back to. Use the line `scripts/deploy.sh` printed
-as `current Worker version (rollback target)` before the deploy, or a row from
-`wrangler deployments list`. `<sha>` is the commit to put back in front, deployed from a clean tree
-with `scripts/deploy.sh`. Do not run `wrangler deploy` yourself.
+Select `<previous-version-id>` from the production Worker's live `wrangler deployments list`
+before asking for rehearsal approval. The pre-deploy script output can help identify the row.
+`<sha>` is the commit to put back in front, deployed from a clean tree with `scripts/deploy.sh`.
+Do not run `wrangler deploy` yourself.
 
 Roll the Worker back:
 

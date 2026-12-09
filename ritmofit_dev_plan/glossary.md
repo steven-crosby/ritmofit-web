@@ -71,8 +71,9 @@ live). Playback is provider-authorized: official provider SDK/widget playback in
 the provider's own app.
 
 **Live mode** — Running a class in front of a room: cue prompter, interval timers, intensity readouts,
-provider-authorized playback. Web defines this experience for the current product pass; iOS refinement
-follows later from the proven loop.
+provider-authorized playback. Under
+[D26](./decisions.md#d26--native-ios-and-macos-apps-on-testflight-come-first-resolved-2026-11-07),
+the native iOS and macOS apps lead product development, and the web app remains maintained.
 
 **Provider** — A music service: Spotify, Apple Music, or SoundCloud. Ritmo Studio plays through these via
 official SDKs/widgets or hands off to their apps; it never streams, proxies, or mixes audio itself.

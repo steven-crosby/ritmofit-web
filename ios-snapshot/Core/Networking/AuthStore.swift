@@ -36,7 +36,7 @@ final class AuthStore {
     /// Bumped whenever the session on this device changes (a sign-in starts, or the
     /// session is forgotten), so a check that began for an earlier session can tell its
     /// answer is stale (RF-1032).
-    private var sessionGeneration = 0
+    private(set) var sessionGeneration = 0
     /// A launch check failed without a 401 and no profile was saved, so sign-in is showing
     /// with the cookie still kept; the next check may still confirm it (RF-1032).
     private var hasUncheckedCookie = false
@@ -47,17 +47,23 @@ final class AuthStore {
     let api: APIClient
     private let cookies: SessionCookieStore
     private let keychain: KeychainStore
+    /// The app owns the disposable cache. Purge the refused account before retiring its session.
+    @ObservationIgnored private let onSessionRefused: (String) -> Void
     /// The last profile the server confirmed, stored with the cookie (same Keychain service).
     static let profileAccount = "last-confirmed-profile"
     private static let log = Logger(subsystem: "studio.ritmofit", category: "auth")
 
     // Defaults are `nil` (not constructed in default-argument position) so building
     // an `AuthStore` from SwiftUI's nonisolated `@State` initializer stays warning-free.
-    init(api: APIClient? = nil, keychain: KeychainStore? = nil) {
+    init(
+        api: APIClient? = nil, keychain: KeychainStore? = nil,
+        onSessionRefused: @escaping (String) -> Void = { _ in }
+    ) {
         let api = api ?? APIClient()
         let keychain = keychain ?? KeychainStore()
         self.api = api
         self.keychain = keychain
+        self.onSessionRefused = onSessionRefused
         self.cookies = SessionCookieStore(
             baseURL: api.baseURL,
             storage: api.session.configuration.httpCookieStorage ?? .shared,
@@ -75,13 +81,16 @@ final class AuthStore {
             forgetSession()
             return
         }
+        let generation = sessionGeneration
         cookies.restore()
         do {
             let user = try await api.postEmpty("api/v1/auth/session", as: UserProfile.self)
+            guard generation == sessionGeneration else { return }
             confirm(user)
         } catch APIError.unauthorized {
-            forgetSession()
+            handleUnauthorized(generation: generation)
         } catch {
+            guard generation == sessionGeneration else { return }
             if let saved = savedProfile() {
                 phase = .signedIn(saved)
             } else {
@@ -163,8 +172,24 @@ final class AuthStore {
         forgetSession()
     }
 
-    /// Call when an authed read returns 401 — the session is no longer valid.
-    func handleUnauthorized() {
+    /// Bind a feature request to both its account and the session that started it.
+    func isCurrentSession(generation: Int, accountID: String) -> Bool {
+        guard generation == sessionGeneration, case let .signedIn(user) = phase else { return false }
+        return user.id == accountID
+    }
+
+    /// Any authenticated 401 can arrive first. Clear the current account's disposable
+    /// data before advancing the generation, so later replies can safely be ignored.
+    /// Session checks may also refuse a saved cookie with no known signed-in account.
+    func handleUnauthorized(
+        generation: Int, accountID: String? = nil, onCurrent: () -> Void = {}
+    ) {
+        guard generation == sessionGeneration else { return }
+        if let accountID, !isCurrentSession(generation: generation, accountID: accountID) { return }
+        if case let .signedIn(user) = phase {
+            onCurrent()
+            onSessionRefused(user.id)
+        }
         forgetSession()
     }
 
@@ -190,8 +215,7 @@ final class AuthStore {
             guard generation == sessionGeneration else { return }
             confirm(user)
         } catch APIError.unauthorized {
-            guard generation == sessionGeneration else { return }
-            forgetSession()
+            handleUnauthorized(generation: generation)
         } catch {
             // Still unreachable: keep running from the cache.
         }

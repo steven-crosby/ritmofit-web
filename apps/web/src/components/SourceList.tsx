@@ -35,6 +35,11 @@ type SelectionAction = {
     primaryBusyLabel: string;
     primaryBusy: boolean;
     onPrimary: () => void;
+    /**
+     * Why the primary action failed. It renders inside the tray, beside the button that
+     * retries it, so it cannot sit off-screen above a long list (RF-249 line 34).
+     */
+    error?: string | null;
   };
 };
 
@@ -48,7 +53,7 @@ export type SourceListAction = ImportAction | SelectionAction;
 export function SourceList({
   tracks,
   action,
-  ariaLabel = 'Music sources',
+  ariaLabel = 'Songs',
 }: {
   tracks: TrackSearchResult[];
   action: SourceListAction;
@@ -181,7 +186,7 @@ export function SourceList({
                       ? `${track.title} — ${action.addedLabel ?? 'already added'}`
                       : `Add ${track.title} by ${track.artist}`
                   }
-                  className={`col-start-2 min-h-11 justify-self-start rounded-pill px-3 font-ui text-xs font-semibold rf-focus-ring disabled:opacity-60 sm:shrink-0 ${
+                  className={`col-start-2 min-h-11 justify-self-start rounded-control sm:rounded-pill px-3 font-ui text-xs font-semibold rf-focus-ring disabled:opacity-60 sm:shrink-0 ${
                     added ? 'bg-bg-raised text-text-tertiary' : 'rf-btn-primary text-text-on-accent'
                   }`}
                 >
@@ -200,8 +205,13 @@ export function SourceList({
       {action.kind === 'selection' && (
         <aside
           aria-label="Music selection"
-          className="sticky bottom-2 mt-3 flex min-w-0 flex-col gap-3 rounded-card border border-interactive/20 bg-bg-overlay p-3 shadow-overlay sm:mt-auto sm:flex-row sm:items-center sm:justify-between"
+          className="sticky bottom-2 mt-3 flex min-w-0 flex-col gap-3 rounded-card border border-interactive/20 bg-bg-overlay p-3 shadow-overlay sm:mt-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-between"
         >
+          {action.tray.error && (
+            <p role="alert" className="font-ui text-sm text-state-danger sm:basis-full">
+              {action.tray.error}
+            </p>
+          )}
           <div className="min-w-0">
             <p
               role="status"

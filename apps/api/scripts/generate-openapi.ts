@@ -34,6 +34,7 @@ import {
   assignClassTrackPlanBlockSchema,
   classTrackSchema,
   addClassTrackSchema,
+  guardedImportClassTracksSchema,
   importClassTracksSchema,
   PLAYLIST_SONG_BLOCK_CAP,
   PLAYLIST_URL_OCCURRENCE_LIMIT,
@@ -44,6 +45,7 @@ import {
   cueSchema,
   createCueSchema,
   updateCueSchema,
+  staleWriteErrorSchema,
   classSectionSchema,
   createClassSectionSchema,
   updateClassSectionSchema,
@@ -63,6 +65,7 @@ import {
   trackWithProviderIdsSchema,
   trackSearchResultSchema,
   importProviderTrackSchema,
+  guardedImportProviderTrackSchema,
   resolveProviderRequestSchema,
   resolveProviderResultSchema,
   musicConnectionViewSchema,
@@ -101,6 +104,7 @@ const named: Record<string, z.ZodType> = {
   ClassTrack: classTrackSchema,
   AddClassTrack: addClassTrackSchema,
   ImportClassTracks: importClassTracksSchema,
+  GuardedImportClassTracks: guardedImportClassTracksSchema,
   PlaylistPreviewResponse: playlistPreviewResponseSchema,
   UpdateClassTrack: updateClassTrackSchema,
   ReorderClassTracks: reorderClassTracksSchema,
@@ -108,6 +112,7 @@ const named: Record<string, z.ZodType> = {
   Cue: cueSchema,
   CreateCue: createCueSchema,
   UpdateCue: updateCueSchema,
+  StaleWriteError: staleWriteErrorSchema,
   ClassSection: classSectionSchema,
   CreateClassSection: createClassSectionSchema,
   UpdateClassSection: updateClassSectionSchema,
@@ -127,6 +132,7 @@ const named: Record<string, z.ZodType> = {
   TrackWithProviderIds: trackWithProviderIdsSchema,
   TrackSearchResult: trackSearchResultSchema,
   ImportProviderTrack: importProviderTrackSchema,
+  GuardedImportProviderTrack: guardedImportProviderTrackSchema,
   ResolveProviderRequest: resolveProviderRequestSchema,
   ResolveProviderResult: resolveProviderResultSchema,
   MusicConnectionView: musicConnectionViewSchema,
@@ -273,7 +279,10 @@ const doc = {
       patch: {
         summary: 'Update class fields (edit)',
         requestBody: jsonBody('UpdateClass'),
-        responses: { '200': jsonResp('Class', 'Updated') },
+        responses: {
+          '200': jsonResp('Class', 'Updated'),
+          '412': jsonResp('StaleWriteError', 'expectedUpdatedAt no longer matches'),
+        },
       },
       delete: {
         summary: 'Delete a class (owner)',
@@ -493,6 +502,19 @@ const doc = {
         },
       },
     },
+    '/classes/{id}/tracks/import-guarded': {
+      parameters: [idParam],
+      post: {
+        summary: 'Commit URL playlist occurrences with transactional provider duplicate checks',
+        requestBody: jsonBody('GuardedImportClassTracks'),
+        responses: {
+          '201': arrayResp('ClassTrack', 'Committed class order'),
+          '403': { description: 'Session account changed or lacks class edit access' },
+          '409': { description: 'Unconfirmed duplicate, stale snapshot, or reused operation ID' },
+          '422': { description: 'Invalid guarded song-block import' },
+        },
+      },
+    },
     '/classes/{id}/plan-blocks': {
       parameters: [idParam],
       get: {
@@ -572,7 +594,10 @@ const doc = {
       patch: {
         summary: 'Update a cue',
         requestBody: jsonBody('UpdateCue'),
-        responses: { '200': jsonResp('Cue', 'Updated') },
+        responses: {
+          '200': jsonResp('Cue', 'Updated'),
+          '412': jsonResp('StaleWriteError', 'expectedUpdatedAt no longer matches'),
+        },
       },
       delete: { summary: 'Delete a cue', responses: { '204': { description: 'Deleted' } } },
     },
@@ -669,7 +694,9 @@ const doc = {
         requestBody: jsonBody('CreateTrackProviderId'),
         responses: {
           '201': jsonResp('TrackProviderId', 'Attached'),
-          '409': { description: 'Duplicate provider id' },
+          '409': {
+            description: 'Duplicate provider id, changed recording, or provider already linked',
+          },
         },
       },
     },
@@ -681,9 +708,10 @@ const doc = {
         responses: {
           '200': jsonResp(
             'ResolveProviderResult',
-            'A strong match was attached, or candidates to confirm',
+            'A strong match was attached, candidates were found, or the search ended without a match',
           ),
           '404': { description: 'Not found' },
+          '409': { description: 'A provider ID conflicts' },
         },
       },
     },
@@ -872,6 +900,18 @@ const doc = {
           ),
           '404': { description: 'No such provider track' },
           '409': { description: "Another user's library already holds this provider ref" },
+        },
+      },
+    },
+    '/providers/track-import-guarded': {
+      post: {
+        summary: 'Resolve a URL playlist song into the initiating account’s library',
+        requestBody: jsonBody('GuardedImportProviderTrack'),
+        responses: {
+          '200': jsonResp('TrackWithProviderIds', 'Existing library track'),
+          '201': jsonResp('TrackWithProviderIds', 'Created library track'),
+          '403': { description: 'Session account changed' },
+          '404': { description: 'Track unavailable at provider' },
         },
       },
     },

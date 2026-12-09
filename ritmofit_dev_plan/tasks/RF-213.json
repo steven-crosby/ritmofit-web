@@ -3,7 +3,7 @@
   "id": "RF-213",
   "title": "Docs that still say web-first agree with D26",
   "kind": "task",
-  "status": "backlog",
+  "status": "done",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -13,7 +13,7 @@
     "D26's 'extended quota is not available to this project' is either backed by Spotify's own quota page (linked, with the check date) or reworded as the 2026-11-07 reading of secondary sources.",
     "The ritmofit-ios web-contract snapshot of conventions.md is refreshed in a separate iOS PR afterwards."
   ],
-  "nextAction": "Logged from the /code-review high of #750 (Neo, 2026-11-07): non-blocking findings. Agent-created: Backlog until the owner sets Ready.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -21,8 +21,32 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/750",
       "summary": "Final review of #750 at ff68202: README.md:5, DEVELOPMENT_PLAN.md:105, conventions.md:62 and glossary.md:75 still describe the web-first model D26 supersedes; D26's extended-quota line rests on secondary sources. None block the merge (docs consistency, not correctness or permission).",
       "checkedOn": "2026-11-07"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/876",
+      "summary": "Cloud web builder draft covering current D26 guidance, dated quota attribution and the generated board.",
+      "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "test",
+      "ref": "ritmofit_dev_plan/decisions.md#d26--native-ios-and-macos-apps-on-testflight-come-first-resolved-2026-11-07",
+      "summary": "Scoped cloud checks passed for D26 links, superseded wording, historical parity text preservation, dated quota attribution and the RF-213 file list.",
+      "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://developer.spotify.com/documentation/web-api/concepts/quota-modes",
+      "summary": "The cloud proxy refused access (CONNECT 403). D26 and D27 carry the 2026-11-07 secondary-source assessment without claiming current project eligibility.",
+      "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-ios/pull/300",
+      "summary": "Web guidance follows D26 on web main. Native PR #300 refreshed the conventions snapshot and passed cross-repository parity. All 21 comparisons passed against web main 27fa9edc.",
+      "checkedOn": "2026-12-08"
     }
   ],
-  "resolution": null,
+  "resolution": "Web guidance follows D26 on web main. Native PR #300 refreshed the conventions snapshot and passed cross-repository parity.",
   "followUps": []
 }

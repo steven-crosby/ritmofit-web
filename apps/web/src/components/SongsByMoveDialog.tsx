@@ -241,7 +241,7 @@ function SongRow({
           >
             <button
               type="button"
-              className="rounded-pill text-interactive hover:underline"
+              className="rounded-control sm:rounded-pill text-interactive hover:underline"
               onClick={() => open(p.classId)}
             >
               {p.classTitle}
@@ -256,7 +256,7 @@ function SongRow({
             )}
             <button
               type="button"
-              className="rounded-pill border border-interactive/40 px-2 py-0.5 text-interactive hover:bg-interactive/10 disabled:opacity-40"
+              className="rounded-control sm:rounded-pill border border-interactive/40 px-2 py-0.5 text-interactive hover:bg-interactive/10 disabled:opacity-40"
               onClick={() => start(p.classTrackId)}
               disabled={starting}
               aria-label={`Start a new class from ${track.title} in ${p.classTitle}`}

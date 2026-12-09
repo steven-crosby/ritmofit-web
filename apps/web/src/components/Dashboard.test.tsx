@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StrictMode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type {
+  Class,
   ClassPlanBlock,
   ClassTrack,
   ClassWithAccess,
@@ -17,6 +18,7 @@ import * as api from '../lib/api.js';
 import { rememberConnectionReturn } from '../lib/connection-return.js';
 import { isLiveActive } from '../lib/session-guard.js';
 import { settleAppRouteForTests } from '../lib/app-route.js';
+import { labelInNameMismatches, labelInNameReport } from '../lib/label-in-name.js';
 import type { ClassListPage } from '../lib/api.js';
 import { DEFAULT_SCAFFOLD_DURATION, scaffoldRecipeId } from '../lib/class-scaffold.js';
 import {
@@ -27,6 +29,18 @@ import {
 vi.mock('../lib/api.js', async (original) => {
   const actual = await original<typeof import('../lib/api.js')>();
   return { ...vi.mockObject(actual), ApiError: actual.ApiError };
+});
+const onboardingChunk = vi.hoisted(() => ({
+  gate: undefined as Promise<void> | undefined,
+  requested: undefined as (() => void) | undefined,
+  loaded: undefined as (() => void) | undefined,
+}));
+vi.mock('./OnboardingVideoDialog.js', async (original) => {
+  onboardingChunk.requested?.();
+  await onboardingChunk.gate;
+  const module = await original();
+  onboardingChunk.loaded?.();
+  return module;
 });
 // RF-172: the Songs inline player, replaced so tests can count its mounts (each
 // mount is one play() in the real component).
@@ -111,11 +125,17 @@ function page(items: ClassListItem[]): ClassListPage {
   return { items, nextCursor: null };
 }
 
+function classRowName(title: string) {
+  return (name: string) =>
+    name.startsWith(`${title} `) &&
+    /^(Cycle|Pilates|HIIT|Class) · \d+ tracks? · [\d:]+$/.test(name.slice(title.length + 1));
+}
+
 /** Leave the full-focus builder when it is open, then open a class from Classes. */
 async function openClassFromClasses(title: string) {
   const back = screen.queryByRole('button', { name: 'Back to Classes' });
   if (back) fireEvent.click(back);
-  fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${title}$`) }));
+  fireEvent.click(await screen.findByRole('button', { name: classRowName(title) }));
 }
 
 /**
@@ -230,7 +250,10 @@ async function selectMusicService(name: string) {
 
 async function openSavedPlaylist(service: string, playlistName: string) {
   await selectMusicService(service);
-  fireEvent.click(await screen.findByRole('button', { name: `Open ${playlistName}` }));
+  // The row's name is "Open <name>, <owner · count>" (RF-270); fixture names have no regex characters.
+  fireEvent.click(
+    await screen.findByRole('button', { name: new RegExp(`^Open ${playlistName},`) }),
+  );
 }
 
 /** Tick every liked song on Music › Songs, then open the Create a class sheet (RF-151). */
@@ -345,11 +368,12 @@ describe('Dashboard class library states', () => {
     ).closest('section');
     const recents = screen.getByRole('heading', { name: 'Recents' }).closest('section');
     const create = screen.getByRole('button', { name: 'Create' });
-    expect(create.closest('header')?.className).toContain('order-1');
-    expect(templates?.className).toContain('order-2');
-    expect(recents?.className).toContain('order-3');
-    expect(create.closest('header')?.className).toContain('sticky');
-    expect(screen.getByRole('button', { name: 'Morning ride' })).toBeTruthy();
+    const toolbar = create.closest('header');
+    expect(toolbar?.nextElementSibling).toBe(templates?.parentElement);
+    expect(templates?.parentElement?.nextElementSibling).toBe(recents);
+    expect(toolbar?.className).toContain('sticky');
+    const jump = screen.getByRole('region', { name: 'Jump back in' });
+    expect(within(jump).getByRole('button', { name: classRowName('Morning ride') })).toBeTruthy();
   });
 
   it('opens the create dialog from the empty Classes home', async () => {
@@ -375,13 +399,14 @@ describe('Dashboard class library states', () => {
     vi.mocked(api.getRunPayload).mockRejectedValue(new Error('no payload'));
     renderDashboard();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Start from the HIIT template' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'HIIT Blocks for intervals.' }));
+    const title = await screen.findByLabelText('Class title');
     const dialog = screen.getByRole('dialog', { name: 'Create a class' });
     const disciplines = within(dialog).getByRole('group', { name: 'Class discipline' });
     expect(
       within(disciplines).getByRole('button', { name: 'HIIT' }).getAttribute('aria-pressed'),
     ).toBe('true');
-    fireEvent.change(screen.getByLabelText('Class title'), { target: { value: 'Tabata Tuesday' } });
+    fireEvent.change(title, { target: { value: 'Tabata Tuesday' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create class' }));
 
     await waitFor(() =>
@@ -405,7 +430,9 @@ describe('Dashboard class library states', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Create' }));
     fireEvent.click(screen.getByRole('button', { name: 'From a template' }));
-    fireEvent.change(screen.getByLabelText('Class title'), { target: { value: 'Saturday ride' } });
+    fireEvent.change(await screen.findByLabelText('Class title'), {
+      target: { value: 'Saturday ride' },
+    });
     const dialog = screen.getByRole('dialog', { name: 'Create a class' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cycle' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create class' }));
@@ -431,7 +458,9 @@ describe('Dashboard class library states', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Create' }));
     fireEvent.click(screen.getByRole('button', { name: 'New class' }));
-    fireEvent.change(screen.getByLabelText('Class title'), { target: { value: 'Blank ride' } });
+    fireEvent.change(await screen.findByLabelText('Class title'), {
+      target: { value: 'Blank ride' },
+    });
     const dialog = screen.getByRole('dialog', { name: 'Create a class' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cycle' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create empty class' }));
@@ -447,7 +476,7 @@ describe('Dashboard class library states', () => {
     vi.mocked(api.listClassTracks).mockResolvedValue([]);
     renderDashboard();
 
-    fireEvent.click((await screen.findAllByRole('button', { name: /^Morning ride$/ }))[0]!);
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('Morning ride') }));
     const header = await screen.findByRole('region', { name: 'Class builder' });
     expect(within(header).getByRole('heading', { name: 'Morning ride' })).toBeTruthy();
     expect(within(header).getByText('Cycle')).toBeTruthy();
@@ -456,6 +485,27 @@ describe('Dashboard class library states', () => {
     expect(screen.queryByText('Your classes')).toBeNull();
     expect(screen.queryByText('New class, filters, and search')).toBeNull();
     expect(screen.queryByText('Open')).toBeNull();
+  });
+
+  it('titles the Classes tab itself, and an open class by its own name (RF-142)', async () => {
+    const ride = makeClass('Morning ride');
+    vi.mocked(api.listClasses).mockResolvedValue(page([ride]));
+    vi.mocked(api.listClassTracks).mockResolvedValue([]);
+    renderDashboard();
+
+    await screen.findByRole('heading', { name: 'Your Classes' });
+    expect(document.title).toBe('Classes - Ritmo Studio');
+
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('Morning ride') }));
+    const header = await screen.findByRole('region', { name: 'Class builder' });
+    expect(document.title).toBe('Morning ride - Ritmo Studio');
+
+    fireEvent.click(within(header).getByRole('button', { name: 'Back to Classes' }));
+    await screen.findByRole('heading', { name: 'Your Classes' });
+    expect(document.title).toBe('Classes - Ritmo Studio');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Music' }));
+    expect(document.title).toBe('Music - Ritmo Studio');
   });
 
   it('shows a distinct error state when the class list fails to load, and retries', async () => {
@@ -468,7 +518,7 @@ describe('Dashboard class library states', () => {
     // does, so the owner can still correlate it with logs (P1-05).
     expect(screen.queryByText(/network down/)).toBeNull();
     expect(screen.getByText(/Reference CLS-[0-9A-Z]+\./)).toBeTruthy();
-    expect(screen.getByText(/This is not an empty account/)).toBeTruthy();
+    expect(screen.getByText('Reading the list leaves saved classes unchanged.')).toBeTruthy();
 
     // Retry actually re-fetches and recovers — not just dead-end "try again" copy.
     vi.mocked(api.listClasses).mockResolvedValueOnce(page([makeClass('Recovered ride')]));
@@ -493,9 +543,9 @@ describe('Dashboard class library states', () => {
 
     expect(await screen.findByText('There are no classes yet.')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Start from a template' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Start from the Cycle template' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Start from the Pilates template' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Start from the HIIT template' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cycle Blocks for a ride.' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Pilates Blocks for the mat.' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'HIIT Blocks for intervals.' })).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Jump back in' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Create' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Find a track or source/ })).toBeNull();
@@ -653,18 +703,183 @@ describe('Dashboard class library states', () => {
     expect(quotaAlert.className).toContain('text-state-caution');
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
 
-    // The create then fails: its own error, in the danger colour, with Try again back.
+    // The create then fails: its own line, in the danger colour. It never touches the
+    // search error (RF-249), so the quota sentence stays caution with no Try again, and
+    // nothing offers to repeat a search for a failed start.
     await act(async () => {
       failCreate(new Error(startFailure));
     });
-    const startAlert = await screen.findByRole('alert');
-    expect(startAlert.textContent).toBe(startFailure);
+    const startAlert = await screen.findByText(startFailure);
+    expect(startAlert.getAttribute('role')).toBe('alert');
     expect(startAlert.className).toContain('text-state-danger');
     expect(startAlert.className).not.toContain('text-state-caution');
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    const stillQuota = screen.getByText(quota);
+    expect(stillQuota.className).toContain('text-state-caution');
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 
-  it('searches, selects in instructor order, and starts a class from Music', async () => {
+  it('keeps the results tray and offers no search Try again after a failed Start class (RF-249)', async () => {
+    const results = ['tr-1', 'tr-2'].map((id, index) => ({
+      provider: 'soundcloud' as const,
+      providerTrackId: id,
+      providerUri: `https://soundcloud.com/ritmo/${id}`,
+      title: `Result ${index + 1}`,
+      artist: 'Artist',
+      albumArtUrl: null,
+      durationMs: 180000,
+    }));
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([]);
+    vi.mocked(api.searchProvider).mockResolvedValue(results);
+    // The first start fails at once; the retry stays pending, so the page can be read while
+    // it runs, and then fails again (RF-249 line 38).
+    const retryStart = deferred<Awaited<ReturnType<typeof api.createClass>>>();
+    vi.mocked(api.createClass)
+      .mockRejectedValueOnce(new Error('Could not create the class.'))
+      .mockImplementationOnce(() => retryStart.promise);
+    renderDashboard();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search SoundCloud catalog' }), {
+      target: { value: 'climb' },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Select Result 1 by Artist' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start class' }));
+
+    const failure = await screen.findByText('Could not create the class.');
+    expect(failure.getAttribute('role')).toBe('alert');
+    // The failure is not a search failure: no Try again, so nothing repeats the search or
+    // clears the results the failed start came from.
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(screen.getByText('Result 2')).toBeTruthy();
+    expect(screen.getByText(/1 selected/)).toBeTruthy();
+    expect(api.searchProvider).toHaveBeenCalledTimes(1);
+
+    // The tray's Start class is the retry, and starting it clears the old failure.
+    const retry = screen.getByRole('button', { name: 'Start class' }) as HTMLButtonElement;
+    expect(retry.disabled).toBe(false);
+    fireEvent.click(retry);
+    await waitFor(() => expect(api.createClass).toHaveBeenCalledTimes(2));
+    // While the retry runs, the old failure is gone, and the results stay.
+    expect(screen.queryByText('Could not create the class.')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('Result 2')).toBeTruthy();
+    await act(async () => {
+      retryStart.reject(new Error('Could not create the class.'));
+    });
+    expect(await screen.findByText('Could not create the class.')).toBeTruthy();
+    expect(api.searchProvider).toHaveBeenCalledTimes(1);
+
+    // A new query is a new search: the old start failure goes.
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search SoundCloud catalog' }), {
+      target: { value: 'climbs' },
+    });
+    await waitFor(() => expect(screen.queryByText('Could not create the class.')).toBeNull());
+  });
+
+  it('shows a failed Start class inside the selection tray, next to the retry (RF-249 line 34)', async () => {
+    const results = ['tr-1', 'tr-2'].map((id, index) => ({
+      provider: 'soundcloud' as const,
+      providerTrackId: id,
+      providerUri: `https://soundcloud.com/ritmo/${id}`,
+      title: `Result ${index + 1}`,
+      artist: 'Artist',
+      albumArtUrl: null,
+      durationMs: 180000,
+    }));
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([]);
+    vi.mocked(api.searchProvider).mockResolvedValue(results);
+    vi.mocked(api.createClass).mockRejectedValueOnce(new Error('Could not create the class.'));
+    renderDashboard();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search SoundCloud catalog' }), {
+      target: { value: 'climb' },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Select Result 1 by Artist' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start class' }));
+
+    // The failure sits in the sticky tray with Start class, not above the list where a
+    // long result list can push it off-screen. It is the only alert on the page.
+    const tray = await screen.findByRole('complementary', { name: 'Music selection' });
+    const failure = await within(tray).findByRole('alert');
+    expect(failure.textContent).toBe('Could not create the class.');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    // Start class is the retry while the tray is up, so there is no second button for it.
+    expect(within(tray).getByRole('button', { name: 'Start class' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Start class again' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('keeps a retry for a failed Start class once the tray is gone (RF-249 line 34)', async () => {
+    const results = [
+      {
+        provider: 'soundcloud' as const,
+        providerTrackId: 'tr-1',
+        providerUri: 'https://soundcloud.com/ritmo/tr-1',
+        title: 'Result 1',
+        artist: 'Artist',
+        albumArtUrl: null,
+        durationMs: 180000,
+      },
+    ];
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([]);
+    // The second search stays pending, so the results and the tray are gone while the
+    // first start is still running.
+    const nextSearch = deferred<Awaited<ReturnType<typeof api.searchProvider>>>();
+    vi.mocked(api.searchProvider)
+      .mockResolvedValueOnce(results)
+      .mockImplementationOnce(() => nextSearch.promise);
+    const firstStart = deferred<Awaited<ReturnType<typeof api.createClass>>>();
+    const retryStart = deferred<Awaited<ReturnType<typeof api.createClass>>>();
+    vi.mocked(api.createClass)
+      .mockImplementationOnce(() => firstStart.promise)
+      .mockImplementationOnce(() => retryStart.promise);
+    renderDashboard();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
+    const search = screen.getByRole('searchbox', { name: 'Search SoundCloud catalog' });
+    fireEvent.change(search, { target: { value: 'climb' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Select Result 1 by Artist' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start class' }));
+    await waitFor(() => expect(api.createClass).toHaveBeenCalledTimes(1));
+    fireEvent.change(search, { target: { value: 'climbs' } });
+    await waitFor(() => expect(api.searchProvider).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('complementary', { name: 'Music selection' })).toBeNull();
+
+    await act(async () => {
+      firstStart.reject(new Error('Could not create the class.'));
+    });
+    // No tray to retry from, so the failure line carries its own retry.
+    const failure = await screen.findByRole('alert');
+    expect(failure.textContent).toBe('Could not create the class.');
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    const again = screen.getByRole('button', { name: 'Start class again' }) as HTMLButtonElement;
+    expect(again.disabled).toBe(false);
+
+    // Both clicks run before React commits the retry's busy state.
+    act(() => {
+      fireEvent.click(again);
+      fireEvent.click(again);
+    });
+    // The retry starts once from the same selection and clears the old failure.
+    await waitFor(() => expect(api.createClass).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.createClass).mock.calls[1]?.[0]).toEqual(
+      vi.mocked(api.createClass).mock.calls[0]?.[0],
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start class again' })).toBeNull();
+    // A second failure shows the same line and the same retry.
+    await act(async () => {
+      retryStart.reject(new Error('Could not create the class.'));
+    });
+    expect((await screen.findByRole('alert')).textContent).toBe('Could not create the class.');
+    expect(screen.getByRole('button', { name: 'Start class again' })).toBeTruthy();
+  });
+
+  it('starts one class from Music after two same-turn clicks and imports in instructor order (RF-273)', async () => {
     const results = [
       {
         provider: 'soundcloud' as const,
@@ -710,9 +925,14 @@ describe('Dashboard class library states', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Select Second result by Artist' }));
     fireEvent.click(screen.getByRole('button', { name: 'Select First result by Artist' }));
     expect(screen.getByText(/2 selected/).textContent).toContain('2 selected');
-    fireEvent.click(screen.getByRole('button', { name: 'Start class' }));
+    const start = screen.getByRole('button', { name: 'Start class' });
+    await act(async () => {
+      fireEvent.click(start);
+      fireEvent.click(start);
+    });
 
-    await waitFor(() => expect(api.importClassTracks).toHaveBeenCalledTimes(1));
+    expect(api.createClass).toHaveBeenCalledTimes(1);
+    expect(api.importClassTracks).toHaveBeenCalledTimes(1);
     expect(api.createClass).toHaveBeenCalledWith({
       title: 'New music class',
       template: 'cycle',
@@ -798,10 +1018,12 @@ describe('Dashboard class library states', () => {
     await selectMusicService('Spotify');
 
     // No count claimed for the unknown one, and nothing anywhere reads "0 tracks".
-    expect(await screen.findByText('Playlist · Steven')).toBeTruthy();
+    expect(await screen.findByText('Steven')).toBeTruthy();
     expect(screen.queryByText(/0 tracks/)).toBeNull();
     // A known count still renders, and singular stays singular.
-    expect(screen.getByText('Playlist · Steven · 1 track')).toBeTruthy();
+    expect(screen.getByText('Steven · 1 track')).toBeTruthy();
+    // The row type is not repeated on every row (RF-142).
+    expect(screen.queryByText(/^Playlist ·/)).toBeNull();
   });
 
   it('shows connected Spotify liked tracks in Music and opens the likes browser', async () => {
@@ -833,7 +1055,8 @@ describe('Dashboard class library states', () => {
     await selectMusicService('Spotify');
     fireEvent.click(screen.getByRole('button', { name: 'Songs' }));
     expect(await screen.findByText('Levels')).toBeTruthy();
-    expect(screen.getByText('Song · Avicii · 3:20')).toBeTruthy();
+    expect(screen.getByText('Avicii · 3:20')).toBeTruthy();
+    expect(screen.queryByText(/^Song ·/)).toBeNull();
 
     // Pick mode (RF-151): every row is a checkbox, and the old button is gone.
     expect(screen.queryByRole('button', { name: 'Create class from liked songs' })).toBeNull();
@@ -1183,6 +1406,62 @@ describe('Dashboard class library states', () => {
     expect(api.importClassTracks).toHaveBeenCalledTimes(2);
   });
 
+  it('ignores a previous account’s delayed class creation from a Music playlist', async () => {
+    const current = makeClass('Current ride', 'owner', 'another');
+    const creation = deferred<Awaited<ReturnType<typeof api.createClass>>>();
+    const loading = deferred<ClassListPage>();
+    vi.mocked(api.listClasses)
+      .mockResolvedValueOnce(page([]))
+      .mockReturnValueOnce(loading.promise)
+      .mockResolvedValue(page([current]));
+    vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection()]);
+    vi.mocked(api.listPlaylists).mockResolvedValue([
+      {
+        provider: 'spotify',
+        playlistId: 'late',
+        providerUri: null,
+        name: 'Late playlist',
+        ownerName: null,
+        trackCount: 1,
+        coverImageUrl: null,
+      },
+    ]);
+    vi.mocked(api.listPlaylistTracks).mockResolvedValue([
+      {
+        provider: 'spotify',
+        providerTrackId: 'song',
+        providerUri: null,
+        title: 'Track',
+        artist: 'Instructor',
+        durationMs: 180_000,
+        albumArtUrl: null,
+      },
+    ]);
+    vi.mocked(api.createClass).mockReturnValueOnce(creation.promise);
+    vi.mocked(api.importTrack).mockResolvedValue({ id: 'imported' } as Awaited<
+      ReturnType<typeof api.importTrack>
+    >);
+    vi.mocked(api.listClassTracks).mockResolvedValue([]);
+    vi.mocked(api.getRunPayload).mockRejectedValue(new Error('no payload'));
+
+    const view = renderDashboard();
+    fireEvent.click(screen.getByRole('button', { name: 'Music' }));
+    await openSavedPlaylist('Spotify', 'Late playlist');
+    fireEvent.click(await screen.findByRole('button', { name: 'Start class from Late playlist' }));
+    await waitFor(() => expect(api.createClass).toHaveBeenCalledTimes(1));
+    view.rerender(<Dashboard userId="another" userName="Other" />);
+    await waitFor(() => expect(api.listClasses).toHaveBeenCalledTimes(2));
+
+    await act(async () => creation.resolve(makeClass('Late playlist')));
+    await act(async () => loading.resolve(page([current])));
+
+    expect(api.listClasses).toHaveBeenCalledTimes(2);
+    expect(api.importTrack).not.toHaveBeenCalled();
+    expect(screen.queryByRole('region', { name: 'Class builder' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Classes' }));
+    expect(screen.getByRole('button', { name: classRowName('Current ride') })).toBeTruthy();
+  });
+
   it('describes a response-lost Music playlist import as unconfirmed and confirms its exact operation', async () => {
     const tracks = ['One', 'Two'].map((title) => ({
       provider: 'apple_music' as const,
@@ -1278,7 +1557,7 @@ describe('Dashboard class library states', () => {
     renderDashboard();
     fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
     await selectMusicService('Spotify');
-    expect(await screen.findByRole('button', { name: 'Open Warmup Ride' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Open Warmup Ride,/ })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Songs' }));
     expect(await screen.findByText('Levels')).toBeTruthy();
     manageMusicConnections();
@@ -1291,7 +1570,7 @@ describe('Dashboard class library states', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm disconnect Spotify' }));
 
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: 'Open Warmup Ride' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Open Warmup Ride,/ })).toBeNull();
       expect(screen.queryByText('Levels')).toBeNull();
     });
     expect(
@@ -1329,7 +1608,7 @@ describe('Dashboard class library states', () => {
     renderDashboard();
     fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
     await selectMusicService('Spotify');
-    expect(await screen.findByRole('button', { name: 'Open Last Known Ride' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Open Last Known Ride,/ })).toBeTruthy();
     manageMusicConnections();
     expect(
       within(await screen.findByRole('dialog', { name: 'Music connections' })).getByText(
@@ -1342,7 +1621,7 @@ describe('Dashboard class library states', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain("Music connections didn't load.");
     expect(alert.textContent).toContain('Showing your last known sources.');
-    expect(screen.getByRole('button', { name: 'Open Last Known Ride' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Open Last Known Ride,/ })).toBeTruthy();
   });
 
   it('ignores late shelf responses after authoritative disconnect truth arrives', async () => {
@@ -1526,10 +1805,12 @@ describe('Dashboard class library states', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Live' }));
     expect(await screen.findByRole('heading', { name: 'Teach a class' })).toBeTruthy();
-    expect(screen.getByText('Press Preflight on the one you want.')).toBeTruthy();
+    expect(
+      screen.getByText(/every track has a length\. Press Preflight on the one you want\./),
+    ).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Account' }));
-    expect(await screen.findByText('Personal workspace')).toBeTruthy();
+    expect(await screen.findByText('Your account')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Provider accounts' })).toBeTruthy();
     expect(screen.queryByText('Workspace defaults')).toBeNull();
     expect(screen.queryByRole('link', { name: 'Preferences' })).toBeNull();
@@ -1564,22 +1845,75 @@ describe('Dashboard class library states', () => {
     vi.mocked(api.markClassOpened).mockResolvedValue({ ...quiet, lastOpenedAt: 50_000 });
     renderDashboard();
 
-    const recentsTitles = () => {
-      const recents = screen.getByRole('region', { name: 'Recents' });
-      return within(recents)
-        .getAllByRole('button')
-        .map((button) => button.getAttribute('aria-label'))
-        .filter((name) => name === 'Edited ride' || name === 'Quiet ride');
-    };
-
-    expect(await screen.findByRole('button', { name: 'Edited ride' })).toBeTruthy();
-    expect(recentsTitles()).toEqual(['Edited ride', 'Quiet ride']);
-    fireEvent.click(screen.getByRole('button', { name: 'Quiet ride' }));
+    const jump = within(await screen.findByRole('region', { name: 'Jump back in' }));
+    const editedRow = jump.getByRole('button', { name: classRowName('Edited ride') });
+    const quietRow = jump.getByRole('button', { name: classRowName('Quiet ride') });
+    expect(jump.getAllByRole('listitem')).toEqual([
+      editedRow.closest('li'),
+      quietRow.closest('li'),
+    ]);
+    fireEvent.click(quietRow);
     expect(await screen.findByRole('heading', { name: 'Quiet ride' })).toBeTruthy();
     expect(api.markClassOpened).toHaveBeenCalledWith(quiet.id);
     fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
     expect(await screen.findByRole('heading', { name: 'Your Classes' })).toBeTruthy();
-    expect(recentsTitles()).toEqual(['Quiet ride', 'Edited ride']);
+    const jumpAfter = within(screen.getByRole('region', { name: 'Jump back in' }));
+    expect(jumpAfter.getAllByRole('listitem')).toEqual([
+      jumpAfter.getByRole('button', { name: classRowName('Quiet ride') }).closest('li'),
+      jumpAfter.getByRole('button', { name: classRowName('Edited ride') }).closest('li'),
+    ]);
+  });
+
+  it('ignores a previous account’s delayed opened timestamp', async () => {
+    vi.mocked(api.listClassTracks).mockResolvedValue([]);
+    vi.mocked(api.getRunPayload).mockRejectedValue(new Error('no payload'));
+    const previous = makeClass('Old class');
+    const reused = { ...makeClass('Other account', 'owner', 'another'), id: previous.id };
+    const recent = { ...makeClass('Most recent', 'owner', 'another'), lastOpenedAt: 100 };
+    const write = deferred<Awaited<ReturnType<typeof api.markClassOpened>>>();
+    vi.mocked(api.markClassOpened).mockReturnValueOnce(write.promise);
+    vi.mocked(api.listClasses)
+      .mockResolvedValueOnce(page([previous]))
+      .mockResolvedValue(page([reused, recent]));
+    const view = renderDashboard();
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('Old class') }));
+    await screen.findByRole('heading', { name: 'Old class' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Back to Classes' }));
+    await screen.findByRole('heading', { name: 'Your Classes' });
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+    view.rerender(<Dashboard userId="another" userName="Other" />);
+    await screen.findByRole('button', { name: classRowName('Other account') });
+    await act(async () => write.resolve({ ...previous, lastOpenedAt: 200 }));
+    const jump = within(screen.getByRole('region', { name: 'Jump back in' }));
+    expect(jump.getAllByRole('listitem')[0]).toBe(
+      jump.getByRole('button', { name: classRowName('Most recent') }).closest('li'),
+    );
+  });
+
+  it('keeps the current account’s list request after a previous account deletes', async () => {
+    const previous = makeClass('Previous ride');
+    const current = makeClass('Current ride', 'owner', 'another');
+    const deletion = deferred<void>();
+    const loading = deferred<ClassListPage>();
+    vi.mocked(api.deleteClass).mockReturnValueOnce(deletion.promise);
+    vi.mocked(api.listClasses)
+      .mockResolvedValueOnce(page([previous]))
+      .mockReturnValueOnce(loading.promise)
+      .mockResolvedValue(page([current]));
+
+    const view = renderDashboard();
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions — Previous ride' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete — Previous ride' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete class' }));
+    await waitFor(() => expect(api.deleteClass).toHaveBeenCalledWith(previous.id));
+    view.rerender(<Dashboard userId="another" userName="Other" />);
+    await waitFor(() => expect(api.listClasses).toHaveBeenCalledTimes(2));
+
+    await act(async () => deletion.resolve());
+    await act(async () => loading.resolve(page([current])));
+
+    expect(screen.getByRole('button', { name: classRowName('Current ride') })).toBeTruthy();
+    expect(api.listClasses).toHaveBeenCalledTimes(2);
   });
 
   it('gives copper to one Live queue card only, the one leading the queue (RF-135)', async () => {
@@ -1753,12 +2087,11 @@ describe('Dashboard class library states', () => {
     await waitFor(() => expect(api.markClassOpened).toHaveBeenCalledWith(alpha.id));
     fireEvent.click(await screen.findByRole('button', { name: 'Exit' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Classes' }));
-    const recents = await screen.findByRole('region', { name: 'Recents' });
-    const titles = within(recents)
-      .getAllByRole('button')
-      .map((button) => button.getAttribute('aria-label'))
-      .filter((name) => name === 'Alpha ride' || name === 'Beta ride');
-    expect(titles).toEqual(['Alpha ride', 'Beta ride']);
+    const jump = within(await screen.findByRole('region', { name: 'Jump back in' }));
+    expect(jump.getAllByRole('listitem')).toEqual([
+      jump.getByRole('button', { name: classRowName('Alpha ride') }).closest('li'),
+      jump.getByRole('button', { name: classRowName('Beta ride') }).closest('li'),
+    ]);
   });
 
   it('surfaces classes with tracks from the Live destination and runs a ready one', async () => {
@@ -1803,7 +2136,7 @@ describe('Dashboard class library states', () => {
     await waitFor(() => expect(api.getRunPayload).toHaveBeenCalledWith(ready.id));
   });
 
-  it('removes a deleted class from Recents and the Live list', async () => {
+  it('removes a deleted class from Jump back in and the Live list', async () => {
     const morning = {
       ...makeClass('Morning Climb', 'owner', 'me'),
       trackCount: 2,
@@ -1822,9 +2155,9 @@ describe('Dashboard class library states', () => {
 
     renderDashboard();
 
-    const recents = await screen.findByRole('region', { name: 'Recents' });
-    expect(within(recents).getByRole('button', { name: 'Morning Climb' })).toBeTruthy();
-    expect(within(recents).getByRole('button', { name: 'Evening Ride' })).toBeTruthy();
+    const jump = await screen.findByRole('region', { name: 'Jump back in' });
+    expect(within(jump).getByRole('button', { name: classRowName('Morning Climb') })).toBeTruthy();
+    expect(within(jump).getByRole('button', { name: classRowName('Evening Ride') })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Live' }));
     expect(await screen.findByRole('heading', { name: 'Morning Climb' })).toBeTruthy();
@@ -1846,11 +2179,15 @@ describe('Dashboard class library states', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete class' }));
     await waitFor(() => expect(api.deleteClass).toHaveBeenCalledWith(morning.id));
 
-    const recentsAfter = await screen.findByRole('region', { name: 'Recents' });
+    const jumpAfter = await screen.findByRole('region', { name: 'Jump back in' });
     await waitFor(() =>
-      expect(within(recentsAfter).queryByRole('button', { name: 'Morning Climb' })).toBeNull(),
+      expect(
+        within(jumpAfter).queryByRole('button', { name: classRowName('Morning Climb') }),
+      ).toBeNull(),
     );
-    expect(within(recentsAfter).getByRole('button', { name: 'Evening Ride' })).toBeTruthy();
+    expect(
+      within(jumpAfter).getByRole('button', { name: classRowName('Evening Ride') }),
+    ).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Live' }));
     await waitFor(() =>
@@ -1976,7 +2313,7 @@ describe('Dashboard class library states', () => {
     expect(screen.queryByText('Queue readiness')).toBeNull();
     expect(screen.queryByText('Needs a duration')).toBeNull();
     expect(screen.queryByText('All linked')).toBeNull();
-    expect(screen.getByText('0 of 1 class can run live: every track has a length.')).toBeTruthy();
+    expect(screen.getByText('0 of 1 class can run live.')).toBeTruthy();
   });
 
   it('surfaces a retry when a class run-payload fails to load, and keeps Run live disabled', async () => {
@@ -2170,7 +2507,7 @@ describe('Dashboard class library states', () => {
 
     crash.planBlocks = false;
     fireEvent.click(back);
-    expect(await screen.findByRole('button', { name: 'Crashing ride' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: classRowName('Crashing ride') })).toBeTruthy();
     expect(screen.queryByText('This page lost the beat.')).toBeNull();
     consoleError.mockRestore();
   });
@@ -2264,7 +2601,7 @@ describe('Dashboard class library states', () => {
     renderDashboard();
     fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
     await selectMusicService('Spotify');
-    expect(await screen.findByRole('button', { name: 'Open Recovery Ride' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Open Recovery Ride,/ })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Songs' }));
     expect(await screen.findByText('Levels')).toBeTruthy();
 
@@ -2278,10 +2615,10 @@ describe('Dashboard class library states', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm disconnect Spotify' }));
 
     expect(await screen.findByRole('button', { name: 'Spotify, Catalog only' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Catalog' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Search music' }));
     expect(screen.getByRole('searchbox', { name: 'Search Spotify catalog' })).toBeTruthy();
     await waitFor(() =>
-      expect(screen.queryByRole('button', { name: 'Open Recovery Ride' })).toBeNull(),
+      expect(screen.queryByRole('button', { name: /^Open Recovery Ride,/ })).toBeNull(),
     );
     expect(
       screen.queryByRole('button', { name: 'Connect this provider to browse liked tracks.' }),
@@ -2368,7 +2705,7 @@ describe('Dashboard class library states', () => {
     fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
 
     await selectMusicService('Spotify');
-    expect(await screen.findByRole('button', { name: 'Open Recovery Ride' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Open Recovery Ride,/ })).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 });
@@ -2487,8 +2824,10 @@ describe('Music tab library', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
     await selectMusicService('Spotify');
 
-    const row = await screen.findByRole('button', { name: 'Open Warmup Ride' });
-    expect(screen.getByText('Playlist · Steven · 24 tracks')).toBeTruthy();
+    // RF-270: the name holds the whole visible text, title then owner and count.
+    const row = await screen.findByRole('button', { name: 'Open Warmup Ride, Steven · 24 tracks' });
+    expect(row.hasAttribute('aria-describedby')).toBe(false);
+    expect(screen.getByText('Steven · 24 tracks')).toBeTruthy();
     const cover = row.querySelector('img');
     expect(cover?.getAttribute('src')).toBe('https://i.scdn.co/image/pl-1.jpg');
     expect(cover?.className).toContain('max-h-11');
@@ -2497,16 +2836,52 @@ describe('Music tab library', () => {
     expect(screen.queryByRole('button', { name: /Build a class/i })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Songs' }));
-    expect(await screen.findByText('Song · Avicii · 3:20')).toBeTruthy();
+    expect(await screen.findByText('Avicii · 3:20')).toBeTruthy();
     const songArt = document.querySelector('[data-build-class-slot="song"] img');
     expect(songArt?.className).toContain('max-h-11');
     expect(songArt?.className).toContain('max-w-11');
     expect(screen.queryByRole('button', { name: /Build a class/i })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Playlists' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Open Warmup Ride' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Open Warmup Ride,/ }));
     expect(await screen.findByRole('heading', { name: 'Warmup Ride' })).toBeTruthy();
     expect(screen.getByText('Climb Track')).toBeTruthy();
+  });
+
+  it('keeps each Music playlist row name containing its visible title, owner and count (RF-249)', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection()]);
+    vi.mocked(api.listPlaylists).mockResolvedValue([
+      {
+        provider: 'spotify',
+        playlistId: 'pl-1',
+        name: 'Warmup Ride',
+        ownerName: 'Steven',
+        trackCount: 24,
+        coverImageUrl: null,
+      },
+      {
+        provider: 'spotify',
+        playlistId: 'pl-2',
+        name: 'Hill Repeats',
+        ownerName: null,
+        trackCount: null,
+        coverImageUrl: null,
+      },
+    ]);
+
+    renderDashboard();
+    fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
+    await selectMusicService('Spotify');
+    const list = await screen.findByRole('list', { name: 'Spotify playlists' });
+    expect(within(list).getAllByRole('button')).toHaveLength(2);
+    expect(within(list).getByRole('button', { name: 'Open Hill Repeats, Spotify' })).toBeTruthy();
+
+    // Both rows are named by aria-label, so both are compared: none may leave out the line
+    // under the title (the old name was only "Open <title>").
+    const report = labelInNameReport(list);
+    expect(report.compared).toBe(2);
+    expect(report.mismatches).toEqual([]);
   });
 
   it('searches a catalog when no account is connected', async () => {
@@ -2559,7 +2934,7 @@ describe('Music tab library', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry Spotify library' }));
     await waitFor(() => expect(api.listConnections).toHaveBeenCalledTimes(2));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Catalog' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Search music' }));
     expect(screen.getByRole('searchbox', { name: 'Search Spotify catalog' })).toBeTruthy();
   });
 
@@ -2741,6 +3116,43 @@ describe('Music remembers the last service and view (RF-137)', () => {
     expect(pressed('Playlists')).toBe('true');
   });
 
+  it('opens the returned Music service once, even when a different service was remembered', async () => {
+    window.localStorage.setItem(
+      'ritmofit:music-view:v1',
+      JSON.stringify({ userId: 'me', provider: 'apple_music', kind: 'songs' }),
+    );
+    vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection(), apple()]);
+    rememberConnectionReturn({ userId: 'me', destination: 'music', provider: 'spotify' });
+    window.history.replaceState(null, '', '/?connected=spotify');
+    renderDashboard();
+    fireEvent.click(await screen.findByRole('button', { name: 'Close connections dialog' }));
+    await waitFor(() => expect(pressed(/^Spotify,/)).toBe('true'));
+    expect(pressed('Playlists')).toBe('true');
+
+    await selectMusicService('Apple Music');
+    fireEvent.click(screen.getByRole('button', { name: 'Classes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Music' }));
+    await waitFor(() => expect(pressed(/^Apple Music,/)).toBe('true'));
+  });
+
+  it.each([{ expiresAt: 1 }, { reauthRequired: true }])(
+    'keeps a remembered service with a reconnectable account (%j)',
+    async (state: { expiresAt?: number; reauthRequired?: boolean }) => {
+      window.localStorage.setItem(
+        'ritmofit:music-view:v1',
+        JSON.stringify({ userId: 'me', provider: 'soundcloud', kind: 'songs' }),
+      );
+      vi.mocked(api.listConnections).mockResolvedValue([
+        spotifyConnection(),
+        { ...spotifyConnection(), id: 'conn-sc', provider: 'soundcloud', ...state },
+      ]);
+      renderDashboard();
+      fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
+      await screen.findByRole('button', { name: 'Reconnect SoundCloud' });
+      await waitFor(() => expect(pressed('SoundCloud')).toBe('true'));
+    },
+  );
+
   it('falls back to a connected service when the remembered one is disconnected', async () => {
     window.localStorage.setItem(
       'ritmofit:music-view:v1',
@@ -2900,6 +3312,32 @@ describe('Dashboard Account status ledger', () => {
     expect(screen.queryByText('Profile verified')).toBeNull();
   });
 
+  it('shows one account identity and places Sign out in the named Security section', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.getMe).mockResolvedValue(profile);
+    vi.mocked(api.listConnections).mockResolvedValue([]);
+
+    renderDashboard();
+    fireEvent.click(await screen.findByRole('button', { name: 'Account' }));
+
+    expect(await screen.findByText(profile.email)).toBeTruthy();
+    expect(screen.getAllByText(profile.displayName, { exact: true })).toEqual([
+      screen.getByRole('heading', { name: profile.displayName, level: 2 }),
+    ]);
+    const identity = screen.getByRole('region', { name: 'Identity' });
+    const providers = screen.getByRole('region', { name: 'Provider accounts' });
+    expect(
+      within(providers).getByRole('heading', { name: 'Provider accounts', level: 3 }),
+    ).toBeTruthy();
+    const security = screen.getByRole('region', { name: 'Security' });
+    expect(within(security).getByRole('heading', { name: 'Security', level: 3 })).toBeTruthy();
+    expect(within(identity).getByRole('button', { name: 'Save profile' })).toHaveProperty(
+      'form',
+      identity.querySelector('form'),
+    );
+    expect(within(security).getByRole('button', { name: 'Sign out' })).toHaveProperty('form', null);
+  });
+
   it('says only "Loading profile…" while the profile loads', async () => {
     vi.mocked(api.listClasses).mockResolvedValue(page([]));
     vi.mocked(api.getMe).mockReturnValue(new Promise(() => {}));
@@ -2925,9 +3363,7 @@ describe('Dashboard Account status ledger', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Account' }));
 
     const musicSection = await waitFor(() => document.getElementById('account-music-connections')!);
-    expect(
-      within(musicSection).getAllByText(/Provider audio and authorization remain with the music/),
-    ).toHaveLength(1);
+    expect(within(musicSection).getAllByText(/See which services you can search/)).toHaveLength(1);
     const subNav = screen.getByRole('link', { name: 'Profile' }).closest('nav')!;
     // jsdom cannot measure layout: assert one flex row that scrolls, not a wrapping grid.
     expect(subNav.className).toContain('flex');
@@ -3025,9 +3461,11 @@ describe('Dashboard Account status ledger', () => {
       }),
     );
     expect(await screen.findByText('Profile updated.')).toBeTruthy();
-    // The shell header reads `profileName`, which only the save callback updates.
-    expect(screen.getAllByText('Coach Two').length).toBeGreaterThan(1);
+    expect(screen.getByRole('heading', { name: 'Coach Two', level: 2 })).toBeTruthy();
     expect(screen.queryByText('Tester')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Classes' }));
+    expect(screen.getByText('Coach Two')).toBeTruthy();
   });
 
   it('normalizes blank optional profile fields to null', async () => {
@@ -3046,6 +3484,8 @@ describe('Dashboard Account status ledger', () => {
     await waitFor(() =>
       expect(api.updateMe).toHaveBeenCalledWith({ displayName: null, imageUrl: null }),
     );
+    expect(await screen.findByRole('heading', { name: profile.email, level: 2 })).toBeTruthy();
+    expect(screen.getAllByText(profile.email, { exact: true })).toHaveLength(1);
   });
 
   it('recovers provider status without reloading or changing the profile', async () => {
@@ -3068,15 +3508,54 @@ describe('Dashboard Account status ledger', () => {
 });
 
 describe('Dashboard onboarding video', () => {
-  it('opens the guided tutorial after first signup and dismisses it once', async () => {
+  it('lets the Create dialog release focus before showing a delayed signup tutorial', async () => {
+    const chunk = deferred<void>();
+    const requested = deferred<void>();
+    const loaded = deferred<void>();
+    onboardingChunk.gate = chunk.promise;
+    onboardingChunk.requested = () => requested.resolve();
+    onboardingChunk.loaded = () => loaded.resolve();
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    markOnboardingVideoPending();
+    renderDashboard();
+    await requested.promise;
+    fireEvent.click(await screen.findByRole('button', { name: 'Cycle Blocks for a ride.' }));
+    const title = await screen.findByRole('textbox', { name: 'Class title' });
+    const creator = screen.getByRole('dialog', { name: 'Create a class' });
+    expect(document.activeElement).toBe(title);
+    await act(async () => {
+      chunk.resolve();
+      await loaded.promise;
+    });
+    onboardingChunk.gate = undefined;
+    onboardingChunk.requested = undefined;
+    onboardingChunk.loaded = undefined;
+    expect(screen.getAllByRole('dialog')).toEqual([creator]);
+    expect(document.activeElement).toBe(title);
+
+    fireEvent.click(within(creator).getByRole('button', { name: 'Close create class dialog' }));
+    const tutorial = await screen.findByRole('dialog', {
+      name: 'New instructor four-count tutorial',
+    });
+    const skip = within(tutorial).getByRole('button', { name: 'Skip tutorial' });
+    expect(document.activeElement).toBe(skip);
+    fireEvent.click(skip);
+    await waitFor(() => expect(tutorial.isConnected).toBe(false));
+  });
+
+  it('opens and focuses the signup tutorial through early navigation and dismisses it once', async () => {
     vi.mocked(api.listClasses).mockResolvedValue(page([]));
     markOnboardingVideoPending();
 
     renderDashboard();
+    fireEvent.click(screen.getByRole('button', { name: 'Music' }));
 
     const dialog = await screen.findByRole('dialog', {
       name: 'New instructor four-count tutorial',
     });
+    expect(document.activeElement).toBe(
+      within(dialog).getByRole('button', { name: 'Skip tutorial' }),
+    );
     expect(within(dialog).getByText('Build your first class in four counts')).toBeTruthy();
     expect(within(dialog).getByText('3 · Score')).toBeTruthy();
     expect(within(dialog).queryByText(/Teams/i)).toBeNull();
@@ -3090,9 +3569,8 @@ describe('Dashboard onboarding video', () => {
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Start building' }));
 
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog', { name: 'New instructor tutorial video' })).toBeNull(),
-    );
+    await waitFor(() => expect(dialog.isConnected).toBe(false));
+    expect(await screen.findByRole('heading', { name: 'Your library' })).toBeTruthy();
     expect(hasDismissedOnboardingVideo()).toBe(true);
   });
 
@@ -3133,7 +3611,7 @@ describe('Dashboard class detail', () => {
     vi.mocked(api.listConnections).mockResolvedValue([]);
 
     renderDashboard();
-    fireEvent.click(await screen.findByRole('button', { name: /^Sunset climb$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('Sunset climb') }));
 
     const header = await screen.findByRole('region', { name: 'Class builder' });
     expect(within(header).getByRole('heading', { name: 'Sunset climb' })).toBeTruthy();
@@ -3153,10 +3631,73 @@ describe('Dashboard class detail', () => {
 
     const region = await screen.findByRole('region', { name: /Add music to Sunset climb/ });
     expect(
-      within(region).getByRole('button', { name: 'Import Playlist URL', pressed: true }),
+      await within(region).findByRole('button', { name: 'Import Playlist URL', pressed: true }),
     ).toBeTruthy();
     expect(screen.getAllByRole('button', { name: 'Add a playlist' })).toHaveLength(1);
   });
+
+  it.each(['me', 'other-editor'])(
+    'reconciles a previously submitted URL write only for its originating account (%s remount)',
+    async (reopenedUserId: string) => {
+      const ride = makeClass('Reopened playlist Builder');
+      const track = makeClassTrack('playlist-placement', 0);
+      let stored: ClassTrack[] = [];
+      const commit = deferred<ClassTrack[]>();
+      vi.mocked(api.listClasses).mockResolvedValue(page([ride]));
+      vi.mocked(api.getClass).mockResolvedValue(ride);
+      vi.mocked(api.listConnections).mockResolvedValue([]);
+      vi.mocked(api.listClassTracks).mockImplementation(async () => stored);
+      vi.mocked(api.getRunPayload).mockImplementation(async () =>
+        liveRunPayload(
+          stored.length ? [{ classTrackId: track.id, durationMs: 120000, title: 'Late song' }] : [],
+        ),
+      );
+      vi.mocked(api.importPlaylist).mockResolvedValue({
+        occurrences: [
+          {
+            index: 0,
+            provider: 'apple_music',
+            providerTrackId: 'late-song',
+            title: 'Late song',
+            artist: 'Artist',
+            durationMs: 120000,
+          },
+        ],
+      });
+      vi.mocked(api.importTrack).mockResolvedValue({ id: track.trackId } as Awaited<
+        ReturnType<typeof api.importTrack>
+      >);
+      vi.mocked(api.importClassTracks).mockReturnValueOnce(commit.promise);
+
+      const oldDashboard = renderDashboard();
+      await openClassFromClasses(ride.title);
+      fireEvent.click(await screen.findByRole('button', { name: /^Add a playlist$/ }));
+      const input = await screen.findByLabelText('Playlist URL');
+      fireEvent.change(input, {
+        target: { value: 'https://music.apple.com/us/playlist/fixture/pl.late' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
+      await waitFor(() => expect(api.importClassTracks).toHaveBeenCalledOnce());
+      oldDashboard.unmount();
+
+      window.history.replaceState({}, '', `/classes/${ride.id}`);
+      render(<Dashboard userId={reopenedUserId} userName="Reopened editor" />);
+      await screen.findByRole('button', { name: 'Music search' });
+      const readsBeforeCommit = vi.mocked(api.listClassTracks).mock.calls.length;
+      stored = [track];
+      await act(async () => {
+        commit.resolve(stored);
+        await commit.promise;
+      });
+      if (reopenedUserId === 'me') {
+        await screen.findByRole('button', { name: /Reorder Late song/ });
+        expect(api.listClassTracks).toHaveBeenCalledTimes(readsBeforeCommit + 1);
+      } else {
+        expect(screen.queryByRole('button', { name: /Reorder Late song/ })).toBeNull();
+        expect(api.listClassTracks).toHaveBeenCalledTimes(readsBeforeCommit);
+      }
+    },
+  );
 
   it('keeps the newly selected class when a slower prior load resolves late', async () => {
     const first = makeClass('First ride');
@@ -3171,7 +3712,7 @@ describe('Dashboard class detail', () => {
 
     renderDashboard();
     // Select the slow class, then immediately switch to the fast one.
-    fireEvent.click(await screen.findByRole('button', { name: /^First ride$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('First ride') }));
     await openClassFromClasses('Second ride');
 
     expect(await screen.findByRole('heading', { name: 'Second ride' })).toBeTruthy();
@@ -3228,11 +3769,8 @@ describe('Dashboard class detail', () => {
 
     renderDashboard();
     // Initially the home row shows 0 tracks (the list response's aggregate).
-    // Jump back in repeats the same row, so the meta is on both surfaces.
-    expect(await screen.findByRole('button', { name: 'Stale card' })).toBeTruthy();
-    expect(screen.getAllByText(/0 tracks/).length).toBeGreaterThan(0);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Stale card' }));
+    const row = await screen.findByRole('button', { name: 'Stale card Cycle · 0 tracks · 0:00' });
+    fireEvent.click(row);
 
     // The builder header shows the loaded shape. Back on Classes, the row keeps
     // those aggregates without a builder class list.
@@ -3240,8 +3778,391 @@ describe('Dashboard class detail', () => {
     expect(screen.getByText('2 tracks')).toBeTruthy();
     expect(screen.getByText('7:00 total')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
-    expect((await screen.findAllByText('Cycle · 2 tracks · 7:00')).length).toBeGreaterThan(0);
+    expect(
+      await screen.findByRole('button', { name: 'Stale card Cycle · 2 tracks · 7:00' }),
+    ).toBeTruthy();
     expect(screen.queryByRole('navigation', { name: 'Class chooser' })).toBeNull();
+  });
+
+  const pendingCardCases = [
+    'page before save',
+    'page after save',
+    'save after exit',
+    'reopen and exit',
+    'active partial reopen',
+    'active partial reopen after deletion',
+    'newer accepted page',
+    'failed run payload',
+  ] as const;
+  it.each(pendingCardCases)(
+    'keeps a saved track when Builder closes with %s',
+    async (sequence: (typeof pendingCardCases)[number]) => {
+      const source = makeClass('Original ride');
+      const copy = { ...makeClass('Copy of Original ride'), lastOpenedAt: 5_000, tags: ['warmup'] };
+      const fresh = { ...copy, trackCount: 1, totalDurationMs: 180_000 };
+      const first = deferred<ClassListPage>();
+      const stale = deferred<ClassListPage>();
+      const detail = deferred<ClassTrack[]>();
+      const track = { ...makeClassTrack('added-track', 0), classId: copy.id };
+      const save = deferred<ClassTrack>();
+      const run = deferred<RunPayload>();
+      const payload = liveRunPayload([{ classTrackId: track.id, durationMs: 180_000 }]);
+      payload.class.totalDurationMs = 180_000;
+      vi.mocked(api.copyClass).mockResolvedValue(copy);
+      vi.mocked(api.markClassOpened).mockResolvedValue(copy);
+      vi.mocked(api.addTrack).mockReturnValueOnce(save.promise);
+      vi.mocked(api.listClassTracks).mockResolvedValueOnce([]).mockReturnValueOnce(detail.promise);
+      vi.mocked(api.getRunPayload)
+        .mockRejectedValueOnce(new Error('no payload'))
+        .mockReturnValueOnce(run.promise);
+      vi.mocked(api.listClasses)
+        .mockResolvedValueOnce(page([source]))
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(stale.promise)
+        .mockResolvedValue(page([source, fresh]));
+      renderDashboard();
+
+      fireEvent.click(await screen.findByRole('button', { name: 'More actions — Original ride' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Duplicate — Original ride' }));
+      await screen.findByRole('heading', { name: copy.title });
+      await act(async () => first.resolve(page([source, copy])));
+      await waitFor(() => expect(api.listClasses).toHaveBeenCalledTimes(3));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Manual track' }));
+      fireEvent.change(await screen.findByLabelText('Track title'), {
+        target: { value: 'New song' },
+      });
+      fireEvent.change(screen.getByLabelText('Track artist'), { target: { value: 'Instructor' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add track' }));
+      await waitFor(() => expect(api.addTrack).toHaveBeenCalledTimes(1));
+      if (sequence !== 'page after save')
+        await act(async () => stale.resolve(page([source, copy])));
+      const back = screen.getByRole('button', { name: 'Back to Classes' });
+      if (sequence === 'save after exit') fireEvent.click(back);
+      await act(async () => save.resolve(track));
+      await waitFor(() => expect(api.listClassTracks).toHaveBeenCalledTimes(2));
+      if (sequence !== 'save after exit') fireEvent.click(back);
+      if (sequence === 'page after save')
+        await act(async () => stale.resolve(page([source, copy])));
+      if (sequence === 'reopen and exit') {
+        const reopened = deferred<ClassTrack[]>();
+        vi.mocked(api.listClassTracks).mockReturnValueOnce(reopened.promise);
+        vi.mocked(api.getRunPayload).mockRejectedValueOnce(new Error('no payload'));
+        await openClassFromClasses(copy.title);
+        await waitFor(() => expect(api.listClassTracks).toHaveBeenCalledTimes(3));
+        fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+        await act(async () => reopened.resolve([]));
+      }
+      if (
+        sequence === 'active partial reopen' ||
+        sequence === 'active partial reopen after deletion'
+      ) {
+        const deleted = sequence === 'active partial reopen after deletion';
+        if (deleted) vi.mocked(api.listClasses).mockResolvedValueOnce(page([source, copy]));
+        vi.mocked(api.listClassTracks).mockResolvedValueOnce(deleted ? [] : [track]);
+        vi.mocked(api.getRunPayload).mockRejectedValueOnce(new Error('Run payload unavailable'));
+        await openClassFromClasses(copy.title);
+        await screen.findByRole('heading', { name: copy.title });
+        await act(async () => {});
+        fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+        await screen.findByRole('button', {
+          name: copy.title + (deleted ? ' Cycle · 0 tracks · 0:00' : ' Cycle · 1 track · 3:00'),
+        });
+      }
+      if (sequence === 'newer accepted page') {
+        vi.mocked(api.listClasses).mockResolvedValueOnce(
+          page([{ ...fresh, trackCount: 2, totalDurationMs: 360_000 }]),
+        );
+        fireEvent.click(screen.getByRole('button', { name: '#warmup' }));
+        await screen.findByRole('button', { name: copy.title + ' Cycle · 2 tracks · 6:00' });
+      }
+
+      const name =
+        copy.title +
+        (sequence === 'newer accepted page'
+          ? ' Cycle · 2 tracks · 6:00'
+          : sequence === 'active partial reopen after deletion'
+            ? ' Cycle · 0 tracks · 0:00'
+            : ' Cycle · 1 track · 3:00');
+      if (sequence === 'page after save')
+        expect(await screen.findByRole('button', { name })).toBeTruthy();
+      await act(async () => {
+        detail.resolve(sequence === 'active partial reopen after deletion' ? [] : [track]);
+        if (sequence === 'failed run payload') run.reject(new Error('Run payload unavailable'));
+        else run.resolve(payload);
+      });
+      expect(await screen.findByRole('button', { name })).toBeTruthy();
+      if (sequence === 'active partial reopen after deletion')
+        expect(api.listClasses).toHaveBeenCalledTimes(4);
+    },
+  );
+
+  it('keeps the newer Classes card after an earlier read of the same class returns', async () => {
+    const ride = makeClass('Reopened ride');
+    const older = deferred<ClassTrack[]>();
+    const track = { ...makeClassTrack('first-song', 0), classId: ride.id };
+    const payload = liveRunPayload([{ classTrackId: track.id, durationMs: 180_000 }]);
+    payload.class.totalDurationMs = 180_000;
+    vi.mocked(api.listClasses).mockResolvedValue(page([ride]));
+    vi.mocked(api.markClassOpened).mockResolvedValue(ride);
+    vi.mocked(api.listClassTracks).mockReturnValueOnce(older.promise).mockResolvedValue([track]);
+    vi.mocked(api.getRunPayload)
+      .mockRejectedValueOnce(new Error('no payload'))
+      .mockResolvedValue(payload);
+    renderDashboard();
+
+    await openClassFromClasses(ride.title);
+    await waitFor(() => expect(api.listClassTracks).toHaveBeenCalledTimes(1));
+    await openClassFromClasses(ride.title);
+    await screen.findByText('3:00 total');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+    await act(async () => older.resolve([]));
+    expect(
+      screen.getByRole('button', { name: ride.title + ' Cycle · 1 track · 3:00' }),
+    ).toBeTruthy();
+  });
+
+  it('repairs a complete card when a later partial reopen observes an independent deletion', async () => {
+    const ride = makeClass('Ride with a deleted song');
+    const track = { ...makeClassTrack('deleted-song', 0), classId: ride.id };
+    const payload = liveRunPayload([{ classTrackId: track.id, durationMs: 180_000 }]);
+    payload.class.totalDurationMs = 180_000;
+    vi.mocked(api.listClasses).mockResolvedValue(page([ride]));
+    vi.mocked(api.markClassOpened).mockResolvedValue(ride);
+    vi.mocked(api.listClassTracks).mockResolvedValueOnce([track]).mockResolvedValueOnce([]);
+    vi.mocked(api.getRunPayload)
+      .mockResolvedValueOnce(payload)
+      .mockRejectedValueOnce(new Error('Run payload unavailable'));
+    renderDashboard();
+
+    await openClassFromClasses(ride.title);
+    await screen.findByText('3:00 total');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+    expect(
+      await screen.findByRole('button', { name: ride.title + ' Cycle · 1 track · 3:00' }),
+    ).toBeTruthy();
+    await openClassFromClasses(ride.title);
+    await waitFor(() => expect(api.listClasses).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+    expect(
+      await screen.findByRole('button', { name: ride.title + ' Cycle · 0 tracks · 0:00' }),
+    ).toBeTruthy();
+  });
+
+  it('updates a seen Classes card after a pending append and Builder close', async () => {
+    const copy = makeClass('Empty duplicate');
+    const older = makeClass('Older ride');
+    const stale = deferred<ClassListPage>();
+    const save = deferred<ClassTrack>();
+    const detail = deferred<ClassTrack[]>();
+    const refreshed = deferred<RunPayload>();
+    const track = { ...makeClassTrack('first-song', 0), classId: copy.id };
+    const payload = liveRunPayload([{ classTrackId: track.id, durationMs: 180_000 }]);
+    payload.class.totalDurationMs = 180_000;
+    vi.mocked(api.markClassOpened).mockResolvedValue(copy);
+    vi.mocked(api.addTrack).mockReturnValueOnce(save.promise);
+    vi.mocked(api.listClassTracks).mockResolvedValueOnce([]).mockReturnValueOnce(detail.promise);
+    vi.mocked(api.getRunPayload)
+      .mockRejectedValueOnce(new Error('no payload'))
+      .mockReturnValueOnce(refreshed.promise);
+    vi.mocked(api.listClasses)
+      .mockResolvedValueOnce({ items: [copy], nextCursor: 'older' })
+      .mockReturnValueOnce(stale.promise)
+      .mockResolvedValue(page([older]));
+    renderDashboard();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more classes' }));
+    await openClassFromClasses(copy.title);
+    await screen.findByRole('heading', { name: copy.title });
+    fireEvent.click(screen.getByRole('button', { name: 'Manual track' }));
+    fireEvent.change(await screen.findByLabelText('Track title'), {
+      target: { value: 'New song' },
+    });
+    fireEvent.change(screen.getByLabelText('Track artist'), { target: { value: 'Instructor' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add track' }));
+    await waitFor(() => expect(api.addTrack).toHaveBeenCalledTimes(1));
+    await act(async () => save.resolve(track));
+    await waitFor(() => expect(api.listClassTracks).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+    await act(async () => stale.resolve(page([older])));
+    await screen.findByRole('button', { name: classRowName(older.title) });
+    expect(
+      screen.getByRole('button', { name: copy.title + ' Cycle · 0 tracks · 0:00' }),
+    ).toBeTruthy();
+    await act(async () => {
+      detail.resolve([track]);
+      refreshed.resolve(payload);
+    });
+    expect(
+      screen.getByRole('button', { name: copy.title + ' Cycle · 1 track · 3:00' }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Class builder' })).toBeNull();
+  });
+
+  const renameCases = [
+    'newer server version',
+    'tied server version',
+    'newer rename fails',
+    'newer accepted page',
+    'Rehearsal opened between acknowledgments',
+  ] as const;
+  it.each(renameCases)(
+    'orders rename acknowledgments across a reopen when %s',
+    async (scenario: (typeof renameCases)[number]) => {
+      const ride = { ...makeClass('Original name'), updatedAt: 1, tags: ['warmup'] };
+      const first = deferred<Class>();
+      const second = deferred<Class>();
+      vi.mocked(api.listClasses).mockResolvedValue(page([ride]));
+      vi.mocked(api.listClassTracks).mockResolvedValue([]);
+      vi.mocked(api.getRunPayload).mockRejectedValue(new Error('no payload'));
+      vi.mocked(api.markClassOpened).mockResolvedValue(ride);
+      vi.mocked(api.updateClass)
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(second.promise);
+      renderDashboard();
+      async function rename(name: string) {
+        await screen.findByRole('heading', { name: ride.title });
+        fireEvent.click(screen.getByText('Class details'));
+        fireEvent.click(screen.getByRole('button', { name: 'Rename class' }));
+        fireEvent.change(screen.getByLabelText('Class name'), { target: { value: name } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      }
+
+      await openClassFromClasses(ride.title);
+      await rename('First name');
+      fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+      await openClassFromClasses(ride.title);
+      await rename('Second name');
+
+      const saved = { ...ride, title: 'Second name', updatedAt: 30 };
+      if (scenario === 'newer accepted page') {
+        fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+        vi.mocked(api.listClasses).mockResolvedValueOnce(page([saved]));
+        fireEvent.click(screen.getByRole('button', { name: '#warmup' }));
+        await openClassFromClasses(saved.title);
+        await screen.findByRole('heading', { name: saved.title });
+      } else if (scenario === 'Rehearsal opened between acknowledgments') {
+        const rehearsal = liveRunPayload([]);
+        rehearsal.class = { ...rehearsal.class, id: ride.id, title: ride.title };
+        rehearsal.sections = [];
+        vi.mocked(api.getClassShelfPayload).mockResolvedValueOnce(rehearsal);
+        vi.mocked(api.getRunPayload).mockResolvedValue(rehearsal);
+        fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+        fireEvent.click(screen.getByRole('button', { name: 'More actions — Original name' }));
+        const preview = await screen.findByRole('button', {
+          name: 'Rehearsal view — Original name',
+        });
+        await waitFor(() => expect(preview.getAttribute('aria-disabled')).toBe('false'));
+        fireEvent.click(preview);
+        await screen.findByRole('button', { name: 'Open in Builder' });
+        await act(async () => second.resolve(saved));
+        fireEvent.click(screen.getByRole('button', { name: 'Open in Builder' }));
+        await screen.findByRole('heading', { name: saved.title });
+      } else if (scenario === 'newer rename fails') {
+        await act(async () => second.reject(new Error('Save rejected')));
+      } else {
+        await act(async () => second.resolve(saved));
+        await screen.findByRole('heading', { name: 'Second name' });
+      }
+      await act(async () =>
+        first.resolve({
+          ...ride,
+          title: 'First name',
+          updatedAt: scenario === 'tied server version' ? 30 : 20,
+        }),
+      );
+      const expected = scenario === 'newer rename fails' ? 'First name' : 'Second name';
+      expect(screen.getByRole('heading', { name: expected })).toBeTruthy();
+      if (scenario === 'newer accepted page') await act(async () => second.resolve(saved));
+      fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+      expect(screen.getByRole('button', { name: classRowName(expected) })).toBeTruthy();
+    },
+  );
+
+  it.each(['older class read', 'newer class read'])(
+    'reconciles Builder and Classes when Forward gets an %s',
+    async (ordering: string) => {
+      const ride = { ...makeClass('Original title'), updatedAt: 1 };
+      const rename = deferred<Class>();
+      const historyRead = deferred<Awaited<ReturnType<typeof api.getClass>>>();
+      const first = { ...ride, title: 'First saved title', updatedAt: 2 };
+      const newest = { ...ride, title: 'Latest saved title', updatedAt: 3 };
+      vi.mocked(api.listClasses).mockResolvedValue(page([ride]));
+      vi.mocked(api.listClassTracks).mockResolvedValue([]);
+      vi.mocked(api.markClassOpened).mockResolvedValue(ride);
+      vi.mocked(api.getRunPayload).mockRejectedValue(new Error('no payload'));
+      vi.mocked(api.updateClass).mockReturnValueOnce(rename.promise);
+      vi.mocked(api.getClass).mockReturnValueOnce(historyRead.promise);
+      renderDashboard();
+
+      await openClassFromClasses(ride.title);
+      fireEvent.click(await screen.findByText('Class details'));
+      fireEvent.click(screen.getByRole('button', { name: 'Rename class' }));
+      fireEvent.change(screen.getByLabelText('Class name'), { target: { value: first.title } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(api.updateClass).toHaveBeenCalledOnce());
+      // Simulate a Builder history entry with no Classes parent. App Back
+      // writes Classes synchronously, then the visitor's Forward is a popstate.
+      window.history.replaceState(null, '', window.location.pathname);
+      fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+      await waitFor(() => expect(window.location.pathname).toBe('/'));
+      act(() => {
+        window.history.replaceState(null, '', `/classes/${ride.id}`);
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      });
+      await waitFor(() => expect(api.getClass).toHaveBeenCalledWith(ride.id));
+      if (ordering === 'older class read') {
+        await act(async () => rename.resolve(first));
+        await act(async () => historyRead.resolve(ride));
+      } else {
+        await act(async () => historyRead.resolve(newest));
+        await screen.findByRole('heading', { name: newest.title });
+        await act(async () => rename.resolve(first));
+      }
+      const expected = ordering === 'older class read' ? first : newest;
+      expect(await screen.findByRole('heading', { name: expected.title })).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+      expect(
+        await screen.findByRole('button', { name: classRowName(expected.title) }),
+      ).toBeTruthy();
+      await openClassFromClasses(expected.title);
+      expect(await screen.findByRole('heading', { name: expected.title })).toBeTruthy();
+    },
+  );
+
+  it('keeps a saved rename when an earlier tag write returns after reopening', async () => {
+    const ride = makeClass('Original name');
+    const tagWrite = deferred<Awaited<ReturnType<typeof api.addClassTag>>>();
+    vi.mocked(api.listClasses).mockResolvedValue(page([ride]));
+    vi.mocked(api.listClassTracks).mockResolvedValue([]);
+    vi.mocked(api.getRunPayload).mockRejectedValue(new Error('no payload'));
+    vi.mocked(api.markClassOpened).mockResolvedValue(ride);
+    vi.mocked(api.addClassTag).mockReturnValueOnce(tagWrite.promise);
+    vi.mocked(api.updateClass).mockResolvedValue({ ...ride, title: 'Saved name' });
+    renderDashboard();
+
+    await openClassFromClasses(ride.title);
+    await screen.findByRole('heading', { name: ride.title });
+    fireEvent.click(screen.getByText('Class details'));
+    const input = screen.getByLabelText('Add tag');
+    fireEvent.change(input, { target: { value: 'sprint' } });
+    fireEvent.submit(input.closest('form')!);
+    await waitFor(() => expect(api.addClassTag).toHaveBeenCalledWith(ride.id, 'sprint'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+    await openClassFromClasses(ride.title);
+    await screen.findByRole('heading', { name: ride.title });
+    fireEvent.click(screen.getByText('Class details'));
+    fireEvent.click(screen.getByRole('button', { name: 'Rename class' }));
+    fireEvent.change(screen.getByLabelText('Class name'), { target: { value: 'Saved name' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByRole('heading', { name: 'Saved name' });
+    await act(async () => tagWrite.resolve({ success: true, tag: 'sprint' }));
+
+    expect(screen.getByRole('heading', { name: 'Saved name' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Remove tag sprint' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+    expect(screen.getByRole('button', { name: classRowName('Saved name') })).toBeTruthy();
   });
 
   it('submits manually added track durations as parsed minutes and seconds', async () => {
@@ -3743,6 +4664,22 @@ describe('Dashboard track focus management', () => {
     expect(api.listSections).not.toHaveBeenCalled();
   });
 
+  it('keeps every Classes and class-builder control name containing its visible text (RF-142)', async () => {
+    const ride = installClassWithTracks('Label ride', [
+      { classTrackId: 'ct-1', durationMs: 240000, title: 'First Light' },
+      { classTrackId: 'ct-2', durationMs: 200000, title: 'Second Wind' },
+    ]);
+    vi.mocked(api.listClasses).mockResolvedValue(page([ride]));
+    vi.mocked(api.listConnections).mockResolvedValue([]);
+    renderDashboard();
+
+    await screen.findAllByText('Label ride');
+    expect(labelInNameMismatches(document.body)).toEqual([]);
+    fireEvent.click(await screen.findByRole('button', { name: /^Label ride/ }));
+    await screen.findByRole('heading', { name: 'Playback order' });
+    expect(labelInNameMismatches(document.body)).toEqual([]);
+  });
+
   it('explains free timeline timing without exposing sequential reorder controls', async () => {
     const ride = installClassWithTracks('Free timeline ride', [
       { classTrackId: 'ct-1', durationMs: 240000, title: 'First Light' },
@@ -3783,7 +4720,7 @@ describe('Dashboard track focus management', () => {
     vi.mocked(api.listClasses).mockResolvedValue(page([first, second]));
 
     renderDashboard();
-    fireEvent.click(await screen.findByRole('button', { name: /^Saturday Heat$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('Saturday Heat') }));
 
     const header = await screen.findByRole('region', { name: 'Class builder' });
     expect(within(header).getByRole('heading', { name: 'Saturday Heat' })).toBeTruthy();
@@ -3794,8 +4731,8 @@ describe('Dashboard track focus management', () => {
     fireEvent.click(within(header).getByRole('button', { name: 'Back to Classes' }));
     expect(await screen.findByRole('heading', { name: 'Your Classes' })).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Class builder' })).toBeNull();
-    expect(screen.getByRole('button', { name: /^Saturday Heat$/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /^Sunrise Source$/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: classRowName('Saturday Heat') })).toBeTruthy();
+    expect(screen.getByRole('button', { name: classRowName('Sunrise Source') })).toBeTruthy();
   });
 
   it('keeps the selected track and draft stable through an optimistic reorder refresh', async () => {
@@ -4970,7 +5907,7 @@ describe('Dashboard plan-first next step', () => {
     HTMLElement.prototype.scrollIntoView = scrollIntoView;
 
     renderDashboard();
-    fireEvent.click(await screen.findByRole('button', { name: /^Plan ride$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('Plan ride') }));
     await screen.findByRole('heading', { name: 'Plan ride' });
 
     const choose = await screen.findByRole('button', {
@@ -4992,7 +5929,7 @@ describe('Dashboard plan-first next step', () => {
     const picker = await within(destCard as HTMLElement).findByRole('region', {
       name: /Choose music for Block 1 · Arrive/,
     });
-    expect(within(picker).getByLabelText('Track destination').textContent).toMatch(
+    expect((await within(picker).findByLabelText('Track destination')).textContent).toMatch(
       /Block 1 · Arrive/,
     );
     expect(scrollIntoView).toHaveBeenCalled();
@@ -5013,7 +5950,7 @@ describe('Dashboard plan-first next step', () => {
     HTMLElement.prototype.scrollIntoView = vi.fn();
 
     renderDashboard();
-    fireEvent.click(await screen.findByRole('button', { name: /^Plan ride$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('Plan ride') }));
     const header = await screen.findByRole('region', { name: 'Class builder' });
     const open = within(header).getByRole('button', { name: 'Add a playlist' });
     expect(screen.getAllByRole('button', { name: 'Add a playlist' })).toHaveLength(1);
@@ -5023,7 +5960,7 @@ describe('Dashboard plan-first next step', () => {
     fireEvent.click(open);
     const region = await screen.findByRole('region', { name: /Add music to Plan ride/ });
     expect(
-      within(region).getByRole('button', { name: 'Import Playlist URL', pressed: true }),
+      await within(region).findByRole('button', { name: 'Import Playlist URL', pressed: true }),
     ).toBeTruthy();
     expect(within(region).getByLabelText('Playlist URL')).toBeTruthy();
     expect(within(region).getByRole('button', { name: 'Search' })).toBeTruthy();
@@ -5042,7 +5979,7 @@ describe('Dashboard plan-first next step', () => {
     vi.mocked(api.listConnections).mockResolvedValue([]);
 
     renderDashboard();
-    fireEvent.click(await screen.findByRole('button', { name: /^Imported ride$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('Imported ride') }));
     await screen.findByRole('heading', { name: 'Imported ride' });
     const header = await screen.findByRole('region', { name: 'Class builder' });
     const playlist = await within(header).findByRole('button', { name: 'Add a playlist' });
@@ -5079,7 +6016,7 @@ describe('Dashboard plan-first next step', () => {
     vi.mocked(api.listConnections).mockResolvedValue([]);
 
     renderDashboard();
-    fireEvent.click(await screen.findByRole('button', { name: /^Recipe ride$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('Recipe ride') }));
     await screen.findByRole('heading', { name: 'Recipe ride' });
     const header = await screen.findByRole('region', { name: 'Class builder' });
     const playlist = within(header).getByRole('button', { name: 'Add a playlist' });
@@ -5101,7 +6038,7 @@ describe('Dashboard plan-first next step', () => {
     vi.mocked(api.listClassPlanBlocks).mockResolvedValue([firstBlock]);
 
     renderDashboard();
-    fireEvent.click(await screen.findByRole('button', { name: /^View ride$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('View ride') }));
     await screen.findByRole('heading', { name: 'View ride' });
     expect(screen.queryByRole('button', { name: 'Add a playlist' })).toBeNull();
     expect(screen.queryByText(/Adds after your current/)).toBeNull();
@@ -5122,7 +6059,7 @@ describe('Dashboard plan-first next step', () => {
     HTMLElement.prototype.scrollIntoView = vi.fn();
 
     renderDashboard();
-    fireEvent.click(await screen.findByRole('button', { name: /^Plan ride$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('Plan ride') }));
     fireEvent.click(
       await screen.findByRole('button', { name: 'Choose music for Block 1 · Arrive' }),
     );
@@ -5142,8 +6079,30 @@ describe('Dashboard plan-first next step', () => {
     const picker = await screen.findByRole('region', {
       name: /Choose music for Block 1 · Cadence climb/,
     });
-    expect(within(picker).getByLabelText('Track destination').textContent).toMatch(
+    expect((await within(picker).findByLabelText('Track destination')).textContent).toMatch(
       /Block 1 · Cadence climb/,
+    );
+  });
+
+  it('gives Run live the primary action when the filled plan runs over time', async () => {
+    const ride = { ...makeClass('Over-time ride'), scaffoldRecipeId: 'cycle_45_v1' as const };
+    const assigned = { ...makeClassTrack('ct-1', 0), planBlockId: firstBlock.id };
+    vi.mocked(api.listClasses).mockResolvedValue(page([ride]));
+    vi.mocked(api.listClassTracks).mockResolvedValue([assigned]);
+    vi.mocked(api.getRunPayload).mockResolvedValue(
+      liveRunPayload([{ classTrackId: 'ct-1', durationMs: 540_000, title: 'Long climb' }]),
+    );
+    vi.mocked(api.listClassPlanBlocks).mockResolvedValue([firstBlock]);
+    vi.mocked(api.listConnections).mockResolvedValue([]);
+
+    renderDashboard();
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('Over-time ride') }));
+    await screen.findByText('Block 1 is 3:00 over');
+    const run = screen.getByRole('button', { name: /run live/i });
+    expect(run).toHaveProperty('disabled', false);
+    expect(run.className).toContain('rf-btn-primary');
+    expect(screen.getByRole('button', { name: 'Add block' }).className).not.toContain(
+      'rf-btn-primary',
     );
   });
 
@@ -5179,7 +6138,7 @@ describe('Dashboard plan-first next step', () => {
     HTMLElement.prototype.scrollIntoView = scrollIntoView;
 
     renderDashboard();
-    fireEvent.click(await screen.findByRole('button', { name: /^Mid-build ride$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('Mid-build ride') }));
     await screen.findByRole('heading', { name: 'Mid-build ride' });
     expect((await screen.findAllByText('Block 2 still needs music')).length).toBeGreaterThanOrEqual(
       1,
@@ -5198,7 +6157,9 @@ describe('Dashboard plan-first next step', () => {
     const picker = await within(destCard as HTMLElement).findByRole('region', {
       name: /Choose music for Block 2 · Climb/,
     });
-    fireEvent.change(within(picker).getByRole('searchbox'), { target: { value: 'instinct' } });
+    const search = await within(picker).findByRole('searchbox');
+    expect(document.activeElement).toBe(search);
+    fireEvent.change(search, { target: { value: 'instinct' } });
     fireEvent.click(await within(picker).findByRole('button', { name: 'Add Instinct by Artist' }));
 
     await waitFor(() => expect(api.addTrack).toHaveBeenCalled());
@@ -5443,6 +6404,34 @@ describe('Music Songs paging and search (RF-132)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Songs' }));
   }
 
+  // RF-264: the search autoload tests run its debounce and per-minute window on fake
+  // timers (started after the first page loads) instead of waiting seconds for real, so
+  // they are fast and cannot flake on a slow runner. Testing Library's waitFor does not
+  // tick Vitest's fake clock, so these tests advance it and then read the page.
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  // Each step is its own act(), so React commits the render (and the effect that sets the
+  // next timer) before the clock moves again, as it does in a browser.
+  async function advance(ms: number, step = 100) {
+    for (let left = ms; left > 0; left -= step) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(Math.min(step, left));
+      });
+    }
+    if (ms <= 0) await act(async () => {});
+  }
+  // RF-270: tick the fake clock until what the test needs is on screen, instead of a fixed
+  // wait that is either too short on a slow runner or longer than the test needs.
+  async function advanceUntil(done: () => boolean, limitMs = 5_000, step = 100) {
+    for (let spent = 0; !done() && spent < limitMs; spent += step) await advance(step, step);
+    expect(done()).toBe(true);
+  }
+  const cursorRequests = () =>
+    vi
+      .mocked(api.listLikesPage)
+      .mock.calls.filter((call: unknown[]) => (call[1] as LikesQuery | undefined)?.cursor);
+
   it('labels the provider-order sort "Library order", not Recents', async () => {
     vi.mocked(api.listClasses).mockResolvedValue(page([]));
     vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection()]);
@@ -5477,6 +6466,77 @@ describe('Music Songs paging and search (RF-132)', () => {
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: 'Load more songs' })).toBeNull(),
     );
+  });
+
+  it('does not say there are no liked songs over Load more on an empty first page (RF-249)', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection()]);
+    vi.mocked(api.listLikesPage).mockImplementation(
+      async (_provider: Provider, options: LikesQuery = {}) =>
+        options.cursor === 'cursor-1'
+          ? { items: [song('2', 'Second Page Song')], nextCursor: null }
+          : { items: [], nextCursor: 'cursor-1' },
+    );
+
+    await openSongs('Spotify');
+    const more = await screen.findByRole('button', { name: 'Load more songs' });
+    // More songs sit behind the empty page, so the library is not known to be empty.
+    const loadedYet = screen.getByText('No liked songs loaded yet');
+    // RF-249 line 36: like its sibling "No liked songs", this empty-likes line has no period.
+    expect(loadedYet.textContent).not.toMatch(/[.…]$/);
+    expect(screen.queryByText('No liked songs')).toBeNull();
+
+    fireEvent.click(more);
+    expect(await screen.findByText('Second Page Song')).toBeTruthy();
+    expect(screen.queryByText('No liked songs loaded yet')).toBeNull();
+  });
+
+  it('still says No liked songs when the empty first page is the last (RF-249)', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection()]);
+    vi.mocked(api.listLikesPage).mockResolvedValue({ items: [], nextCursor: null });
+
+    await openSongs('Spotify');
+    const empty = await screen.findByText('No liked songs');
+    expect(empty.textContent).not.toMatch(/[.…]$/);
+    expect(screen.queryByRole('button', { name: 'Load more songs' })).toBeNull();
+    expect(screen.queryByText('No liked songs loaded yet')).toBeNull();
+  });
+
+  // RF-249 line 32: nothing wired the first page's loading flag into the Songs note or the
+  // search autoload. A query typed while the first page loads must not read as a search
+  // that is running, and must send nothing until the first page brings its cursor.
+  it('shows Loading songs and neither notes nor autoloads a typed search while the first page loads (RF-249)', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection()]);
+    const firstPage = deferred<{ items: ReturnType<typeof song>[]; nextCursor: string | null }>();
+    vi.mocked(api.listLikesPage).mockImplementation(
+      async (_provider: Provider, options: LikesQuery = {}) =>
+        options.cursor
+          ? { items: [song('2', 'Second Song')], nextCursor: null }
+          : firstPage.promise,
+    );
+
+    await openSongs('Spotify');
+    expect((await screen.findByText('Loading songs…')).getAttribute('role')).toBe('status');
+    const search = screen.getByRole('searchbox', { name: 'Search songs' });
+    vi.useFakeTimers();
+    fireEvent.change(search, { target: { value: 'song' } });
+    await advance(2_000);
+    expect(cursorRequests()).toHaveLength(0);
+    expect(screen.queryByText(/^Searching your liked songs/)).toBeNull();
+    expect(screen.queryByText(/Waiting a moment/)).toBeNull();
+    expect(screen.getByText('Loading songs…')).toBeTruthy();
+
+    // The first page arrives with a cursor: now the note speaks and autoload follows.
+    await act(async () => {
+      firstPage.resolve({ items: [song('1', 'First Song')], nextCursor: 'cursor-1' });
+    });
+    expect(screen.queryByText('Loading songs…')).toBeNull();
+    expect(screen.getByText('Searching your liked songs… 1 loaded so far.')).toBeTruthy();
+    await advanceUntil(() => cursorRequests().length === 1);
+    expect(screen.getByText('Second Song')).toBeTruthy();
+    expect(screen.queryByText(/^Searching your liked songs/)).toBeNull();
   });
 
   it('keeps loaded songs and offers a retry when loading more fails', async () => {
@@ -5565,18 +6625,19 @@ describe('Music Songs paging and search (RF-132)', () => {
 
     await openSongs('Spotify');
     expect(await screen.findByText('Song s0')).toBeTruthy();
+    vi.useFakeTimers();
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search songs' }), {
       target: { value: 'not in the first thousand' },
     });
 
-    expect(
-      await screen.findByText('Searched your first 1,000 liked songs.', {}, { timeout: 5000 }),
-    ).toBeTruthy();
+    await advance(2_000);
+    expect(screen.getByText('Searched your first 1,000 liked songs.')).toBeTruthy();
     expect(calls).toBe(5);
     expect(screen.getByText('No matches.')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Keep loading' }));
-    await waitFor(() => expect(calls).toBeGreaterThan(5));
+    await advance(400);
+    expect(calls).toBeGreaterThan(5);
   });
 
   // Regression (#665 review item 1): a connections refresh re-ran the first-page
@@ -5658,7 +6719,8 @@ describe('Music Songs paging and search (RF-132)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Load more songs' }));
     expect(await screen.findByText('Angel Two')).toBeTruthy();
     expect(api.listLikesPage).toHaveBeenCalledWith('apple_music', { cursor: 'apple-cursor' });
-  });
+    // A heavily loaded local run exceeded Vitest's 5 s default for this search failure path.
+  }, 15_000);
 
   // Regression (#665 review item 5): pages that add no new songs never reached the
   // 1,000-song bound, so one query kept requesting pages.
@@ -5676,15 +6738,15 @@ describe('Music Songs paging and search (RF-132)', () => {
 
     await openSongs('Spotify');
     expect(await screen.findByText('Same Song')).toBeTruthy();
+    vi.useFakeTimers();
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search songs' }), {
       target: { value: 'nothing matches' },
     });
 
-    expect(
-      await screen.findByText('Searched your first 1 liked songs.', {}, { timeout: 5000 }),
-    ).toBeTruthy();
+    await advance(2_000);
+    expect(screen.getByText('Searched your first 1 liked songs.')).toBeTruthy();
     // First page plus 5 autoload requests for this query, then it stops.
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    await advance(400);
     expect(calls).toBe(6);
     expect(screen.getByRole('button', { name: 'Keep loading' })).toBeTruthy();
   });
@@ -5705,20 +6767,17 @@ describe('Music Songs paging and search (RF-132)', () => {
     await openSongs('Spotify');
     expect(await screen.findByText('Same Song')).toBeTruthy();
     const search = screen.getByRole('searchbox', { name: 'Search songs' });
+    vi.useFakeTimers();
     const query = 'nothing matches';
     for (let i = 1; i <= query.length; i += 1) {
       fireEvent.change(search, { target: { value: query.slice(0, i) } });
-      await new Promise((resolve) => setTimeout(resolve, 40));
+      await advance(40);
     }
 
-    expect(
-      await screen.findByText('Searched your first 1 liked songs.', {}, { timeout: 5000 }),
-    ).toBeTruthy();
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    const pageRequests = vi
-      .mocked(api.listLikesPage)
-      .mock.calls.filter((call: unknown[]) => (call[1] as LikesQuery | undefined)?.cursor);
-    expect(pageRequests.length).toBeLessThanOrEqual(5);
+    await advance(2_000);
+    expect(screen.getByText('Searched your first 1 liked songs.')).toBeTruthy();
+    await advance(400);
+    expect(cursorRequests().length).toBeLessThanOrEqual(5);
   });
 
   // RF-152 item 1: clearing and retyping searches each got a fresh 5-request budget,
@@ -5736,17 +6795,15 @@ describe('Music Songs paging and search (RF-132)', () => {
     await openSongs('Spotify');
     expect(await screen.findByText('Same Song')).toBeTruthy();
     const search = screen.getByRole('searchbox', { name: 'Search songs' });
+    vi.useFakeTimers();
     for (const query of ['first', 'second', 'third']) {
       fireEvent.change(search, { target: { value: query } });
-      await new Promise((resolve) => setTimeout(resolve, 2_200));
+      await advance(2_200);
       fireEvent.change(search, { target: { value: '' } });
     }
-    const pageRequests = vi
-      .mocked(api.listLikesPage)
-      .mock.calls.filter((call: unknown[]) => (call[1] as LikesQuery | undefined)?.cursor);
-    expect(pageRequests.length).toBeGreaterThanOrEqual(5);
-    expect(pageRequests.length).toBeLessThanOrEqual(10);
-  }, 15_000);
+    expect(cursorRequests().length).toBeGreaterThanOrEqual(5);
+    expect(cursorRequests().length).toBeLessThanOrEqual(10);
+  });
 
   // RF-152 review: the server's likes limit is per user, so searching one service and
   // then another must share one per-minute autoload budget.
@@ -5767,22 +6824,31 @@ describe('Music Songs paging and search (RF-132)', () => {
     await openSongs('Spotify');
     expect(await screen.findByText('Same Song')).toBeTruthy();
     let search = screen.getByRole('searchbox', { name: 'Search songs' });
+    vi.useFakeTimers();
     for (const query of ['first', 'second']) {
       fireEvent.change(search, { target: { value: query } });
-      await new Promise((resolve) => setTimeout(resolve, 2_200));
+      await advance(2_200);
       fireEvent.change(search, { target: { value: '' } });
     }
-    await selectMusicService('SoundCloud');
+    // The service switch and page loads need the real clock's promise handling only;
+    // a tick of the fake clock settles them.
+    fireEvent.click(screen.getByRole('button', { name: /^SoundCloud,/ }));
+    await advanceUntil(
+      () =>
+        screen.getByRole('button', { name: /^SoundCloud,/ }).getAttribute('aria-pressed') ===
+        'true',
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Songs' }));
-    expect(await screen.findByText('Same Song')).toBeTruthy();
+    await advanceUntil(
+      () =>
+        screen.queryByRole('searchbox', { name: 'Search songs' }) !== null &&
+        screen.queryByText('Same Song') !== null,
+    );
     search = screen.getByRole('searchbox', { name: 'Search songs' });
     fireEvent.change(search, { target: { value: 'third' } });
-    await new Promise((resolve) => setTimeout(resolve, 2_200));
-    const pageRequests = vi
-      .mocked(api.listLikesPage)
-      .mock.calls.filter((call: unknown[]) => (call[1] as LikesQuery | undefined)?.cursor);
-    expect(pageRequests.length).toBeLessThanOrEqual(10);
-  }, 15_000);
+    await advance(2_200);
+    expect(cursorRequests().length).toBeLessThanOrEqual(10);
+  });
 
   // RF-152 review: leaving Music and coming back must not reset the per-minute budget.
   it('keeps the per-minute search autoload budget across leaving Music (RF-152)', async () => {
@@ -5797,26 +6863,30 @@ describe('Music Songs paging and search (RF-132)', () => {
 
     await openSongs('Spotify');
     expect(await screen.findByText('Same Song')).toBeTruthy();
+    vi.useFakeTimers();
     for (const query of ['first', 'second']) {
       const search = screen.getByRole('searchbox', { name: 'Search songs' });
       fireEvent.change(search, { target: { value: query } });
-      await new Promise((resolve) => setTimeout(resolve, 2_200));
+      await advance(2_200);
       fireEvent.change(search, { target: { value: '' } });
     }
     fireEvent.click(screen.getByRole('button', { name: 'Classes' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
-    const songs = await screen.findByRole('button', { name: 'Songs' });
+    await advanceUntil(() => screen.queryByRole('searchbox', { name: 'Search songs' }) === null);
+    fireEvent.click(screen.getByRole('button', { name: 'Music' }));
+    await advanceUntil(() => screen.queryByRole('button', { name: 'Songs' }) !== null);
+    const songs = screen.getByRole('button', { name: 'Songs' });
     if (songs.getAttribute('aria-pressed') !== 'true') fireEvent.click(songs);
-    expect(await screen.findByText('Same Song')).toBeTruthy();
+    await advanceUntil(
+      () =>
+        screen.queryByRole('searchbox', { name: 'Search songs' }) !== null &&
+        screen.queryByText('Same Song') !== null,
+    );
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search songs' }), {
       target: { value: 'third' },
     });
-    await new Promise((resolve) => setTimeout(resolve, 2_200));
-    const pageRequests = vi
-      .mocked(api.listLikesPage)
-      .mock.calls.filter((call: unknown[]) => (call[1] as LikesQuery | undefined)?.cursor);
-    expect(pageRequests.length).toBeLessThanOrEqual(10);
-  }, 15_000);
+    await advance(2_200);
+    expect(cursorRequests().length).toBeLessThanOrEqual(10);
+  });
 
   // RF-152 item 2: a whitespace-only edit re-sent the Apple library search.
   it('does not search the Apple library again for a whitespace-only edit (RF-152)', async () => {
@@ -5897,24 +6967,385 @@ describe('Music Songs paging and search (RF-132)', () => {
 
     await openSongs('Spotify');
     expect(await screen.findByText('Same Song')).toBeTruthy();
+    vi.useFakeTimers();
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search songs' }), {
       target: { value: 'nothing matches' },
     });
     // Tap Keep loading twice while the round's 5 requests are still running.
     for (let i = 0; i < 2; i += 1) {
-      const keep = await screen.findByRole('button', { name: 'Keep loading' });
-      await waitFor(() => expect(keep).toHaveProperty('disabled', false));
+      await advance(0);
+      const keep = screen.getByRole('button', { name: 'Keep loading' });
+      expect(keep).toHaveProperty('disabled', false);
       fireEvent.click(keep);
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await advance(50);
     }
+    await advance(2_000);
+    expect(screen.getByText('Searched your first 1 liked songs.')).toBeTruthy();
+    await advance(500);
+    expect(cursorRequests()).toHaveLength(5);
+  });
+
+  // RF-264 line 1: a wait for the per-minute budget is not "Searching…" with nothing in
+  // flight. RF-264 line 6: autoload resumes once the oldest request leaves the window.
+  it('says a search autoload wait is paced, then resumes when the oldest request leaves the minute (RF-264)', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection()]);
+    let calls = 0;
+    vi.mocked(api.listLikesPage).mockImplementation(async () => {
+      calls += 1;
+      if (calls > 40) throw new Error('Runaway autoload');
+      return { items: [song('same', 'Same Song')], nextCursor: `cursor-${calls}` };
+    });
+
+    await openSongs('Spotify');
+    expect(await screen.findByText('Same Song')).toBeTruthy();
+    const search = screen.getByRole('searchbox', { name: 'Search songs' });
+    vi.useFakeTimers();
+    // Two searches send the minute's 10 autoload requests.
+    for (const query of ['first', 'second']) {
+      fireEvent.change(search, { target: { value: query } });
+      await advance(2_200);
+      fireEvent.change(search, { target: { value: '' } });
+    }
+    expect(cursorRequests()).toHaveLength(10);
+
+    // A third search must wait, and says so instead of claiming a search is running.
+    fireEvent.change(search, { target: { value: 'third' } });
+    await advance(1_000);
     expect(
-      await screen.findByText('Searched your first 1 liked songs.', {}, { timeout: 5000 }),
+      screen.getByText(
+        /^Waiting a moment for the service’s request limit, then the search continues… /,
+      ),
     ).toBeTruthy();
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    const pageRequests = vi
-      .mocked(api.listLikesPage)
-      .mock.calls.filter((call: unknown[]) => (call[1] as LikesQuery | undefined)?.cursor);
-    expect(pageRequests).toHaveLength(5);
+    expect(screen.queryByText(/^Searching your liked songs/)).toBeNull();
+    await advance(30_000, 1_000);
+    expect(cursorRequests()).toHaveLength(10);
+
+    // Once the oldest request is a minute old, autoload sends again.
+    await advance(31_000, 1_000);
+    expect(cursorRequests().length).toBeGreaterThan(10);
+  });
+
+  // RF-264 line 2: the budget reads a monotonic clock, so a wall clock set back an hour
+  // cannot pause autoload for that hour.
+  it('keeps pacing search autoload by a monotonic clock when the wall clock goes back (RF-264)', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection()]);
+    let calls = 0;
+    vi.mocked(api.listLikesPage).mockImplementation(async () => {
+      calls += 1;
+      if (calls > 40) throw new Error('Runaway autoload');
+      return { items: [song('same', 'Same Song')], nextCursor: `cursor-${calls}` };
+    });
+
+    await openSongs('Spotify');
+    expect(await screen.findByText('Same Song')).toBeTruthy();
+    const search = screen.getByRole('searchbox', { name: 'Search songs' });
+    vi.useFakeTimers();
+    for (const query of ['first', 'second']) {
+      fireEvent.change(search, { target: { value: query } });
+      await advance(2_200);
+      fireEvent.change(search, { target: { value: '' } });
+    }
+    expect(cursorRequests()).toHaveLength(10);
+
+    // The wall clock jumps back an hour while the minute's budget is spent.
+    vi.setSystemTime(new Date(Date.now() - 3_600_000));
+    fireEvent.change(search, { target: { value: 'third' } });
+    await advance(61_000, 1_000);
+    expect(cursorRequests().length).toBeGreaterThan(10);
+  });
+
+  // RF-264 line 1: a Keep loading tap is a likes read too, so it uses the minute's budget.
+  it('counts a Keep loading tap against the per-minute search autoload budget (RF-264)', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection()]);
+    let calls = 0;
+    vi.mocked(api.listLikesPage).mockImplementation(async () => {
+      calls += 1;
+      if (calls > 40) throw new Error('Runaway autoload');
+      return { items: [song('same', 'Same Song')], nextCursor: `cursor-${calls}` };
+    });
+
+    await openSongs('Spotify');
+    expect(await screen.findByText('Same Song')).toBeTruthy();
+    const search = screen.getByRole('searchbox', { name: 'Search songs' });
+    vi.useFakeTimers();
+    fireEvent.change(search, { target: { value: 'first' } });
+    await advance(2_200);
+    fireEvent.change(search, { target: { value: '' } });
+    fireEvent.change(search, { target: { value: 'second' } });
+    // Stop the second search after 4 more requests: 9 in the minute.
+    for (let i = 0; i < 60 && cursorRequests().length < 9; i += 1) await advance(100);
+    expect(cursorRequests()).toHaveLength(9);
+    fireEvent.change(search, { target: { value: '' } });
+    await advance(100);
+
+    // The tap is the 10th request of the minute, so the third search's autoload must wait.
+    fireEvent.change(search, { target: { value: 'third' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Keep loading' }));
+    await advance(5_000, 500);
+    expect(cursorRequests()).toHaveLength(10);
+    expect(
+      screen.getByText(
+        /^Waiting a moment for the service’s request limit, then the search continues… /,
+      ),
+    ).toBeTruthy();
+  });
+
+  // RF-264 line 5 (owner, 2026-12-04: "Keep counting it, as today"): a retry tap after a
+  // load error is one of the round's requests, not the start of a new round.
+  it('counts a retry tap after a load error as one of the round’s 5 requests (RF-264)', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection()]);
+    let cursorCalls = 0;
+    vi.mocked(api.listLikesPage).mockImplementation(
+      async (_provider: Provider, options: LikesQuery = {}) => {
+        if (!options.cursor)
+          return { items: [song('first', 'First Song')], nextCursor: 'cursor-0' };
+        cursorCalls += 1;
+        if (cursorCalls > 20) throw new Error('Runaway autoload');
+        // The round's second request fails; every other page repeats one song.
+        if (cursorCalls === 2) throw new Error('Spotify is slow');
+        return { items: [song('same', 'Same Song')], nextCursor: `cursor-${cursorCalls}` };
+      },
+    );
+
+    await openSongs('Spotify');
+    expect(await screen.findByText('First Song')).toBeTruthy();
+    vi.useFakeTimers();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search songs' }), {
+      target: { value: 'nothing matches' },
+    });
+    await advance(2_000);
+    // Request 1 worked, request 2 failed, and autoload stopped on the error.
+    expect(cursorRequests()).toHaveLength(2);
+    expect(screen.getByRole('alert').textContent).toContain('Couldn’t load more songs');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keep loading' }));
+    await advance(3_000);
+    // The retry was request 3 of the round, so autoload sends only 4 and 5 after it.
+    expect(cursorRequests()).toHaveLength(5);
+    expect(screen.getByText('Searched your first 2 liked songs.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Keep loading' })).toBeTruthy();
+  });
+
+  // RF-264 line 7: RF-152 keys an Apple library result to the connection's account; no
+  // component test reached a connection refresh from the Songs view until now.
+  it('does not show an Apple library result from the previous account after a switch while the query stays typed (RF-264)', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    let account = 'acct-a';
+    vi.mocked(api.listConnections).mockImplementation(async () => [
+      { ...spotifyConnection(), provider: 'apple_music', providerUserId: account },
+    ]);
+    vi.mocked(api.listPlaylists).mockResolvedValue([]);
+    // RF-270: the Disconnect tap only makes the connection list refresh. Its mocked handler
+    // flips the account, so the refreshed row is the same connection with another
+    // providerUserId. This is not RF-202 line 9's re-authorization without a disconnect.
+    vi.mocked(api.disconnectProvider).mockImplementation(async () => {
+      account = 'acct-b';
+    });
+    const accountB = deferred<{ items: ReturnType<typeof song>[]; nextCursor: string | null }>();
+    let searches = 0;
+    vi.mocked(api.listLikesPage).mockImplementation(
+      async (_provider: Provider, options: LikesQuery = {}) => {
+        if (!options.q)
+          return { items: [song('l', 'Loaded Song', 'apple_music')], nextCursor: null };
+        searches += 1;
+        if (searches === 1) {
+          return { items: [song('a', 'Account A Deep Cut', 'apple_music')], nextCursor: null };
+        }
+        return accountB.promise;
+      },
+    );
+
+    await openSongs('Apple Music');
+    expect(await screen.findByText('Loaded Song')).toBeTruthy();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search songs' }), {
+      target: { value: 'deep' },
+    });
+    expect(await screen.findByText('Account A Deep Cut')).toBeTruthy();
+
+    // Another account is linked to Apple Music: the connection list refreshes while
+    // "deep" stays typed.
+    fireEvent.click(screen.getByRole('button', { name: 'Manage connections' }));
+    await screen.findByRole('dialog', { name: 'Music connections' });
+    fireEvent.click(screen.getByRole('button', { name: 'Disconnect Apple Music' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm disconnect Apple Music' }));
+    await waitFor(() => expect(searches).toBe(2));
+    expect(screen.queryByText('Account A Deep Cut')).toBeNull();
+    expect(screen.getByText('Searching your Apple Music library…')).toBeTruthy();
+
+    accountB.resolve({ items: [song('b', 'Account B Deep Cut', 'apple_music')], nextCursor: null });
+    expect(await screen.findByText('Account B Deep Cut')).toBeTruthy();
+    expect(screen.queryByText('Account A Deep Cut')).toBeNull();
+  });
+
+  // RF-264 line 8: a failed Apple library search retries without clearing the query.
+  it('retries a failed Apple library search with Search again, not by editing the query (RF-264)', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([
+      { ...spotifyConnection(), provider: 'apple_music' },
+    ]);
+    vi.mocked(api.listPlaylists).mockResolvedValue([]);
+    let searches = 0;
+    vi.mocked(api.listLikesPage).mockImplementation(
+      async (_provider: Provider, options: LikesQuery = {}) => {
+        if (!options.q)
+          return { items: [song('l', 'Loaded Song', 'apple_music')], nextCursor: null };
+        searches += 1;
+        if (searches === 1) throw new Error('Too many requests');
+        return { items: [song('d', 'Deep Cut', 'apple_music')], nextCursor: null };
+      },
+    );
+
+    await openSongs('Apple Music');
+    expect(await screen.findByText('Loaded Song')).toBeTruthy();
+    const search = screen.getByRole('searchbox', { name: 'Search songs' });
+    fireEvent.change(search, { target: { value: 'deep' } });
+    expect(
+      await screen.findByText(
+        'Couldn’t search your whole Apple Music library. Showing matches in loaded songs.',
+      ),
+    ).toBeTruthy();
+
+    // A whitespace-only edit still sends nothing (RF-152) ...
+    fireEvent.change(search, { target: { value: 'deep ' } });
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    expect(searches).toBe(1);
+
+    // ... and Search again sends the same query once more. The button goes while the
+    // search runs, so a keyboard user's focus moves to the searchbox, not to the page.
+    const again = screen.getByRole('button', { name: 'Search again' });
+    again.focus();
+    expect(document.activeElement).toBe(again);
+    fireEvent.click(again);
+    expect(document.activeElement).toBe(search);
+    expect(await screen.findByText('Deep Cut')).toBeTruthy();
+    expect(searches).toBe(2);
+    expect(screen.queryByRole('button', { name: 'Search again' })).toBeNull();
+    expect(document.activeElement).toBe(search);
+    expect((search as HTMLInputElement).value).toBe('deep ');
+  });
+
+  // RF-249 line 28: Search again re-sent the search only after the typing debounce.
+  it('sends Search again at once, while typing still waits out the 300 ms debounce (RF-249)', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([
+      { ...spotifyConnection(), provider: 'apple_music' },
+    ]);
+    vi.mocked(api.listPlaylists).mockResolvedValue([]);
+    let searches = 0;
+    vi.mocked(api.listLikesPage).mockImplementation(
+      async (_provider: Provider, options: LikesQuery = {}) => {
+        if (!options.q)
+          return { items: [song('l', 'Loaded Song', 'apple_music')], nextCursor: null };
+        searches += 1;
+        if (searches === 1) throw new Error('Too many requests');
+        return { items: [song('d', 'Deep Cut', 'apple_music')], nextCursor: null };
+      },
+    );
+
+    await openSongs('Apple Music');
+    expect(await screen.findByText('Loaded Song')).toBeTruthy();
+    const search = screen.getByRole('searchbox', { name: 'Search songs' });
+    vi.useFakeTimers();
+    // Typing waits out the debounce: nothing is sent at 299 ms, the search goes at 300.
+    fireEvent.change(search, { target: { value: 'deep' } });
+    await advance(299, 299);
+    expect(searches).toBe(0);
+    await advance(1, 1);
+    await advance(0);
+    expect(searches).toBe(1);
+    expect(screen.getByRole('button', { name: 'Search again' })).toBeTruthy();
+
+    // Search again goes out in the same tick, with no wait at all.
+    fireEvent.click(screen.getByRole('button', { name: 'Search again' }));
+    expect(searches).toBe(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(searches).toBe(2);
+    expect(screen.getByText('Deep Cut')).toBeTruthy();
+
+    // A later edit is typing again and waits as before.
+    fireEvent.change(search, { target: { value: 'deeper' } });
+    await advance(299, 299);
+    expect(searches).toBe(2);
+    await advance(1, 1);
+    await advance(0);
+    expect(searches).toBe(3);
+  });
+
+  // RF-264 line 8: a tap that never focused the button (touch) leaves focus, and the
+  // on-screen keyboard, alone.
+  it('leaves focus alone when Search again is tapped without focusing it (RF-264)', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([
+      { ...spotifyConnection(), provider: 'apple_music' },
+    ]);
+    vi.mocked(api.listPlaylists).mockResolvedValue([]);
+    let searches = 0;
+    vi.mocked(api.listLikesPage).mockImplementation(
+      async (_provider: Provider, options: LikesQuery = {}) => {
+        if (!options.q)
+          return { items: [song('l', 'Loaded Song', 'apple_music')], nextCursor: null };
+        searches += 1;
+        if (searches === 1) throw new Error('Too many requests');
+        return { items: [song('d', 'Deep Cut', 'apple_music')], nextCursor: null };
+      },
+    );
+
+    await openSongs('Apple Music');
+    expect(await screen.findByText('Loaded Song')).toBeTruthy();
+    const search = screen.getByRole('searchbox', { name: 'Search songs' });
+    fireEvent.change(search, { target: { value: 'deep' } });
+    const again = await screen.findByRole('button', { name: 'Search again' });
+    expect(document.activeElement).not.toBe(again);
+    fireEvent.click(again);
+    expect(document.activeElement).not.toBe(search);
+    expect(await screen.findByText('Deep Cut')).toBeTruthy();
+    expect(searches).toBe(2);
+  });
+
+  // RF-264 line 8, RF-249 line 29: a result for the same query is not shown again after
+  // switching away and back. Retyping a cleared query, which this test used to do too, is
+  // locked by the RF-152 retype test above; this one locks what is specific to leaving: the
+  // box comes back empty with the full list, and nothing is searched again.
+  it('comes back to an empty Songs search with no old Apple library result after switching away and back (RF-264)', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([
+      { ...spotifyConnection(), provider: 'apple_music' },
+    ]);
+    vi.mocked(api.listPlaylists).mockResolvedValue([]);
+    let searches = 0;
+    vi.mocked(api.listLikesPage).mockImplementation(
+      async (_provider: Provider, options: LikesQuery = {}) => {
+        if (!options.q)
+          return { items: [song('l', 'Loaded Song', 'apple_music')], nextCursor: null };
+        searches += 1;
+        return { items: [song('o', 'Old Deep Result', 'apple_music')], nextCursor: null };
+      },
+    );
+
+    await openSongs('Apple Music');
+    expect(await screen.findByText('Loaded Song')).toBeTruthy();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search songs' }), {
+      target: { value: 'deep' },
+    });
+    expect(await screen.findByText('Old Deep Result')).toBeTruthy();
+    expect(searches).toBe(1);
+
+    // Away to Playlists and back to Songs.
+    fireEvent.click(screen.getByRole('button', { name: 'Playlists' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Songs' }));
+    const search = await screen.findByRole('searchbox', { name: 'Search songs' });
+    expect((search as HTMLInputElement).value).toBe('');
+    expect(await screen.findByText('Loaded Song')).toBeTruthy();
+    expect(screen.queryByText('Old Deep Result')).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    expect(searches).toBe(1);
+    expect(screen.queryByText('Old Deep Result')).toBeNull();
   });
 
   // Regression (#665 second review item 1): during a first-page reload for a new
@@ -5999,8 +7430,8 @@ describe('Music Songs paging and search (RF-132)', () => {
     expect(within(list).getAllByRole('listitem')).toHaveLength(350);
     expect(within(list).getByText('Love 299')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Load more songs' })).toBeTruthy();
-    // Renders 350 rows several times: 3.8-5 s on the CI runner, about 1.3 s locally.
-  }, 15_000);
+    // A heavily loaded local run took just over 30 s to render and reconcile the 350 rows.
+  }, 45_000);
 
   it('keeps the song selection across search and Load more, and creates in list order (RF-151)', async () => {
     vi.mocked(api.listClasses).mockResolvedValue(page([]));
@@ -6115,10 +7546,32 @@ describe('Music Songs paging and search (RF-132)', () => {
     expect(checkbox(1).checked).toBe(false);
     expect(screen.getByText('14 of 15 selected')).toBeTruthy();
     expect(checkbox(16).disabled).toBe(false);
-  });
+    // Fifteen selection updates have previously approached Vitest's 5 s default.
+  }, 15_000);
 });
 
 describe('Dashboard URLs (RF-129)', () => {
+  it('keeps a new account’s route when the prior Live preflight fails after unmount', async () => {
+    const ride = makeClass('Previous ride');
+    const preflight = deferred<RunPayload>();
+    window.history.replaceState(null, '', `/classes/${ride.id}/live`);
+    vi.mocked(api.getClass).mockResolvedValue(ride);
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listClassTracks).mockResolvedValue([]);
+    vi.mocked(api.getRunPayload)
+      .mockRejectedValueOnce(new Error('First payload unavailable'))
+      .mockReturnValueOnce(preflight.promise);
+    const old = renderDashboard();
+    await waitFor(() => expect(api.getRunPayload).toHaveBeenCalledTimes(2));
+    old.unmount();
+    window.history.replaceState(null, '', '/music');
+    render(<Dashboard userId="another" userName="Other" />);
+    await screen.findByRole('heading', { name: 'Your library' });
+    await act(async () => preflight.reject(new Error('Old preflight unavailable')));
+    expect(window.location.pathname).toBe('/music');
+    expect(screen.getByRole('heading', { name: 'Your library' })).toBeTruthy();
+  });
+
   const ME = {
     id: 'me',
     name: 'Tester',
@@ -6213,7 +7666,7 @@ describe('Dashboard URLs (RF-129)', () => {
     expect(await screen.findByText("This class isn't available.")).toBeTruthy();
     expect(window.location.pathname).toBe(deadPath);
     fireEvent.click(screen.getByRole('button', { name: 'Go to Classes' }));
-    expect(await screen.findByRole('button', { name: /^Sunset climb$/ })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: classRowName('Sunset climb') })).toBeTruthy();
     expect(window.location.pathname).toBe('/');
   });
 
@@ -6238,7 +7691,7 @@ describe('Dashboard URLs (RF-129)', () => {
     stubClass(ride);
     vi.mocked(api.getRunPayload).mockRejectedValue(new Error('no payload'));
     renderDashboard();
-    fireEvent.click(await screen.findByRole('button', { name: /^Sunset climb$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('Sunset climb') }));
     await screen.findByRole('heading', { name: 'Sunset climb' });
     expect(window.location.pathname).toBe(`/classes/${ride.id}`);
 
@@ -6260,7 +7713,7 @@ describe('Dashboard URLs (RF-129)', () => {
     stubClass(ride);
     vi.mocked(api.getRunPayload).mockRejectedValue(new Error('no payload'));
     renderDashboard();
-    fireEvent.click(await screen.findByRole('button', { name: /^Sunset climb$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('Sunset climb') }));
     await screen.findByRole('heading', { name: 'Sunset climb' });
     await waitFor(() => expect(api.listClassTracks).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByRole('button', { name: 'Account' }));

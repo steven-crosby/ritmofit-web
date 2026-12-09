@@ -81,6 +81,8 @@ export type TransportState = 'playing' | 'paused' | 'buffering' | 'ended' | 'unk
 export interface TransportReading {
   positionMs: number | null;
   state: TransportState;
+  /** A provider finish event backed by the provider-reported recording duration. */
+  confirmedEnd?: true;
 }
 
 export interface LivenessReading {

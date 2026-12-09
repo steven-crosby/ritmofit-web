@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-268",
+  "title": "Login: safe-center fallback, 11px title floor, tighter layout tests, and design-system Apple outline (RF-249 slice)",
+  "kind": "task",
+  "status": "done",
+  "priority": "P3",
+  "parent": "RF-249",
+  "dependsOn": [],
+  "acceptance": [
+    "Login Apple button (RF-249 line 17): justify-content is `center` with `safe center` after it on `.justify-safe-center`, so an engine that does not implement `safe` still centers the logo and title instead of left-aligning them.",
+    "Login Apple button (RF-249 line 17): the title's font size is min(1rem, max(11px, calc((100cqi - 31px) / divisor))), so it never falls below the 11px caption size, including below the supported 320px viewport; tests evaluate that formula at the #807 button widths (140\u2013448px) rather than only matching the class string.",
+    "Login layout tests (RF-249 line 18): the form heading is proven visually stronger than the brand heading by computed font-size at 320, 390 and 1440px (e2e), not only by CSS class names.",
+    "Design-system Apple button (RF-249 line 18): the Sign in with Apple row in mockups/login.html uses Apple's white button, and a 1px black outline appears only when data-theme=light; the dark default has no outline. 05-components.md records the rule."
+  ],
+  "nextAction": null,
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/Login.tsx",
+      "summary": "Step 0 audit on main 52eb0aae (RF-249 lines 17\u201318; the other lines are outside this slice). Safe-center fallback not met: the Apple button used only `[justify-content:safe_center]`, so an engine without `safe` would left-align the logo and title. 11px floor not met: APPLE_TITLE_SIZE / APPLE_BUSY_TITLE_SIZE were min(1rem, calc((100cqi - 31px) / divisor)) with no max(11px, \u2026); at the #807 160px and 140px button widths the busy title computed below 11px. The button now uses `.justify-safe-center` and the floored length classes. LiveMode.tsx has a similar missing fallback and is owner-gated, so it is left alone.",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "source",
+      "ref": "apps/web/src/index.css",
+      "summary": "`.justify-safe-center` declares `justify-content: center` then `justify-content: safe center` in one class so Tailwind source order cannot drop the fallback or override `safe`.",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "source",
+      "ref": "ritmofit_design_system/mockups/login.html",
+      "summary": "The Continue with Apple row used `button-ghost` with no light outline. It now uses `.button-apple` (white fill, black title). theme.css draws a 1px black inset outline only under `[data-theme=\"light\"]`. 05-components.md records that this is Apple's button, not one of the 05 variants.",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Login.test.tsx",
+      "summary": "The Apple title test parses the actual Tailwind class and evaluates it at the #807 button widths (448, 350, 240, 200, 174, 160, 140px) plus a 100\u2013500px sweep: 16px at normal widths, never below 11px at rest or busy, including below the 320px floor. The button class is `justify-safe-center`. PAIR_ALLOWLIST in button-radius.test.ts moved from Login.tsx:361 to :365 with the Forgot password? line shift.",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/login-layout.test.ts",
+      "summary": "Reads index.css, theme.css and login.html (jsdom has no layout and Vitest returns empty `?raw` stylesheets). Proves `.justify-safe-center` has the center then safe-center declarations, `.button-apple` is white on black with no outline in the dark default, and the light-theme rule is an inset 1px black outline on the login.html Continue with Apple button.",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/signed-out-accessibility.spec.ts",
+      "summary": "On the sign-in page at 320, 390 and 1440px, the form heading's computed font-size is greater than the brand heading's and at least 24px. This is the layout lock the unit heading test cannot provide.",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "document",
+      "ref": "ritmofit_dev_plan/tasks/RF-249.json",
+      "summary": "Parent record. This slice covers acceptance lines 17 and 18 only, including the owner's 'Fix the below-320px Login title too'. The other lines stay open there.",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "document",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/issues/865",
+      "summary": "Pre-approved batch item 2: 'RF-249 (slice \u2192 child): acceptance lines 17 and 18 only, including the line-17 fix for the Login title below 320 px (owner: \"Fix the below-320px Login title too\"). Layout tests are tightened so they do not only assert CSS classes, and the design-system Apple button row's light outline is addressed. (Login.tsx, Login.test.tsx)'",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/issues/865",
+      "summary": "On the Ritmo box, the CI-equivalent gate passed on this branch: format, owner-gate (12 changed files against main 52eb0aae, none owner-gated), owner-gate/rf-trace/release-status/task tests, tasks:check, typecheck, lint, design-system verify, theme-classes (self-test and check), unit tests, API integration, web build with the SPA entry at 172.91 kB gzip of the 180 kB budget (about 7.09 kB headroom; RF-267 on main was 172.92 kB), e2e (111 passed), openapi with no diff, contract-parity and audit. The first e2e run failed once on an unrelated flake: desktop-1440 classes-navigation.spec.ts:244 waiting for the Class Summary heading \"First ride\". A rerun of that test passed, and a full e2e rerun passed 111/111. Not proven here: the full gate after any later records-only push, which CI runs.",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/signed-out-accessibility.spec.ts",
+      "summary": "Fix round 1: the computed-heading lock now waits until getByRole('heading', { level: 1, name: 'Welcome back, instructor.' }) is visible, then reads computed font-size from that named locator. The brand h2 is also located by name. This avoids a race with WorkspaceLoadingState's h1 (\"Restoring your workspace\u2026\") that could leave a bare level-1 locator on a detached node and yield NaN at 320px and 1440px.",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Login.test.tsx",
+      "summary": "Fix round 1 polish: the Apple title test is renamed so it no longer claims the title never clips (the 11px floor can still overflow at 140px). The formula test comments that the #807 widths are treated as 100cqi (content box); if they were border-box measurements, subtract pr-4 (1rem).",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/issues/865",
+      "summary": "Fix round 1 on the Ritmo box: the CI-equivalent gate passed on this branch: format, owner-gate (12 changed files against origin/main, none owner-gated), owner-gate/rf-trace/release-status/task tests, tasks:check, typecheck, lint, design-system verify, theme-classes (self-test and check), unit tests, API integration, web build with the SPA entry at 172.91 kB gzip of the 180 kB budget (about 7.09 kB headroom), e2e, openapi with no diff, contract-parity and audit. Two full e2e runs both passed 111/111, including the named heading lock at 320, 390 and 1440px (the race that failed the previous head at 320px and 1440px did not recur). Not proven here: the full gate after any later records-only push, which CI runs.",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/867",
+      "summary": "Pre-approved batch issue #865 item 2 (RF-268, child of RF-249). This PR ships the RF-249 slice of acceptance lines 17 and 18 only, including the below-320px Login title floor. The other RF-249 lines stay on that record.",
+      "checkedOn": "2026-12-05"
+    }
+  ],
+  "resolution": "The Apple button now has a CSS `center` fallback before `safe center`, and its title never shrinks below 11px, including below the 320px floor. Layout tests evaluate the font-size formula and compare computed heading sizes in e2e, instead of only asserting class names. The design-system Sign in with Apple row uses Apple's white button with a light-theme outline. The other RF-249 lines stay on that record.",
+  "followUps": []
+}

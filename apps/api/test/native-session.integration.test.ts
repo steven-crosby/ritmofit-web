@@ -9,6 +9,10 @@
  */
 import { describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:test';
+import { Hono } from 'hono';
+import type { AppEnv } from '../src/lib/types.js';
+import { requireSession } from '../src/middleware/auth.js';
+import { authRoutes } from '../src/routes/auth.js';
 import { call, signUpUser } from './helpers.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -65,6 +69,25 @@ describe('AUD-007: native sessions stay alive through POST /auth/session', () =>
     // ...so the unchanged client cookie keeps authenticating.
     const me = await call('/api/v1/auth/me', { headers: { cookie: user.cookie } });
     expect(me.status).toBe(200);
+  });
+
+  it('extends the D1 row when an ordinary gate ran before the real refresh route', async () => {
+    const user = await signUpUser();
+    const before = await ageSession(user.userId, 2 * DAY_MS);
+    const app = new Hono<AppEnv>();
+    app.use('*', requireSession);
+    app.route('/api/v1/auth', authRoutes);
+    const res = await app.request(
+      '/api/v1/auth/session',
+      {
+        method: 'POST',
+        headers: { cookie: user.cookie },
+      },
+      env,
+    );
+    expect(res.status).toBe(200);
+    expect(await sessionExpiresAt(user.userId)).toBeGreaterThan(before + DAY_MS);
+    expect(res.headers.getSetCookie()).toEqual([]);
   });
 
   it('a session younger than updateAge is left unchanged and gets no Set-Cookie', async () => {

@@ -115,7 +115,12 @@ export function App() {
     return (
       <>
         {skipLink}
-        <Dashboard userId={retained.id} userName={retained.name} sessionLost={!session} />
+        <Dashboard
+          key={retained.id}
+          userId={retained.id}
+          userName={retained.name}
+          sessionLost={!session}
+        />
       </>
     );
   }

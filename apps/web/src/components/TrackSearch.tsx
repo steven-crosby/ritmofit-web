@@ -11,12 +11,16 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import {
+  clearOrderedImport,
   createOrderedImport,
   restoreOrderedImport,
   reconcileOrderedImport,
   preserveImportArrangement,
+  providerTrackKey,
+  providerPlacements,
   pendingOrderedImports,
   runOrderedImport,
+  URL_IMPORT_PREFIX,
   type OrderedImportSession,
 } from '../lib/ordered-import.js';
 import {
@@ -31,6 +35,7 @@ import {
 } from '@ritmofit/shared';
 import {
   addTrack,
+  getRunPayload,
   importPlaylist,
   listPlaylistTracks,
   listPlaylists,
@@ -72,27 +77,17 @@ const candidateKey = sourceCandidateKey;
 type Mode = 'search' | 'likes' | 'saved_playlists' | 'playlist';
 
 const EMPTY_PROVIDER_TRACK_KEYS: ReadonlySet<string> = new Set();
+const urlImportAttempts = new Map<string, Promise<boolean>>();
 
-/** Class membership key. Duplicate checks use songs already on the run payload. */
-export function providerTrackKey(provider: string, providerTrackId: string): string {
-  return `${provider}:${providerTrackId}`;
-}
-
-export function providerTrackKeysFromRun(
-  tracks:
-    | readonly {
-        providerRefs?: readonly { provider: string; providerTrackId: string }[];
-      }[]
-    | null
-    | undefined,
-): ReadonlySet<string> {
-  const keys = new Set<string>();
-  for (const entry of tracks ?? []) {
-    for (const ref of entry.providerRefs ?? []) {
-      keys.add(providerTrackKey(ref.provider, ref.providerTrackId));
-    }
-  }
-  return keys;
+/**
+ * Whether the fetch effect can start a catalog read in this mode: a search, or My likes
+ * on a provider that has them. It says nothing about the query: an empty search returns
+ * earlier in the effect and reads nothing. The paste-a-link tab and a mode the provider
+ * cannot serve read nothing from that effect, so it must not mark them as searching
+ * (RF-249). The saved playlists tab is handled before this check and is not asked here.
+ */
+export function startsCatalogRead(mode: Mode, canUseLikes: boolean): boolean {
+  return mode === 'search' || (mode === 'likes' && canUseLikes);
 }
 
 /**
@@ -187,16 +182,19 @@ export function browseAnnouncement(input: {
 /**
  * Why a My likes Load more failed (RF-242), which decides the way out:
  *   - 'reauth': the account needs reconnecting, so the provider's Reconnect shows.
+ *   - 'quota': the provider's usage limit is spent (429 PROVIDER_QUOTA_EXCEEDED); a retry
+ *     only repeats the 429, so Load more goes away and the sentence says to wait (RF-249).
  *   - 'cursor': the API rejected the cursor (422 "Invalid likes cursor."); the same
  *     cursor will fail again, so the list starts over from its first page.
  *   - 'generic': anything else keeps Load more, which retries the same page.
  */
-export type LoadMoreFailure = 'reauth' | 'cursor' | 'generic';
+export type LoadMoreFailure = 'reauth' | 'quota' | 'cursor' | 'generic';
 
 export function classifyLoadMoreFailure(e: unknown): LoadMoreFailure {
   const code = e instanceof ApiError ? e.code : undefined;
   const message = e instanceof Error ? e.message : '';
   if (classifyProviderLibraryError(message, code) === 'reauth') return 'reauth';
+  if (code === PROVIDER_QUOTA_CODE) return 'quota';
   if (e instanceof ApiError && e.status === 422) return 'cursor';
   return 'generic';
 }
@@ -211,6 +209,8 @@ export function isPlaylistImportConnectError(message: string, code?: string): bo
 }
 
 export function TrackSearch({
+  userId,
+  isAccountCurrent,
   classId,
   planBlockId = null,
   destinationLabel = null,
@@ -220,7 +220,11 @@ export function TrackSearch({
   requestedMode = null,
   requestedModeKey = 0,
   existingProviderTrackKeys = EMPTY_PROVIDER_TRACK_KEYS,
+  pickerRef,
+  onPlaylistImportRefresh,
 }: {
+  userId: string;
+  isAccountCurrent?: () => boolean;
   classId: string;
   planBlockId?: string | null;
   /**
@@ -244,6 +248,8 @@ export function TrackSearch({
    * Empty when playback details are unavailable — no extra fetch.
    */
   existingProviderTrackKeys?: ReadonlySet<string>;
+  onPlaylistImportRefresh?: () => void;
+  pickerRef?: (panel: HTMLDivElement | null) => void;
 }) {
   const [provider, setProvider] = useState<Provider>(DEFAULT_PROVIDER);
   const [mode, setMode] = useState<Mode>(requestedMode && !planBlockId ? requestedMode : 'search');
@@ -251,14 +257,21 @@ export function TrackSearch({
   const [results, setResults] = useState<TrackSearchResult[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [searchRetryKey, setSearchRetryKey] = useState(0);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setErrorText] = useState<string | null>(null);
   /**
-   * The sentence of a catalog search that failed on a spent quota (RF-219). `error` is
-   * shared with adds and imports, so the quota treatment applies only while it still
-   * shows this sentence.
+   * The API code of a catalog search that failed with a sentence of its own, a spent
+   * quota or the Spotify allowlist (RF-219, RF-249). `error` is shared with adds and
+   * imports, so every write to it replaces this code (`setError`): a caller that has
+   * none clears it, and only the search effect passes one, in the same call as its own
+   * error, so nothing can sit between the two writes (RF-249).
    */
-  const [searchQuotaError, setSearchQuotaError] = useState<string | null>(null);
-  const searchQuotaSpent = mode === 'search' && error !== null && error === searchQuotaError;
+  const [searchFailureCode, setSearchFailureCode] = useState<string | undefined>();
+  const setError = (message: string | null, failureCode?: string) => {
+    setErrorText(message);
+    setSearchFailureCode(failureCode);
+  };
+  const searchQuotaSpent =
+    mode === 'search' && error !== null && searchFailureCode === PROVIDER_QUOTA_CODE;
   const [libraryErrorCode, setLibraryErrorCode] = useState<string | undefined>();
   const [playlistErrorCode, setPlaylistErrorCode] = useState<string | undefined>();
   // Per-candidate import state: which key is busy, and which keys were added.
@@ -281,7 +294,14 @@ export function TrackSearch({
   const playlistUrlRevision = useRef(0);
   const urlImportBusy = useRef(false);
   const [importingPlaylist, setImportingPlaylist] = useState(false);
-  const [urlPreview, setUrlPreview] = useState<PlaylistPreviewResponse | null>(null);
+  const [reviewKey, setReviewKey] = useState<string>();
+  const [urlPreview, setUrlPreview] = useState<{
+    url: string;
+    generation: number;
+    preview: PlaylistPreviewResponse;
+    membership: Map<string, string[]>;
+    replaceSelection: boolean;
+  } | null>(null);
   const [savedSongPicker, setSavedSongPicker] = useState(false);
   const [savedPlaylists, setSavedPlaylists] = useState<ProviderPlaylistSummary[] | null>(null);
   const [selectedPlaylist, setSelectedPlaylist] = useState<ProviderPlaylistSummary | null>(null);
@@ -310,6 +330,13 @@ export function TrackSearch({
   } | null>(null);
   const loadingMoreLikesRef = useRef(false);
   const likesPageGeneration = useRef(0);
+  // RF-249: the footer under the likes list (Load more and its way outs), the My likes
+  // toggle, and whether a Load more tap started with focus on the footer. When the tap
+  // removes the control that held focus (an expired account, a rejected cursor, a spent
+  // quota, the last page), focus moves on instead of falling to the page.
+  const likesFooterRef = useRef<HTMLDivElement>(null);
+  const likesToggleRef = useRef<HTMLButtonElement>(null);
+  const refocusLikes = useRef(false);
   // Provider connection readiness — surfaced proactively so "search my Spotify"
   // reflects an expired/absent account *before* a failed likes fetch (audit #7,
   // cross-surface provider coherence). Best-effort: a failed fetch just hides it.
@@ -345,6 +372,9 @@ export function TrackSearch({
     setSearching(false);
     setBulkImportAttempted(false);
     setError(null);
+    // A first page still in flight belonged to the rows just cleared, so it must not
+    // pass its `id === reqId.current` guard and land in the new class's list (RF-249).
+    reqId.current++;
     // The likes paging belonged to the rows just cleared (RF-149).
     likesPageGeneration.current++;
     loadingMoreLikesRef.current = false;
@@ -450,12 +480,9 @@ export function TrackSearch({
       setResults(null);
       setSearching(false);
       setError(null);
-      setSearchQuotaError(null);
       setLibraryErrorCode(undefined);
       return;
     }
-    // Don't fire modes the provider cannot serve; reset effect switches to search.
-    if (mode === 'likes' && !canUseLikes) return;
     if (mode === 'saved_playlists') {
       // Saved playlists load in their own effect below, but opening them still ends
       // the read in flight: a late likes or search page would otherwise pass the
@@ -466,11 +493,20 @@ export function TrackSearch({
       setSearching(false);
       return;
     }
+    if (!startsCatalogRead(mode, canUseLikes)) {
+      // Nothing to read: the paste-a-link tab imports from its own button, and a mode the
+      // provider cannot serve is switched to search by the reset effect. Mark nothing as
+      // searching, since no request would ever clear the flag, and still end any read in
+      // flight from before, so a late response cannot land here (RF-249).
+      reqId.current++;
+      setSearching(false);
+      setError(null);
+      return;
+    }
     const id = ++reqId.current;
     if (mode === 'search') setResults(null);
     setSearching(true);
     setError(null);
-    setSearchQuotaError(null);
     const run = async () => {
       try {
         // Likes arrive in pages (RF-132); the first page carries the next cursor.
@@ -494,17 +530,21 @@ export function TrackSearch({
           const code = mode === 'likes' ? apiCode : undefined;
           const reauth =
             mode === 'likes' && classifyProviderLibraryError(message, code) === 'reauth';
-          const quota = apiCode === PROVIDER_QUOTA_CODE;
+          // A spent quota or the Spotify allowlist already says why and what to do
+          // (RF-219, RF-249); anything else stays the generic sentence.
+          const explained =
+            mode === 'search'
+              ? libraryFailureExplainsItself(apiCode)
+              : apiCode === PROVIDER_QUOTA_CODE;
           const sentence =
-            reauth || quota
+            reauth || explained
               ? errMessage(e)
               : mode === 'likes'
                 ? `Couldn’t load your ${providerLabel(provider)} likes.`
                 : `Couldn’t search ${providerLabel(provider)} right now. Try again.`;
           setResults(null);
-          setError(sentence);
+          setError(sentence, mode === 'search' && explained ? apiCode : undefined);
           setLibraryErrorCode(code);
-          setSearchQuotaError(mode === 'search' && quota ? sentence : null);
           if (reauth) {
             setLibraryReauthProvider(provider);
           }
@@ -522,7 +562,18 @@ export function TrackSearch({
       const t = setTimeout(run, 300);
       return () => clearTimeout(t);
     }
-  }, [mode, query, provider, canUseLikes, canBrowseSavedPlaylists, searchRetryKey]);
+  }, [
+    mode,
+    query,
+    provider,
+    canUseLikes,
+    canBrowseSavedPlaylists,
+    searchRetryKey,
+    // The effect that clears the rows when the class or plan block changes runs first,
+    // so this one reads the page again (RF-249). Otherwise My likes stayed empty.
+    classId,
+    planBlockId,
+  ]);
 
   // Load more liked songs (RF-149): the next page of the same likes read, appended
   // without duplicates. A failure keeps the rows already loaded and says so; an
@@ -533,6 +584,7 @@ export function TrackSearch({
     const generation = likesPageGeneration.current;
     const current = () => mounted.current && generation === likesPageGeneration.current;
     loadingMoreLikesRef.current = true;
+    refocusLikes.current = likesFooterRef.current?.contains(document.activeElement) ?? false;
     setLoadingMoreLikes(true);
     setLoadMoreLikesError(null);
     try {
@@ -556,9 +608,29 @@ export function TrackSearch({
   // A rejected cursor can't be retried, so start My likes again from its first page
   // (RF-242). The fetch effect ends this paging and reads the first page afresh.
   const restartLikes = () => {
+    // The tap removes Start again with the rest of the list, so focus moves to the
+    // My likes toggle that opened it rather than to the page (RF-249).
+    if (likesFooterRef.current?.contains(document.activeElement)) likesToggleRef.current?.focus();
     setResults(null);
     setSearchRetryKey((key) => key + 1);
   };
+
+  // After a Load more tap settles, put focus where the tap left it: the control that
+  // replaced Load more (Manage connections, Start again), or the My likes toggle when
+  // only a sentence replaced it or the list ended (RF-249). Focusing the footer itself
+  // would wrap role=alert and announce the sentence twice. A control that kept focus,
+  // or focus moved on purpose, is left alone.
+  useEffect(() => {
+    if (!refocusLikes.current || loadingMoreLikes) return;
+    refocusLikes.current = false;
+    const active = document.activeElement;
+    // A removed control drops focus to the body, or in some browsers to the root element.
+    if (active && active !== document.body && active !== document.documentElement) return;
+    const footer = likesFooterRef.current;
+    (
+      footer?.querySelector<HTMLElement>('button:not(:disabled)') ?? likesToggleRef.current
+    )?.focus();
+  }, [loadingMoreLikes, likesNext, loadMoreLikesError, results]);
 
   useEffect(() => {
     if (mode !== 'saved_playlists') return;
@@ -690,7 +762,7 @@ export function TrackSearch({
     }
   };
 
-  const trackAlreadyInClass = (provider: string, providerTrackId: string) =>
+  const trackAlreadyInClass = (provider: Provider, providerTrackId: string) =>
     existingProviderTrackKeys.has(providerTrackKey(provider, providerTrackId));
 
   const importAll = async () => {
@@ -742,7 +814,10 @@ export function TrackSearch({
     }
   };
 
-  const commitPreviewOccurrences = async (occurrences: PlaylistPreviewOccurrence[]) => {
+  const urlImportKey = (url: string) =>
+    `${URL_IMPORT_PREFIX}${encodeURIComponent(userId)}:${classId}:${url}`;
+
+  const createUrlImport = (url: string, occurrences: PlaylistPreviewOccurrence[]) => {
     const candidates = occurrences.map((occurrence) => ({
       provider: occurrence.provider,
       providerTrackId: occurrence.providerTrackId,
@@ -752,91 +827,206 @@ export function TrackSearch({
       albumArtUrl: null,
       durationMs: occurrence.durationMs,
     }));
-    const session = createOrderedImport(candidates);
-    const outcome = await runOrderedImport(classId, session, undefined, null, { songBlocks: true });
-    if (outcome.error) throw new Error(outcome.error);
+    return { ...createOrderedImport(candidates), storageKey: urlImportKey(url) };
   };
 
-  const importList = async () => {
-    if (!playlistUrl.trim() || urlImportBusy.current) return;
+  const runUrlImport = async (
+    url: string,
+    prepare: (
+      isCurrent: () => boolean,
+      saved: OrderedImportSession | null,
+    ) => Promise<OrderedImportSession | undefined>,
+    fresh = false,
+  ) => {
+    if (urlImportBusy.current) return;
+    urlImportBusy.current = true;
+    const generation = playlistGeneration.current;
+    const revision = playlistUrlRevision.current;
+    const isCurrent = () =>
+      mounted.current &&
+      generation === playlistGeneration.current &&
+      isAccountCurrent?.() !== false;
+    const storageKey = urlImportKey(url);
+    let attempt: Promise<boolean> | undefined;
+    setImportingPlaylist(true);
+    setUrlPreview(null);
+    setReviewKey(undefined);
+    setError(null);
+    setPlaylistErrorCode(undefined);
+    try {
+      // A dismissed picker can still own this receipt. Read it only after the
+      // previous attempt has finished writing or clearing it.
+      let finished = false;
+      let previous = urlImportAttempts.get(storageKey);
+      while (previous && isCurrent()) {
+        finished = await previous.catch(() => false);
+        if (finished) break;
+        previous = urlImportAttempts.get(storageKey);
+      }
+      if (!isCurrent()) return;
+      if (!finished) {
+        attempt = (async () => {
+          const saved = restoreOrderedImport(storageKey);
+          const session =
+            saved && (saved.pending || (!fresh && !saved.completed))
+              ? saved
+              : await prepare(isCurrent, saved);
+          if (!session || !isCurrent()) return false;
+          const previouslyAdded = new Set(
+            session.entries.filter((entry) => entry.added).map((entry) => entry.id),
+          );
+          const { error, reviewable, membershipChanged } = await runOrderedImport(
+            classId,
+            session,
+            undefined,
+            null,
+            {
+              source: 'url',
+              expectedUserId: userId,
+              isAccountCurrent,
+              recoverTransport: () => !isCurrent(),
+            },
+          );
+          // A retry can replace a deleted placement while the total stays the same.
+          const placementsChanged = session.entries.some(
+            (entry) => entry.added !== previouslyAdded.has(entry.id),
+          );
+          const attached = isCurrent();
+          if (session.pending || (!attached && (!error || placementsChanged))) {
+            // Reconcile uncertain and dismissed writes without clearing the
+            // receipt or announcing an unconfirmed placement as added.
+            onPlaylistImportRefresh?.();
+          } else if (attached && error && placementsChanged) {
+            onAdded();
+          }
+          if (membershipChanged && isCurrent() && revision === playlistUrlRevision.current) {
+            // The write was definitively refused. Offer the unresolved selection
+            // from its receipt even when the original provider URL is unavailable.
+            setReviewKey(storageKey);
+            const placements = (await getRunPayload(classId)).tracks;
+            if (!isCurrent() || revision !== playlistUrlRevision.current) return false;
+            const entries = session.entries.filter((entry) => !entry.added && !entry.removed);
+            const membership = providerPlacements(placements, entries);
+            setUrlPreview({
+              url,
+              generation,
+              membership,
+              replaceSelection: true,
+              preview: {
+                occurrences: entries.map(({ candidate }, index) => ({ ...candidate, index })),
+              },
+            });
+          }
+          if (error && isCurrent()) {
+            setError(error);
+            if (reviewable) setReviewKey(storageKey);
+          }
+          return !error;
+        })();
+        urlImportAttempts.set(storageKey, attempt);
+        finished = await attempt;
+      }
+      if (finished && isCurrent()) {
+        // Keep a dismissed completion until the same URL can be reviewed again.
+        if (attempt) clearOrderedImport(storageKey);
+        // The field stays editable while checking. Clear only the submitted draft.
+        if (revision === playlistUrlRevision.current) setPlaylistUrl('');
+        onAdded();
+      }
+    } catch (e) {
+      if (!isCurrent()) return;
+      if (fresh && !restoreOrderedImport(storageKey)?.pending) setReviewKey(storageKey);
+      if (e instanceof ApiError && (e.code === 'PROVIDER_TIMEOUT' || e.status === 504)) {
+        setError('The playlist took too long to load. Try again.');
+      } else {
+        setPlaylistErrorCode(e instanceof ApiError ? e.code : undefined);
+        setError(errMessage(e));
+      }
+    } finally {
+      if (attempt) urlImportAttempts.delete(storageKey);
+      urlImportBusy.current = false;
+      if (mounted.current) setImportingPlaylist(false);
+    }
+  };
+
+  const importList = async (fresh = false) => {
+    const url = playlistUrl.trim();
+    if (!url || urlImportBusy.current) return;
     // A Spotify playlist id with the wrong shape never reaches the provider.
     // A well-shaped id, including an editorial playlist, still does: a 403
     // arrives as the ownership sentence, and a provider outage stays an outage.
-    const linkError = spotifyPlaylistLinkError(playlistUrl);
+    const linkError = spotifyPlaylistLinkError(url);
     if (linkError) {
       setUrlPreview(null);
       setPlaylistErrorCode(undefined);
       setError(linkError);
       return;
     }
-    urlImportBusy.current = true;
     const generation = playlistGeneration.current;
     const revision = playlistUrlRevision.current;
-    const isCurrent = () => mounted.current && generation === playlistGeneration.current;
-    setImportingPlaylist(true);
-    setUrlPreview(null);
-    setError(null);
-    setPlaylistErrorCode(undefined);
-    try {
-      const preview = await importPlaylist(classId, playlistUrl);
-      if (
-        mounted.current &&
-        preview.occurrences.some((occurrence) => occurrence.provider === 'spotify')
-      ) {
-        reloadSpotifyConnectionSnapshot();
-      }
-      if (!isCurrent()) return;
-      const hasDuplicate = preview.occurrences.some((occurrence) =>
-        trackAlreadyInClass(occurrence.provider, occurrence.providerTrackId),
-      );
-      if (preview.occurrences.length > PLAYLIST_SONG_BLOCK_CAP || hasDuplicate) {
-        setUrlPreview(preview);
-        return;
-      }
-      await commitPreviewOccurrences(preview.occurrences);
-      if (!isCurrent()) return;
-      // The field stays editable while checking. Clear only the submitted draft.
-      if (revision === playlistUrlRevision.current) setPlaylistUrl('');
-      onAdded();
-    } catch (e) {
-      if (!isCurrent()) return;
-      if (e instanceof ApiError && (e.code === 'PROVIDER_TIMEOUT' || e.status === 504)) {
-        setPlaylistErrorCode(undefined);
-        setError('The playlist took too long to load. Try again.');
-      } else {
-        const code = e instanceof ApiError ? e.code : undefined;
-        setPlaylistErrorCode(code);
-        setError(errMessage(e));
-      }
-    } finally {
-      urlImportBusy.current = false;
-      if (mounted.current) setImportingPlaylist(false);
-    }
+    await runUrlImport(
+      url,
+      async (isCurrent, saved) => {
+        const preview = await importPlaylist(classId, url);
+        if (
+          mounted.current &&
+          preview.occurrences.some((occurrence) => occurrence.provider === 'spotify')
+        ) {
+          reloadSpotifyConnectionSnapshot();
+        }
+        if (!isCurrent()) return;
+        // A receipt records the write, and the Builder may still be refreshing.
+        // Use the Worker's current placements for both selection and row labels.
+        const placements = (await getRunPayload(classId)).tracks;
+        const membership = providerPlacements(placements);
+        if (!isCurrent()) return;
+        const hasDuplicate = preview.occurrences.some((occurrence) =>
+          membership.has(providerTrackKey(occurrence.provider, occurrence.providerTrackId)),
+        );
+        if (
+          fresh ||
+          saved?.completed ||
+          preview.occurrences.length > PLAYLIST_SONG_BLOCK_CAP ||
+          hasDuplicate
+        ) {
+          if (revision === playlistUrlRevision.current) {
+            setUrlPreview({
+              url,
+              generation,
+              preview,
+              membership,
+              replaceSelection: fresh,
+            });
+            if (fresh) setReviewKey(urlImportKey(url));
+          }
+          return;
+        }
+        return createUrlImport(url, preview.occurrences);
+      },
+      fresh,
+    );
   };
 
   const confirmUrlPreview = async (ids: string[]) => {
-    if (!urlPreview) return;
-    const chosen = urlPreview.occurrences.filter((occurrence) =>
+    if (!urlPreview || urlPreview.generation !== playlistGeneration.current) return;
+    const { url, preview } = urlPreview;
+    const chosen = preview.occurrences.filter((occurrence) =>
       ids.includes(`${occurrence.providerTrackId}:${occurrence.index}`),
     );
-    const generation = playlistGeneration.current;
-    const revision = playlistUrlRevision.current;
-    const isCurrent = () => mounted.current && generation === playlistGeneration.current;
-    setUrlPreview(null);
-    urlImportBusy.current = true;
-    setImportingPlaylist(true);
-    setError(null);
-    try {
-      await commitPreviewOccurrences(chosen);
-      if (!isCurrent()) return;
-      if (revision === playlistUrlRevision.current) setPlaylistUrl('');
-      onAdded();
-    } catch (e) {
-      if (isCurrent()) setError(errMessage(e));
-    } finally {
-      urlImportBusy.current = false;
-      if (mounted.current) setImportingPlaylist(false);
-    }
+    await runUrlImport(
+      url,
+      async () => {
+        const session = createUrlImport(url, chosen);
+        for (const entry of session.entries) {
+          const { provider, providerTrackId } = entry.candidate;
+          entry.confirmedPlacementIds = urlPreview.membership.get(
+            providerTrackKey(provider, providerTrackId),
+          );
+        }
+        return session;
+      },
+      urlPreview.replaceSelection,
+    );
   };
 
   // Screen-reader summary of the browse outcome — see browseAnnouncement.
@@ -856,7 +1046,10 @@ export function TrackSearch({
   const loadMoreNeedsReconnect =
     loadMoreLikesError?.kind === 'reauth' && connectionState === 'expired';
   const loadMoreCursorRejected = loadMoreLikesError?.kind === 'cursor';
-  const canLoadMoreLikes = likesNext != null && !loadMoreNeedsReconnect && !loadMoreCursorRejected;
+  // A spent quota keeps no Load more: a retry only repeats the 429 (RF-249).
+  const loadMoreQuotaSpent = loadMoreLikesError?.kind === 'quota';
+  const canLoadMoreLikes =
+    likesNext != null && !loadMoreNeedsReconnect && !loadMoreCursorRejected && !loadMoreQuotaSpent;
   const loadMoreGenericError = loadMoreLikesError?.kind === 'generic' ? loadMoreLikesError : null;
   const playlistTrackCount = results?.length ?? 0;
   const addedPlaylistTrackCount =
@@ -911,7 +1104,7 @@ export function TrackSearch({
           <button
             type="button"
             onClick={() => void openSavedPlaylist(selected)}
-            className="min-h-11 self-start rounded-pill border border-interactive/35 px-3 font-ui text-xs font-semibold text-text-secondary hover:text-text-primary"
+            className="min-h-11 self-start rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-xs font-semibold text-text-secondary hover:text-text-primary"
           >
             Try again
           </button>
@@ -928,6 +1121,18 @@ export function TrackSearch({
     >
       <ConnectionStateMark kind="expired" label="Session expired" />
       <span>{message}</span>
+      {/* The same action as the provider row, here where the failure shows (RF-249);
+          the shell's own prop, so this never reaches past what it provides. */}
+      {onOpenConnections && (
+        <button
+          type="button"
+          onClick={onOpenConnections}
+          aria-label="Manage connections (session expired)"
+          className="min-h-11 rounded-control sm:rounded-pill border border-state-caution/40 px-3 font-ui text-xs font-semibold text-state-caution rf-focus-ring"
+        >
+          Manage connections
+        </button>
+      )}
     </div>
   );
 
@@ -937,7 +1142,7 @@ export function TrackSearch({
       : null;
 
   return (
-    <div className="flex flex-col gap-2 border-t border-interactive/20 pt-4">
+    <div ref={pickerRef} className="flex flex-col gap-2 border-t border-interactive/20 pt-4">
       <p className="font-ui text-xs uppercase tracking-wide text-text-tertiary">Add a track</p>
 
       {/* Provider picker — SoundCloud first; cyan is the only "interactive" color. */}
@@ -979,7 +1184,8 @@ export function TrackSearch({
           <button
             type="button"
             onClick={onOpenConnections}
-            className="min-h-11 rounded-pill border border-state-caution/40 px-3 font-ui text-xs font-semibold text-state-caution rf-focus-ring"
+            aria-label={`Manage connections for ${providerLabel(provider)}`}
+            className="min-h-11 rounded-control sm:rounded-pill border border-state-caution/40 px-3 font-ui text-xs font-semibold text-state-caution rf-focus-ring"
           >
             Manage connections
           </button>
@@ -1034,6 +1240,7 @@ export function TrackSearch({
             return (
               <button
                 key={m}
+                ref={m === 'likes' ? likesToggleRef : undefined}
                 type="button"
                 aria-pressed={selected}
                 onClick={() => setMode(m)}
@@ -1094,7 +1301,7 @@ export function TrackSearch({
                 key={session.storageKey}
                 type="button"
                 onClick={() => void openSavedPlaylist(playlist)}
-                className="mt-2 min-h-11 rounded-pill border border-interactive/30 px-3 rf-focus-ring"
+                className="mt-2 min-h-11 rounded-control sm:rounded-pill border border-interactive/30 px-3 rf-focus-ring"
               >
                 Review unconfirmed import from {playlist.name}
               </button>
@@ -1117,7 +1324,7 @@ export function TrackSearch({
               setSearching(false);
               setBulkImportAttempted(false);
             }}
-            className="min-h-11 rounded-pill border border-interactive/30 px-3 font-ui text-xs text-text-secondary hover:text-text-primary"
+            className="min-h-11 rounded-control sm:rounded-pill border border-interactive/30 px-3 font-ui text-xs text-text-secondary hover:text-text-primary"
           >
             Back to playlists
           </button>
@@ -1141,7 +1348,7 @@ export function TrackSearch({
                     ? `Retry ${remainingPlaylistTrackCount} remaining ${remainingPlaylistTrackCount === 1 ? 'track' : 'tracks'} from ${selectedPlaylist.name}`
                     : `Import all ${results.length} tracks from ${selectedPlaylist.name}`
               }
-              className="min-h-11 shrink-0 rounded-pill rf-btn-primary px-3 font-ui text-xs font-semibold text-text-on-accent disabled:opacity-50"
+              className="min-h-11 shrink-0 rounded-control sm:rounded-pill rf-btn-primary px-3 font-ui text-xs font-semibold text-text-on-accent disabled:opacity-50"
             >
               {importingAllFromPlaylist
                 ? 'Importing…'
@@ -1167,7 +1374,7 @@ export function TrackSearch({
             type="button"
             disabled={importingAllFromPlaylist}
             onClick={() => void importPlaylistOccurrences(new Set(), true)}
-            className="mt-2 min-h-11 rounded-pill rf-btn-primary px-3 rf-focus-ring"
+            className="mt-2 min-h-11 rounded-control sm:rounded-pill rf-btn-primary px-3 rf-focus-ring"
           >
             Confirm previous import
           </button>
@@ -1203,7 +1410,7 @@ export function TrackSearch({
                 preserveImportArrangement(playlistImport.current);
                 void importPlaylistOccurrences();
               }}
-              className="mt-2 min-h-11 rounded-pill rf-btn-primary px-3 rf-focus-ring"
+              className="mt-2 min-h-11 rounded-control sm:rounded-pill rf-btn-primary px-3 rf-focus-ring"
             >
               Add remaining songs at end
             </button>
@@ -1258,6 +1465,8 @@ export function TrackSearch({
             value={playlistUrl}
             onChange={(e) => {
               playlistUrlRevision.current++;
+              setUrlPreview(null);
+              setReviewKey(undefined);
               const next = e.target.value;
               setPlaylistUrl(next);
               // The chip is a hint for connection copy. Import still posts the
@@ -1268,14 +1477,25 @@ export function TrackSearch({
           />
           <button
             type="button"
-            onClick={importList}
+            onClick={() => void importList()}
             disabled={importingPlaylist || !playlistUrl.trim()}
-            className="min-h-11 rounded-pill rf-btn-primary px-3 font-ui text-sm font-semibold text-text-on-accent disabled:opacity-40"
+            className="min-h-11 rounded-control sm:rounded-pill rf-btn-primary px-3 font-ui text-sm font-semibold text-text-on-accent disabled:opacity-40"
           >
             {importingPlaylist ? 'Checking playlist…' : 'Import'}
           </button>
         </div>
       )}
+      {mode === 'playlist' &&
+        reviewKey === urlImportKey(playlistUrl.trim()) &&
+        !importingPlaylist && (
+          <button
+            type="button"
+            onClick={() => void importList(true)}
+            className="min-h-11 self-start rounded-control sm:rounded-pill border border-interactive/30 px-3 font-ui text-xs text-text-secondary rf-focus-ring"
+          >
+            Preview playlist again
+          </button>
+        )}
 
       {/* Saved-playlists renders its own contextual error (index load vs drill-in),
           so suppress the generic alert there to avoid a duplicate announcement. */}
@@ -1291,7 +1511,8 @@ export function TrackSearch({
               <button
                 type="button"
                 onClick={onOpenConnections}
-                className="min-h-11 rounded-pill border border-state-caution/40 px-3 font-ui text-xs font-semibold text-state-caution rf-focus-ring"
+                aria-label="Manage connections for playlist import"
+                className="min-h-11 rounded-control sm:rounded-pill border border-state-caution/40 px-3 font-ui text-xs font-semibold text-state-caution rf-focus-ring"
               >
                 Manage connections
               </button>
@@ -1315,7 +1536,7 @@ export function TrackSearch({
               <button
                 type="button"
                 onClick={() => setSearchRetryKey((key) => key + 1)}
-                className="min-h-11 rounded-control border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
+                className="min-h-11 rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
               >
                 Try again
               </button>
@@ -1330,132 +1551,138 @@ export function TrackSearch({
       </p>
 
       {/* States. Idle (search, no query) invites; the rest reflect the fetch. */}
-      {mode === 'playlist' ? (
-        <p className="font-ui text-xs text-text-tertiary">
-          Paste a public playlist link. Playlists longer than 15 songs let you choose which ones
-          become blocks.
-        </p>
-      ) : mode === 'saved_playlists' && !selectedPlaylist ? (
-        // Playlist index: loading · load-failed (retryable) · list · truly-empty.
-        // `savedPlaylists === null` without an error is the pre-fetch tick, not a
-        // failure — treat it as loading so a failed load never flashes prematurely.
-        loadingSavedPlaylists || (savedPlaylists === null && !error) ? (
+      <section
+        aria-label={mode === 'playlist' ? undefined : 'Track results'}
+        aria-busy={searching}
+        className="min-w-0 empty:hidden"
+      >
+        {mode === 'playlist' ? (
           <p className="font-ui text-xs text-text-tertiary">
-            Loading your {providerLabel(provider)} playlists…
+            Paste a public playlist link. Playlists longer than 15 songs let you choose which ones
+            become blocks.
           </p>
-        ) : error && playlistIndexFailure && playlistIndexFailure !== 'generic' ? (
-          <PlaylistCautionAlert
-            title={
-              playlistIndexFailure === 'reauth' &&
-              libraryErrorCode !== 'NOT_CONNECTED' &&
-              !/^connect your /i.test(error)
-                ? 'Session expired'
-                : undefined
-            }
-            message={error}
-          />
-        ) : savedPlaylists === null ? (
-          <p role="alert" className="flex flex-col gap-1 font-ui text-sm text-state-danger">
-            <span>{error ?? `Couldn’t load your ${providerLabel(provider)} playlists.`}</span>
-            <button
-              type="button"
-              onClick={() => setReloadKey((k) => k + 1)}
-              className="min-h-11 self-start rounded-pill border border-interactive/35 px-3 font-ui text-xs font-semibold text-text-secondary hover:text-text-primary"
-            >
-              Try again
-            </button>
-          </p>
-        ) : savedPlaylists.length > 0 ? (
-          <ul className="flex flex-col gap-1.5">
-            {savedPlaylists.map((playlist) => (
-              <li
-                key={`${playlist.provider}:${playlist.playlistId}`}
-                className="flex items-center gap-3 rounded-card bg-bg-base px-2 py-1.5"
+        ) : mode === 'saved_playlists' && !selectedPlaylist ? (
+          // Playlist index: loading · load-failed (retryable) · list · truly-empty.
+          // `savedPlaylists === null` without an error is the pre-fetch tick, not a
+          // failure — treat it as loading so a failed load never flashes prematurely.
+          loadingSavedPlaylists || (savedPlaylists === null && !error) ? (
+            <p className="font-ui text-xs text-text-tertiary">
+              Loading your {providerLabel(provider)} playlists…
+            </p>
+          ) : error && playlistIndexFailure && playlistIndexFailure !== 'generic' ? (
+            <PlaylistCautionAlert
+              title={
+                playlistIndexFailure === 'reauth' &&
+                libraryErrorCode !== 'NOT_CONNECTED' &&
+                !/^connect your /i.test(error)
+                  ? 'Session expired'
+                  : undefined
+              }
+              message={error}
+            />
+          ) : savedPlaylists === null ? (
+            <p role="alert" className="flex flex-col gap-1 font-ui text-sm text-state-danger">
+              <span>{error ?? `Couldn’t load your ${providerLabel(provider)} playlists.`}</span>
+              <button
+                type="button"
+                onClick={() => setReloadKey((k) => k + 1)}
+                className="min-h-11 self-start rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-xs font-semibold text-text-secondary hover:text-text-primary"
               >
-                {playlist.coverImageUrl ? (
-                  <img
-                    src={playlist.coverImageUrl}
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
-                    className="h-11 w-11 shrink-0 rounded-card object-cover"
-                  />
-                ) : (
-                  <span
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-card bg-bg-raised text-text-tertiary"
-                    aria-hidden
-                  >
-                    ▤
-                  </span>
-                )}
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-ui text-sm font-semibold text-text-primary">
-                    {playlist.name}
-                  </p>
-                  <p className="truncate font-ui text-xs text-text-secondary">
-                    {playlist.ownerName ?? providerLabel(provider)} · {playlist.trackCount} tracks
-                  </p>
-                  {providerPlaylistHref(playlist.provider, playlist.providerUri) && (
-                    <a
-                      href={providerPlaylistHref(playlist.provider, playlist.providerUri)!}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="mt-0.5 inline-flex rounded-control font-ui text-[11px] font-semibold text-interactive hover:text-interactive-hover rf-focus-ring"
-                      aria-label={`Open ${playlist.name} on ${providerLabel(playlist.provider)}`}
-                    >
-                      Source: {providerLabel(playlist.provider)} ↗
-                    </a>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void openSavedPlaylist(playlist)}
-                  className="min-h-11 shrink-0 rounded-pill border border-interactive/35 px-3 font-ui text-xs font-semibold text-text-secondary hover:text-text-primary"
+                Try again
+              </button>
+            </p>
+          ) : savedPlaylists.length > 0 ? (
+            <ul className="flex flex-col gap-1.5">
+              {savedPlaylists.map((playlist) => (
+                <li
+                  key={`${playlist.provider}:${playlist.playlistId}`}
+                  className="flex items-center gap-3 rounded-card bg-bg-base px-2 py-1.5"
                 >
-                  Open
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : (
+                  {playlist.coverImageUrl ? (
+                    <img
+                      src={playlist.coverImageUrl}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      className="h-11 w-11 shrink-0 rounded-card object-cover"
+                    />
+                  ) : (
+                    <span
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-card bg-bg-raised text-text-tertiary"
+                      aria-hidden
+                    >
+                      ▤
+                    </span>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-ui text-sm font-semibold text-text-primary">
+                      {playlist.name}
+                    </p>
+                    <p className="truncate font-ui text-xs text-text-secondary">
+                      {playlist.ownerName ?? providerLabel(provider)} · {playlist.trackCount} tracks
+                    </p>
+                    {providerPlaylistHref(playlist.provider, playlist.providerUri) && (
+                      <a
+                        href={providerPlaylistHref(playlist.provider, playlist.providerUri)!}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-0.5 inline-flex rounded-control font-ui text-[11px] font-semibold text-interactive hover:text-interactive-hover rf-focus-ring"
+                        aria-label={`Open ${playlist.name} on ${providerLabel(playlist.provider)}`}
+                      >
+                        Source: {providerLabel(playlist.provider)} ↗
+                      </a>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void openSavedPlaylist(playlist)}
+                    className="min-h-11 shrink-0 rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-xs font-semibold text-text-secondary hover:text-text-primary"
+                  >
+                    Open
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="font-ui text-xs text-text-tertiary">
+              No saved playlists found on {providerLabel(provider)}.
+            </p>
+          )
+        ) : mode === 'saved_playlists' && selectedPlaylist ? (
+          // Opened playlist: loading · error (forbidden/reauth/generic) · empty · tracks.
+          searching && results === null ? (
+            <p className="font-ui text-xs text-text-tertiary">
+              Loading tracks from {selectedPlaylist.name}…
+            </p>
+          ) : error ? (
+            renderDrillInError(selectedPlaylist, error)
+          ) : results && results.length === 0 ? (
+            <p className="font-ui text-xs text-text-tertiary">This playlist has no tracks.</p>
+          ) : results ? (
+            renderTrackList(results)
+          ) : null
+        ) : mode === 'search' && query.trim() === '' ? (
           <p className="font-ui text-xs text-text-tertiary">
-            No saved playlists found on {providerLabel(provider)}.
+            Find a track to add — building the playlist is building the class.
           </p>
-        )
-      ) : mode === 'saved_playlists' && selectedPlaylist ? (
-        // Opened playlist: loading · error (forbidden/reauth/generic) · empty · tracks.
-        searching && results === null ? (
+        ) : searching && results === null ? (
           <p className="font-ui text-xs text-text-tertiary">
-            Loading tracks from {selectedPlaylist.name}…
+            {mode === 'likes'
+              ? `Loading your ${providerLabel(provider)} likes…`
+              : `Searching ${providerLabel(provider)}…`}
           </p>
-        ) : error ? (
-          renderDrillInError(selectedPlaylist, error)
         ) : results && results.length === 0 ? (
-          <p className="font-ui text-xs text-text-tertiary">This playlist has no tracks.</p>
-        ) : results ? (
-          renderTrackList(results)
-        ) : null
-      ) : mode === 'search' && query.trim() === '' ? (
-        <p className="font-ui text-xs text-text-tertiary">
-          Find a track to add — building the playlist is building the class.
-        </p>
-      ) : searching && results === null ? (
-        <p className="font-ui text-xs text-text-tertiary">
-          {mode === 'likes'
-            ? `Loading your ${providerLabel(provider)} likes…`
-            : `Searching ${providerLabel(provider)}…`}
-        </p>
-      ) : results && results.length === 0 ? (
-        <p className="font-ui text-xs text-text-tertiary">
-          {mode === 'likes'
-            ? likesNext != null
-              ? `No liked tracks loaded so far from ${providerLabel(provider)}.`
-              : `No liked tracks on ${providerLabel(provider)}.`
-            : `No results for "${query.trim()}" on ${providerLabel(provider)}.`}
-        </p>
-      ) : (
-        results && renderTrackList(results)
-      )}
+          <p className="font-ui text-xs text-text-tertiary">
+            {mode === 'likes'
+              ? likesNext != null
+                ? `No liked tracks loaded so far from ${providerLabel(provider)}.`
+                : `No liked tracks on ${providerLabel(provider)}.`
+              : `No results for "${query.trim()}" on ${providerLabel(provider)}.`}
+          </p>
+        ) : (
+          results && renderTrackList(results)
+        )}
+      </section>
       {/* Liked songs past the first page (RF-149). Same copy and control as the
           Music workspace's Songs list (RF-132), which also offers Load more under
           an empty first page that has a next cursor (RF-242). */}
@@ -1465,9 +1692,15 @@ export function TrackSearch({
         (canLoadMoreLikes ||
           loadMoreNeedsReconnect ||
           loadMoreCursorRejected ||
+          loadMoreQuotaSpent ||
           loadMoreGenericError) && (
-          <div className="flex flex-col items-start gap-2">
+          <div ref={likesFooterRef} className="flex flex-col items-start gap-2">
             {loadMoreNeedsReconnect && renderLibraryReauth(loadMoreLikesError.message)}
+            {loadMoreQuotaSpent && (
+              <p role="alert" className="font-ui text-xs text-state-caution">
+                {loadMoreLikesError.message}
+              </p>
+            )}
             {loadMoreCursorRejected && (
               <>
                 <p role="alert" className="font-ui text-xs text-state-danger">
@@ -1476,7 +1709,7 @@ export function TrackSearch({
                 <button
                   type="button"
                   onClick={restartLikes}
-                  className="min-h-11 rounded-control border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
+                  className="min-h-11 rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
                 >
                   Start again
                 </button>
@@ -1493,7 +1726,7 @@ export function TrackSearch({
                 onClick={() => void loadMoreLikes()}
                 disabled={loadingMoreLikes}
                 aria-busy={loadingMoreLikes}
-                className="min-h-11 rounded-control border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring disabled:opacity-50"
+                className="min-h-11 rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring disabled:opacity-50"
               >
                 {loadingMoreLikes ? 'Loading more songs…' : 'Load more songs'}
               </button>
@@ -1521,16 +1754,18 @@ export function TrackSearch({
           }}
         />
       )}
-      {urlPreview && (
+      {urlPreview?.generation === playlistGeneration.current && (
         <PlaylistSongPicker
           mode="import"
-          items={urlPreview.occurrences.map((occurrence) => ({
+          items={urlPreview.preview.occurrences.map((occurrence) => ({
             id: `${occurrence.providerTrackId}:${occurrence.index}`,
             position: occurrence.index + 1,
             title: occurrence.title.trim() || `Song ${occurrence.index + 1}`,
             artist: occurrence.artist.trim() || 'Unknown artist',
             durationMs: occurrence.durationMs,
-            alreadyInClass: trackAlreadyInClass(occurrence.provider, occurrence.providerTrackId),
+            alreadyInClass: urlPreview.membership.has(
+              providerTrackKey(occurrence.provider, occurrence.providerTrackId),
+            ),
           }))}
           onCancel={() => setUrlPreview(null)}
           onConfirm={(ids) => void confirmUrlPreview(ids)}

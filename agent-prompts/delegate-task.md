@@ -32,8 +32,8 @@ leaves a product decision open; then ask **one** focused question, with your rec
 1. **Start.** Run [`daily/start-session.md`](daily/start-session.md) in Solo mode with this brief as
    the objective. Branch from current `origin/main` in your own checkout or worktree; never work on
    another session's branch or uncommitted changes. Select or create the RF task, move it to In
-   progress, and open a **draft PR** as the claim, as that prompt describes. Skip a task whose draft
-   PR another session already opened. Add your PR's URL to the record's evidence.
+   progress, and open a **draft PR** as the claim, as that prompt describes. Use the [PR claim check](../ritmofit_dev_plan/tasks/README.md#checking-a-pr-claim)
+   before selection and again after opening your own PR, before implementation. Add your PR's URL to the record's evidence.
 2. **Classify early.** Compare the files you expect to touch with `scripts/owner-gate.mjs`. If any
    are owner-gated, the PR stops at review; say so in your plan rather than discovering it in CI.
 3. **Build in small vertical slices** with focused tests (`AGENTS.md` › "Engineering Rules"). UI
