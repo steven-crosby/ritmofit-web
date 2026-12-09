@@ -139,6 +139,7 @@ async function checkLiveLayout(page: Page, testInfo: TestInfo, ignoreSafeCenter:
   }, shortViewport && ignoreSafeCenter);
   expect(cueBounds.before).toBeGreaterThanOrEqual(0);
   expect(cueBounds.after).toBeGreaterThanOrEqual(0);
+  if (!shortViewport) expect(cueBounds.before).toBeCloseTo(cueBounds.after, 0);
   if (shortViewport && ignoreSafeCenter) expect(cueBounds.height).toBeGreaterThan(480);
   if (shortViewport) {
     // Full List caps the pinned panel on short screens. Open the handoff below
