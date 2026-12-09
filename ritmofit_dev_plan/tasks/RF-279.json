@@ -28,6 +28,12 @@
       "ref": "e2e/live-mode-layout.spec.ts",
       "summary": "Existing local Chromium fixture opens the Live recovery handoff and checks keyboard reachability at both requested sizes.",
       "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/888",
+      "summary": "Draft #888 is the confirmed open claim. Its body quotes the owner’s December 9 scoped implementation authorization and records the Cloud verification still due.",
+      "checkedOn": "2026-12-09"
     }
   ],
   "resolution": null,
