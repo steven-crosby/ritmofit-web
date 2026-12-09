@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-275 tasks. backlog: 54 · ready: 0 · in_progress: 1 · blocked: 3 · review: 10 · done: 202 · cancelled: 5.
+275 tasks. backlog: 54 · ready: 0 · in_progress: 0 · blocked: 3 · review: 10 · done: 203 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| [RF-278](tasks/RF-278.json) TrackSearch ignores stale likes expiry after a connection refresh | P3 / task | parent RF-249 | The qualified ritmofit-web Codex Cloud builder resumes fix/rf-278-tracksearch-reconnect from this draft claim. Reproduce the pending first-page and paging failures with canonical 409 fixtures before editing TrackSearch, then verify the settled valid-cursor retry separately. Leave product evidence on this PR for independent Cloud verification and review. | recorded; checked 2026-12-09 |
+| — | — | — | — | — |
 
 ## Blocked / waiting
 
@@ -232,6 +232,7 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-273](tasks/RF-273.json) Dashboard allows one Start class request at a time | P3 / task | parent RF-249 | Dashboard Music admits one Start class flow at a time. The Start class and Start class again buttons share a synchronous guard that releases after a failed start, preserving the selected tracks and existing error recovery. | recorded; checked 2026-12-08 |
 | [RF-274](tasks/RF-274.json) TrackSearch exposes loading state and returns focus after a session error | P3 / task | parent RF-249 | TrackSearch exposes its existing catalog busy state on a rendered results region and gives playlist import recovery a contextual Manage connections name. The existing My likes focus fallback is covered for session expiry without a connections callback. | recorded; checked 2026-12-08 |
 | [RF-276](tasks/RF-276.json) Live preflight and recovery fit short viewports with a safe-center fallback | P3 / task | parent RF-249; follow-ups RF-277 | LiveMode preflight, recovery and the cue card use flex auto margins to center content when space is available and align it to the start when it overflows. The keyboard and scroll checks passed at 390 × 480 and 1440 × 900 CSS px on local fixtures. Playback logic and the shared Login utility are unchanged. | recorded; checked 2026-12-08 |
+| [RF-278](tasks/RF-278.json) TrackSearch ignores stale likes expiry after a connection refresh | P3 / task | parent RF-249 | TrackSearch invalidates pending likes reads on a connection revision. It restarts a pending first page and releases pending pagination while preserving the loaded rows and cursor. Obsolete responses cannot restore expiry or clear newer loading state. A settled current expiry still offers Reconnect and the saved cursor remains retryable after refresh. | recorded; checked 2026-12-09 |
 | [RF-1](tasks/RF-1.json) Desktop hold, BPM, and effort recorded on the QA cycle song | untriaged / task | — | Recorded complete on the imported board; product behavior was not re-tested during task migration. | recorded |
 | [RF-2](tasks/RF-2.json) Teaching-screen deploy record on main | untriaged / documentation | — | Recorded complete on the imported board; product behavior was not re-tested during task migration. | recorded; checked 2026-10-27 |
 | [RF-3](tasks/RF-3.json) Teaching screen live | untriaged / task | — | Recorded complete on the imported board; product behavior was not re-tested during task migration. | recorded; checked 2026-10-27 |

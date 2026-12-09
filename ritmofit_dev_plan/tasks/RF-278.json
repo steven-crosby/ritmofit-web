@@ -3,7 +3,7 @@
   "id": "RF-278",
   "title": "TrackSearch ignores stale likes expiry after a connection refresh",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P3",
   "parent": "RF-249",
   "dependsOn": [],
@@ -13,7 +13,7 @@
     "A current-generation HTTP 409 REAUTH_REQUIRED still offers Reconnect. Preserve the existing settled-failure test: when that failure has already settled and the connection is refreshed in place, the valid saved cursor is still available for Load more and its retry appends rows without duplicates.",
     "Use deterministic held promises for both stale request paths and negative controls for current expiry and the settled-cursor retry. Record focused TrackSearch evidence and a fixture-based keyboard/loading/reconnect check at 390 and 1440 CSS px on the reviewed Cloud head."
   ],
-  "nextAction": "The qualified ritmofit-web Codex Cloud builder resumes fix/rf-278-tracksearch-reconnect from this draft claim. Reproduce the pending first-page and paging failures with canonical 409 fixtures before editing TrackSearch, then verify the settled valid-cursor retry separately. Leave product evidence on this PR for independent Cloud verification and review.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -33,8 +33,20 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/887",
       "summary": "Draft #887 is the confirmed open claim. Its body quotes the owner’s December 9 scoped implementation authorization and records the Cloud verification still due.",
       "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/TrackSearch.test.tsx",
+      "summary": "Held first-page and paging 409 REAUTH_REQUIRED regressions reproduced both stale expiry outcomes on claim 20a36a77179dce5224382b9d256673e121f33c76. Focused TrackSearch and TrackSearch.recovery suites passed 199 tests with zero skips after the fix, including the existing settled cursor-2 retry.",
+      "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "source",
+      "ref": "e2e/rf-278-tracksearch.spec.ts",
+      "summary": "Local D1 and fixture-only Chromium passed at 390 and 1440 CSS px, two tests with zero skips. Captured first-page loading, paging loading, current expiry, and recovery. Keyboard focus reached Manage connections on expiry and returned to My likes after retrying cursor-2 and appending the final page without duplicates.",
+      "checkedOn": "2026-12-09"
     }
   ],
-  "resolution": null,
+  "resolution": "TrackSearch invalidates pending likes reads on a connection revision. It restarts a pending first page and releases pending pagination while preserving the loaded rows and cursor. Obsolete responses cannot restore expiry or clear newer loading state. A settled current expiry still offers Reconnect and the saved cursor remains retryable after refresh.",
   "followUps": []
 }
