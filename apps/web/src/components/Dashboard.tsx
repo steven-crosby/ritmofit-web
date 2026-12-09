@@ -2833,6 +2833,7 @@ function MusicWorkspace({
   const [classTitle, setClassTitle] = useState('New music class');
   const [template, setTemplate] = useState<ClassTemplate>('cycle');
   const [creating, setCreating] = useState(false);
+  const startInFlight = useRef(false);
   const requestId = useRef(0);
 
   const isConnected = (provider: Provider) =>
@@ -3076,7 +3077,9 @@ function MusicWorkspace({
     );
   };
   const startClass = async () => {
-    if (selectedTracks.length === 0 || creating) return;
+    // Both start buttons can be activated again before React renders the busy state.
+    if (selectedTracks.length === 0 || startInFlight.current) return;
+    startInFlight.current = true;
     setCreating(true);
     setStartError(null);
     try {
@@ -3088,6 +3091,7 @@ function MusicWorkspace({
     } catch (error) {
       // Not a search failure, so it never touches the search error or its Try again
       // (RF-219 kept the quota treatment off it; RF-249 gave it its own line).
+      startInFlight.current = false;
       setStartError(errMessage(error));
       setCreating(false);
     }
