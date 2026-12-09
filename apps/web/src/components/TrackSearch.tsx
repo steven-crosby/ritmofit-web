@@ -1511,6 +1511,7 @@ export function TrackSearch({
               <button
                 type="button"
                 onClick={onOpenConnections}
+                aria-label="Manage connections for playlist import"
                 className="min-h-11 rounded-control sm:rounded-pill border border-state-caution/40 px-3 font-ui text-xs font-semibold text-state-caution rf-focus-ring"
               >
                 Manage connections
@@ -1550,9 +1551,11 @@ export function TrackSearch({
       </p>
 
       {/* States. Idle (search, no query) invites; the rest reflect the fetch. */}
-      {/* The results region is busy while a catalog read is in flight (RF-249): the flag
-          is only ever set for search and My likes, so the paste-a-link tab is never busy. */}
-      <div className="contents" aria-busy={searching}>
+      <section
+        aria-label={mode === 'playlist' ? undefined : 'Track results'}
+        aria-busy={searching}
+        className="min-w-0 empty:hidden"
+      >
         {mode === 'playlist' ? (
           <p className="font-ui text-xs text-text-tertiary">
             Paste a public playlist link. Playlists longer than 15 songs let you choose which ones
@@ -1679,7 +1682,7 @@ export function TrackSearch({
         ) : (
           results && renderTrackList(results)
         )}
-      </div>
+      </section>
       {/* Liked songs past the first page (RF-149). Same copy and control as the
           Music workspace's Songs list (RF-132), which also offers Load more under
           an empty first page that has a next cursor (RF-242). */}
