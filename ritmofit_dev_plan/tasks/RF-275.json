@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-275",
+  "title": "Live advances after a confirmed SoundCloud end within the recording tolerance",
+  "kind": "task",
+  "status": "review",
+  "priority": "P2",
+  "parent": "RF-115",
+  "dependsOn": [],
+  "acceptance": [
+    "Reproduce C-22 on current main with a focused test before coding, using the archived audit reproduction as a reference.",
+    "A provider-confirmed SoundCloud end 3.5 seconds short of the stored duration advances the queue. A stop more than 4 seconds short, or an unverified early stop outside the generic tolerance, stays visible as a failure.",
+    "The generic endpoint tolerance and behavior of other providers are preserved. Use focused runtime coverage and record the remaining owner real SoundCloud playback check in the reviewed PR."
+  ],
+  "nextAction": "Independently verify and review PR #885. Owner browser exercise on the candidate build: Use an attached SoundCloud recording with a widget duration about 3.5 seconds shorter than the saved recording (C-22 example: 199.500 s versus 203.000 s). Put it first in a class with another playable track, select SoundCloud in Live, and let audible playback end naturally. Confirm Live reaches the saved boundary and starts the next track once, without a Playback stopped error. Repeat with a saved window more than 4 seconds past the real endpoint and confirm Live holds with the duration-mismatch recovery. Pause the widget about 3.5 seconds before the saved endpoint without a natural finish and confirm Live holds the teaching position without starting the next track.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "document",
+      "ref": "docs/audits/codex-code-audit-2026-10-27-4e0b150/lanes/provider-music.md",
+      "summary": "The provider-music audit records C-22, a mismatch between recording-match and runtime-end tolerances. Recheck against current main before treating the audit scenario as current.",
+      "checkedOn": null
+    },
+    {
+      "kind": "document",
+      "ref": "ritmofit_dev_plan/tasks/RF-115.json",
+      "summary": "Parent recording-attachment task. This child takes only its C-22 SoundCloud endpoint scope.",
+      "checkedOn": null
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/885",
+      "summary": "Draft claim #885 opened for RF-275 and confirmed as the open claim. The claim contains the authorized scope and acceptance checks.",
+      "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/lib/playback/runtime.test.ts",
+      "summary": "Adapted the archived C-22 reproduction. Fetched main d4be533bfac5722b58bda531a8dde9cf4448a9eb and claim head 39d73c43f6a8fa4c344f4f30d75dfd373d80aae3 had identical playback code. Before the fix, the 199.500 s endpoint for a 203.000 s saved recording produced error instead of buffering on track 2. After the fix, the 3.5 s and 4 s cases advanced; 4.001 s, unverified SoundCloud, and Apple Music shortfalls outside the generic tolerance failed without advancing. All 298 playback tests passed.",
+      "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/lib/playback/soundcloud-adapter.test.ts",
+      "summary": "Offline widget fixture confirmed that FINISH plus the widget duration supplies the endpoint after a playhead reset. A bare playhead reading does not supply confirmation, and PLAY clears the finish state.",
+      "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/src/lib/same-song.test.ts",
+      "summary": "All 252 matcher tests passed, including acceptance at the recording duration tolerance and rejection beyond it.",
+      "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/smoke.spec.ts",
+      "summary": "Web build and bundle budget passed. The signed-in core loop passed in local Chromium at 1440 and 390 using a fresh local D1 and an offline SoundCloud widget. This smoke covers waiting and recovery; the focused playback tests cover FINISH and queue advance. Audible provider playback remains an owner check.",
+      "checkedOn": "2026-12-08"
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}

@@ -1094,6 +1094,58 @@ describe('music-led runtime authority', () => {
     expect(run.positions).toEqual([]);
     expect(run.coordinator.getStatus().kind).toBe('buffering');
   });
+  it.each([3_500, 4_000])(
+    'advances after a confirmed SoundCloud end %i ms short (C-22)',
+    async (shortfall: number) => {
+      const run = musicRun([
+        makeEntry({ durationMs: 203_000, providers: ['spotify', 'soundcloud'] }),
+        makeEntry({ classTrackId: 'next', startOffsetMs: 203_000 }),
+      ]);
+      await run.coordinator.start();
+      expect(run.created[0]?.provider).toBe('soundcloud');
+      run.report({ positionMs: 203_000 - shortfall, state: 'ended', confirmedEnd: true });
+      run.created[0]!.events.onFinish?.();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(run.coordinator.getStatus()).toMatchObject({ kind: 'buffering', index: 1 });
+      expect(run.positions).toEqual([203_000]);
+      expect(run.created).toHaveLength(2);
+    },
+  );
+
+  it.each([
+    { provider: 'soundcloud', shortfall: 4_001, confirmedEnd: true },
+    { provider: 'soundcloud', shortfall: 3_500, confirmedEnd: undefined },
+    { provider: 'apple_music', shortfall: 3_500, confirmedEnd: true },
+  ] as const)(
+    'holds an early end outside the allowed tolerance (%j)',
+    async ({
+      provider,
+      shortfall,
+      confirmedEnd,
+    }: {
+      provider: Provider;
+      shortfall: number;
+      confirmedEnd?: true;
+    }) => {
+      const run = musicRun([
+        makeEntry({ durationMs: 203_000, providers: [provider] }),
+        makeEntry({ classTrackId: 'next', startOffsetMs: 203_000 }),
+      ]);
+      await run.coordinator.start();
+      run.report({ positionMs: 203_000 - shortfall, state: 'ended', confirmedEnd });
+      run.created[0]!.events.onFinish?.();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(run.coordinator.getStatus()).toMatchObject({
+        kind: 'error',
+        error: { message: expect.stringContaining('Music ended before the saved playback window') },
+      });
+      expect(run.positions).toEqual([]);
+      expect(run.created).toHaveLength(1);
+    },
+  );
+
   it('holds early finish as a duration mismatch instead of running in silence', async () => {
     const run = musicRun();
     await run.coordinator.start();

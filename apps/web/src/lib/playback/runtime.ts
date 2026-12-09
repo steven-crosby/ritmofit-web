@@ -99,10 +99,11 @@ const DEFAULT_LIVENESS_INTERVAL_MS = 2_500;
  * How far short of the saved window a finished stream may report its endpoint
  * and still count as reaching it. Strictly under one second: MusicKit reports
  * its duration in whole seconds (223 s for a 223,398 ms catalog track), so an
- * honest shortfall never reaches a full second. Anything at or beyond it is a
- * real duration mismatch and holds the teaching position.
+ * honest rounding shortfall never reaches a full second.
  */
 const ENDPOINT_TOLERANCE_MS = 1_000;
+// Match the same-song recording tolerance in apps/api/src/lib/same-song.ts (RF-275).
+const SOUNDCLOUD_RECORDING_TOLERANCE_MS = 4_000;
 
 /**
  * Upper bound on waiting for a retired adapter of the same provider to settle
@@ -652,15 +653,17 @@ export class RuntimePlaybackCoordinator {
       if (this.finishedJob === job && !finishedWhenReadBegan && reading.state !== 'ended') return;
       const window = playbackWindowFor(job.entry);
       const finished = this.finishedJob === job || reading.state === 'ended';
-      // Saved durations are millisecond-precise; a provider can report its own
-      // endpoint in whole seconds. Only a finished stream is reconciled.
-      const position =
-        finished &&
-        reading.positionMs != null &&
-        reading.positionMs < window.endMs &&
-        window.endMs - reading.positionMs < ENDPOINT_TOLERANCE_MS
-          ? window.endMs
-          : reading.positionMs;
+      let position = reading.positionMs;
+      if (finished && position != null && position < window.endMs) {
+        const shortfall = window.endMs - position;
+        const withinSoundCloudTolerance =
+          job.provider === 'soundcloud' &&
+          reading.state === 'ended' &&
+          reading.confirmedEnd &&
+          position > window.startMs &&
+          shortfall <= SOUNDCLOUD_RECORDING_TOLERANCE_MS;
+        if (shortfall < ENDPOINT_TOLERANCE_MS || withinSoundCloudTolerance) position = window.endMs;
+      }
       if (position == null || !Number.isFinite(position)) {
         this.setStatus({ kind: 'buffering', index: job.index, provider: job.provider });
       } else if (finished && position < window.endMs) {
