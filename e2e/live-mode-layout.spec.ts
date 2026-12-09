@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 
 const title = 'Live layout fixture with a title that wraps on a short phone';
@@ -53,7 +54,7 @@ async function checkLiveLayout(page: Page, testInfo: TestInfo, ignoreSafeCenter:
     .getByRole('button', { name: /^(Invited\? Create your account\.|Need an account\? Sign up)$/ })
     .click();
   await page.getByLabel('Name').fill('Live Layout Tester');
-  await page.getByLabel('Email').fill(`rf-276-${testInfo.project.name}-${Date.now()}@example.test`);
+  await page.getByLabel('Email').fill(`rf-276-${randomUUID()}@example.test`);
   await page.locator('#login-password').fill('e2e-pass-1234');
   await page.getByRole('button', { name: 'Create account' }).click();
   await page.getByRole('button', { name: 'Skip tutorial' }).click();
