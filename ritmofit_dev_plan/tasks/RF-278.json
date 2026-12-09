@@ -27,6 +27,12 @@
       "ref": "apps/web/src/components/TrackSearch.test.tsx",
       "summary": "Existing in-place reconnect coverage exercises expiry after a settled failure and retries the saved cursor. Preserve that control when adding the two held requests.",
       "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/887",
+      "summary": "Draft #887 is the confirmed open claim. Its body quotes the owner’s December 9 scoped implementation authorization and records the Cloud verification still due.",
+      "checkedOn": "2026-12-09"
     }
   ],
   "resolution": null,
