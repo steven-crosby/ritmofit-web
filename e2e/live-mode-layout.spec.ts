@@ -164,6 +164,9 @@ async function checkLiveLayout(page: Page, testInfo: TestInfo, ignoreSafeCenter:
   await page.keyboard.press('Enter');
   await page.keyboard.press('Tab');
   const link = recovery.getByRole('link', { name: /SoundCloud/ });
+  await expect(link).toHaveText('Open in SoundCloud');
+  await expect(link).toHaveAccessibleName('Open in SoundCloud — Instinct');
+  await expect(link).toHaveAttribute('href', 'https://soundcloud.com/x/instinct');
   await expect(link).toBeFocused();
   await expect(link).toBeInViewport({ ratio: 0.99 });
   if (shortViewport) {
@@ -204,5 +207,7 @@ async function checkLiveLayout(page: Page, testInfo: TestInfo, ignoreSafeCenter:
   }
   await page.keyboard.press('Enter');
   await expect(recovery).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+  const pause = page.getByRole('button', { name: 'Pause', exact: true });
+  await expect(pause).toBeVisible();
+  await expect(pause).toBeFocused();
 }

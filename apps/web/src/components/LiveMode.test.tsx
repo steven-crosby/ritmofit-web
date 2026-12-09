@@ -816,11 +816,17 @@ describe('LiveMode playback failure', () => {
     // Handoff links live ONLY here (recovery surface), and only trusted URIs:
     // the track's soundcloud ref is a javascript: URI and must not render.
     fireEvent.click(within(alert).getByText('Open in music app'));
-    const spotify = within(alert).getByRole('link', { name: 'Open Active Track in Spotify' });
-    expect(spotify.getAttribute('href')).toBe('spotify:track:4cOdK2wGLETKBW3PvgPWqT');
-    expect(
-      within(alert).getByRole('link', { name: 'Open Active Track in Apple Music' }),
-    ).toBeTruthy();
+    for (const [label, href] of [
+      ['Open in Spotify', 'spotify:track:4cOdK2wGLETKBW3PvgPWqT'],
+      ['Open in Apple Music', 'https://music.apple.com/us/song/active-track/123'],
+    ] as const) {
+      const visibleLink = within(alert).getByText(label, { selector: 'a', exact: true });
+      const accessibleLink = within(alert).getByRole('link', { name: `${label} — Active Track` });
+      expect(accessibleLink).toBe(visibleLink);
+      expect(accessibleLink.getAttribute('href')).toBe(href);
+      expect(accessibleLink.getAttribute('target')).toBe('_blank');
+      expect(accessibleLink.getAttribute('rel')).toBe('noreferrer');
+    }
     expect(within(alert).queryByRole('link', { name: /SoundCloud/ })).toBeNull();
 
     // Bailing out keeps the class running, prompter-only.

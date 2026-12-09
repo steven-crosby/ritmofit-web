@@ -225,24 +225,28 @@ function ProviderHandoffLinks({ entry }: { entry: RunPayloadTrackEntry }) {
     return href ? [{ provider, href }] : [];
   });
   if (refs.length === 0) return null;
+  const trackTitle = entry.track.title?.trim();
 
   return (
     <nav
       className="flex flex-wrap gap-2"
       aria-label={`Open ${entry.track.title} in a music provider`}
     >
-      {refs.map(({ provider, href }) => (
-        <a
-          key={provider}
-          href={href}
-          target="_blank"
-          rel="noreferrer"
-          aria-label={`Open ${entry.track.title} in ${providerLabel(provider)}`}
-          className="inline-flex min-h-11 items-center rounded-control sm:rounded-pill border border-interactive px-4 py-2 font-ui text-sm font-semibold text-interactive transition-colors hover:bg-interactive/10 rf-focus-ring"
-        >
-          Open in {providerLabel(provider)}
-        </a>
-      ))}
+      {refs.map(({ provider, href }) => {
+        const label = `Open in ${providerLabel(provider)}`;
+        return (
+          <a
+            key={provider}
+            href={href}
+            target="_blank"
+            rel="noreferrer"
+            aria-label={trackTitle ? `${label} — ${trackTitle}` : undefined}
+            className="inline-flex min-h-11 items-center rounded-control sm:rounded-pill border border-interactive px-4 py-2 font-ui text-sm font-semibold text-interactive transition-colors hover:bg-interactive/10 rf-focus-ring"
+          >
+            {label}
+          </a>
+        );
+      })}
     </nav>
   );
 }

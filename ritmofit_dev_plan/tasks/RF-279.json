@@ -3,7 +3,7 @@
   "id": "RF-279",
   "title": "Live recovery handoff links include their visible provider label",
   "kind": "task",
-  "status": "in_progress",
+  "status": "review",
   "priority": "P3",
   "parent": null,
   "dependsOn": [
@@ -14,7 +14,7 @@
     "The handoff still uses the original provider destination and link behavior. Preserve recovery actions, playback behavior and existing safe-center overflow handling.",
     "Using a local provider failure fixture, verify the expanded link name, same destination and keyboard reachability in Chromium at 390 × 480 and 1440 × 900 CSS px. Include a short-screen scroll or focus visibility check and capture both viewports; link focused LiveMode tests and independent exact-head Cloud verification."
   ],
-  "nextAction": "The qualified ritmofit-web Codex Cloud builder resumes fix/rf-279-live-recovery-link-name from this draft claim. Reproduce the visible-label mismatch in the expanded recovery fixture, then change only the handoff link name and its targeted tests. Use the Full List short-screen case and a desktop case without changing their original destinations.",
+  "nextAction": "The conductor sends the exact #888 candidate head for independent Cloud verification and product review, then routes that head for separate owner approval for the provider/playback gate.",
   "blocker": null,
   "evidence": [
     {
@@ -33,6 +33,18 @@
       "kind": "pr",
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/888",
       "summary": "Draft #888 is the confirmed open claim. Its body quotes the owner’s December 9 scoped implementation authorization and records the Cloud verification still due.",
+      "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/LiveMode.test.tsx",
+      "summary": "Builder Cloud run passed 182 LiveMode tests across two files. The recovery test checked matching visible and computed link names with track context, literal destinations and link attributes, and omission of an invalid SoundCloud URI.",
+      "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/live-mode-layout.spec.ts",
+      "summary": "Builder Cloud run passed all four local Chromium fixture cases and captured both viewports, 390 × 480 and 1440 × 900 CSS px. Both safe-center modes checked the visible label, computed name, original fixture URL, keyboard reachability and focus restoration. The short Full List case checked scroll-to-focus and heading visibility at scroll origin. Independent exact-head verification is due.",
       "checkedOn": "2026-12-09"
     }
   ],
