@@ -2177,7 +2177,11 @@ describe('TrackSearch playlist song picker', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('Connect Spotify to import this playlist.');
-    fireEvent.click(screen.getByRole('button', { name: 'Manage connections' }));
+    const recovery = within(alert).getByRole('button', {
+      name: 'Manage connections for playlist import',
+    });
+    expect(recovery.textContent).toBe('Manage connections');
+    fireEvent.click(recovery);
     expect(onOpenConnections).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('dialog', { name: 'Choose songs' })).toBeNull();
   });
@@ -2198,7 +2202,11 @@ describe('TrackSearch playlist song picker', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('Reconnect Spotify to import this playlist.');
     expect(alert.className).toContain('text-state-caution');
-    fireEvent.click(screen.getByRole('button', { name: 'Manage connections' }));
+    const recovery = within(alert).getByRole('button', {
+      name: 'Manage connections for playlist import',
+    });
+    expect(recovery.textContent).toBe('Manage connections');
+    fireEvent.click(recovery);
     expect(onOpenConnections).toHaveBeenCalledTimes(1);
   });
 
@@ -3135,14 +3143,16 @@ describe('TrackSearch RF-249 slice', () => {
       expect(onOpenConnections).toHaveBeenCalledTimes(1);
     });
 
-    it('adds no action when the shell provides none', async () => {
+    it('returns focus to My likes when Load more expires and the shell provides no action', async () => {
       await openLikes({ items: [liked('a', 'Kept')], nextCursor: 'cursor-2' });
       vi.mocked(api.listLikesPage).mockRejectedValueOnce(reauthError());
-      fireEvent.click(await screen.findByRole('button', { name: 'Load more songs' }));
+      await pressLoadMore();
 
       const alert = await screen.findByRole('alert');
       expect(alert.textContent).toMatch(/Session expired/);
       expect(screen.queryByRole('button', { name: /Manage connections/ })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Load more songs' })).toBeNull();
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'My likes' }));
     });
   });
 
@@ -3371,30 +3381,31 @@ describe('TrackSearch RF-249 races and focus (lines 37, 39, 40, 44)', () => {
     it('marks the results region busy while a search or a likes read is in flight, and not after', async () => {
       const slowSearch = deferred<TrackSearchResult[]>();
       vi.mocked(api.searchProvider).mockReturnValueOnce(slowSearch.promise);
-      const view = render(<TrackSearch classId="c1" onAdded={() => {}} />);
-      expect(busyRegions(view.container)).toBe(0);
+      render(<TrackSearch classId="c1" onAdded={() => {}} />);
+      const results = screen.getByRole('region', { name: 'Track results' });
+      expect(results.getAttribute('aria-busy')).toBe('false');
       fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'house' } });
       await waitFor(() => expect(api.searchProvider).toHaveBeenCalledTimes(1));
-      expect(busyRegions(view.container)).toBe(1);
+      expect(results.getAttribute('aria-busy')).toBe('true');
       await act(async () => {
         slowSearch.resolve([staleResult]);
         await slowSearch.promise;
       });
-      await screen.findByText('Stale Track');
-      expect(busyRegions(view.container)).toBe(0);
+      await within(results).findByText('Stale Track');
+      expect(results.getAttribute('aria-busy')).toBe('false');
 
       const slowLikes = deferred<api.LikesPage>();
       vi.mocked(api.listLikesPage).mockReturnValueOnce(slowLikes.promise);
       await screen.findByText('SoundCloud library is available.');
       fireEvent.click(screen.getByRole('button', { name: 'My likes' }));
       await waitFor(() => expect(api.listLikesPage).toHaveBeenCalledTimes(1));
-      expect(busyRegions(view.container)).toBe(1);
+      expect(results.getAttribute('aria-busy')).toBe('true');
       await act(async () => {
         slowLikes.resolve({ items: [liked('a', 'First')], nextCursor: null });
         await slowLikes.promise;
       });
-      await screen.findByRole('button', { name: 'Add First by Liked Artist' });
-      expect(busyRegions(view.container)).toBe(0);
+      await within(results).findByRole('button', { name: 'Add First by Liked Artist' });
+      expect(results.getAttribute('aria-busy')).toBe('false');
     });
 
     it('is never busy when the paste-a-link tab is requested', async () => {

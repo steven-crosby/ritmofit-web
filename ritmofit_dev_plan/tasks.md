@@ -12,7 +12,7 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-270 tasks. backlog: 53 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 200 · cancelled: 5.
+271 tasks. backlog: 53 · ready: 0 · in_progress: 0 · blocked: 2 · review: 10 · done: 201 · cancelled: 5.
 
 ## In progress
 
@@ -228,6 +228,7 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-271](tasks/RF-271.json) TrackSearch: distinct Manage connections names and quota-footer focus that does not wrap role=alert (RF-249 slice) | P3 / task | parent RF-249 | The Session expired footer and the provider-row Manage connections buttons now have distinct accessible names, and after a spent-quota Load more the focus moves to My likes instead of a footer that wraps the role=alert sentence. The other RF-249 lines stay on that record. | checked 2026-12-05 |
 | [RF-272](tasks/RF-272.json) Dashboard: a failed Start class shows inside the selection tray, and keeps a retry once the tray is gone (RF-249 slice) | P3 / task | parent RF-249 | A failed Start class now shows inside the sticky selection tray, next to Start class, the retry, so a long results list cannot push it off-screen. When a newer search has already cleared the results and the tray, the failure line carries a Start class again button that starts the class from the same selection. The other RF-249 lines stay on that record. | checked 2026-12-05 |
 | [RF-273](tasks/RF-273.json) Dashboard allows one Start class request at a time | P3 / task | parent RF-249 | Dashboard Music admits one Start class flow at a time. The Start class and Start class again buttons share a synchronous guard that releases after a failed start, preserving the selected tracks and existing error recovery. | recorded; checked 2026-12-08 |
+| [RF-274](tasks/RF-274.json) TrackSearch exposes loading state and returns focus after a session error | P3 / task | parent RF-249 | TrackSearch exposes its existing catalog busy state on a rendered results region and gives playlist import recovery a contextual Manage connections name. The existing My likes focus fallback is covered for session expiry without a connections callback. | recorded; checked 2026-12-08 |
 | [RF-1](tasks/RF-1.json) Desktop hold, BPM, and effort recorded on the QA cycle song | untriaged / task | — | Recorded complete on the imported board; product behavior was not re-tested during task migration. | recorded |
 | [RF-2](tasks/RF-2.json) Teaching-screen deploy record on main | untriaged / documentation | — | Recorded complete on the imported board; product behavior was not re-tested during task migration. | recorded; checked 2026-10-27 |
 | [RF-3](tasks/RF-3.json) Teaching screen live | untriaged / task | — | Recorded complete on the imported board; product behavior was not re-tested during task migration. | recorded; checked 2026-10-27 |
