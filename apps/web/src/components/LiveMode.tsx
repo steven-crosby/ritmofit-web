@@ -107,6 +107,10 @@ export interface FollowingTrackEvents {
 /** Stable empty reference so a track-less / pre-roll frame doesn't churn memos. */
 const NO_EVENTS: TimelineEvent[] = [];
 
+// In a flex column, auto margins share spare space and resolve to zero on
+// overflow, keeping the first child at the reachable start of the scrollport.
+const CENTER_WHEN_FITS = '[&>:first-child]:mt-auto [&>:last-child]:mb-auto';
+
 /**
  * A column this wide or narrower is the phone column the teaching layout rejects.
  * Side by side is two equal columns from 1024px up (Cue-by-Cue padding 32px, gap
@@ -1187,7 +1191,7 @@ export function LiveMode({
               Exit
             </button>
           </header>
-          <div className="flex-1">
+          <div className={`flex flex-1 flex-col ${CENTER_WHEN_FITS}`}>
             <LivePreflight
               preflight={preflight}
               connectionsError={connectionsError}
@@ -1330,7 +1334,7 @@ export function LiveMode({
             aria-label="Playback recovery"
             role={playbackFailure ? 'alert' : 'status'}
             data-quiet={recoveryQuiet || undefined}
-            className={`${recoveryQuiet ? 'invisible ' : ''}${view === 'list' ? 'sticky top-[var(--live-top-height,0px)] z-10 [@media(max-height:480px)]:max-h-[min(40dvh,calc(100dvh-var(--live-top-height,0px)-var(--live-bottom-height,0px)))] [@media(max-height:480px)]:overflow-y-auto ' : '[@media(max-height:480px)]:max-h-[calc(100dvh-var(--live-top-height,0px)-var(--live-bottom-height,0px))] [@media(max-height:480px)]:overflow-y-auto '}shrink-0 border-t border-state-caution/30 bg-bg-raised px-4 py-3 rf-focus-ring sm:px-6 [@media(max-height:480px)]:px-2 [@media(max-height:480px)]:py-2`}
+            className={`${recoveryQuiet ? 'invisible ' : ''}${view === 'list' ? 'sticky top-[var(--live-top-height,0px)] z-10 [@media(max-height:480px)]:max-h-[min(40dvh,calc(100dvh-var(--live-top-height,0px)-var(--live-bottom-height,0px)))] [@media(max-height:480px)]:overflow-y-auto ' : '[@media(max-height:480px)]:max-h-[calc(100dvh-var(--live-top-height,0px)-var(--live-bottom-height,0px))] [@media(max-height:480px)]:overflow-y-auto '}flex shrink-0 flex-col ${CENTER_WHEN_FITS} border-t border-state-caution/30 bg-bg-raised px-4 py-3 rf-focus-ring sm:px-6 [@media(max-height:480px)]:px-2 [@media(max-height:480px)]:py-2 [&>*]:shrink-0`}
           >
             <h2 className="font-ui text-sm font-semibold text-text-primary">
               {playbackFailure ? 'Playback stopped' : 'Waiting for music'}
@@ -1844,7 +1848,7 @@ function CueByCue({
         )}
         {/* The cue itself holds the center; the vitals footer pins to the bottom so
             the tempo numeral and the cue read as one state-object. */}
-        <div className="relative flex flex-1 flex-col justify-[safe_center]">
+        <div className={`relative flex flex-1 flex-col ${CENTER_WHEN_FITS}`}>
           <p className="rf-eyebrow text-text-tertiary [@media(max-height:480px)]:leading-none">
             {showReadyHero ? 'First action' : 'Current cue'}
           </p>
