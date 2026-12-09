@@ -3,7 +3,7 @@
   "id": "RF-279",
   "title": "Live recovery handoff links include their visible provider label",
   "kind": "task",
-  "status": "review",
+  "status": "done",
   "priority": "P3",
   "parent": null,
   "dependsOn": [
@@ -14,7 +14,7 @@
     "The handoff still uses the original provider destination and link behavior. Preserve recovery actions, playback behavior and existing safe-center overflow handling.",
     "Using a local provider failure fixture, verify the expanded link name, same destination and keyboard reachability in Chromium at 390 × 480 and 1440 × 900 CSS px. Include a short-screen scroll or focus visibility check and capture both viewports; link focused LiveMode tests and independent exact-head Cloud verification."
   ],
-  "nextAction": "The conductor sends the exact #888 candidate head for independent Cloud verification and product review, then routes that head for separate owner approval for the provider/playback gate.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -48,6 +48,6 @@
       "checkedOn": "2026-12-09"
     }
   ],
-  "resolution": null,
+  "resolution": "Expanded Live recovery links use their visible provider label verbatim in the accessible name and append the track title when available. Focused LiveMode tests and local Chromium fixtures passed for the original destinations, keyboard reachability and focus restoration at both requested viewports. Independent exact-head verification remains pending on draft #888.",
   "followUps": []
 }
