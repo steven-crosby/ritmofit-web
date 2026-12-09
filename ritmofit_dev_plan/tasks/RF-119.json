@@ -3,7 +3,7 @@
   "id": "RF-119",
   "title": "Track inspector re-seeds untouched clip start and downbeat when the stored value changes",
   "kind": "task",
-  "status": "done",
+  "status": "review",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -11,7 +11,7 @@
     "When the stored clipStartMs or beatAnchorMs of the selected track changes underneath the open track inspector (e.g. a clip-window or downbeat edit made outside the inspector), an untouched Clip start / Downbeat field shows the new value.",
     "A later unrelated inspector Save (e.g. notes) does not re-send the stale clipStartMs or beatAnchorMs, mirroring RF-90's startOffsetMs fix; a deliberately edited value is still sent."
   ],
-  "nextAction": null,
+  "nextAction": "Parked after the single authorized code recovery. Under a future owner-authorized scope, add a fail-first regression for a successful Clip end PATCH followed by a failed track-list reload. Keep the acknowledged Clip end in both the field and validation until a fresh row arrives, and preserve the proven successful-refresh behavior.",
   "blocker": null,
   "evidence": [
     {
@@ -73,8 +73,20 @@
       "ref": "apps/web/src/components/Dashboard.test.tsx",
       "summary": "The local Dashboard suites passed 313 tests on the recovery. The production SPA startup entry passed the unchanged 180.00 kB gzip cap at 173.53 kB. Draft #827 awaits independent verification and review.",
       "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/blob/ce96dddbbae33f86d9c240f6970ce1e5e43882e8/apps/web/src/components/Dashboard.tsx#L6626",
+      "summary": "Independent Cloud acceptance audit (GPT-6.2-Sol Medium) at ce96dddbbae33f86d9c240f6970ce1e5e43882e8 proved both canonical acceptance lines and successful refresh paths at 390 and 1440 CSS pixels with real local D1. At both widths, changing Clip end from 1:00 to 0:45 returned PATCH 200 and an independent GET confirmed 45000 ms persisted. Forcing the follow-up track-list GET to return 503 reverted the field to 1:00 and validation used the stale row. Dashboard.tsx lines 6626, 6742 and 6833 show the draft baseline is acknowledged before a fresh row and refreshedUntouchedEnd selects the stale Clip end. Source inspection on main showed its controlled field retains the locally saved text.",
+      "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/48407344728",
+      "summary": "Hosted CI passed at the exact audited product head ce96dddbbae33f86d9c240f6970ce1e5e43882e8. The independent failed-reload finding remains open.",
+      "checkedOn": "2026-12-09"
     }
   ],
-  "resolution": "The open inspector follows newly published same-track rows for untouched Clip start and Downbeat. A successful save settles its submitted edits by identity and preserves later input. Clip end display and validation share the same effective value.",
+  "resolution": null,
   "followUps": []
 }
