@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-277",
+  "title": "Verify audible SoundCloud playback and recovery from Live preflight",
+  "kind": "verification",
+  "status": "backlog",
+  "priority": "P3",
+  "parent": null,
+  "dependsOn": [
+    "RF-276"
+  ],
+  "acceptance": [
+    "In a signed-in real browser running a build containing #883, start an audible SoundCloud track from Live preflight. Verify cue progression and that pause and resume work.",
+    "Verify a recoverable playback interruption moves focus to recovery and holds the teaching position. Check that Retry and Continue without music are available and that the selected action works.",
+    "Record the candidate revision or deployed Worker version, the device and browser, the observed interruption, and the result of each check."
+  ],
+  "nextAction": "The owner runs the signed-in browser exercise on a build containing #883. If testing in production, confirm the release containing #883 is live first.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/883#issuecomment-7537481635",
+      "summary": "Final-head browser coverage verified layout with local fixtures. The PR names the separate owner exercise with an audible SoundCloud track.",
+      "checkedOn": "2026-12-08"
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}
