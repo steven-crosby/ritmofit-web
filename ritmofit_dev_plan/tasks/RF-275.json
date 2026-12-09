@@ -3,7 +3,7 @@
   "id": "RF-275",
   "title": "Live advances after a confirmed SoundCloud end within the recording tolerance",
   "kind": "task",
-  "status": "review",
+  "status": "blocked",
   "priority": "P2",
   "parent": "RF-115",
   "dependsOn": [],
@@ -12,8 +12,8 @@
     "A provider-confirmed SoundCloud end 3.5 seconds short of the stored duration advances the queue. A stop more than 4 seconds short, or an unverified early stop outside the generic tolerance, stays visible as a failure.",
     "The generic endpoint tolerance and behavior of other providers are preserved. Use focused runtime coverage and record the remaining owner real SoundCloud playback check in the reviewed PR."
   ],
-  "nextAction": "Independently verify and review PR #885. Owner browser exercise on the candidate build: Use an attached SoundCloud recording with a widget duration about 3.5 seconds shorter than the saved recording (C-22 example: 199.500 s versus 203.000 s). Put it first in a class with another playable track, select SoundCloud in Live, and let audible playback end naturally. Confirm Live reaches the saved boundary and starts the next track once, without a Playback stopped error. Repeat with a saved window more than 4 seconds past the real endpoint and confirm Live holds with the duration-mismatch recovery. Pause the widget about 3.5 seconds before the saved endpoint without a natural finish and confirm Live holds the teaching position without starting the next track.",
-  "blocker": null,
+  "nextAction": "In a signed-in browser running a build that includes #885, exercise real SoundCloud playback. Use an attached SoundCloud recording with a widget duration about 3.5 seconds shorter than the saved recording (C-22 example: 199.500 s versus 203.000 s). Put it first in a class with another playable track, select SoundCloud in Live, and let audible playback end naturally. Confirm Live reaches the saved boundary and starts the next track once, without a Playback stopped error. Repeat with a saved window more than 4 seconds past the real endpoint and confirm Live holds with the duration-mismatch recovery. Pause the widget about 3.5 seconds before the saved endpoint without a natural finish and confirm Live holds the teaching position without starting the next track.",
+  "blocker": "The owner still needs to verify audible playback in a signed-in browser running a build that includes #885, with a real SoundCloud widget and a playable two-track class.",
   "evidence": [
     {
       "kind": "document",
@@ -55,6 +55,12 @@
       "kind": "test",
       "ref": "e2e/smoke.spec.ts",
       "summary": "Web build and bundle budget passed. The signed-in core loop passed in local Chromium at 1440 and 390 using a fresh local D1 and an offline SoundCloud widget. This smoke covers waiting and recovery; the focused playback tests cover FINISH and queue advance. Audible provider playback remains an owner check.",
+      "checkedOn": "2026-12-08"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/885#issuecomment-7536834252",
+      "summary": "Independent review of final PR head 90edbeca1ec2e0dbca678d1c98d88ad3b8420b3e found no issues. All 298 playback tests, web typecheck, task-board validation, and diff checks passed in that review. Required CI passed on the same head. The squash commit is ac3ed0f5ec29690cedaf19ef5bbbe44ebd9a79ff. Audible widget playback remains pending.",
       "checkedOn": "2026-12-08"
     }
   ],
