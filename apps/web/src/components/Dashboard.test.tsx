@@ -880,6 +880,10 @@ describe('Dashboard class library states', () => {
   });
 
   it('starts one class from Music after two same-turn clicks and imports in instructor order (RF-273)', async () => {
+    // afterEach only clears calls, so a once-queued value an earlier test left behind would
+    // reach this test's first start (RF-249 line 51).
+    vi.mocked(api.createClass).mockReset();
+    vi.mocked(api.searchProvider).mockReset();
     const results = [
       {
         provider: 'soundcloud' as const,

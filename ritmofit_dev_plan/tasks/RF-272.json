@@ -36,7 +36,7 @@
     {
       "kind": "test",
       "ref": "apps/web/src/components/SourceList.test.tsx",
-      "summary": "New test: the tray error renders as an alert inside the 'Music selection' region beside Start class, and no alert renders for a null error. Fails on main (it is the R1 and R5 failure above).",
+      "summary": "New test: the tray error renders as an alert inside the 'Music selection' region, above Start class, and no alert renders for a null error. Fails on main (it is the R1 and R5 failure above).",
       "checkedOn": "2026-12-05"
     },
     {
@@ -64,6 +64,6 @@
       "checkedOn": "2026-12-05"
     }
   ],
-  "resolution": "A failed Start class now shows inside the sticky selection tray, next to Start class, the retry, so a long results list cannot push it off-screen. When a newer search has already cleared the results and the tray, the failure line carries a Start class again button that starts the class from the same selection. The other RF-249 lines stay on that record.",
+  "resolution": "A failed Start class now shows inside the sticky selection tray, on its own row above the count and Start class, the retry, so a long results list cannot push it off-screen. When a newer search has already cleared the results and the tray, the failure line carries a Start class again button that starts the class from the same selection. The other RF-249 lines stay on that record.",
   "followUps": []
 }

@@ -103,7 +103,7 @@ describe('SourceList shared consumer grammar', () => {
     expect(screen.getByRole('status').textContent).toContain('4:03 total');
   });
 
-  it('shows the tray error as an alert inside the tray, and nothing without one (RF-249 line 34)', () => {
+  it('shows the tray error as an alert row above Start class, and wraps only then (RF-249 lines 34, 53)', () => {
     const action = (error?: string | null) =>
       ({
         kind: 'selection',
@@ -123,10 +123,30 @@ describe('SourceList shared consumer grammar', () => {
       }) as const;
     const { rerender } = render(<SourceList tracks={[track]} action={action(null)} />);
     expect(screen.queryByRole('alert')).toBeNull();
+    // Without an error the tray keeps its two rows (count, then template and Start class) and
+    // never wraps them from the sm breakpoint up (RF-249 line 53).
+    let tray = screen.getByRole('complementary', { name: 'Music selection' });
+    expect(tray.children).toHaveLength(2);
+    expect(tray.className.split(/\s+/)).toContain('sm:flex-row');
+    expect(tray.className.split(/\s+/)).not.toContain('sm:flex-wrap');
+    const [countRow, actionRow] = Array.from(tray.children);
+    expect(within(countRow as HTMLElement).getByRole('status').textContent).toContain('1 selected');
+    expect(
+      within(actionRow as HTMLElement).getByRole('button', { name: 'Start class' }),
+    ).toBeTruthy();
 
     rerender(<SourceList tracks={[track]} action={action('Could not create the class.')} />);
-    const tray = screen.getByRole('complementary', { name: 'Music selection' });
-    expect(within(tray).getByRole('alert').textContent).toBe('Could not create the class.');
+    tray = screen.getByRole('complementary', { name: 'Music selection' });
+    const alert = within(tray).getByRole('alert');
+    expect(alert.textContent).toBe('Could not create the class.');
+    // The error takes a full-width first row above the count and Start class, and the
+    // tray's other two rows are the same elements as before (RF-249 lines 53 and 55).
+    expect(tray.children).toHaveLength(3);
+    expect(tray.firstElementChild).toBe(alert);
+    expect(alert.className.split(/\s+/)).toContain('sm:basis-full');
+    expect(tray.className.split(/\s+/)).toContain('sm:flex-wrap');
+    expect(tray.children[1]).toBe(countRow);
+    expect(tray.children[2]).toBe(actionRow);
     expect(within(tray).getByRole('button', { name: 'Start class' })).toBeTruthy();
   });
 

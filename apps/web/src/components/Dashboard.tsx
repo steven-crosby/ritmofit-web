@@ -3017,8 +3017,9 @@ function MusicWorkspace({
       !shouldAutoLoadForSearch({
         query: libraryQueryTrimmed,
         hasMore: Boolean(likesNext[selectedProvider]),
-        loading:
-          Boolean(likesLoadingMore[selectedProvider]) || Boolean(likesLoading[selectedProvider]),
+        // A first page never has a cursor yet, so only Load more can be in flight here
+        // (RF-249 line 48).
+        loading: Boolean(likesLoadingMore[selectedProvider]),
         failed: Boolean(likesMoreError[selectedProvider]),
         loadedCount: autoLoadLikedTracks?.length ?? 0,
         bound: budget.bound,
@@ -3055,7 +3056,6 @@ function MusicWorkspace({
     libraryQueryTrimmed,
     likesNext,
     likesLoadingMore,
-    likesLoading,
     likesMoreError,
     autoLoadLikedTracks,
     songAutoLoadKey,
@@ -3254,7 +3254,7 @@ function MusicWorkspace({
           ...songAutoLoadBudget,
           query: songQuery,
           hasMore: likesHasMore,
-          loading: loadingMoreLikes || Boolean(likesLoading[selectedProvider]),
+          loading: loadingMoreLikes,
           failed: Boolean(loadMoreLikesError),
           paced: songAutoLoadPaced,
         });
@@ -3639,8 +3639,7 @@ function MusicWorkspace({
                 <button
                   type="button"
                   onClick={() => void startClass()}
-                  disabled={creating}
-                  className="min-h-11 rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring disabled:opacity-50"
+                  className="min-h-11 rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
                 >
                   Start class again
                 </button>

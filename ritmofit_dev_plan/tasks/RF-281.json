@@ -3,7 +3,7 @@
   "id": "RF-281",
   "title": "Music polish: dead likesLoading and Start class again code, TrackSearch test structure, Dashboard mock hygiene and the SourceList tray wrap (RF-249 slice)",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P3",
   "parent": "RF-249",
   "dependsOn": [],
@@ -15,7 +15,7 @@
     "SourceList (RF-249 line 53): the selection tray wraps at sm only when it shows an error, so the title, template and Start class keep one row without one; a test locks both.",
     "SourceList / RF-272 wording (RF-249 line 55): the tray error JSDoc and test titles say the error sits above the button, and the SourceList test locks that the tray's other rows keep their layout."
   ],
-  "nextAction": "Ritmo box builder on branch fix/rf-281-music-polish: implement RF-249 lines 48, 49, 51, 52, 53 and 55, run the CI-equivalent gate, set the final state and hand the head to the verifier and reviewers. Steven chose this batch (non-gated RF-249 product and test lines) on 2026-12-09.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -23,8 +23,44 @@
       "ref": "ritmofit_dev_plan/tasks/RF-249.json",
       "summary": "Parent rolling polish record. This slice covers acceptance lines 48, 49, 51, 52, 53 and 55 only; the other lines stay there.",
       "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/Dashboard.tsx",
+      "summary": "Line 48: likesLoading[selectedProvider] is dropped from the autoload check and the Songs note loading flag (and from the effect's dependencies). The first-page loader sets likesNext to null in the same update that sets likesLoading true, and both readers return early when hasMore is false, so the clause could not change either result (the RF-270 probe recorded 0 hits). likesLoading still drives the Songs shelf's own loading prop. Line 52: Start class again rendered only while startError is set, and startClass clears startError in the same update that sets creating, so disabled={creating} was never true while the button existed; it and disabled:opacity-50 are removed rather than given a test that cannot reach them. RF-273's startInFlight guard still makes a second activation a no-op.",
+      "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/SourceList.tsx",
+      "summary": "Line 53: the selection tray adds sm:flex-wrap only when tray.error is set, so without an error the count row and the template and Start class row stay on one line from the sm breakpoint up, as before RF-272. Line 55: the error JSDoc says the error sits on its own row above the count and Start class.",
+      "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/SourceList.test.tsx",
+      "summary": "Lines 53 and 55: the tray test (retitled; no longer says \"beside\") checks that without an error the tray has two rows and no sm:flex-wrap, and that with one the alert is the first, sm:basis-full row, the tray wraps, and the count and Start class rows are the same elements as before. With main's SourceList.tsx restored, this test fails on the sm:flex-wrap check; it passes with the fix.",
+      "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/TrackSearch.test.tsx",
+      "summary": "Line 49: the line 33 test asserts both Manage connections buttons still show \"Manage connections\" and runs labelInNameReport on each (compared > 0, no mismatches); the quota-footer focus proof moves out of the line 19 block into its own line 35 block, unchanged.",
+      "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "Line 51: the RF-273 Music start-class test (the one the #871 review named, since renamed) calls mockReset on api.createClass and api.searchProvider before stubbing them, so a once-queued value an earlier test leaves cannot reach it. Dashboard, SourceList and TrackSearch unit files pass (486 tests).",
+      "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "document",
+      "ref": "ritmofit_dev_plan/tasks/RF-272.json",
+      "summary": "Line 55: the RF-272 resolution and SourceList test evidence now say the tray error sits above Start class, not beside it.",
+      "checkedOn": "2026-12-09"
     }
   ],
-  "resolution": null,
+  "resolution": "The unreachable likesLoading clauses in the Songs autoload and note loading flags are gone, and Start class again drops its dead disabled={creating} (the line it sits on unmounts as soon as a start begins; RF-273's synchronous guard is what stops a second start). The TrackSearch line 33 test also checks both buttons still read \"Manage connections\" and runs labelInNameReport, the line 35 test has its own block, the Music start-class test resets createClass and searchProvider, and the SourceList tray wraps from sm up only while it shows an error, with comments, test titles and the RF-272 record saying the error sits above Start class. The other RF-249 lines stay on that record.",
   "followUps": []
 }
