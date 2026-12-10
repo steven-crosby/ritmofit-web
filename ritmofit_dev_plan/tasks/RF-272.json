@@ -19,7 +19,7 @@
       "kind": "source",
       "ref": "apps/web/src/components/Dashboard.tsx",
       "summary": "Step 0 audit on main f1430e7f (RF-249 line 34, which cites Dashboard.tsx:3605-3608). startError was an alert line between the search error and the results list. With results listed, the Start class tray is sticky at the bottom, so a long list left the failure off-screen above it. startError clears only on a new search or a new start, and a start that fails after a newer search emptied the results (the RF-219 quota test shows this order) left the failure with no tray and no retry. Now the tray receives `error: startError` and shows it itself; the standalone line renders only when no results are listed, and carries a `Start class again` button (min-h-11) that calls startClass() on the selection, which the search keeps. startClass, setStartError and the clear-on-search effect are unchanged, and the button is not offered with an empty selection.",
-      "checkedOn": "2026-12-05"
+      "checkedOn": "2026-12-10"
     },
     {
       "kind": "source",

@@ -166,7 +166,7 @@
     },
     {
       "kind": "observation",
-      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/892",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/894",
       "summary": "Dec 10 records catch-up: the RF-249 Dec 9 batch close-out (#892) did not copy the batch's P3 review notes into this record. This records-only PR copies the P3 notes from the verifier, reviewer A and reviewer B on #890 (RF-280) and #891 (RF-281) into acceptance lines 56-72. #892 itself had no review findings. Overlapping notes are merged: the verifier's P3-3 and reviewer A's P3-5 on #890 (the line 43 wording lock) are line 58, and the process notes from the verifier and reviewer B appear once as line 66. Line 70 (RF-272.json:21, \"disabled while a start runs\") is fixed in this PR: the phrase is removed from RF-272's Step 0 audit evidence. Code-comment fixes (Dashboard.tsx:2828 and :3630, line 71) are out of scope for this records-only PR and stay open here. Lines still open here: 2-13 (owner-gated paths or rules wording), 16 and 23 (wording on other records), 24-25 (archived RF-106 material, read only) and 56-72, except line 70. Line 1 stays open until those are fixed or dropped.",
       "checkedOn": "2026-12-10"
     },
