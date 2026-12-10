@@ -605,6 +605,21 @@ describe('CuesSection — untouched anchors survive an edit', () => {
     expect(body.anchorMs ?? 10313).toBe(10313);
   });
 
+  it('saves an untouched near-end cue after enabling snap', async () => {
+    vi.mocked(api.listCues).mockResolvedValue([cue('cue-1', 'Climb', { anchorMs: 239600 })]);
+    vi.mocked(api.updateCue).mockResolvedValue({} as never);
+    render(<CuesSection classTrackId="ct-1" durationMs={239800} bpm={128} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit cue Climb' }));
+    const snap = screen.getByRole('checkbox', { name: 'Snap to beat' });
+    fireEvent.click(snap);
+    fireEvent.click(snap);
+    const row = editRow();
+    fireEvent.change(row.getByLabelText('Move name'), { target: { value: 'Finish' } });
+    fireEvent.click(row.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.updateCue).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(api.updateCue).mock.calls[0]![1].anchorMs).toBeUndefined();
+  });
+
   it('still snaps a deliberately edited cue time (128 BPM, snap on)', async () => {
     vi.mocked(api.listCues).mockResolvedValue([cue('cue-1', 'Climb', { anchorMs: 10313 })]);
     vi.mocked(api.updateCue).mockResolvedValue({} as never);
@@ -629,20 +644,76 @@ describe('CuesSection — reload when the run payload changes (RF-90, B-2)', () 
     await screen.findByRole('button', { name: 'Edit cue Climb' });
     expect(api.listCues).toHaveBeenCalledTimes(1);
 
+    fireEvent.click(screen.getByRole('button', { name: 'Edit cue Climb' }));
+    const clock = screen.getAllByLabelText('Cue time (m:ss)')[0] as HTMLInputElement;
     // The run payload arriving after mount (undefined → defined) is a change too.
     vi.mocked(api.listCues).mockResolvedValue([cue('cue-1', 'Climb', { anchorMs: 11000 })]);
     rerender(<CuesSection classTrackId="ct-1" durationMs={240000} syncKey="a" />);
     await waitFor(() => expect(api.listCues).toHaveBeenCalledTimes(2));
-    expect(await screen.findByText('0:11')).toBeTruthy();
+    await waitFor(() => expect(clock.value).toBe('0:11'));
+    fireEvent.change(clock, { target: { value: '0:18' } });
 
     vi.mocked(api.listCues).mockResolvedValue([cue('cue-1', 'Climb', { anchorMs: 12000 })]);
     rerender(<CuesSection classTrackId="ct-1" durationMs={240000} syncKey="b" />);
     await waitFor(() => expect(api.listCues).toHaveBeenCalledTimes(3));
-    expect(await screen.findByText('0:12')).toBeTruthy();
+    expect(clock.value).toBe('0:18');
   });
 });
 
+describe('CuesSection — list refresh after a write', () => {
+  it.each(['before', 'after'])(
+    'reads once when the parent renders %s the refresh promise settles',
+    async (timing: string) => {
+      const original = cue('cue-1', 'Climb');
+      const revised = cue('cue-1', 'Finish');
+      vi.mocked(api.listCues).mockResolvedValueOnce([original]).mockResolvedValue([revised]);
+      vi.mocked(api.updateCue).mockResolvedValue(revised);
+      const refreshed = [revised];
+      const payload = { tracks: [{ classTrackId: 'ct-1', cues: refreshed, moves: [] }] };
+      const refresh = deferred<typeof payload>();
+      const onChanged = vi.fn(() => refresh.promise);
+      const props = { classTrackId: 'ct-1', durationMs: 240000, onChanged };
+      const { rerender } = render(<CuesSection {...props} syncKey={[original]} />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Edit cue Climb' }));
+      fireEvent.change(screen.getAllByLabelText('Move name')[0]!, { target: { value: 'Finish' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
+      const publish = () => rerender(<CuesSection {...props} syncKey={refreshed} />);
+      if (timing === 'before') publish();
+      await act(async () => refresh.resolve(payload));
+      if (timing === 'after') publish();
+      await screen.findByRole('button', { name: 'Edit cue Finish' });
+      expect(api.listCues).toHaveBeenCalledTimes(2);
+      // An unrelated external change after the echo must still be read.
+      rerender(<CuesSection {...props} syncKey={[cue('cue-1', 'External')]} />);
+      await waitFor(() => expect(api.listCues).toHaveBeenCalledTimes(3));
+    },
+  );
+});
+
 describe('CuesSection — the seed follows a save that keeps the row open (RF-90)', () => {
+  it('preserves a clock typed back while saving when the post-write list read fails', async () => {
+    const saved = (anchorMs: number) => cue('cue-1', 'Climb', { anchorMs });
+    vi.mocked(api.listCues)
+      .mockResolvedValueOnce([saved(10000)])
+      .mockRejectedValue(new Error('Refresh unavailable'));
+    const request = deferred<Awaited<ReturnType<typeof api.updateCue>>>();
+    vi.mocked(api.updateCue).mockReturnValueOnce(request.promise).mockResolvedValue(saved(10000));
+    render(<CuesSection classTrackId="ct-1" durationMs={240000} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit cue Climb' }));
+    const time = screen.getAllByLabelText('Cue time (m:ss)')[0] as HTMLInputElement;
+    const save = screen.getByRole('button', { name: 'Save' });
+    fireEvent.change(time, { target: { value: '0:20' } });
+    fireEvent.click(save);
+    fireEvent.change(time, { target: { value: '0:10' } });
+    await act(async () => request.resolve(saved(20000)));
+    expect((await screen.findByRole('alert')).textContent).toBe('Refresh unavailable');
+    expect(time.value).toBe('0:10');
+    fireEvent.click(save);
+    await waitFor(() => expect(api.updateCue).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.updateCue).mock.calls[1]![1].anchorMs).toBe(10000);
+  });
+
   it('sends a clock typed back to its pre-save value', async () => {
     vi.mocked(api.listCues).mockResolvedValue([cue('cue-1', 'Climb', { anchorMs: 10000 })]);
     let resolveFirst!: (value: never) => void;

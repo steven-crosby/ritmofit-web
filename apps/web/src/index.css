@@ -67,6 +67,15 @@
     transform: translateY(1px);
   }
 
+  /* Apple sign-in button (Login): `safe center` keeps the logo in view if the
+     title overflows, with `center` as a fallback for engines that don't
+     implement `safe` (RF-249, from #807). One class holds both declarations so
+     Tailwind source order cannot drop the fallback or override `safe`. */
+  .justify-safe-center {
+    justify-content: center;
+    justify-content: safe center;
+  }
+
   /* ── Live-scoped AAA role re-maps ──────────────────────────────────────
      Design system 07 targets AAA on Live: text ≥ 7:1, large display ≥ 4.5:1.
      On bg/live (ink-950) two standard roles miss it — text/tertiary at 6.79:1
@@ -159,6 +168,93 @@
     font-size: 16px;
     line-height: 1;
     box-shadow: 0 2px 8px color-mix(in srgb, var(--rf-color-primitive-copper-500) 40%, transparent);
+  }
+
+  main:has([data-builder-entry]:focus-visible) > .rf-topbar {
+    position: static;
+  }
+
+  .rf-destination-nav {
+    @apply flex w-full items-center gap-2 overflow-x-auto pb-1 sm:w-auto sm:flex-1 sm:flex-wrap sm:justify-end sm:overflow-visible sm:pb-0;
+  }
+
+  [data-music-layout] {
+    @apply w-full min-w-0 gap-4 lg:gap-5;
+  }
+
+  [data-music-layout] > header {
+    @apply flex min-w-0 items-end justify-between gap-3;
+  }
+
+  [data-music-layout] > header h2 {
+    @apply mt-2 font-display text-3xl font-bold tracking-[-0.03em] text-text-primary sm:text-4xl;
+  }
+
+  [data-music-layout] > header > button {
+    @apply min-h-11 shrink-0 rounded-control px-2 font-ui text-sm font-semibold text-interactive hover:bg-interactive/10 disabled:opacity-50;
+  }
+
+  [data-library-shell] {
+    @apply flex gap-8 lg:grid-cols-[minmax(17.5rem,22rem)_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-y-6;
+  }
+
+  [data-library-shell] > header {
+    @apply top-[var(--classes-app-toolbar-height,0px)] z-20 flex items-center justify-between gap-3 bg-bg-base py-2 lg:col-start-1 lg:row-start-1;
+  }
+
+  /* The Classes popups share a surface; Create also scrolls within the space
+     beneath the measured toolbars when the user zooms. */
+  .rf-classes-create-menu,
+  .rf-classes-row-menu {
+    @apply absolute right-0 border border-border-subtle bg-bg-raised p-1 shadow-lifted;
+  }
+
+  .rf-classes-create-menu {
+    @apply z-30 mt-2 flex w-56 flex-col overflow-y-auto rounded-card;
+    max-height: calc(
+      100dvh - var(--classes-app-toolbar-height, 0px) - var(--classes-toolbar-height, 0px)
+    );
+  }
+
+  .rf-classes-row-menu {
+    @apply z-10 mt-1 min-w-44 rounded-control;
+  }
+
+  .rf-classes-create-menu > button,
+  .rf-classes-row-menu > button {
+    @apply min-h-11 rounded-control px-3 text-left font-ui text-sm;
+  }
+
+  .rf-classes-create-menu > button {
+    @apply text-text-primary hover:bg-bg-sunken;
+  }
+
+  .rf-classes-row-menu > button {
+    @apply flex w-full items-center text-text-secondary hover:bg-bg-sunken hover:text-text-primary;
+  }
+
+  .rf-classes-reset-filter {
+    @apply mt-3 min-h-11 rounded-control sm:rounded-pill border border-interactive px-3 font-ui text-sm font-semibold text-interactive;
+  }
+
+  .rf-classes-confirm-delete {
+    @apply inline-flex min-h-11 items-center justify-center gap-1.5 rounded-control sm:rounded-pill bg-transparent px-3 font-ui text-sm text-state-danger hover:bg-state-danger/10 disabled:pointer-events-none disabled:opacity-40;
+  }
+
+  .rf-classes-cancel-delete {
+    @apply min-h-11 rounded-control sm:rounded-pill border border-border-subtle px-3 font-ui text-sm text-text-secondary disabled:opacity-40;
+  }
+
+  .rf-classes-row-trigger {
+    @apply flex min-h-11 min-w-11 items-center justify-center rounded-control font-ui text-lg text-text-tertiary hover:text-text-primary;
+  }
+
+  .rf-classes-row-menu > button[aria-disabled='true'] {
+    @apply opacity-40;
+  }
+
+  .rf-classes-row-menu > .rf-classes-danger {
+    @apply gap-1.5 text-state-danger hover:bg-state-danger/10 hover:text-state-danger;
   }
 
   /* Glass top bar — navigation is a glass surface (design system 04/05;
@@ -365,11 +461,10 @@
    page stays zoomed. On phones every text-entry field is 16px, whatever size utility it
    carries: below Tailwind's sm (640px) wide, and (RF-196) a phone turned sideways, which
    is wider than sm: a touch screen under 640px tall and under 960px wide (the widest
-   landscape iPhone is 956px). The width cap keeps tablets out even when a keyboard shrinks
-   their viewport. Tablets and desktops keep their own size. `!important` because a
-   field's own `text-sm`/`text-xs` utility would otherwise win. The viewport meta keeps
-   user zoom on, so this is the only fix. The e2e smoke checks it at 390x844 and 844x390;
-   keep its query in step. */
+   landscape iPhone is 956px). A compact tablet window can match these dimensions too. An on-screen
+   keyboard affects this query only on browsers that resize the layout viewport. The
+   important rule wins over smaller field utilities without disabling user zoom. The
+   smoke reads this media condition for its portrait and landscape field checks. */
 @media (max-width: 639.98px),
   (pointer: coarse) and (max-height: 639.98px) and (max-width: 959.98px) {
   input:not(

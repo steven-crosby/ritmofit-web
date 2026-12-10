@@ -3,7 +3,7 @@
   "id": "RF-110",
   "title": "deploy.sh --self-check fails when its git-guard or worktree assertions break",
   "kind": "task",
-  "status": "backlog",
+  "status": "done",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -13,7 +13,7 @@
     "The sha~1 mutant is a permanent negative test in deploy-script.test.ts.",
     "deployment-runbook.md no longer says run_gates runs the same list as CI (AUD-020); it names what the deploy gate skips."
   ],
-  "nextAction": "Await owner Ready. Files: scripts/deploy.sh, apps/api/src/lib/deploy-script.test.ts, ritmofit_dev_plan/deployment-runbook.md. Owner-gated paths: the PR needs owner-approved.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -27,8 +27,20 @@
       "ref": "docs/audits/claude-code-audit-2026-10-28-4c344e2/findings.md",
       "summary": "AUD-004 (P3, confirmed by mutation): one self-check block cannot fail, so the RF-88 resolution that the assertions are meaningful is wrong for that block. AUD-020 rides along. Repro and evidence files are listed in the audit package.",
       "checkedOn": null
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/834",
+      "summary": "Deploy self-check assertion fixes, mutation regression and runbook correction.",
+      "checkedOn": "2026-12-01"
+    },
+    {
+      "kind": "observation",
+      "ref": "apps/api/src/lib/deploy-script.test.ts",
+      "summary": "Builder confirmed the wrong-parent test failed before the fix. The unchanged script now passes and all three original audit mutants fail the git guard self-check and the positive Vitest wrapper. Both tests on the unmutated source pass.",
+      "checkedOn": "2026-12-01"
     }
   ],
-  "resolution": null,
+  "resolution": "The git fixture checks setup, refusal messages, selected worktree commit, clean state and removal explicitly. The API unit suite permanently exercises the wrong-parent mutation. The deployment runbook names checks that run only in CI.",
   "followUps": []
 }

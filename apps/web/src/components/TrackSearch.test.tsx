@@ -4,17 +4,28 @@ import { render, screen, fireEvent, waitFor, cleanup, act, within } from '@testi
 import {
   providerCapabilities,
   providerValues,
+  type GuardedImportClassTracks,
+  type ImportClassTracks,
   type MusicConnectionView,
   type Provider,
   type TrackSearchResult,
 } from '@ritmofit/shared';
 import {
-  TrackSearch,
+  TrackSearch as AccountTrackSearch,
   browseAnnouncement,
   classifyLoadMoreFailure,
-  providerTrackKeysFromRun,
+  startsCatalogRead,
 } from './TrackSearch.js';
 import * as api from '../lib/api.js';
+import { providerTrackKeysFromRun } from '../lib/ordered-import.js';
+import { labelInNameReport } from '../lib/label-in-name.js';
+
+function TrackSearch({
+  userId = 'user-a',
+  ...props
+}: Omit<Parameters<typeof AccountTrackSearch>[0], 'userId'> & { userId?: string }) {
+  return <AccountTrackSearch userId={userId} {...props} />;
+}
 
 vi.mock('../lib/api.js', async (original) => {
   const actual = await original<typeof import('../lib/api.js')>();
@@ -22,6 +33,7 @@ vi.mock('../lib/api.js', async (original) => {
   return {
     ...actual,
     addTrack: vi.fn(),
+    getRunPayload: vi.fn(async () => urlMembership()),
     importClassTracks: vi.fn(),
     importPlaylist: vi.fn(),
     importTrack: vi.fn(),
@@ -328,7 +340,8 @@ describe('classifyLoadMoreFailure (RF-242)', () => {
     [new Error('Reconnect your SoundCloud account.'), 'reauth'],
     [new api.ApiError('Invalid likes cursor.', 'VALIDATION_ERROR', 422), 'cursor'],
     [new api.ApiError('SoundCloud is unavailable.', 'PROVIDER_ERROR', 502), 'generic'],
-    [new api.ApiError(QUOTA_MESSAGE, 'PROVIDER_QUOTA_EXCEEDED', 429), 'generic'],
+    [new api.ApiError(QUOTA_MESSAGE, 'PROVIDER_QUOTA_EXCEEDED', 429), 'quota'],
+    [new api.ApiError(QUOTA_MESSAGE, undefined, 429), 'generic'],
     [new Error('Network down'), 'generic'],
     ['not an error', 'generic'],
   ] as const)('classifies %s as %s', (error: unknown, kind: string) => {
@@ -999,7 +1012,7 @@ describe('TrackSearch provider readiness', () => {
     // Default provider is SoundCloud → expired, before any search is attempted.
     expect(await screen.findByText('Session expired')).toBeTruthy();
     expect(document.querySelector('[data-connection-state="expired"]')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Manage connections' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Manage connections for SoundCloud' }));
     expect(onOpenConnections).toHaveBeenCalledTimes(1);
   });
 
@@ -1057,7 +1070,10 @@ describe('TrackSearch SoundCloud library expiry', () => {
     expect(alert.textContent).toMatch(/Session expired/i);
     expect(alert.textContent).toMatch(/Reconnect your SoundCloud account/i);
     expect(alert.className).toContain('text-state-caution');
-    fireEvent.click(screen.getByRole('button', { name: 'Manage connections' }));
+    // The alert carries its own action (RF-249) besides the provider row's.
+    fireEvent.click(
+      within(alert).getByRole('button', { name: 'Manage connections (session expired)' }),
+    );
     expect(onOpenConnections).toHaveBeenCalledTimes(1);
   });
 
@@ -1073,7 +1089,7 @@ describe('TrackSearch SoundCloud library expiry', () => {
     expect(alert.textContent).toMatch(/Session expired/i);
     expect(alert.className).toContain('text-state-caution');
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Manage connections' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Manage connections for SoundCloud' }));
     expect(onOpenConnections).toHaveBeenCalledTimes(1);
   });
 
@@ -1193,6 +1209,7 @@ describe('TrackSearch submitted operation ownership', () => {
       expect(api.importClassTracks).toHaveBeenCalledWith(
         'c1',
         expect.objectContaining({ songBlocks: true }),
+        'guarded',
       );
     },
   );
@@ -1537,6 +1554,19 @@ describe('TrackSearch blank Add-music failures', () => {
   });
 });
 
+// A run entry identifies both its library recording and the placement on this class.
+function urlMembership(
+  ...providerTrackIds: string[]
+): Awaited<ReturnType<typeof api.getRunPayload>> {
+  return {
+    tracks: providerTrackIds.map((providerTrackId) => ({
+      classTrackId: providerTrackId,
+      track: { id: providerTrackId },
+      providerRefs: [{ provider: 'apple_music', providerTrackId }],
+    })),
+  } as Awaited<ReturnType<typeof api.getRunPayload>>;
+}
+
 describe('TrackSearch playlist song picker', () => {
   const url = 'https://music.apple.com/us/playlist/demo/pl.demo';
   beforeEach(() => {
@@ -1599,6 +1629,517 @@ describe('TrackSearch playlist song picker', () => {
     expect(vi.mocked(api.importClassTracks).mock.calls[0]![1].songBlocks).toBe(true);
   });
 
+  it('replays the selected subset after reopening the URL picker', async () => {
+    const onAdded = vi.fn();
+    const onPlaylistImportRefresh = vi.fn();
+    vi.mocked(api.importPlaylist).mockResolvedValue(preview(16));
+    vi.mocked(api.importClassTracks).mockRejectedValueOnce(
+      new api.ApiError('Connection interrupted.', 'NETWORK_ERROR', 0),
+    );
+    const view = render(
+      <TrackSearch
+        classId="c1"
+        onAdded={onAdded}
+        onPlaylistImportRefresh={onPlaylistImportRefresh}
+      />,
+    );
+    pasteUrl();
+    const dialog = await screen.findByRole('dialog', { name: 'Choose songs' });
+    fireEvent.click(within(dialog).getAllByRole('checkbox')[0]!);
+    fireEvent.click(within(dialog).getAllByRole('checkbox')[15]!);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Import 15 songs' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Connection interrupted.');
+
+    expect(onPlaylistImportRefresh).toHaveBeenCalledOnce();
+    expect(onAdded).not.toHaveBeenCalled();
+
+    view.unmount();
+    render(<TrackSearch classId="c1" onAdded={onAdded} />);
+    pasteUrl();
+    await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(1));
+    const [first, retry] = vi.mocked(api.importClassTracks).mock.calls;
+    expect(retry?.[1]).toEqual(first?.[1]);
+    expect(api.importPlaylist).toHaveBeenCalledTimes(1);
+    expect(api.importTrack).toHaveBeenCalledTimes(15);
+    expect(api.importTrack).not.toHaveBeenCalledWith('apple_music', 'p-0', 'user-a');
+    expect(api.importTrack).toHaveBeenCalledWith('apple_music', 'p-15', 'user-a');
+  });
+
+  it('keeps a shared-class URL attempt and its pending receipt scoped to the original account', async () => {
+    const late = deferred<Awaited<ReturnType<typeof api.importClassTracks>>>();
+    vi.mocked(api.importPlaylist).mockResolvedValue(preview(1));
+    vi.mocked(api.importTrack)
+      .mockResolvedValueOnce({ ...IMPORTED_TRACK, id: 'owner-track' })
+      .mockResolvedValueOnce({ ...IMPORTED_TRACK, id: 'editor-track' });
+    vi.mocked(api.importClassTracks).mockReturnValueOnce(late.promise);
+    const owner = render(<TrackSearch userId="owner" classId="c1" onAdded={vi.fn()} />);
+    pasteUrl();
+    await waitFor(() => expect(api.importClassTracks).toHaveBeenCalledTimes(1));
+    const original = vi.mocked(api.importClassTracks).mock.calls[0]![1];
+    expect(original.placements[0]?.trackId).toBe('owner-track');
+    owner.unmount();
+
+    const editorAdded = vi.fn();
+    const editor = render(<TrackSearch userId="editor" classId="c1" onAdded={editorAdded} />);
+    pasteUrl();
+    await waitFor(() => expect(editorAdded).toHaveBeenCalledOnce());
+    const editorWrite = vi.mocked(api.importClassTracks).mock.calls[1]![1];
+    expect(editorWrite.placements[0]?.trackId).toBe('editor-track');
+    expect(editorWrite.operationId).not.toBe(original.operationId);
+    expect(sessionStorage.getItem(`ritmo-url-import:owner:c1:${url}`)).toContain(
+      original.operationId,
+    );
+    expect(sessionStorage.getItem(`ritmo-url-import:editor:c1:${url}`)).toBeNull();
+    editor.unmount();
+
+    late.reject(new Error('Connection interrupted.'));
+    const ownerAdded = vi.fn();
+    render(<TrackSearch userId="owner" classId="c1" onAdded={ownerAdded} />);
+    pasteUrl();
+    await waitFor(() => expect(ownerAdded).toHaveBeenCalledOnce());
+    expect(vi.mocked(api.importClassTracks).mock.calls[2]).toEqual(['c1', original, 'guarded']);
+    expect(api.importTrack).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['lost', 'confirmed'])(
+    'waits for an in-flight URL commit across mounts when the response is %s',
+    async (response: 'lost' | 'confirmed') => {
+      const late = deferred<Awaited<ReturnType<typeof api.importClassTracks>>>();
+      const receiptKey = `ritmo-url-import:user-a:c1:${url}`;
+      const onAdded = vi.fn();
+      vi.mocked(api.importPlaylist).mockResolvedValue(preview(1));
+      vi.mocked(api.importClassTracks).mockReturnValueOnce(late.promise);
+      const first = render(<TrackSearch classId="c1" onAdded={onAdded} />);
+      pasteUrl();
+      await waitFor(() => expect(api.importClassTracks).toHaveBeenCalledTimes(1));
+      const original = vi.mocked(api.importClassTracks).mock.calls[0]![1];
+      const receipt = sessionStorage.getItem(receiptKey);
+      expect(receipt).toContain(original.operationId);
+
+      first.unmount();
+      render(<TrackSearch classId="c1" onAdded={onAdded} />);
+      pasteUrl();
+      await act(async () => {});
+      expect(api.importClassTracks).toHaveBeenCalledTimes(1);
+      expect(sessionStorage.getItem(receiptKey)).toBe(receipt);
+
+      vi.mocked(api.getRunPayload).mockResolvedValue(urlMembership('p-0'));
+      if (response === 'lost') late.reject(new Error('Connection interrupted.'));
+      else late.resolve([ADDED_CLASS_TRACK]);
+      await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(1));
+      if (response === 'lost') {
+        expect(api.importClassTracks).toHaveBeenCalledTimes(2);
+        expect(vi.mocked(api.importClassTracks).mock.calls[1]?.[1]).toEqual(original);
+        expect(sessionStorage.getItem(receiptKey)).toBeNull();
+      } else {
+        expect(api.importClassTracks).toHaveBeenCalledTimes(1);
+        expect(sessionStorage.getItem(receiptKey)).toContain('"completed":true');
+      }
+      expect(api.importPlaylist).toHaveBeenCalledTimes(1);
+
+      // A deliberate import after completion gets a new receipt and occurrence.
+      pasteUrl();
+      const picker = await screen.findByRole('dialog', { name: 'Choose songs' });
+      const repeat = within(picker).getByRole<HTMLInputElement>('checkbox');
+      expect(repeat.checked).toBe(false);
+      expect(api.importClassTracks).toHaveBeenCalledTimes(response === 'lost' ? 2 : 1);
+      fireEvent.click(repeat);
+      fireEvent.click(within(picker).getByRole('button', { name: 'Import 1 songs' }));
+      await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(2));
+      const fresh = vi.mocked(api.importClassTracks).mock.lastCall![1];
+      expect(fresh.operationId).not.toBe(original.operationId);
+      expect(fresh.placements[0]?.id).not.toBe(original.placements[0]?.id);
+      expect(api.importPlaylist).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it.each(['reopen', 'submit'])(
+    'requires explicit selection when %s happens after a dismissed URL import succeeds',
+    async (afterSettlement: 'reopen' | 'submit') => {
+      const late = deferred<Awaited<ReturnType<typeof api.importClassTracks>>>();
+      const onAdded = vi.fn();
+      vi.mocked(api.importPlaylist).mockResolvedValue(preview(1));
+      vi.mocked(api.importClassTracks).mockReturnValueOnce(late.promise);
+      const first = render(<TrackSearch classId="c1" onAdded={onAdded} />);
+      pasteUrl();
+      await waitFor(() => expect(api.importClassTracks).toHaveBeenCalledTimes(1));
+      const original: ImportClassTracks = vi.mocked(api.importClassTracks).mock.lastCall![1];
+      const committed = original.placements.map((placement) => ({
+        ...ADDED_CLASS_TRACK,
+        ...placement,
+      }));
+      first.unmount();
+
+      const reopen = () => render(<TrackSearch classId="c1" onAdded={onAdded} />);
+      if (afterSettlement === 'submit') reopen();
+      await act(async () => {
+        vi.mocked(api.listClassTracks).mockResolvedValue(committed);
+        const payload = urlMembership('p-0');
+        payload.tracks[0]!.classTrackId = committed[0]!.id;
+        vi.mocked(api.getRunPayload).mockResolvedValue(payload);
+        late.resolve(committed);
+      });
+      expect(onAdded).not.toHaveBeenCalled();
+      if (afterSettlement === 'reopen') reopen();
+
+      // The parent still has empty membership. A submission must pause before any write.
+      pasteUrl();
+      const picker = await screen.findByRole('dialog', { name: 'Choose songs' });
+      const repeat = within(picker).getByRole<HTMLInputElement>('checkbox');
+      expect(repeat.checked).toBe(false);
+      expect(api.importClassTracks).toHaveBeenCalledTimes(1);
+      expect(api.importTrack).toHaveBeenCalledTimes(1);
+
+      fireEvent.click(repeat);
+      fireEvent.click(within(picker).getByRole('button', { name: 'Import 1 songs' }));
+      await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(1));
+      expect(api.importClassTracks).toHaveBeenCalledTimes(2);
+      const fresh = vi.mocked(api.importClassTracks).mock.lastCall![1];
+      expect(fresh.operationId).not.toBe(original.operationId);
+      expect(fresh.placements[0]?.id).not.toBe(original.placements[0]?.id);
+      expect(fresh.orderedIds).toEqual([original.placements[0]?.id, fresh.placements[0]?.id]);
+    },
+  );
+
+  it.each([
+    ['12345', 'soundcloud:tracks:12345'],
+    ['soundcloud:tracks:12345', '12345'],
+  ])(
+    'offers selection before importing a SoundCloud alias %s of stored %s',
+    async (incoming: string, stored: string) => {
+      const occurrence = { ...preview(1).occurrences[0]!, provider: 'soundcloud' as const };
+      vi.mocked(api.importPlaylist).mockResolvedValue({
+        occurrences: [{ ...occurrence, providerTrackId: incoming }],
+      });
+      const membership = urlMembership(stored);
+      membership.tracks[0]!.providerRefs[0]!.provider = 'soundcloud';
+      vi.mocked(api.getRunPayload).mockResolvedValue(membership);
+
+      render(<TrackSearch classId="c1" onAdded={vi.fn()} />);
+      pasteUrl();
+      const picker = await screen.findByRole('dialog', { name: 'Choose songs' });
+      const match = within(picker).getByRole<HTMLInputElement>('checkbox', {
+        name: /already in class/,
+      });
+      expect(match.checked).toBe(false);
+      expect(api.importTrack).not.toHaveBeenCalled();
+      expect(api.importClassTracks).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    'during resolution',
+    'during the guarded write',
+    'as a SoundCloud alias during resolution',
+    'as a SoundCloud alias during the guarded write',
+  ])('asks before duplicating a placement another editor adds %s', async (timing: string) => {
+    const soundCloudAlias = timing.includes('SoundCloud alias');
+    const duringWrite = timing.includes('guarded write');
+    const occurrence = preview(1).occurrences[0]!;
+    vi.mocked(api.importPlaylist).mockResolvedValue({
+      occurrences: [
+        soundCloudAlias
+          ? { ...occurrence, provider: 'soundcloud', providerTrackId: 'soundcloud:tracks:12345' }
+          : occurrence,
+      ],
+    });
+    const external = {
+      ...ADDED_CLASS_TRACK,
+      id: 'external-placement',
+      trackId: 'other-library-id',
+    };
+    const after = urlMembership(soundCloudAlias ? '12345' : 'p-0');
+    if (soundCloudAlias) after.tracks[0]!.providerRefs[0]!.provider = 'soundcloud';
+    after.tracks[0]!.classTrackId = external.id;
+    after.tracks[0]!.track.id = external.trackId;
+    function addElsewhere() {
+      vi.mocked(api.listClassTracks).mockResolvedValue([external]);
+      vi.mocked(api.getRunPayload).mockResolvedValue(after);
+    }
+    if (!duringWrite)
+      vi.mocked(api.importTrack).mockImplementationOnce(async () => {
+        addElsewhere();
+        return IMPORTED_TRACK;
+      });
+    else
+      vi.mocked(api.importClassTracks).mockImplementationOnce(
+        async (_id: string, body: GuardedImportClassTracks) => {
+          expect(body.expectedTracks).toEqual([]);
+          expect(body.placements[0]?.duplicateGuard).toMatchObject({
+            provider: soundCloudAlias ? 'soundcloud' : 'apple_music',
+            providerTrackId: soundCloudAlias ? 'soundcloud:tracks:12345' : 'p-0',
+          });
+          expect(body.placements[0]?.duplicateGuard?.allowedPlacementIds).not.toContain(
+            external.id,
+          );
+          addElsewhere();
+          throw new api.ApiError('Class changed', 'CONFLICT', 409);
+        },
+      );
+    render(<TrackSearch classId="c1" onAdded={vi.fn()} />);
+    pasteUrl();
+    const picker = await screen.findByRole('dialog', { name: 'Choose songs' });
+    const duplicate = within(picker).getByRole<HTMLInputElement>('checkbox', {
+      name: /already in class/,
+    });
+    expect(duplicate.checked).toBe(false);
+    expect(api.importClassTracks).toHaveBeenCalledTimes(duringWrite ? 1 : 0);
+    fireEvent.click(duplicate);
+    fireEvent.click(within(picker).getByRole('button', { name: 'Import 1 songs' }));
+    await waitFor(() =>
+      expect(screen.getByLabelText<HTMLInputElement>('Playlist URL').value).toBe(''),
+    );
+    const committed = vi.mocked(api.importClassTracks).mock.lastCall![1];
+    expect(committed.orderedIds[0]).toBe(external.id);
+    expect(committed.placements[0]).toMatchObject({
+      duplicateGuard: { allowedPlacementIds: expect.arrayContaining([external.id]) },
+    });
+  });
+
+  it('reviews only the unresolved song when someone placed it during a partial retry', async () => {
+    vi.mocked(api.importPlaylist).mockResolvedValue(preview(2));
+    vi.mocked(api.importTrack)
+      .mockResolvedValueOnce({ ...IMPORTED_TRACK, id: 'a' })
+      .mockRejectedValueOnce(new api.ApiError('Wait', 'RATE_LIMITED', 429))
+      .mockResolvedValue({ ...IMPORTED_TRACK, id: 'b' });
+    render(<TrackSearch classId="c1" onAdded={vi.fn()} />);
+    pasteUrl();
+    await screen.findByText(/Couldn’t import 1 of 2/);
+    const [first] = vi.mocked(api.importClassTracks).mock.lastCall![1].placements;
+    vi.mocked(api.listClassTracks).mockResolvedValue([
+      { ...ADDED_CLASS_TRACK, ...first! },
+      { ...ADDED_CLASS_TRACK, id: 'manual-b', trackId: 'b' },
+    ]);
+    const payload = urlMembership('p-0', 'p-1');
+    payload.tracks[0]!.classTrackId = first!.id;
+    payload.tracks[1]!.classTrackId = 'manual-b';
+    vi.mocked(api.getRunPayload).mockResolvedValue(payload);
+    fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
+    const picker = await screen.findByRole('dialog', { name: 'Choose songs' });
+    expect(within(picker).getAllByRole('checkbox')).toHaveLength(1);
+    expect(
+      within(picker).getByRole<HTMLInputElement>('checkbox', { name: /Song 2, already in class/ })
+        .checked,
+    ).toBe(false);
+    expect(api.importPlaylist).toHaveBeenCalledTimes(1);
+    expect(api.importClassTracks).toHaveBeenCalledTimes(1);
+  });
+
+  it('requires explicit selection immediately after an acknowledged same-URL import', async () => {
+    const onAdded = vi.fn();
+    vi.mocked(api.importPlaylist).mockResolvedValue(preview(1));
+    render(<TrackSearch classId="c1" onAdded={onAdded} />);
+    pasteUrl();
+    await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(1));
+    vi.mocked(api.getRunPayload).mockResolvedValue(urlMembership('p-0'));
+
+    // Parent class data is still empty, and the acknowledged receipt has been cleared.
+    pasteUrl();
+    const picker = await screen.findByRole('dialog', { name: 'Choose songs' });
+    expect(within(picker).getByRole<HTMLInputElement>('checkbox').checked).toBe(false);
+    expect(api.importClassTracks).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses current membership after successive dismissed writes and an intentional deletion', async () => {
+    const onAdded = vi.fn();
+    let rows: Awaited<ReturnType<typeof api.listClassTracks>> = [];
+    vi.mocked(api.listClassTracks).mockImplementation(async () => rows);
+    vi.mocked(api.getRunPayload).mockImplementation(async () =>
+      urlMembership(...rows.map((row) => row.trackId)),
+    );
+    vi.mocked(api.importTrack).mockImplementation(async (_provider: Provider, id: string) => ({
+      ...IMPORTED_TRACK,
+      id,
+    }));
+    vi.mocked(api.importPlaylist).mockResolvedValueOnce(preview(1)).mockResolvedValue(preview(2));
+
+    const open = (existingProviderTrackKeys?: Set<string>) =>
+      render(
+        <TrackSearch
+          classId="c1"
+          onAdded={onAdded}
+          existingProviderTrackKeys={existingProviderTrackKeys}
+        />,
+      );
+    async function finishWhileDismissed(
+      view: ReturnType<typeof open>,
+      commitCount: number,
+      submit: () => void,
+    ) {
+      const late = deferred<Awaited<ReturnType<typeof api.importClassTracks>>>();
+      vi.mocked(api.importClassTracks).mockReturnValueOnce(late.promise);
+      submit();
+      await waitFor(() => expect(api.importClassTracks).toHaveBeenCalledTimes(commitCount));
+      view.unmount();
+      const commit: ImportClassTracks = vi.mocked(api.importClassTracks).mock.lastCall![1];
+      await act(async () => {
+        rows = [
+          ...rows,
+          ...commit.placements.map((placement) => ({
+            ...ADDED_CLASS_TRACK,
+            ...placement,
+            position: rows.length,
+          })),
+        ];
+        late.resolve(rows);
+      });
+    }
+
+    const first = open();
+    await finishWhileDismissed(first, 1, pasteUrl);
+
+    const second = open();
+    pasteUrl();
+    const secondPicker = await screen.findByRole('dialog', { name: 'Choose songs' });
+    expect(
+      within(secondPicker)
+        .getAllByRole<HTMLInputElement>('checkbox')
+        .map((box) => box.checked),
+    ).toEqual([false, true]);
+    await finishWhileDismissed(second, 2, () => {
+      fireEvent.click(within(secondPicker).getByRole('button', { name: 'Import 1 songs' }));
+    });
+
+    const third = open();
+    pasteUrl();
+    const thirdPicker = await screen.findByRole('dialog', { name: 'Choose songs' });
+    expect(
+      within(thirdPicker)
+        .getAllByRole<HTMLInputElement>('checkbox')
+        .map((box) => box.checked),
+    ).toEqual([false, false]);
+    third.unmount();
+
+    // Delete the latest placement while retaining the older one. The Builder
+    // and the dismissed receipt both still claim the deleted song is present.
+    rows = rows.filter((row) => row.trackId !== 'p-1');
+    open(new Set(['apple_music:p-0', 'apple_music:p-1']));
+    pasteUrl();
+    const afterDelete = await screen.findByRole('dialog', { name: 'Choose songs' });
+    expect(
+      within(afterDelete).getByRole<HTMLInputElement>('checkbox', {
+        name: '1. Song 1, already in class',
+      }).checked,
+    ).toBe(false);
+    expect(
+      within(afterDelete).getByRole<HTMLInputElement>('checkbox', { name: '2. Song 2' }).checked,
+    ).toBe(true);
+    expect(onAdded).not.toHaveBeenCalled();
+    expect(api.importClassTracks).toHaveBeenCalledTimes(2);
+  });
+
+  it('allows a retry without writing if current membership cannot be loaded', async () => {
+    vi.mocked(api.importPlaylist).mockResolvedValue(preview(1));
+    vi.mocked(api.getRunPayload).mockRejectedValueOnce(new Error('Class unavailable.'));
+    render(<TrackSearch classId="c1" onAdded={() => {}} />);
+    pasteUrl();
+    expect((await screen.findByRole('alert')).textContent).toBe('Class unavailable.');
+    expect(api.importTrack).not.toHaveBeenCalled();
+    expect(api.importClassTracks).not.toHaveBeenCalled();
+    expect(screen.getByLabelText<HTMLInputElement>('Playlist URL').value).toBe(url);
+    fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
+    await waitFor(() => expect(api.importClassTracks).toHaveBeenCalledTimes(1));
+  });
+
+  it('ignores a membership read that settles after a class switch', async () => {
+    const membership = deferred<Awaited<ReturnType<typeof api.getRunPayload>>>();
+    vi.mocked(api.importPlaylist).mockResolvedValue(preview(1));
+    vi.mocked(api.getRunPayload).mockReturnValueOnce(membership.promise);
+    const view = render(<TrackSearch classId="c1" onAdded={() => {}} />);
+    pasteUrl();
+    await waitFor(() => expect(api.getRunPayload).toHaveBeenCalledWith('c1'));
+    view.rerender(<TrackSearch classId="c2" onAdded={() => {}} />);
+    await act(async () => membership.resolve(urlMembership()));
+    expect(api.importClassTracks).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: 'Choose songs' })).toBeNull();
+
+    pasteUrl();
+    await waitFor(() => expect(api.importClassTracks).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(api.importClassTracks).mock.lastCall?.[0]).toBe('c2');
+  });
+
+  it('shows a partial 429 and retries only the unresolved URL occurrence', async () => {
+    const onAdded = vi.fn();
+    vi.mocked(api.importPlaylist).mockResolvedValue(preview(2));
+    vi.mocked(api.importTrack)
+      .mockResolvedValueOnce(IMPORTED_TRACK)
+      .mockRejectedValueOnce(new api.ApiError('Too many requests.', 'RATE_LIMITED', 429));
+    render(<TrackSearch classId="c1" onAdded={onAdded} />);
+    pasteUrl();
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Couldn’t import 1 of 2 songs. Too many requests.',
+    );
+    expect(api.importClassTracks).toHaveBeenCalledTimes(1);
+    const committed = vi.mocked(api.importClassTracks).mock.lastCall![1].placements[0]!;
+    vi.mocked(api.listClassTracks).mockResolvedValue([{ ...ADDED_CLASS_TRACK, ...committed }]);
+
+    fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
+    await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(api.importPlaylist).toHaveBeenCalledTimes(1);
+    expect(
+      vi.mocked(api.importTrack).mock.calls.map(([, id]: Parameters<typeof api.importTrack>) => id),
+    ).toEqual(['p-0', 'p-1', 'p-1']);
+    expect(api.importClassTracks).toHaveBeenCalledTimes(2);
+    const retry = vi.mocked(api.importClassTracks).mock.lastCall![1];
+    expect(retry.placements).toHaveLength(1);
+    expect(retry.orderedIds).toEqual([committed.id, retry.placements[0]?.id]);
+  });
+
+  it('lets an instructor exclude a permanent 404 after confirming the pending write', async () => {
+    const firstPreview = preview(2);
+    vi.mocked(api.importPlaylist)
+      .mockResolvedValueOnce(firstPreview)
+      .mockResolvedValueOnce(preview(3));
+    vi.mocked(api.importTrack).mockImplementation(async (_provider: Provider, id: string) => {
+      if (id === 'p-1') throw new api.ApiError('No such track at the provider.', 'NOT_FOUND', 404);
+      return { ...IMPORTED_TRACK, id };
+    });
+    let rows: Awaited<ReturnType<typeof api.listClassTracks>> = [];
+    vi.mocked(api.listClassTracks).mockImplementation(async () => rows);
+    vi.mocked(api.getRunPayload).mockImplementation(async () =>
+      urlMembership(...rows.map((row) => row.trackId)),
+    );
+    vi.mocked(api.importClassTracks)
+      .mockImplementationOnce(async (_class: string, body: ImportClassTracks) => {
+        rows = body.placements.map((placement) => ({ ...ADDED_CLASS_TRACK, ...placement }));
+        throw new Error('Connection interrupted.');
+      })
+      .mockImplementation(async (_class: string, body: ImportClassTracks) => {
+        for (const placement of body.placements) {
+          if (!rows.some((row) => row.id === placement.id))
+            rows = [...rows, { ...ADDED_CLASS_TRACK, ...placement, position: rows.length }];
+        }
+        return rows;
+      });
+    render(<TrackSearch classId="c1" onAdded={() => {}} />);
+    pasteUrl();
+    expect((await screen.findByRole('alert')).textContent).toBe('Connection interrupted.');
+    expect(screen.queryByRole('button', { name: 'Preview playlist again' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
+    const review = await screen.findByRole('button', { name: 'Preview playlist again' });
+    expect(screen.getByRole('alert').textContent).toContain('No such track at the provider.');
+    const [first, replay] = vi.mocked(api.importClassTracks).mock.calls;
+    expect(replay?.[1]).toEqual(first?.[1]);
+    expect(api.importPlaylist).toHaveBeenCalledTimes(1);
+    expect(
+      vi.mocked(api.importTrack).mock.calls.map(([, id]: Parameters<typeof api.importTrack>) => id),
+    ).toEqual(['p-0', 'p-1', 'p-1']);
+
+    fireEvent.click(review);
+    const picker = await screen.findByRole('dialog', { name: 'Choose songs' });
+    const boxes = within(picker).getAllByRole<HTMLInputElement>('checkbox');
+    expect(boxes.map((box) => box.checked)).toEqual([false, true, true]);
+    fireEvent.click(boxes[1]!);
+    fireEvent.click(within(picker).getByRole('button', { name: 'Import 1 songs' }));
+    await waitFor(() =>
+      expect(screen.getByLabelText<HTMLInputElement>('Playlist URL').value).toBe(''),
+    );
+    expect(rows.map((row) => row.trackId)).toEqual(['p-0', 'p-2']);
+    expect(api.importTrack).toHaveBeenLastCalledWith('apple_music', 'p-2', 'user-a');
+  });
+
   it('opens 100 plain rows in under 2 seconds and does not commit until confirm', async () => {
     vi.mocked(api.importPlaylist).mockResolvedValue(preview(100));
     render(<TrackSearch classId="c1" onAdded={() => {}} />);
@@ -1637,7 +2178,11 @@ describe('TrackSearch playlist song picker', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('Connect Spotify to import this playlist.');
-    fireEvent.click(screen.getByRole('button', { name: 'Manage connections' }));
+    const recovery = within(alert).getByRole('button', {
+      name: 'Manage connections for playlist import',
+    });
+    expect(recovery.textContent).toBe('Manage connections');
+    fireEvent.click(recovery);
     expect(onOpenConnections).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('dialog', { name: 'Choose songs' })).toBeNull();
   });
@@ -1658,7 +2203,11 @@ describe('TrackSearch playlist song picker', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('Reconnect Spotify to import this playlist.');
     expect(alert.className).toContain('text-state-caution');
-    fireEvent.click(screen.getByRole('button', { name: 'Manage connections' }));
+    const recovery = within(alert).getByRole('button', {
+      name: 'Manage connections for playlist import',
+    });
+    expect(recovery.textContent).toBe('Manage connections');
+    fireEvent.click(recovery);
     expect(onOpenConnections).toHaveBeenCalledTimes(1);
   });
 
@@ -1826,13 +2375,8 @@ describe('TrackSearch playlist song picker', () => {
 
   it('opens the picker for a short playlist only when a song is already in class', async () => {
     vi.mocked(api.importPlaylist).mockResolvedValue(preview(8));
-    render(
-      <TrackSearch
-        classId="c1"
-        onAdded={() => {}}
-        existingProviderTrackKeys={new Set(['apple_music:p-0'])}
-      />,
-    );
+    vi.mocked(api.getRunPayload).mockResolvedValue(urlMembership('p-0'));
+    render(<TrackSearch classId="c1" onAdded={() => {}} />);
     pasteUrl();
     const dialog = await screen.findByRole('dialog', { name: 'Choose songs' });
     expect(api.importClassTracks).not.toHaveBeenCalled();
@@ -1854,13 +2398,8 @@ describe('TrackSearch playlist song picker', () => {
 
   it('keeps the 15 cap when a long playlist includes songs already in class', async () => {
     vi.mocked(api.importPlaylist).mockResolvedValue(preview(16));
-    render(
-      <TrackSearch
-        classId="c1"
-        onAdded={() => {}}
-        existingProviderTrackKeys={new Set(['apple_music:p-0'])}
-      />,
-    );
+    vi.mocked(api.getRunPayload).mockResolvedValue(urlMembership('p-0'));
+    render(<TrackSearch classId="c1" onAdded={() => {}} />);
     pasteUrl();
     const dialog = await screen.findByRole('dialog', { name: 'Choose songs' });
     const boxes = dialog.querySelectorAll('input[type="checkbox"]');
@@ -2215,8 +2754,17 @@ describe('TrackSearch Load more follow-ups (RF-242)', () => {
     expect(screen.queryByText(/Couldn’t load more songs/)).toBeNull();
     // The provider itself now reads as expired, with the way to reconnect.
     expect(screen.getByText(/Reconnect SoundCloud to browse your library/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Manage connections' }));
+    // RF-249: the failure's own footer carries the action, as well as the provider row.
+    fireEvent.click(
+      within(alert).getByRole('button', { name: 'Manage connections (session expired)' }),
+    );
     expect(onOpenConnections).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByRole('button', { name: /Manage connections/ })).toHaveLength(2);
+    expect(
+      screen.getByRole('button', { name: 'Manage connections (session expired)' }),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Manage connections for SoundCloud' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Manage connections' })).toBeNull();
     // The same page would fail again until the account is reconnected.
     expect(screen.queryByRole('button', { name: 'Load more songs' })).toBeNull();
     expect(screen.getByRole('button', { name: addButton('Kept') })).toBeTruthy();
@@ -2241,6 +2789,82 @@ describe('TrackSearch Load more follow-ups (RF-242)', () => {
       ['soundcloud', { cursor: 'cursor-2' }],
     ]);
     expect(screen.queryByText(/Session expired/)).toBeNull();
+  });
+
+  it('ignores a first-page expiry from before the connection refresh', async () => {
+    const old = deferred<api.LikesPage>();
+    const current = deferred<api.LikesPage>();
+    vi.mocked(api.listLikesPage)
+      .mockReturnValueOnce(old.promise)
+      .mockReturnValueOnce(current.promise);
+    const props = { classId: 'c1', onAdded: () => {}, onOpenConnections: vi.fn() };
+    const view = render(<TrackSearch {...props} />);
+    await screen.findByText('SoundCloud library is available.');
+    fireEvent.click(screen.getByRole('button', { name: 'My likes' }));
+    expect(api.listLikesPage).toHaveBeenCalledExactlyOnceWith('soundcloud');
+
+    const refreshed = deferred<MusicConnectionView[]>();
+    vi.mocked(api.listConnections).mockReturnValueOnce(refreshed.promise);
+    view.rerender(<TrackSearch {...props} connectionRevision={1} />);
+    await act(async () => refreshed.resolve([soundcloudConnection(Date.now() + 60_000)]));
+    expect(api.listConnections).toHaveBeenCalledTimes(2);
+
+    await act(async () => old.reject(reauthError()));
+    expect(screen.queryAllByText(/Session expired|Reconnect SoundCloud/)).toHaveLength(0);
+    expect(browseStatus().textContent).toBe('Loading your SoundCloud likes…');
+    expect(api.listLikesPage).toHaveBeenCalledTimes(2);
+
+    await act(async () =>
+      current.resolve({ items: [liked('a', 'Current Like')], nextCursor: 'current-2' }),
+    );
+    expect(screen.getByRole('button', { name: addButton('Current Like') })).toBeTruthy();
+    vi.mocked(api.listLikesPage).mockResolvedValueOnce({ items: [], nextCursor: null });
+    fireEvent.click(screen.getByRole('button', { name: 'Load more songs' }));
+    expect(api.listLikesPage).toHaveBeenLastCalledWith('soundcloud', { cursor: 'current-2' });
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Loading more/ })).toBeNull());
+  });
+
+  it('ignores a pending Load more expiry after refresh while a newer retry is busy', async () => {
+    const old = deferred<api.LikesPage>();
+    const current = deferred<api.LikesPage>();
+    const kept = liked('a', 'Kept Like');
+    const props = { classId: 'c1', onAdded: () => {}, onOpenConnections: vi.fn() };
+    const view = await openLikes({ items: [kept], nextCursor: 'cursor-2' }, props);
+    vi.mocked(api.listLikesPage)
+      .mockReturnValueOnce(old.promise)
+      .mockReturnValueOnce(current.promise);
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more songs' }));
+    expect(api.listLikesPage).toHaveBeenLastCalledWith('soundcloud', { cursor: 'cursor-2' });
+
+    const refreshed = deferred<MusicConnectionView[]>();
+    vi.mocked(api.listConnections).mockReturnValueOnce(refreshed.promise);
+    view.rerender(<TrackSearch {...props} connectionRevision={1} />);
+    await act(async () => refreshed.resolve([soundcloudConnection(Date.now() + 60_000)]));
+    expect(api.listConnections).toHaveBeenCalledTimes(2);
+
+    // Exercise the old rejection on the baseline even if it still blocks the retry.
+    const retry = screen.queryByRole('button', { name: 'Load more songs' });
+    if (retry) fireEvent.click(retry);
+    await act(async () => old.reject(reauthError()));
+    expect(screen.queryAllByText(/Session expired|Reconnect SoundCloud/)).toHaveLength(0);
+    expect(screen.getByRole('button', { name: addButton('Kept Like') })).toBeTruthy();
+    const busy = screen.getByRole<HTMLButtonElement>('button', { name: 'Loading more songs…' });
+    expect(busy.disabled).toBe(true);
+    fireEvent.click(busy);
+    expect(vi.mocked(api.listLikesPage).mock.calls.slice(1)).toEqual([
+      ['soundcloud', { cursor: 'cursor-2' }],
+      ['soundcloud', { cursor: 'cursor-2' }],
+    ]);
+
+    await act(async () =>
+      current.resolve({ items: [kept, liked('b', 'Current Second')], nextCursor: 'cursor-3' }),
+    );
+    expect(screen.getAllByRole('button', { name: addButton('Kept Like') })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: addButton('Current Second') })).toBeTruthy();
+    vi.mocked(api.listLikesPage).mockResolvedValueOnce({ items: [], nextCursor: null });
+    fireEvent.click(screen.getByRole('button', { name: 'Load more songs' }));
+    expect(api.listLikesPage).toHaveBeenLastCalledWith('soundcloud', { cursor: 'cursor-3' });
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Loading more/ })).toBeNull());
   });
 
   it('starts the list again when the API rejects the cursor, instead of retrying it', async () => {
@@ -2442,8 +3066,684 @@ describe('TrackSearch late My likes page after Saved playlists opens (RF-241)', 
     const alert = screen.getByRole('alert');
     expect(alert.textContent).toMatch(/Session expired/i);
     expect(alert.textContent).toMatch(/Reconnect your Spotify account/i);
-    expect(screen.getByRole('button', { name: 'Manage connections' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Manage connections for Spotify' })).toBeTruthy();
     expect(screen.queryByText('Loading your Spotify playlists…')).toBeNull();
     expect(screen.queryByText('Late Like')).toBeNull();
+  });
+});
+
+describe('TrackSearch RF-249 slice', () => {
+  const liked = (id: string, title: string): TrackSearchResult => ({
+    provider: 'soundcloud',
+    providerTrackId: id,
+    providerUri: null,
+    title,
+    artist: 'Liked Artist',
+    albumArtUrl: null,
+    durationMs: 180000,
+  });
+  const addButton = (title: string) => `Add ${title} by Liked Artist`;
+  const reauthError = () =>
+    new api.ApiError('Reconnect your SoundCloud account.', 'REAUTH_REQUIRED', 409);
+  const rejectedCursorError = () =>
+    new api.ApiError('Invalid likes cursor.', 'VALIDATION_ERROR', 422);
+  const quotaError = () => new api.ApiError(QUOTA_MESSAGE, 'PROVIDER_QUOTA_EXCEEDED', 429);
+
+  beforeEach(() => {
+    vi.mocked(api.listConnections).mockResolvedValue([soundcloudConnection(null)]);
+  });
+
+  async function openLikes(
+    first: api.LikesPage,
+    props: Partial<Parameters<typeof TrackSearch>[0]> = {},
+  ) {
+    vi.mocked(api.listLikesPage).mockResolvedValueOnce(first);
+    const view = render(<TrackSearch classId="c1" onAdded={() => {}} {...props} />);
+    await screen.findByText('SoundCloud library is available.');
+    fireEvent.click(screen.getByRole('button', { name: 'My likes' }));
+    await waitFor(() => expect(api.listLikesPage).toHaveBeenCalledWith('soundcloud'));
+    return view;
+  }
+
+  /** Focus Load more as a keyboard user would, then press it. */
+  async function pressLoadMore() {
+    const more = await screen.findByRole('button', { name: 'Load more songs' });
+    more.focus();
+    expect(document.activeElement).toBe(more);
+    fireEvent.click(more);
+  }
+
+  describe('line 15: the allowlist sentence and quota by code in search', () => {
+    it('shows the API allowlist sentence in search and keeps Try again', async () => {
+      vi.mocked(api.searchProvider)
+        .mockRejectedValueOnce(new api.ApiError(ALLOWLIST_MESSAGE, 'SPOTIFY_DEVELOPMENT_MODE', 403))
+        .mockResolvedValueOnce([staleResult]);
+      render(<TrackSearch classId="c1" onAdded={() => {}} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Spotify' }));
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'house' } });
+
+      const alert = await screen.findByRole('alert');
+      // Not the generic "Couldn’t search Spotify right now", and not the quota look.
+      expect(alert.textContent).toBe(ALLOWLIST_MESSAGE);
+      expect(alert.className).toContain('text-state-danger');
+      // The sentence says to retry once the account is added, so Try again stays.
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      await waitFor(() => expect(api.searchProvider).toHaveBeenCalledTimes(2));
+      expect(await screen.findByText('Stale Track')).toBeTruthy();
+    });
+
+    it('treats a quota failure as spent by its code, whatever the sentence says', async () => {
+      vi.mocked(api.searchProvider)
+        .mockRejectedValueOnce(
+          new api.ApiError('Spotify wants you to wait.', 'PROVIDER_QUOTA_EXCEEDED', 429),
+        )
+        .mockRejectedValueOnce(new api.ApiError(QUOTA_MESSAGE, 'PROVIDER_ERROR', 502));
+      render(<TrackSearch classId="c1" onAdded={() => {}} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Spotify' }));
+      const search = screen.getByRole('searchbox');
+      fireEvent.change(search, { target: { value: 'house' } });
+
+      const spent = await screen.findByRole('alert');
+      expect(spent.textContent).toBe('Spotify wants you to wait.');
+      expect(spent.className).toContain('text-state-caution');
+      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+
+      // The same words under another code are not a spent quota: generic sentence, Try again.
+      fireEvent.change(search, { target: { value: 'house2' } });
+      await waitFor(() => expect(api.searchProvider).toHaveBeenCalledTimes(2));
+      await waitFor(() =>
+        expect(screen.getByRole('alert').textContent).toBe(
+          'Couldn’t search Spotify right now. Try again.',
+        ),
+      );
+      expect(screen.getByRole('alert').className).toContain('text-state-danger');
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    });
+  });
+
+  describe('line 21: a spent quota stops Load more, and the footer has an action', () => {
+    it('stops offering Load more after a 429 and says to wait', async () => {
+      await openLikes({ items: [liked('a', 'Kept')], nextCursor: 'cursor-2' });
+      vi.mocked(api.listLikesPage).mockRejectedValueOnce(quotaError());
+      await pressLoadMore();
+
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toBe(QUOTA_MESSAGE);
+      expect(alert.className).toContain('text-state-caution');
+      // Load more would repeat the 429; nothing in the footer offers a retry.
+      expect(screen.queryByRole('button', { name: 'Load more songs' })).toBeNull();
+      expect(screen.queryByText(/Couldn’t load more songs/)).toBeNull();
+      expect(screen.getByRole('button', { name: addButton('Kept') })).toBeTruthy();
+      expect(api.listLikesPage).toHaveBeenCalledTimes(2);
+
+      // Opening My likes again reads page one afresh and offers Load more again.
+      fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+      vi.mocked(api.listLikesPage).mockResolvedValueOnce({
+        items: [liked('n', 'Fresh')],
+        nextCursor: 'fresh-2',
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'My likes' }));
+      await screen.findByRole('button', { name: addButton('Fresh') });
+      expect(screen.getByRole('button', { name: 'Load more songs' })).toBeTruthy();
+      expect(screen.queryByText(QUOTA_MESSAGE)).toBeNull();
+    });
+
+    it('puts Manage connections in the Session expired footer after a failed Load more', async () => {
+      const onOpenConnections = vi.fn();
+      await openLikes(
+        { items: [liked('a', 'Kept')], nextCursor: 'cursor-2' },
+        { onOpenConnections },
+      );
+      vi.mocked(api.listLikesPage).mockRejectedValueOnce(reauthError());
+      fireEvent.click(await screen.findByRole('button', { name: 'Load more songs' }));
+
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toMatch(/Session expired/);
+      fireEvent.click(
+        within(alert).getByRole('button', { name: 'Manage connections (session expired)' }),
+      );
+      expect(onOpenConnections).toHaveBeenCalledTimes(1);
+    });
+
+    it('puts Manage connections in the Session expired alert when the first likes page fails', async () => {
+      const onOpenConnections = vi.fn();
+      vi.mocked(api.listLikesPage).mockRejectedValueOnce(reauthError());
+      render(<TrackSearch classId="c1" onAdded={() => {}} onOpenConnections={onOpenConnections} />);
+      await screen.findByText('SoundCloud library is available.');
+      fireEvent.click(screen.getByRole('button', { name: 'My likes' }));
+
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toMatch(/Session expired/);
+      fireEvent.click(
+        within(alert).getByRole('button', { name: 'Manage connections (session expired)' }),
+      );
+      expect(onOpenConnections).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns focus to My likes when Load more expires and the shell provides no action', async () => {
+      await openLikes({ items: [liked('a', 'Kept')], nextCursor: 'cursor-2' });
+      vi.mocked(api.listLikesPage).mockRejectedValueOnce(reauthError());
+      await pressLoadMore();
+
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toMatch(/Session expired/);
+      expect(screen.queryByRole('button', { name: /Manage connections/ })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Load more songs' })).toBeNull();
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'My likes' }));
+    });
+  });
+
+  describe('line 33: the two Manage connections buttons have distinct names', () => {
+    it('gives the Session expired footer and the provider row different names', async () => {
+      const onOpenConnections = vi.fn();
+      await openLikes(
+        { items: [liked('a', 'Kept')], nextCursor: 'cursor-2' },
+        { onOpenConnections },
+      );
+      vi.mocked(api.listLikesPage).mockRejectedValueOnce(reauthError());
+      fireEvent.click(await screen.findByRole('button', { name: 'Load more songs' }));
+
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toMatch(/Session expired/);
+      const footer = within(alert).getByRole('button', {
+        name: 'Manage connections (session expired)',
+      });
+      const row = screen.getByRole('button', { name: 'Manage connections for SoundCloud' });
+      expect(footer).not.toBe(row);
+      expect(screen.getAllByRole('button', { name: /Manage connections/ })).toHaveLength(2);
+      // The bare name would match both on main.
+      expect(screen.queryByRole('button', { name: 'Manage connections' })).toBeNull();
+      // Only the accessible names differ: both still read "Manage connections" (RF-281).
+      expect(footer.textContent?.trim()).toBe('Manage connections');
+      expect(row.textContent?.trim()).toBe('Manage connections');
+      // Each contextual name keeps its visible text, as Dashboard and ClassesHome check.
+      for (const button of [footer, row]) {
+        const report = labelInNameReport(button.parentElement as ParentNode);
+        expect(report.compared).toBeGreaterThan(0);
+        expect(report.mismatches).toEqual([]);
+      }
+    });
+  });
+
+  // RF-281: the line 35 proof had sat under line 19's block.
+  describe('line 35: quota-footer focus never lands on a container that wraps the alert', () => {
+    it('does not move focus onto a container that wraps the quota alert', async () => {
+      await openLikes({ items: [liked('a', 'Kept')], nextCursor: 'cursor-2' });
+      vi.mocked(api.listLikesPage).mockRejectedValueOnce(quotaError());
+      await pressLoadMore();
+
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toBe(QUOTA_MESSAGE);
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'My likes' })),
+      );
+      expect(alert.parentElement?.getAttribute('tabindex')).toBeNull();
+      expect(document.activeElement?.contains(alert)).toBe(false);
+    });
+  });
+
+  describe('line 19: focus when Load more disappears', () => {
+    it('moves focus to Manage connections when the account turns out to be expired', async () => {
+      await openLikes(
+        { items: [liked('a', 'Kept')], nextCursor: 'cursor-2' },
+        { onOpenConnections: () => {} },
+      );
+      vi.mocked(api.listLikesPage).mockRejectedValueOnce(reauthError());
+      await pressLoadMore();
+
+      const alert = await screen.findByRole('alert');
+      await waitFor(() =>
+        expect(document.activeElement).toBe(
+          within(alert).getByRole('button', { name: 'Manage connections (session expired)' }),
+        ),
+      );
+    });
+
+    it('moves focus to Start again when the API rejects the cursor', async () => {
+      await openLikes({ items: [liked('a', 'Old First')], nextCursor: 'cursor-2' });
+      vi.mocked(api.listLikesPage).mockRejectedValueOnce(rejectedCursorError());
+      await pressLoadMore();
+
+      const again = await screen.findByRole('button', { name: 'Start again' });
+      await waitFor(() => expect(document.activeElement).toBe(again));
+    });
+
+    it('moves focus to My likes when Start again removes the list', async () => {
+      await openLikes({ items: [liked('a', 'Old First')], nextCursor: 'cursor-2' });
+      vi.mocked(api.listLikesPage).mockRejectedValueOnce(rejectedCursorError());
+      await pressLoadMore();
+      const again = await screen.findByRole('button', { name: 'Start again' });
+      again.focus();
+
+      vi.mocked(api.listLikesPage).mockResolvedValueOnce({
+        items: [liked('n', 'New First')],
+        nextCursor: 'fresh-2',
+      });
+      fireEvent.click(again);
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'My likes' }));
+      await screen.findByRole('button', { name: addButton('New First') });
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'My likes' }));
+    });
+
+    it('moves focus to My likes when the last page removes Load more', async () => {
+      await openLikes({ items: [liked('a', 'Kept')], nextCursor: 'cursor-2' });
+      vi.mocked(api.listLikesPage).mockResolvedValueOnce({
+        items: [liked('b', 'Last')],
+        nextCursor: null,
+      });
+      await pressLoadMore();
+
+      await screen.findByRole('button', { name: addButton('Last') });
+      expect(screen.queryByRole('button', { name: 'Load more songs' })).toBeNull();
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'My likes' })),
+      );
+    });
+
+    it('keeps focus on Load more when it stays and when focus was not on it', async () => {
+      await openLikes({ items: [liked('a', 'Kept')], nextCursor: 'cursor-2' });
+      vi.mocked(api.listLikesPage)
+        .mockResolvedValueOnce({ items: [liked('b', 'Second')], nextCursor: 'cursor-3' })
+        .mockResolvedValueOnce({ items: [liked('c', 'Third')], nextCursor: 'cursor-4' });
+      await pressLoadMore();
+      await screen.findByRole('button', { name: addButton('Second') });
+      await waitFor(() =>
+        expect(document.activeElement).toBe(
+          screen.getByRole('button', { name: 'Load more songs' }),
+        ),
+      );
+
+      // A tap that never focused the button (a touch tap in Safari) takes no focus.
+      (document.activeElement as HTMLElement).blur();
+      fireEvent.click(screen.getByRole('button', { name: 'Load more songs' }));
+      await screen.findByRole('button', { name: addButton('Third') });
+      expect(document.activeElement).toBe(document.body);
+    });
+  });
+
+  describe('line 22: a plan-block or class change while My likes is open', () => {
+    it.each<[string, { planBlockId?: string; classId?: string }]>([
+      ['plan block', { planBlockId: '00000000-0000-4000-8000-0000000000b1' }],
+      ['class', { classId: 'c2' }],
+    ])(
+      'reads the first likes page again after a %s change',
+      async (_label: string, change: { planBlockId?: string; classId?: string }) => {
+        const view = await openLikes({ items: [liked('a', 'Before')], nextCursor: 'cursor-2' });
+        await screen.findByRole('button', { name: addButton('Before') });
+
+        vi.mocked(api.listLikesPage).mockResolvedValueOnce({
+          items: [liked('n', 'After')],
+          nextCursor: null,
+        });
+        view.rerender(<TrackSearch classId="c1" onAdded={() => {}} {...change} />);
+
+        // Without the refetch the rows were cleared and nothing replaced them.
+        await screen.findByRole('button', { name: addButton('After') });
+        expect(screen.queryByRole('button', { name: addButton('Before') })).toBeNull();
+        expect(vi.mocked(api.listLikesPage).mock.calls).toEqual([['soundcloud'], ['soundcloud']]);
+        expect(browseStatus().textContent).toBe('1 liked track on SoundCloud.');
+      },
+    );
+
+    it('searches again after a plan-block change with the query typed', async () => {
+      vi.mocked(api.searchProvider)
+        .mockResolvedValueOnce([staleResult])
+        .mockResolvedValueOnce([{ ...staleResult, providerTrackId: 't2', title: 'Fresh Track' }]);
+      const view = render(<TrackSearch classId="c1" onAdded={() => {}} />);
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'house' } });
+      expect(await screen.findByText('Stale Track')).toBeTruthy();
+
+      view.rerender(
+        <TrackSearch
+          classId="c1"
+          planBlockId="00000000-0000-4000-8000-0000000000b1"
+          onAdded={() => {}}
+        />,
+      );
+      expect(await screen.findByText('Fresh Track')).toBeTruthy();
+      expect(api.searchProvider).toHaveBeenCalledTimes(2);
+    });
+  });
+});
+
+describe('TrackSearch RF-249 races and focus (lines 37, 39, 40, 44)', () => {
+  const liked = (id: string, title: string): TrackSearchResult => ({
+    provider: 'soundcloud',
+    providerTrackId: id,
+    providerUri: null,
+    title,
+    artist: 'Liked Artist',
+    albumArtUrl: null,
+    durationMs: 180000,
+  });
+
+  beforeEach(() => {
+    vi.mocked(api.listConnections).mockResolvedValue([soundcloudConnection(null)]);
+  });
+
+  describe('line 44: the paste-a-link tab starts no read, so nothing is left searching', () => {
+    it.each<[Parameters<typeof startsCatalogRead>[0], boolean, boolean]>([
+      ['search', true, true],
+      ['search', false, true],
+      ['likes', true, true],
+      ['likes', false, false],
+      ['saved_playlists', true, false],
+      ['playlist', true, false],
+      ['playlist', false, false],
+    ])(
+      'startsCatalogRead(%s, canUseLikes %s) is %s',
+      (mode: Parameters<typeof startsCatalogRead>[0], canUseLikes: boolean, expected: boolean) => {
+        expect(startsCatalogRead(mode, canUseLikes)).toBe(expected);
+      },
+    );
+
+    it('fires no request on the paste-a-link tab through a class change', async () => {
+      const view = render(
+        <TrackSearch
+          classId="c1"
+          onAdded={() => {}}
+          requestedMode="playlist"
+          requestedModeKey={1}
+        />,
+      );
+      await screen.findByLabelText('Playlist URL');
+      view.rerender(
+        <TrackSearch
+          classId="c2"
+          onAdded={() => {}}
+          requestedMode="playlist"
+          requestedModeKey={1}
+        />,
+      );
+      await screen.findByLabelText('Playlist URL');
+      expect(api.searchProvider).not.toHaveBeenCalled();
+      expect(api.listLikesPage).not.toHaveBeenCalled();
+      expect(browseStatus().textContent).toBe('');
+    });
+
+    // The results region carries aria-busy while a catalog read is in flight, so it is the one
+    // place a flag left set with no request behind it shows (RF-249 line 44). Neither the paste-a-link
+    // tab's copy nor browseAnnouncement renders `searching`, so nothing else would.
+    const busyRegions = (container: HTMLElement) =>
+      container.querySelectorAll('[aria-busy="true"]').length;
+
+    it('marks the results region busy while a search or a likes read is in flight, and not after', async () => {
+      const slowSearch = deferred<TrackSearchResult[]>();
+      vi.mocked(api.searchProvider).mockReturnValueOnce(slowSearch.promise);
+      render(<TrackSearch classId="c1" onAdded={() => {}} />);
+      const results = screen.getByRole('region', { name: 'Track results' });
+      expect(results.getAttribute('aria-busy')).toBe('false');
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'house' } });
+      await waitFor(() => expect(api.searchProvider).toHaveBeenCalledTimes(1));
+      expect(results.getAttribute('aria-busy')).toBe('true');
+      await act(async () => {
+        slowSearch.resolve([staleResult]);
+        await slowSearch.promise;
+      });
+      await within(results).findByText('Stale Track');
+      expect(results.getAttribute('aria-busy')).toBe('false');
+
+      const slowLikes = deferred<api.LikesPage>();
+      vi.mocked(api.listLikesPage).mockReturnValueOnce(slowLikes.promise);
+      await screen.findByText('SoundCloud library is available.');
+      fireEvent.click(screen.getByRole('button', { name: 'My likes' }));
+      await waitFor(() => expect(api.listLikesPage).toHaveBeenCalledTimes(1));
+      expect(results.getAttribute('aria-busy')).toBe('true');
+      await act(async () => {
+        slowLikes.resolve({ items: [liked('a', 'First')], nextCursor: null });
+        await slowLikes.promise;
+      });
+      await within(results).findByRole('button', { name: 'Add First by Liked Artist' });
+      expect(results.getAttribute('aria-busy')).toBe('false');
+    });
+
+    it('is never busy when the paste-a-link tab is requested', async () => {
+      const view = render(
+        <TrackSearch
+          classId="c1"
+          onAdded={() => {}}
+          requestedMode="playlist"
+          requestedModeKey={1}
+        />,
+      );
+      await screen.findByLabelText('Playlist URL');
+      expect(busyRegions(view.container)).toBe(0);
+    });
+
+    it('is never busy when the paste-a-link tab is opened over a typed search', async () => {
+      vi.mocked(api.searchProvider).mockResolvedValueOnce([staleResult]);
+      const view = render(<TrackSearch classId="c1" onAdded={() => {}} />);
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'house' } });
+      await waitFor(() => expect(api.searchProvider).toHaveBeenCalledTimes(1));
+      await screen.findByText('Stale Track');
+      fireEvent.click(screen.getByRole('button', { name: 'Import Playlist URL' }));
+      await screen.findByLabelText('Playlist URL');
+      expect(busyRegions(view.container)).toBe(0);
+    });
+
+    it('is never busy on the paste-a-link tab after a class change', async () => {
+      const view = render(
+        <TrackSearch
+          classId="c1"
+          onAdded={() => {}}
+          requestedMode="playlist"
+          requestedModeKey={1}
+        />,
+      );
+      await screen.findByLabelText('Playlist URL');
+      view.rerender(
+        <TrackSearch
+          classId="c2"
+          onAdded={() => {}}
+          requestedMode="playlist"
+          requestedModeKey={1}
+        />,
+      );
+      await screen.findByLabelText('Playlist URL');
+      expect(busyRegions(view.container)).toBe(0);
+    });
+
+    it('opens My likes cleanly from the paste-a-link tab after a class change', async () => {
+      const view = render(
+        <TrackSearch
+          classId="c1"
+          onAdded={() => {}}
+          requestedMode="playlist"
+          requestedModeKey={1}
+        />,
+      );
+      await screen.findByLabelText('Playlist URL');
+      view.rerender(
+        <TrackSearch
+          classId="c2"
+          onAdded={() => {}}
+          requestedMode="playlist"
+          requestedModeKey={1}
+        />,
+      );
+      vi.mocked(api.listLikesPage).mockResolvedValueOnce({
+        items: [liked('a', 'First')],
+        nextCursor: null,
+      });
+      await screen.findByText('SoundCloud library is available.');
+      fireEvent.click(screen.getByRole('button', { name: 'My likes' }));
+      await screen.findByRole('button', { name: 'Add First by Liked Artist' });
+      expect(browseStatus().textContent).toBe('1 liked track on SoundCloud.');
+    });
+
+    it('drops a search that was in flight when the paste-a-link tab opened', async () => {
+      const slow = deferred<TrackSearchResult[]>();
+      vi.mocked(api.searchProvider).mockReturnValueOnce(slow.promise);
+      render(<TrackSearch classId="c1" onAdded={() => {}} />);
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'house' } });
+      await waitFor(() => expect(api.searchProvider).toHaveBeenCalledTimes(1));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Import Playlist URL' }));
+      await screen.findByLabelText('Playlist URL');
+      await act(async () => {
+        slow.resolve([staleResult]);
+        await slow.promise;
+      });
+      expect(screen.queryByText('Stale Track')).toBeNull();
+      // Back on Search the same query reads again and the late page never shows first.
+      vi.mocked(api.searchProvider).mockResolvedValueOnce([
+        { ...staleResult, providerTrackId: 't2', title: 'Fresh Track' },
+      ]);
+      fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+      expect(await screen.findByText('Fresh Track')).toBeTruthy();
+      expect(screen.queryByText('Stale Track')).toBeNull();
+    });
+  });
+
+  describe('line 39: a first page still in flight cannot land after a class change', () => {
+    it('drops a late search page and shows the new class its own read', async () => {
+      const slow = deferred<TrackSearchResult[]>();
+      vi.mocked(api.searchProvider)
+        .mockReturnValueOnce(slow.promise)
+        .mockResolvedValueOnce([{ ...staleResult, providerTrackId: 't2', title: 'Fresh Track' }]);
+      const view = render(<TrackSearch classId="c1" onAdded={() => {}} />);
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'house' } });
+      await waitFor(() => expect(api.searchProvider).toHaveBeenCalledTimes(1));
+
+      view.rerender(<TrackSearch classId="c2" onAdded={() => {}} />);
+      await act(async () => {
+        slow.resolve([staleResult]);
+        await slow.promise;
+      });
+      expect(screen.queryByText('Stale Track')).toBeNull();
+      expect(await screen.findByText('Fresh Track')).toBeTruthy();
+      expect(screen.queryByText('Stale Track')).toBeNull();
+    });
+
+    it('drops a late first likes page after a class change', async () => {
+      const slow = deferred<api.LikesPage>();
+      vi.mocked(api.listLikesPage)
+        .mockReturnValueOnce(slow.promise)
+        .mockResolvedValueOnce({
+          items: [liked('n', 'After')],
+          nextCursor: null,
+        });
+      const view = render(<TrackSearch classId="c1" onAdded={() => {}} />);
+      await screen.findByText('SoundCloud library is available.');
+      fireEvent.click(screen.getByRole('button', { name: 'My likes' }));
+      await waitFor(() => expect(api.listLikesPage).toHaveBeenCalledTimes(1));
+
+      view.rerender(<TrackSearch classId="c2" onAdded={() => {}} />);
+      await act(async () => {
+        slow.resolve({ items: [liked('b', 'Before')], nextCursor: 'cursor-2' });
+        await slow.promise;
+      });
+      expect(screen.queryByRole('button', { name: 'Add Before by Liked Artist' })).toBeNull();
+      await screen.findByRole('button', { name: 'Add After by Liked Artist' });
+      expect(screen.queryByRole('button', { name: 'Add Before by Liked Artist' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Load more songs' })).toBeNull();
+    });
+  });
+
+  describe('line 37: a search failure code travels with its own error', () => {
+    const quota = () => new api.ApiError(QUOTA_MESSAGE, 'PROVIDER_QUOTA_EXCEEDED', 429);
+
+    it('ends the spent-quota state when the class changes and the search succeeds', async () => {
+      vi.mocked(api.searchProvider)
+        .mockRejectedValueOnce(quota())
+        .mockResolvedValueOnce([staleResult]);
+      const view = render(<TrackSearch classId="c1" onAdded={() => {}} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Spotify' }));
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'house' } });
+      const spent = await screen.findByRole('alert');
+      expect(spent.className).toContain('text-state-caution');
+      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+
+      view.rerender(<TrackSearch classId="c2" onAdded={() => {}} />);
+      expect(await screen.findByText('Stale Track')).toBeTruthy();
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('shows a generic failure after a spent quota as a retryable danger alert', async () => {
+      vi.mocked(api.searchProvider)
+        .mockRejectedValueOnce(quota())
+        .mockRejectedValueOnce(new Error('Failed to fetch'));
+      const view = render(<TrackSearch classId="c1" onAdded={() => {}} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Spotify' }));
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'house' } });
+      await waitFor(() =>
+        expect(screen.getByRole('alert').className).toContain('text-state-caution'),
+      );
+
+      view.rerender(<TrackSearch classId="c2" onAdded={() => {}} />);
+      await waitFor(() => expect(api.searchProvider).toHaveBeenCalledTimes(2));
+      await waitFor(() =>
+        expect(screen.getByRole('alert').textContent).toBe(
+          'Couldn’t search Spotify right now. Try again.',
+        ),
+      );
+      expect(screen.getByRole('alert').className).toContain('text-state-danger');
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    });
+  });
+
+  describe('line 40: focus lost to the root element is lost focus too', () => {
+    afterEach(() => {
+      // Remove the instance override so document.activeElement reads normally again.
+      delete (document as unknown as { activeElement?: unknown }).activeElement;
+    });
+
+    it('moves focus to My likes when focus fell to documentElement after the last page', async () => {
+      vi.mocked(api.listLikesPage).mockResolvedValueOnce({
+        items: [liked('a', 'Kept')],
+        nextCursor: 'cursor-2',
+      });
+      render(<TrackSearch classId="c1" onAdded={() => {}} />);
+      await screen.findByText('SoundCloud library is available.');
+      fireEvent.click(screen.getByRole('button', { name: 'My likes' }));
+      const more = await screen.findByRole('button', { name: 'Load more songs' });
+      more.focus();
+      expect(document.activeElement).toBe(more);
+
+      const lastPage = deferred<api.LikesPage>();
+      vi.mocked(api.listLikesPage).mockReturnValueOnce(lastPage.promise);
+      const toggle = screen.getByRole('button', { name: 'My likes' });
+      const focus = vi.spyOn(toggle, 'focus');
+      fireEvent.click(more);
+      // The tap began on the footer. Now the page settles with the root as the focus owner,
+      // as a browser can report once the focused control is removed.
+      Object.defineProperty(document, 'activeElement', {
+        configurable: true,
+        get: () => document.documentElement,
+      });
+      await act(async () => {
+        lastPage.resolve({ items: [liked('b', 'Last')], nextCursor: null });
+        await lastPage.promise;
+      });
+      await screen.findByRole('button', { name: 'Add Last by Liked Artist' });
+      await waitFor(() => expect(focus).toHaveBeenCalled());
+    });
+
+    it('leaves focus alone when it sits on a real control', async () => {
+      vi.mocked(api.listLikesPage).mockResolvedValueOnce({
+        items: [liked('a', 'Kept')],
+        nextCursor: 'cursor-2',
+      });
+      render(<TrackSearch classId="c1" onAdded={() => {}} />);
+      await screen.findByText('SoundCloud library is available.');
+      fireEvent.click(screen.getByRole('button', { name: 'My likes' }));
+      const more = await screen.findByRole('button', { name: 'Load more songs' });
+      more.focus();
+
+      const lastPage = deferred<api.LikesPage>();
+      vi.mocked(api.listLikesPage).mockReturnValueOnce(lastPage.promise);
+      const toggle = screen.getByRole('button', { name: 'My likes' });
+      const focus = vi.spyOn(toggle, 'focus');
+      fireEvent.click(more);
+      const elsewhere = screen.getByRole('button', { name: 'Search' });
+      elsewhere.focus();
+      await act(async () => {
+        lastPage.resolve({ items: [liked('b', 'Last')], nextCursor: null });
+        await lastPage.promise;
+      });
+      await screen.findByRole('button', { name: 'Add Last by Liked Artist' });
+      expect(document.activeElement).toBe(elsewhere);
+      expect(focus).not.toHaveBeenCalled();
+    });
   });
 });

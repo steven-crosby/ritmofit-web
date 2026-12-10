@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-272",
+  "title": "Dashboard: a failed Start class shows inside the selection tray, and keeps a retry once the tray is gone (RF-249 slice)",
+  "kind": "task",
+  "status": "done",
+  "priority": "P3",
+  "parent": "RF-249",
+  "dependsOn": [],
+  "acceptance": [
+    "Dashboard Music catalog tray (RF-249 line 34): while results are listed, a failed Start class shows in the sticky \"Music selection\" tray, as a role=alert line above the selection count and Start class, instead of above the results list where a long list can push it off-screen; it is the only alert on the page, and Start class in the same tray stays the retry (no second retry button). A component test reads it with within() on the \"Music selection\" region and fails on main.",
+    "Dashboard Music catalog, tray gone (RF-249 line 34): when a Start class fails after a newer search has cleared the results, the failure keeps its own line with a \"Start class again\" button that starts the class from the same selection and clears the old failure while it runs; a second failure shows the line and the button again, and no search Try again appears. A component test locks the two failures with the first start and the second search held pending, and fails on main.",
+    "SourceList (RF-249 line 34): the selection tray takes an optional error, rendered as a role=alert line inside the tray and absent without it; the tray's other rows keep their layout. A SourceList test locks both and fails on main."
+  ],
+  "nextAction": null,
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/Dashboard.tsx",
+      "summary": "Step 0 audit on main f1430e7f (RF-249 line 34, which cites Dashboard.tsx:3605-3608). startError was an alert line between the search error and the results list. With results listed, the Start class tray is sticky at the bottom, so a long list left the failure off-screen above it. startError clears only on a new search or a new start, and a start that fails after a newer search emptied the results (the RF-219 quota test shows this order) left the failure with no tray and no retry. Now the tray receives `error: startError` and shows it itself; the standalone line renders only when no results are listed, and carries a `Start class again` button (min-h-11, disabled while a start runs) that calls startClass() on the selection, which the search keeps. startClass, setStartError and the clear-on-search effect are unchanged, and the button is not offered with an empty selection.",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/SourceList.tsx",
+      "summary": "The selection tray's `tray` option gains an optional `error?: string | null`. It renders a role=alert paragraph first in the aside, `sm:basis-full` with `sm:flex-wrap` on the aside so the sentence takes its own row above the count and Start class from the sm breakpoint up, and the old column layout below it is unchanged. Nothing else in the file changes. This file is outside the file list quoted in issue #865 item 6 (Dashboard.tsx, Dashboard.test.tsx); it is not owner-gated and holds no contract, and it is the only place a Dashboard line can sit inside the tray (the tray is rendered here).",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "Two new tests, with no timers beyond the existing search debounce that the neighbouring tests already wait out with findBy. Run with the final tests against main's Dashboard.tsx and SourceList.tsx (R1), 3 new tests fail for the described reasons (both new Dashboard tests and the SourceList test); the existing RF-249 retry test stays green. One more test, 'searches, selects in instructor order', fails in every revert run as a cascade, not a defect: a test that fails midway leaves its once-queued createClass mocks for the next test. It passes with the fix in place. Revert checks, each source-only on the final tests; the direct failures were confirmed by running the line-34 tests alone: (R2) the Start class again button removed: the tray-gone test fails. (R3) the tray not given the error: the tray test fails, as does the existing RF-249 retry test, which reads the failure alert; the tray-gone test passes alone. (R4) the standalone line shown even with the tray up: the tray test fails on its single-alert check, as does the existing RF-249 retry test; the tray-gone test passes alone. (R5) the tray error without role=alert: the SourceList test and the three Dashboard tests that read the alert fail.",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/SourceList.test.tsx",
+      "summary": "New test: the tray error renders as an alert inside the 'Music selection' region, above Start class, and no alert renders for a null error. Fails on main (it is the R1 and R5 failure above).",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "document",
+      "ref": "ritmofit_dev_plan/tasks/RF-249.json",
+      "summary": "Parent record. This slice covers acceptance line 34 only. The other lines stay open there.",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "document",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/issues/865",
+      "summary": "Pre-approved batch item 6: \"RF-249 (slice \u2192 child; after item 5, same Dashboard files): acceptance line 34 only. A Start class `startError` stays visible and retryable while Start class is in the sticky tray, and a failure still has a retry after the tray is gone. (`Dashboard.tsx`, `Dashboard.test.tsx`)\" Item 5 (RF-270, lines 27-32, 36, 38) merged first as #869.",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/issues/865",
+      "summary": "On the Ritmo box at branch head 82ffa21e (code, tests and this record; the next push adds only this evidence entry and the board), on main f1430e7f, the CI-equivalent gate passed: format, owner-gate (6 changed files against origin/main, none owner-gated), owner-gate, rf-trace, release-status and task tests, tasks:check, typecheck, lint, design-system verify, theme-classes (self-test and check), unit tests (web 2102, api 983, music 30), API integration (351), web build with the SPA entry at 173.05 kB gzip of the 180 kB budget (main 172.97 kB), e2e (111 passed, 3 skipped, first run), openapi with no diff, contract-parity and audit. Not proven here: the full gate on the final head after this evidence push, which CI runs.",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/871",
+      "summary": "Pre-approved batch issue #865 item 6 (RF-272, child of RF-249). This PR ships the RF-249 slice of acceptance line 34 only. The sticky tray change also touches SourceList, as described in the PR. The other RF-249 lines stay on that record.",
+      "checkedOn": "2026-12-05"
+    }
+  ],
+  "resolution": "A failed Start class now shows inside the sticky selection tray, on its own row above the count and Start class, the retry, so a long results list cannot push it off-screen. When a newer search has already cleared the results and the tray, the failure line carries a Start class again button that starts the class from the same selection. The other RF-249 lines stay on that record.",
+  "followUps": []
+}

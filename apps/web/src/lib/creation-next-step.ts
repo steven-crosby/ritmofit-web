@@ -10,8 +10,14 @@
  * gap only names the next refinement.
  */
 import type { ClassPlanBlock, ClassTrack, RunPayload } from '@ritmofit/shared';
-import { classNextStep, type ClassDetailState, type ClassNextStep } from './class-ordering.js';
-import { planGap } from './class-scaffold.js';
+import {
+  REFINE_WORK_RANK,
+  REFINE_TEACH_RANK,
+  classNextStep,
+  type ClassDetailState,
+  type ClassNextStep,
+} from './class-ordering.js';
+import { planGap, type PlanGap } from './class-scaffold.js';
 import { canRunPayload } from './duration.js';
 
 export type CreationPlanContext = {
@@ -39,11 +45,11 @@ function planWork(action: string, detail: string, label: string): ClassNextStep 
   };
 }
 
-export function actionFromPlanLead(lead: string): string {
-  if (lead.includes('not in a plan block')) return 'Put songs in the plan';
-  if (lead.includes('over')) return 'Fix overflowing blocks';
-  return 'Add music to the plan';
-}
+const PLAN_ACTION: Record<PlanGap['kind'], string> = {
+  unassigned: 'Put songs in the plan',
+  over: 'Fix overflowing blocks',
+  empty: 'Add music to the plan',
+};
 
 export function creationNextStep(
   cls: CreationClassRef,
@@ -54,27 +60,29 @@ export function creationNextStep(
   if (plan && plan.blocks.length > 0) {
     const gap = planGap(plan.blocks, plan.tracks, payload);
     if (gap) {
-      const { lead, label } = gap;
+      const { kind, lead, label } = gap;
       if (payload && canRunPayload(payload)) {
         // Runnable: the plan gap is guidance on top of the payload's own standing.
         // A fully ready class with plan gaps ranks as "Refine before teaching"
         // (work 3 / teach 1), never level with a class that has nothing left.
         const base = classNextStep(state);
         return {
-          workRank: base.teachable ? 3 : base.workRank,
-          teachRank: base.teachable ? 1 : base.teachRank,
+          workRank: base.teachable ? REFINE_WORK_RANK : base.workRank,
+          teachRank: base.teachable ? REFINE_TEACH_RANK : base.teachRank,
           eyebrow: 'Refine before teaching',
-          action: actionFromPlanLead(lead),
+          action: PLAN_ACTION[kind],
           detail: `Can run live · ${lead}`,
-          label,
+          label: 'Ready to run',
           teachable: false,
         };
       }
-      return planWork(actionFromPlanLead(lead), lead, label);
+      // Keep the plan action in reach while naming a real timeline blocker in the row.
+      const rowLabel = payload && payload.tracks.length > 0 ? 'Needs duration' : label;
+      return planWork(PLAN_ACTION[kind], lead, rowLabel);
     }
   }
 
-  if (cls.scaffoldRecipeId && cls.trackCount === 0) {
+  if (!plan && cls.scaffoldRecipeId && cls.trackCount === 0) {
     return planWork('Add music to the plan', 'Teaching plan · no music yet', 'Plan has no music');
   }
 

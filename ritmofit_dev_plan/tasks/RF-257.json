@@ -1,0 +1,238 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-257",
+  "title": "Match the requested recording before attaching a provider ID",
+  "kind": "task",
+  "status": "done",
+  "priority": "P2",
+  "parent": "RF-115",
+  "dependsOn": [],
+  "acceptance": [
+    "Exact recording titles win over instrumental, karaoke and club-mix variants while preserving safe featured-artist and remaster normalization, including non-Latin names and in-word feat boundaries.",
+    "An ambiguous candidate list requires explicit confirmation before attaching an ambiguous recording.",
+    "Legacy numeric and URN SoundCloud IDs are handled consistently at the resolver and attach entry points without overwriting an existing ID or silently linking a wrong recording.",
+    "A delimiter-bound recording label cannot supply performer evidence. The lookup picker omits all spellings of a SoundCloud reference with contradictory catalog descriptions while retaining independent choices."
+  ],
+  "nextAction": null,
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/849",
+      "summary": "Approved web batch scope and verified draft claim.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/src/lib/same-song.test.ts",
+      "summary": "Round-two Neo unit tests passed all 42 cases, including compound featured credits with a cappella and punctuated mix or edit markers, safe featured credits and remasters, multilingual titles, and the existing song key.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/src/lib/resolve-provider.test.ts",
+      "summary": "Round-two Neo unit tests passed all 15 cases, including exact recording preference, ambiguous candidates for confirmation, and equivalent SoundCloud aliases.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
+      "summary": "All 16 round-two Neo Worker/D1 cases passed, including explicit confirmation, duplicate and canonical attach responses, edited metadata, remaster matching and ambiguity, alternate-spelling races, and retaining a distinct provider ID when another ID fills the matched track's slot.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/849",
+      "summary": "Fresh reviews of 3da7e7f1 reproduced the loss of a compact ClubMix qualifier. Acceptance review also traced a stale manual confirmation when track metadata changes after catalog lookup. Both remain open after the second fix round.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/src/lib/same-song.test.ts",
+      "summary": "The authorized extra round passed all 71 matcher and resolver cases, including compact qualifiers separated by adjacent punctuation, stacked and dotted qualifiers, and safe featured artist names.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
+      "summary": "All 20 Worker/D1 cases passed, including empty results and a recordingChanged flag for stale lookup, 409 for stale guarded confirmation, guarded success and aliases, and legacy duplicate conflicts.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/TrackPreview.test.tsx",
+      "summary": "All 26 preview tests passed, including returning the searched recording, using the stored provider reference, and retrying stale or unverified searches.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/849",
+      "summary": "Fresh reviews of c580ef28 reproduced a wrong automatic match for compact variant labels, a candidate from track A being submitted after changing to track B with identical metadata, and safe feature/remaster spellings that no longer receive automatic matching. The added recording snapshot checks current metadata but does not bind preview state to the searched track ID.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/src/lib/same-song.test.ts",
+      "summary": "85 matcher and resolver tests passed, including compact and stacked mixed-feature labels, safe feat.Guest and Remaster Version suffixes, and exact-recording precedence.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/TrackPreview.test.tsx",
+      "summary": "28 preview tests passed, including changing to a different library track with identical recording metadata and completing an old request after a replacement at the same placement.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
+      "summary": "20 Worker/D1 cases passed after grouping the competing alias and recording-eligibility reads into one D1 snapshot.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
+      "summary": "97 matcher and resolver cases and 21 Worker/D1 cases passed. Numbered instrumental variants stay distinct during lookup and import. Nested safe featured and remaster credits reuse the existing recording, while nested variants remain distinct.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/src/lib/same-song.test.ts",
+      "summary": "119 matcher and resolver cases passed, plus 251 additional variant, separator, enclosure and safe-credit combinations. Imports and lookup prefer a unique literal recording while retaining tied candidates. Punctuated artist names and nested credits normalize, and compact ambiguous suffixes retain their identity.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/TrackPreview.test.tsx",
+      "summary": "29 preview tests passed, including same-name options that show their duration and a provider ID when duration also ties.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
+      "summary": "148 matcher and resolver tests and 23 Worker/D1 tests passed. Import and lookup preserve format-specific mixes with asymmetric separator spacing or no separator, and reuse punctuated remasters and clearly introduced collaborators such as Guest & Little Mix. A separate 762-case separator, format and punctuation matrix passed for import and lookup.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/src/lib/same-song.test.ts",
+      "summary": "172 matcher and resolver tests, 24 Worker/D1 tests and 1,352 additional credit/format checks passed. Later evidence supersedes the earlier uncorroborated Little Mix expectation: ambiguous performer or format labels need independent, complete performer credits; unrelated annotations and substrings do not suffice. Ambiguous unintroduced one-word suffixes follow the same rule across writing systems. Exact titles and duration-compatible ties retain their separate handling.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
+      "summary": "192 matcher and resolver tests and 28 Worker/D1 tests passed, plus 932 conflict and separator combinations. Exact-head review reproductions for Alice versus Bob, FestivalMixHD, a missing dash space and a Japanese karaoke label all require confirmation and create distinct imports. All additional feature names require independent artist evidence across comma, plus and ampersand; ordinary unambiguous single credits and remasters remain cosmetic.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
+      "summary": "214 matcher and resolver tests, 32 mounted Worker/D1 tests and 996 additional compact-year and performer-evidence combinations passed. Uncorroborated multiword credits such as Guest カラオケ and Edith Piaf require confirmation; the full performer name in the artist field supports genuine credits. Import keeps uncertain recordings distinct and repeated import of the same provider ID reuses that separate row. An anchored 2011Remastered or Remastered2011 label is cosmetic.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
+      "summary": "232 matcher and resolver tests and 35 mounted Worker/D1 cases passed. Partial title credits match a shared complete artist lineup containing every named performer, while conflicting complete lists or unlisted names cannot reconcile different title credits. A standalone remaster suffix accepts asymmetric dash spacing and a different recording label remains distinct.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/849",
+      "summary": "Draft parked for the single-token confirmation policy after correctness and acceptance reviews of 0b87654c independently reproduced silent wrong attachments without corroborating artist metadata. The guarded web picker and SoundCloud alias checks passed those reviews; the false match bypasses confirmation. Edited performer spellings such as P!nk and Pink are not proof of an alias.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/849",
+      "summary": "The owner approved the conservative recording-match policy and requested implementation in the successor session.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/src/lib/same-song.test.ts",
+      "summary": "On the Neo, eight new matcher and resolver assertions failed before the fix. All 242 matcher and resolver tests passed after it, including RadioCut, Japanese karaoke, equivalent bracketed credits, supporting complete artist metadata and exact-title precedence.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
+      "summary": "All 41 Neo Worker/D1 cases passed. The mounted resolver returns uncorroborated credits for confirmation and leaves the original untouched. An import creates a separate row and reuses it by provider ID on retry. Equivalent credits and corroborated features reuse the original.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/TrackPreview.test.tsx",
+      "summary": "All 29 Neo component tests passed, covering candidate selection, guarded confirmation, cancellation and stale lookups. API typecheck, OpenAPI regeneration and the iOS run-payload contract check passed.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/src/lib/same-song.test.ts",
+      "summary": "Fresh verification and reviews of 6778fbd5 reproduced an unsupported first name hidden by a corroborated companion, a false guest inferred from an act name and a duplicate caused by an equivalent bracketed credit with an anchored remaster. Added regressions and passed all 247 matcher and resolver tests on the Neo.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/src/lib/same-song.test.ts",
+      "summary": "The second independent pass found false artist evidence from a fragment of a billed act or a nested recording annotation. Exact leading feature words and equivalent dashed, bracketed, and remastered credits also needed coverage. The Neo matcher and resolver suites passed all 258 tests after these corrections.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/849",
+      "summary": "Fresh reviews of e7272a30 reproduced wrong automatic matches with a nested karaoke annotation and artist evidence in a non-ASCII enclosure. They also found matching regressions involving literal title markers, complete artist billing with alternative punctuation, spacing at an equivalent credit enclosure, and exact title priority after artist accent normalization. Kept For review with no merge request.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
+      "summary": "Independent Neo verification of e7272a30 passed 939 API and 30 music unit cases, 46 mounted SoundCloud cases, 13 bidirectional probes and the static checks. Broader browser verification was stopped after the review reproduced a wrong attachment.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/src/lib/same-song.test.ts",
+      "summary": "In the authorized additional Neo round, eight regression cases failed on the prior implementation and all 266 matcher and resolver tests passed with the fix. Cases cover nested Unicode artist enclosures, literal leading title words, full billing, equivalent credit punctuation, and literal-title preference across artist accent differences.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
+      "summary": "All 49 focused Neo Worker/D1 cases passed. Mounted resolution and import retain nested variant text, reject false artist evidence from nested credits, and reuse tracks with equivalent complete credits. Alias replay and guarded attachment checks also passed.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/src/lib/same-song.test.ts",
+      "summary": "The additional Neo pass covered quoted and delimited variants, apostrophes in performer names, safe remasters nested in feature credits, artist-field self-corroboration, and conflicting catalog metadata for one SoundCloud alias. All 288 matcher and resolver tests passed. The independent fixture covering 38 enclosure pairs produced no automatic matches to the shortened variant.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
+      "summary": "All 56 Neo mounted Worker/D1 checks passed, including rejection of split stored numeric and URN aliases and a stale preview title before the catalog request. Existing callers can omit the new precondition. The separate TrackPreview suite verifies that a clipped placement sends its displayed title and artist without sending the clipped duration.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/soundcloud-identity.integration.test.ts",
+      "summary": "Independent Neo verification at 1c13fbe0 passed 288 matcher/resolver, 56 focused and 343 total Worker/D1 cases. At 1440 and 390 Chromium verified stale previews attach nothing and an explicit choice attaches the selected ref. The full local smoke run passed.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/849",
+      "summary": "Both independent reviews at 1c13fbe0 reproduced a wrong automatic attachment when a delimiter-bound recording label supplied false performer evidence. The acceptance review also reproduced a disputed SoundCloud alias shown as a normal picker choice with its contradiction hidden. These findings keep the draft parked.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/src/lib/same-song.test.ts",
+      "summary": "Neo reproduced seven failures before the delimiter and alias-picker fixes. All 295 focused recording-matcher and provider-resolution cases passed afterward.",
+      "checkedOn": "2026-12-03"
+    }
+  ],
+  "resolution": "The matcher uses the same recording delimiters for artist evidence and credit removal. Lookup omits disputed SoundCloud alias groups and preserves confirmation for independent choices.",
+  "followUps": []
+}

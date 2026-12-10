@@ -254,8 +254,8 @@ function report({ fetch }) {
     out.push(
       '',
       'No deploy/* tag yet: git does not record which commit production serves.',
-      'Use the newest HISTORY.md deploy entry. Until the first tag is backfilled (RF-245),',
-      'scripts/deploy.sh refuses to deploy unless the owner says to pass --allow-batch.',
+      'Use the newest HISTORY.md deploy entry. Backfill the first tag (RF-245) before deploying.',
+      "Pass --allow-batch only on the owner's word in this session; record that word in HISTORY.",
       `origin/main: ${tip.slice(0, 7)}`,
       '',
       'Verdict: unknown (no deploy tag to compare with).',
@@ -320,14 +320,14 @@ function guard(ref, allowBatch) {
     if (allowBatch) {
       console.log(
         'deploy guard: no deploy/* tag yet, so nothing to check against; going ahead under ' +
-          "--allow-batch. This deploy's tag starts the record.",
+          "--allow-batch on the owner's word in this session. Record that word in HISTORY.",
       );
       console.log('batch: allowed by --allow-batch (no deploy tag to compare with)');
       return 0;
     }
     console.error(
       'refusing to deploy: no deploy/* tag yet: the conductor backfills it (RF-245) before any ' +
-        "deploy, or pass --allow-batch on the owner's word.",
+        "deploy, or pass --allow-batch on the owner's word in this session and record it in HISTORY.",
     );
     return 1;
   }

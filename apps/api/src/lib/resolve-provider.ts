@@ -10,7 +10,8 @@
  * performs the attach; this only decides *what* to attach or offer.
  */
 import type { Provider, TrackSearchResult } from '@ritmofit/shared';
-import { findSameSongMatch, type MatchableTrack } from './same-song.js';
+import { providerTrackIdAliases } from '@ritmofit/music';
+import { bestRecordingMatches, sameRecordingFields, type MatchableTrack } from './same-song.js';
 
 /** Search a provider's catalog. Injected so the algorithm stays testable. */
 export type ProviderSearch = (provider: Provider, query: string) => Promise<TrackSearchResult[]>;
@@ -28,10 +29,10 @@ export type ResolveOutcome =
 
 /**
  * For each requested provider the track does NOT already carry, search its
- * catalog and return the first *strong* same-song match (the conservative
- * `findSameSongMatch` bar: normalized title+artist + duration tolerance) to
- * auto-attach. If none matches strongly, collect up to
- * `MAX_CANDIDATES_PER_PROVIDER` per provider for the caller to confirm. A
+ * catalog in preference order. Auto-attach a unique strong match (normalized
+ * recording title, artist, and duration tolerance). If there are several
+ * strong matches on the preferred provider, offer them for confirmation.
+ * Return up to `MAX_CANDIDATES_PER_PROVIDER` per provider for the picker. A
  * provider whose search throws (unconfigured / unreachable) is skipped, never
  * fatal — resolution is best-effort across providers.
  */
@@ -42,8 +43,9 @@ export async function resolveTrackProvider(
 ): Promise<ResolveOutcome> {
   const have = new Set(track.providers);
   const candidates: TrackSearchResult[] = [];
+  let needsConfirmation = false;
 
-  for (const provider of providers) {
+  for (const provider of new Set(providers)) {
     if (have.has(provider)) continue; // never re-attach a provider the track has
     let results: TrackSearchResult[];
     try {
@@ -52,10 +54,52 @@ export async function resolveTrackProvider(
       continue;
     }
     const own = results.filter((r) => r.provider === provider);
-    const match = own.find((r) => findSameSongMatch(r, [track]) === track.id);
-    if (match) return { kind: 'match', provider, candidate: match };
-    candidates.push(...own.slice(0, MAX_CANDIDATES_PER_PROVIDER));
+    const disputed = disputedAliases(own);
+    const rankedMatches = bestRecordingMatches(track, own);
+    const strong = uniqueRefs(
+      rankedMatches.filter(({ providerTrackId }) => !disputed.has(providerTrackId)),
+    );
+    needsConfirmation ||=
+      strong.length > 1 ||
+      rankedMatches.some(({ providerTrackId }) => disputed.has(providerTrackId));
+    if (!needsConfirmation && strong.length === 1) {
+      return { kind: 'match', provider, candidate: strong[0]! };
+    }
+    const ranked = uniqueRefs([
+      ...strong,
+      ...own.filter(({ providerTrackId }) => !disputed.has(providerTrackId)),
+    ]);
+    candidates.push(...ranked.slice(0, MAX_CANDIDATES_PER_PROVIDER));
   }
 
   return { kind: 'candidates', candidates };
+}
+
+/** A picker row attaches the ref itself, so contradictory descriptions cannot
+ * safely be previewed as two distinct choices or represented by either row. */
+function disputedAliases(results: TrackSearchResult[]): Set<string> {
+  const firstByAlias = new Map<string, TrackSearchResult>();
+  const disputed = new Set<string>();
+  for (const result of results) {
+    const aliases = providerTrackIdAliases(result.provider, result.providerTrackId);
+    if (aliases.length === 1) continue;
+    const previous = firstByAlias.get(result.providerTrackId);
+    if (previous && !sameRecordingFields(previous, result)) {
+      for (const alias of aliases) disputed.add(alias);
+    } else if (!previous) {
+      for (const alias of aliases) firstByAlias.set(alias, result);
+    }
+  }
+  return disputed;
+}
+
+/** A provider can return the same ref more than once, including either SoundCloud spelling. */
+function uniqueRefs(results: TrackSearchResult[]): TrackSearchResult[] {
+  const seen = new Set<string>();
+  return results.filter(({ provider, providerTrackId }) => {
+    const aliases = providerTrackIdAliases(provider, providerTrackId);
+    if (aliases.some((id) => seen.has(id))) return false;
+    for (const id of aliases) seen.add(id);
+    return true;
+  });
 }

@@ -80,7 +80,7 @@ until its claimed behavior is actually verified. Never date a copied claim as fr
 | --- | --- |
 | Backlog | Captured; scope, priority or approval may still be missing. |
 | Ready | The owner's queue. Scope and acceptance are clear and prerequisites Done; any agent may execute it. Who may set Ready is defined once in `AGENTS.md` › "Working Agreement". |
-| In progress | A session is executing it, claimed by an open draft PR. State the session/branch and restart action. |
+| In progress | A session is executing it, claimed by its open work PR or pre-approved batch queue. State the session/branch and restart action. |
 | Blocked | Waiting for a device check, document, account, decision or other condition; state who/what unblocks it. |
 | For review | A plan, change or bounded result awaits review. This is not approval. |
 | Done | This task's acceptance is met, evidence and resolution are present, all children are closed, and prerequisites are Done. |
@@ -138,6 +138,37 @@ ranges. If two unpublished branches choose the same new ID, resolve explicitly b
 update all references. Published IDs never change. Concurrent edits to the same task require
 reconciliation; do not resolve by blindly taking one side. Board conflicts are resolved by
 re-rendering only after the records are reconciled. CI rejects stale output.
+
+### Checking a PR claim
+
+This check covers individual work PRs. First check current `origin/main` for eligibility and both
+repositories for open pre-approved batch queues (§7.3). A queue reserves its tickets for its named
+conductor under §7, including before a PR exists. The check below grants no scope or merge permission.
+
+1. Before selecting RF-N, run `node scripts/task-claim.mjs RF-N` from the repository's checkout.
+   It reads all open PRs, including ready-for-review PRs, from GitHub with authenticated `gh`.
+   Each work branch's primary `<type>/rf-<n>-<slug>` identifies its task through promotion,
+   evidence edits and final status. A different task's incidental record edit does not claim yours.
+   For legacy branch names the helper conservatively treats a matching record diff as a potential
+   claim. Reconcile it with the author before taking the task. A parked draft still holds its claim.
+2. On an authorized, eligible and unclaimed task, publish only the task record and board on your
+   own new branch and open its draft. Select a distinct slug if another builder published that
+   branch first. Never overwrite another branch or adopt someone else's existing PR on a failed create.
+3. After creating the draft and **before implementation**, rerun the check with the number GitHub
+   returned: `node scripts/task-claim.mjs RF-N 839` (replace 839 with your PR). Recheck current
+   main and batch reservations. Start work only if your own PR is visible and has the lowest
+   number among open claims for that RF. GitHub assigns the number when the PR opens, so
+   simultaneous builders use the same winner even when both preflights found nothing.
+   A duplicate closes only its own empty claim PR, records the reason, and selects another task.
+4. A closed or merged PR leaves the open inventory. Before reclaiming abandoned work, reconcile
+   the latest main record and remaining claims. Never infer release from inactivity. Resume an
+   existing open PR only under the normal ownership/handoff rules. To reclaim after closure,
+   use a new draft and post-open check instead of reopening an old, lower-numbered claim.
+
+If `gh` is unavailable, use the connected GitHub API to apply the same rule: enumerate **all**
+open PRs for this repository, match the primary RF in the head branch name, inspect changed
+records for legacy names, and compare PR numbers including your newly opened PR. An API failure,
+partial page, or missing own PR means the check is inconclusive; retry before implementation.
 
 ## Migration and review, 2026-10-27
 

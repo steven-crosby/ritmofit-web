@@ -35,6 +35,8 @@
 <!-- Claude Code (Neo), 2026-11-23: Round 1123b close: RF-241 (#792) and RF-157 (#793) merged, not deployed. -->
 <!-- Claude Code (Neo), 2026-11-23: Deploy of 1eed288 from the Neo (#789 RF-130, #790 RF-149, #792 RF-241, #793 RF-157). -->
 <!-- Claude Code (Neo), 2026-11-24: Round 1124 close: RF-244 (#796) deploy tags, release:status and the deploy-alone guard; the 1eed288 tag backfilled. -->
+<!-- Ritmo (Ritmo box), 2026-12-04: Machines line: the Ritmo box may hold the owner's wrangler login and run web deploys; web work is handed to Ritmo (RF-262). -->
+<!-- Ritmo (Ritmo box), 2026-12-05: #863 ios-snapshot merged as 72d20b46; production still cc454bc; release:status nothing to ship. -->
 
 **Focus (D26, 2026-11-07):** native iOS and macOS apps on TestFlight first, so the owner's wife uses
 them now: M0a iOS on TestFlight, M0b macOS, M1 Spotify in native Live, then native class building
@@ -42,9 +44,11 @@ them now: M0a iOS on TestFlight, M0b macOS, M1 Spotify in native Live, then nati
 work is tracked as iOS RF records). Web work below continues as maintenance and production checks.
 **Current actionable state:** [RF board](./tasks.md), backed by canonical [task records](./tasks/README.md).
 The order of work is [Phases](#phases) below; each phase lists RF records, not a second backlog.
-**Main vs production** — On November 29, 2026 (November 30 UTC), `33818c5` shipped [RF-222 Full List focus visibility](./tasks/RF-222.json) to [ritmofit.studio](https://ritmofit.studio), following the separate RF-209 release.
-Worker `0f8973b7-7729-4709-bccc-ef3573b6e546` served 100% with SPA entry `assets/index-C7zmN9zm.js`. Production matched the shipped changes on `main` at verification.
-The [deploy history](./HISTORY.md) records both tags, checks and rollback versions.
+**Main vs production (2026-12-09 Mountain Time)** — `main` at `7f3db7b7` is ahead of [production](https://ritmofit.studio).
+Wrangler showed `f2bf7ab` at 100% on Worker `674c8411-eb3a-4b44-b275-f07d876e15c1`, and three cache-busted public responses served `assets/index-DrJW81dH.js`.
+Pending releases in order are #884 and #882 together, #885 alone, #883 alone, then #888 alone. The owner deferred these releases at close.
+The two earlier December 8 releases shipped #878 and #879 in order and passed public and authenticated checks.
+See [HISTORY](./HISTORY.md) for the [latest deploy tag](https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-08T1538Z-f2bf7ab) and verification, and the [temporary maintenance assignment](https://github.com/steven-crosby/ritmofit-ios/issues/113#issuecomment-7452818094) for coverage through the Grok usage reset.
 **In flight:** [RF-183](./tasks/RF-183.json) is Blocked on the owner's checks: sign in again after
 sign-out (the rest of the native check passed on the simulator, #715), and on web two `expiresAt`
 readings from the app's own get-session at least 24 hours apart (first not yet taken). The signed-in
@@ -62,10 +66,14 @@ matches its web player, and the iPhone keeps native grammar
 ([decision](./decisions.md#d28--native-parity-with-the-web-at-spotifys-bar-the-mac-matches-the-web-resolved-2026-11-19)).
 The iOS parity matrix measures it. D26's TestFlight order and the web priorities below are unchanged
 by it.
-**Machines (owner, 2026-11-19):** the Air is retired. The Neo does all dev work in both repos and holds
-the owner's own `wrangler login` ([record](https://github.com/steven-crosby/ritmofit-ios/issues/113#issuecomment-7032728249),
-[RF-229](./tasks/RF-229.json)), which ends the 2026-11-12 split by repo. The
-web priorities set under that split (owner approved in the Air session, 2026-11-13) still stand: Spotify working end
+**Machines (owner, 2026-12-04):** the Air is retired. The Neo and the Ritmo box (Grok Bot assistant
+"Ritmo" on its own cloud Linux machine) may each hold the owner's own `wrangler login`; the owner
+signs in on that machine, and every deploy still needs the owner's confirmation first. The current
+split: web development of ritmofit-web is handed to Ritmo; Codex agents complete the iOS/macOS app
+on the Neo ([RF-262](./tasks/RF-262.json)). The 2026-11-19 record that retired the Air and first put
+the login on the Neo is [RF-229](./tasks/RF-229.json)
+([record](https://github.com/steven-crosby/ritmofit-ios/issues/113#issuecomment-7032728249)). The
+web priorities set under the 2026-11-12 split (owner approved in the Air session, 2026-11-13) still stand: Spotify working end
 to end, then Live polish, one RF per PR. Order: [RF-158](./tasks/RF-158.json) (scrub or pause during a
 Spotify start), [RF-74](./tasks/RF-74.json) (closes RF-92), [RF-218](./tasks/RF-218.json),
 [RF-136](./tasks/RF-136.json) (preflight groups), [RF-130](./tasks/RF-130.json) and
@@ -148,12 +156,12 @@ Pilates, and HIIT.
 - **Solo-first product:** perfect the individual creator experience until instructors naturally want to
   share, publish, and collaborate. Community features come later because the solo workflow has earned
   them, not because the app assumes them.
-- **Web-first product definition:** the web app is the surface where the core creative loop, information
-  architecture, and interaction model are being dialed in now. The iOS app remains a future/native client
-  of the same backend, but current web work is not blocked by parity bookkeeping.
-- **One shared backend:** the backend in this repo remains the source of truth for accounts, classes,
-  choreography, tracks, moves, provider references, and run payloads. A later iOS app should inherit the
-  proven web decisions through the same API and design canon.
+- **Native-first product development ([D26](./decisions.md#d26--native-ios-and-macos-apps-on-testflight-come-first-resolved-2026-11-07)):**
+  the iOS and macOS apps come first on TestFlight for the owner's household. The web app stays live
+  and maintained while native development proceeds on its own schedule.
+- **One shared backend:** this repo remains the source of truth for the backend, API contract,
+  design tokens, and product decisions. When a native feature needs an API change, the change lands
+  here first, followed by a refresh of the native contract snapshot.
 - **Creator workstation shell over trusted services (D21):** Spotify, Apple Music, and SoundCloud are the
   reliable music substrate; Ritmo adds the instructor layer — class structure, choreography, rehearsal,
   playback windows, readiness, and Live Mode. Provider libraries are the raw material and class-building

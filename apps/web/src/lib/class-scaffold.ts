@@ -13,6 +13,7 @@ import {
   type RunPayload,
   type ScaffoldRecipeId,
 } from '@ritmofit/shared';
+import { plural } from './readiness.js';
 import { formatDuration } from './class-summary.js';
 
 export { playlistSongBlockDraft } from '@ritmofit/shared';
@@ -187,13 +188,12 @@ export function formatPlannedDurationInput(ms: number): string {
  * the fill job.
  */
 export type PlanGap = {
+  kind: 'unassigned' | 'empty' | 'over';
   /** The sentence the builder and the Classes detail show. */
   lead: string;
   /** The short Classes-row label naming the same gap (RF-134). */
   label: string;
 };
-
-const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
 /** {@link planNextStep} plus a short label for the same gap, from one derivation. */
 export function planGap(
@@ -206,11 +206,12 @@ export function planGap(
   const unassigned = unassignedClassTracks(tracks);
   if (unassigned.length > 0) {
     return {
+      kind: 'unassigned',
       lead:
         unassigned.length === 1
           ? '1 song is not in a plan block'
           : `${unassigned.length} songs are not in a plan block`,
-      label: `${count(unassigned.length, 'song', 'songs')} outside the plan`,
+      label: `${plural(unassigned.length, 'song')} outside the plan`,
     };
   }
 
@@ -222,11 +223,12 @@ export function planGap(
   const empty = fits.filter((row) => tracksForPlanBlock(row.block.id, tracks).length === 0);
   if (empty.length > 0) {
     return {
+      kind: 'empty',
       lead:
         empty.length === 1
           ? `Block ${empty[0]!.block.position + 1} still needs music`
           : `${empty.length} blocks still need music`,
-      label: `${count(empty.length, 'block', 'blocks')} empty`,
+      label: `${plural(empty.length, 'block')} empty`,
     };
   }
 
@@ -234,11 +236,12 @@ export function planGap(
   if (over.length > 0) {
     const row = over[0]!;
     return {
+      kind: 'over',
       lead:
         over.length === 1
           ? `Block ${row.block.position + 1} is ${formatDuration(row.deltaMs)} over`
           : `${over.length} blocks are over their planned time`,
-      label: `${count(over.length, 'block', 'blocks')} over time`,
+      label: `${plural(over.length, 'block')} over time`,
     };
   }
 

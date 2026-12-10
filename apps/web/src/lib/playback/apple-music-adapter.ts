@@ -1,3 +1,4 @@
+import { authorizeAppleSession, finishAppleSignOut } from '../provider-session.js';
 import type { TransportReading, TransportState } from './types.js';
 /**
  * Apple Music playback adapter — wraps MusicKit on the Web (v3) behind the
@@ -484,6 +485,8 @@ export class AppleMusicAdapter implements PlaybackAdapter {
     // Reuse the page singleton when it exists (e.g. connected earlier this
     // session) so we skip a redundant configure + token fetch.
     const instance = music.getInstance() ?? (await this.configure(music));
+    const signOut = finishAppleSignOut(instance);
+    if (signOut) await signOut;
     if (this.destroyed) return;
     // A previous play() (often the last track's, still settling after its
     // first playing state) is not waited for: this start supersedes it, and
@@ -506,7 +509,7 @@ export class AppleMusicAdapter implements PlaybackAdapter {
       // sheet then rejects to the recoverable-error path rather than hanging.
       this.events.onAwaitingAuthorization?.();
       await this.withTimeout(
-        instance.authorize(),
+        authorizeAppleSession(instance),
         this.host.authorizeTimeoutMs ?? DEFAULT_AUTHORIZE_TIMEOUT_MS,
         `Apple Music authorization didn't complete for "${this.trackTitle}". Try again or reconnect Apple Music.`,
       );

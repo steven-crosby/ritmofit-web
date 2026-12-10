@@ -146,6 +146,8 @@ offsets + total).
 > adding `class_tracks.beat_anchor_ms` (downbeat offset, migration `0015`); BPM comes from the resolved
 > `displayBpmOverride ?? track.displayBpm`; 4/4 is assumed. The pure grid math lives in
 > `packages/shared/src/beat.ts` (`snapToBeat` / `beatPositionAt` / `beatGridTicks` / `beatGridLayout`).
+> In the current editor, enabling Snap to beat applies the beat grid to newly entered or deliberately edited cue and move times. Saving another field preserves the stored milliseconds.
+>
 > The cue/move editor gained a "snap to beat" toggle + a bar.beat readout; the track inspector gained a
 > "Downbeat" field; the timeline strip draws a faint beat/bar grid and its markers are now draggable and
 > snap to the grid; the run-payload derives beat/bar for cues + moves and exposes `beatAnchorMs` /

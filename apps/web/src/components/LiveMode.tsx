@@ -107,6 +107,10 @@ export interface FollowingTrackEvents {
 /** Stable empty reference so a track-less / pre-roll frame doesn't churn memos. */
 const NO_EVENTS: TimelineEvent[] = [];
 
+// In a flex column, auto margins share spare space and resolve to zero on
+// overflow, keeping the first child at the reachable start of the scrollport.
+const CENTER_WHEN_FITS = '[&>:first-child]:mt-auto [&>:last-child]:mb-auto';
+
 /**
  * A column this wide or narrower is the phone column the teaching layout rejects.
  * Side by side is two equal columns from 1024px up (Cue-by-Cue padding 32px, gap
@@ -221,24 +225,28 @@ function ProviderHandoffLinks({ entry }: { entry: RunPayloadTrackEntry }) {
     return href ? [{ provider, href }] : [];
   });
   if (refs.length === 0) return null;
+  const trackTitle = entry.track.title?.trim();
 
   return (
     <nav
       className="flex flex-wrap gap-2"
       aria-label={`Open ${entry.track.title} in a music provider`}
     >
-      {refs.map(({ provider, href }) => (
-        <a
-          key={provider}
-          href={href}
-          target="_blank"
-          rel="noreferrer"
-          aria-label={`Open ${entry.track.title} in ${providerLabel(provider)}`}
-          className="inline-flex min-h-11 items-center rounded-pill border border-interactive px-4 py-2 font-ui text-sm font-semibold text-interactive transition-colors hover:bg-interactive/10 rf-focus-ring"
-        >
-          Open in {providerLabel(provider)}
-        </a>
-      ))}
+      {refs.map(({ provider, href }) => {
+        const label = `Open in ${providerLabel(provider)}`;
+        return (
+          <a
+            key={provider}
+            href={href}
+            target="_blank"
+            rel="noreferrer"
+            aria-label={trackTitle ? `${label} — ${trackTitle}` : undefined}
+            className="inline-flex min-h-11 items-center rounded-control sm:rounded-pill border border-interactive px-4 py-2 font-ui text-sm font-semibold text-interactive transition-colors hover:bg-interactive/10 rf-focus-ring"
+          >
+            {label}
+          </a>
+        );
+      })}
     </nav>
   );
 }
@@ -336,9 +344,8 @@ export function followingTrackEvents(
 }
 
 /**
- * The song after the live one, once the live song has at most its last cue or move
- * ahead (RF-130), so the Next row's "End of track" is not the only hint that the
- * song is ending. Null mid-song, on the class's last song, and for an empty class.
+ * Name the next song once only the final choreography anchor remains. With zero
+ * or one action, use the last fifth of the track’s known playback duration.
  */
 export function nextSongTitle(
   payload: RunPayload,
@@ -349,8 +356,16 @@ export function nextSongTitle(
   if (liveIndex < 0) return null;
   const nextEntry = payload.tracks[liveIndex + 1];
   if (!nextEntry) return null;
-  const ahead = events.length - 1 - lastAtOrBefore(events, elapsedMs);
-  return ahead <= 1 ? nextEntry.track.title : null;
+  if (events.length <= 1) {
+    const entry = payload.tracks[liveIndex]!;
+    const duration = entry.track.durationMs;
+    if (duration == null || duration <= 0) return null;
+    const trackElapsedMs = elapsedMs - (entry.startOffsetMs ?? 0);
+    return trackElapsedMs >= duration * 0.8 ? nextEntry.track.title : null;
+  }
+  const next = events[lastAtOrBefore(events, elapsedMs) + 1];
+  const last = events[events.length - 1]!;
+  return !next || next.atMs === last.atMs ? nextEntry.track.title : null;
 }
 
 /** All cues + moves of a track as class-absolute events, time-ordered. */
@@ -1174,13 +1189,13 @@ export function LiveMode({
               {payload.class.title}
             </h1>
             <button
-              className="min-h-11 rounded-pill border border-interactive px-4 py-2 font-ui text-sm text-interactive rf-focus-ring"
+              className="min-h-11 rounded-control sm:rounded-pill border border-interactive px-4 py-2 font-ui text-sm text-interactive rf-focus-ring"
               onClick={onExit}
             >
               Exit
             </button>
           </header>
-          <div className="flex-1">
+          <div className={`flex flex-1 flex-col ${CENTER_WHEN_FITS}`}>
             <LivePreflight
               preflight={preflight}
               connectionsError={connectionsError}
@@ -1323,7 +1338,7 @@ export function LiveMode({
             aria-label="Playback recovery"
             role={playbackFailure ? 'alert' : 'status'}
             data-quiet={recoveryQuiet || undefined}
-            className={`${recoveryQuiet ? 'invisible ' : ''}${view === 'list' ? 'sticky top-[var(--live-top-height,0px)] z-10 [@media(max-height:480px)]:max-h-[min(40dvh,calc(100dvh-var(--live-top-height,0px)-var(--live-bottom-height,0px)))] [@media(max-height:480px)]:overflow-y-auto ' : '[@media(max-height:480px)]:max-h-[calc(100dvh-var(--live-top-height,0px)-var(--live-bottom-height,0px))] [@media(max-height:480px)]:overflow-y-auto '}shrink-0 border-t border-state-caution/30 bg-bg-raised px-4 py-3 rf-focus-ring sm:px-6 [@media(max-height:480px)]:px-2 [@media(max-height:480px)]:py-2`}
+            className={`${recoveryQuiet ? 'invisible ' : ''}${view === 'list' ? 'sticky top-[var(--live-top-height,0px)] z-10 [@media(max-height:480px)]:max-h-[min(40dvh,calc(100dvh-var(--live-top-height,0px)-var(--live-bottom-height,0px)))] [@media(max-height:480px)]:overflow-y-auto ' : '[@media(max-height:480px)]:max-h-[calc(100dvh-var(--live-top-height,0px)-var(--live-bottom-height,0px))] [@media(max-height:480px)]:overflow-y-auto '}flex shrink-0 flex-col ${CENTER_WHEN_FITS} border-t border-state-caution/30 bg-bg-raised px-4 py-3 rf-focus-ring sm:px-6 [@media(max-height:480px)]:px-2 [@media(max-height:480px)]:py-2 [&>*]:shrink-0`}
           >
             <h2 className="font-ui text-sm font-semibold text-text-primary">
               {playbackFailure ? 'Playback stopped' : 'Waiting for music'}
@@ -1343,7 +1358,7 @@ export function LiveMode({
                 <button
                   type="button"
                   onClick={retryPlayback}
-                  className="min-h-11 rounded-control border border-interactive/40 px-2 font-ui text-xs text-interactive rf-focus-ring"
+                  className="min-h-11 rounded-control sm:rounded-pill border border-interactive/40 px-2 font-ui text-xs text-interactive rf-focus-ring"
                 >
                   Retry playback
                 </button>
@@ -1351,14 +1366,14 @@ export function LiveMode({
               <button
                 type="button"
                 onClick={continueWithoutMusic}
-                className="min-h-11 rounded-control border border-interactive/40 px-2 font-ui text-xs text-interactive rf-focus-ring"
+                className="min-h-11 rounded-control sm:rounded-pill border border-interactive/40 px-2 font-ui text-xs text-interactive rf-focus-ring"
               >
                 Continue without music
               </button>
               <button
                 type="button"
                 onClick={() => setConnectionsOpen(true)}
-                className="min-h-11 rounded-control px-2 font-ui text-xs text-interactive rf-focus-ring"
+                className="min-h-11 rounded-control sm:rounded-pill px-2 font-ui text-xs text-interactive rf-focus-ring"
               >
                 Manage music connection
               </button>
@@ -1366,7 +1381,7 @@ export function LiveMode({
                 <button
                   type="button"
                   onClick={() => jumpTo(payload.tracks[liveIndex + 1]!.startOffsetMs ?? 0)}
-                  className="min-h-11 rounded-control px-2 font-ui text-xs text-interactive rf-focus-ring"
+                  className="min-h-11 rounded-control sm:rounded-pill px-2 font-ui text-xs text-interactive rf-focus-ring"
                 >
                   Skip track
                 </button>
@@ -1778,6 +1793,14 @@ function CueByCue({
   const hold = teachingHoldAt(entry.cues, trackElapsedMs);
   const upcoming = upcomingTeachingCues(entry.cues, trackElapsedMs);
   const nextSong = nextSongTitle(payload, events, live.index, elapsedMs);
+  // The queue can look past an unchoreographed song. Attribute the cue only when
+  // it comes from beyond the immediate next song shown beneath the focal row.
+  const laterCueSong =
+    following && following.index > live.index + 1 && nextEvent === following.events[0]
+      ? payload.tracks[following.index]!.track.title
+      : null;
+  const nextText = nextEvent ? nextEvent.text : 'End of track';
+  const nextLabel = laterCueSong ? `${nextText} · ${laterCueSong}` : nextText;
   // "The drop" (design system 10 §5): the one big motion spend, rationed to All-Out
   // tracks. On each cue advance there, a plasma glow blooms behind the focal cue and
   // the cue text cross-fades in. Reduced motion degrades both to an instant swap (CSS).
@@ -1829,7 +1852,7 @@ function CueByCue({
         )}
         {/* The cue itself holds the center; the vitals footer pins to the bottom so
             the tempo numeral and the cue read as one state-object. */}
-        <div className="relative flex flex-1 flex-col justify-[safe_center]">
+        <div className={`relative flex flex-1 flex-col ${CENTER_WHEN_FITS}`}>
           <p className="rf-eyebrow text-text-tertiary [@media(max-height:480px)]:leading-none">
             {showReadyHero ? 'First action' : 'Current cue'}
           </p>
@@ -1951,22 +1974,19 @@ function CueByCue({
         <div className="relative mt-4 flex min-w-0 shrink-0 items-start gap-3 border-t border-interactive/15 pt-3 sm:mt-6 sm:pt-4 [@media(max-height:480px)]:mt-1 [@media(max-height:480px)]:pt-1">
           <p className="shrink-0 rf-eyebrow text-text-tertiary">Next</p>
           <p className="min-w-0 flex-1 break-words font-display text-[clamp(1.25rem,2.5vw,1.875rem)] font-semibold text-text-secondary">
-            {nextEvent ? nextEvent.text : 'End of track'}
+            {nextLabel}
           </p>
           {nextEvent && (
             <span
               className="shrink-0 font-data text-[clamp(1.5rem,3vw,2.25rem)] leading-none text-text-secondary"
               style={{ fontSize: nextGapFont }}
-              aria-label="Time to next cue"
+              role="timer"
+              aria-label={laterCueSong ? `Time to next cue in ${laterCueSong}` : 'Time to next cue'}
             >
               {fmt(nextEvent.atMs - elapsedMs)}
             </span>
           )}
         </div>
-        {/* The song after this one, once this song has at most its last action
-            ahead (RF-130). Without it the Next row can only say "End of track", or
-            name a later song's cue without saying a new song starts. A label and
-            text, no colour or motion; the cue announcements stay as they are. */}
         {nextSong != null && (
           <p
             data-teaching="next-song"
@@ -2053,6 +2073,7 @@ function CueByCue({
           <FullGuidance
             currentEvent={currentEvent}
             nextEvent={nextEvent}
+            nextLabel={nextLabel}
             onFocusLost={onGuidanceFocusLost}
           />
         )}
@@ -2102,10 +2123,12 @@ function CueByCue({
 function FullGuidance({
   currentEvent,
   nextEvent,
+  nextLabel,
   onFocusLost,
 }: {
   currentEvent: TimelineEvent | null;
   nextEvent: TimelineEvent | null;
+  nextLabel: string;
   onFocusLost: () => void;
 }) {
   const detailsRef = useRef<HTMLDetailsElement>(null);
@@ -2139,7 +2162,7 @@ function FullGuidance({
             {nextEvent?.kind === 'move' ? 'Next move' : 'Next cue'}
           </p>
           <p className="mt-1 whitespace-pre-wrap break-words font-ui text-sm text-text-secondary">
-            {nextEvent?.text ?? 'End of track'}
+            {nextLabel}
           </p>
         </div>
       </div>
@@ -2522,7 +2545,7 @@ function Transport({
           aria-controls="live-transport-more"
           aria-label={moreOpen ? 'Less controls' : 'More controls'}
           onClick={() => setMoreOpen((open) => !open)}
-          className="hidden min-h-11 rounded-control border border-interactive px-2 py-2 font-ui text-xs text-interactive rf-focus-ring [@media(max-height:480px)]:block [@media(max-height:800px)_and_(max-width:639px)]:block"
+          className="hidden min-h-11 rounded-control sm:rounded-pill border border-interactive px-2 py-2 font-ui text-xs text-interactive rf-focus-ring [@media(max-height:480px)]:block [@media(max-height:800px)_and_(max-width:639px)]:block"
         >
           {moreOpen ? 'Less' : 'More'}
         </button>

@@ -314,17 +314,25 @@ export class SoundCloudAdapter implements PlaybackAdapter {
    * two polls stays invisible. This exists to catch sustained death, not blips.
    */
   async getTransport(): Promise<TransportReading> {
+    const widget = this.widget;
     const reading = await this.getLiveness();
-    if (!reading) return { state: 'unknown', positionMs: null };
-    const duration = this.finished && this.widget?.getDuration;
-    const positionMs = duration
-      ? await this.askWidget<number>(
-          duration.bind(this.widget),
-          this.host.livenessTimeoutMs ?? DEFAULT_LIVENESS_TIMEOUT_MS,
-          'its duration',
-        )
-      : reading.positionMs;
-    return { positionMs, state: this.finished ? 'ended' : reading.playing ? 'playing' : 'paused' };
+    if (!reading || this.widget !== widget) return { state: 'unknown', positionMs: null };
+    if (this.finished && widget?.getDuration) {
+      const positionMs = await this.askWidget<number>(
+        widget.getDuration.bind(widget),
+        this.host.livenessTimeoutMs ?? DEFAULT_LIVENESS_TIMEOUT_MS,
+        'its duration',
+      );
+      if (!this.finished || this.widget !== widget) return { state: 'unknown', positionMs: null };
+      if (Number.isFinite(positionMs) && positionMs > 0) {
+        return { state: 'ended', positionMs, confirmedEnd: true };
+      }
+      return { state: 'ended', positionMs };
+    }
+    return {
+      positionMs: reading.positionMs,
+      state: this.finished ? 'ended' : reading.playing ? 'playing' : 'paused',
+    };
   }
 
   async getLiveness(): Promise<LivenessReading | null> {
@@ -427,6 +435,7 @@ export class SoundCloudAdapter implements PlaybackAdapter {
     this.iframe?.remove();
     this.iframe = null;
     this.widget = null;
+    this.finished = false;
     this.eventNames = null;
   }
 }

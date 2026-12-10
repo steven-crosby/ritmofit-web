@@ -391,8 +391,24 @@ describe('SoundCloudAdapter getLiveness', () => {
     const widget = new AnsweringWidget();
     Object.assign(widget, { getDuration: (callback: (ms: number) => void) => callback(175000) });
     const { adapter } = await prepared(widget);
+    await expect(adapter.getTransport()).resolves.toEqual({ positionMs: 0, state: 'playing' });
     widget.emit('finish');
-    await expect(adapter.getTransport()).resolves.toEqual({ positionMs: 175000, state: 'ended' });
+    await expect(adapter.getTransport()).resolves.toEqual({
+      positionMs: 175000,
+      state: 'ended',
+      confirmedEnd: true,
+    });
+    widget.emit('play');
+    await expect(adapter.getTransport()).resolves.toEqual({ positionMs: 0, state: 'playing' });
+    adapter.destroy();
+  });
+
+  it('does not confirm a finish when the widget only reports its playhead', async () => {
+    const widget = new AnsweringWidget();
+    widget.positionMs = 176_500;
+    const { adapter } = await prepared(widget);
+    widget.emit('finish');
+    await expect(adapter.getTransport()).resolves.toEqual({ positionMs: 176_500, state: 'ended' });
     adapter.destroy();
   });
   async function prepared(widget?: FakeWidget) {

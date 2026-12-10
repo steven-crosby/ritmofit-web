@@ -9,8 +9,10 @@ import {
   useState,
   Suspense,
   Component,
+  lazy,
   type ButtonHTMLAttributes,
   type FormEvent,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
   type Ref,
 } from 'react';
@@ -74,6 +76,7 @@ import {
 import {
   createOrderedImport,
   preserveImportArrangement,
+  providerTrackKeysFromRun,
   runOrderedImport,
   type OrderedImportSession,
 } from '../lib/ordered-import.js';
@@ -100,12 +103,17 @@ import { formatLastOpened } from '../lib/relative-time.js';
 import {
   canRunPayload,
   formatDurationInput,
+  isStoredClock,
   parseClockToMs,
   parseDurationInput,
   runBlockedMessage,
 } from '../lib/duration.js';
 import { classReadiness } from '../lib/readiness.js';
-import { nextEmptyPlanBlock, type ScaffoldDiscipline } from '../lib/class-scaffold.js';
+import {
+  nextEmptyPlanBlock,
+  type PlanGap,
+  type ScaffoldDiscipline,
+} from '../lib/class-scaffold.js';
 import { deleteClassConfirmMessage } from '../lib/class-delete.js';
 import { errMessage } from '../lib/errors.js';
 import { errorReference } from '../lib/error-reference.js';
@@ -132,10 +140,13 @@ import {
   filterLibrary,
   LIBRARY_SORT_OPTIONS,
   serverSongSearchState,
+  recordSongSearchAutoLoadSend,
   shouldAutoLoadForSearch,
   SONG_SEARCH_AUTOLOAD_BOUND,
-  SONG_SEARCH_AUTOLOAD_WINDOW_MS,
+  songSearchAutoLoadClock,
   songSearchAutoLoadDelay,
+  songSearchKeepLoadingTap,
+  songSearchAutoLoadPaced,
   songSearchAutoLoadSpent,
   songSearchMode,
   songSearchScopeNote,
@@ -157,7 +168,8 @@ import {
   type MusicLibraryKind,
   type MusicView,
 } from '../lib/music-library.js';
-import { Dialog } from './Dialog.js';
+import { flushSync } from 'react-dom';
+import { DIALOG_FOCUS_FALLBACK_ATTR, Dialog } from './Dialog.js';
 import { ErrorBoundary } from './ErrorBoundary.js';
 import { ClassPulse } from './ClassPulse.js';
 import { TimelineStrip } from './TimelineStrip.js';
@@ -167,9 +179,8 @@ import { loadSongRowPreview, preloadSongRowPreview } from './song-row-preview-lo
 import { IntensityReadout } from './IntensityReadout.js';
 import { IntensitySegmentedControl } from './IntensitySegmentedControl.js';
 import { ClassReadinessSummary } from './ClassReadinessSummary.js';
-import { TrackSearch, providerTrackKeysFromRun } from './TrackSearch.js';
 import { PlaylistCautionAlert } from './PlaylistCautionAlert.js';
-import { CreateClassDialog, type CreateClassMode } from './CreateClassDialog.js';
+import type { CreateClassMode } from './CreateClassDialog.js';
 import { ClassPlanBlocks, planBlockOptionLabel, type PlanBlockTarget } from './ClassPlanBlocks.js';
 import { SourceList, sourceCandidateKey } from './SourceList.js';
 import { orderPicks, songPickKey, songPickScope, useSongPicks } from '../lib/song-picks.js';
@@ -177,7 +188,9 @@ import {
   consumeOnboardingVideoPending,
   markOnboardingVideoDismissed,
 } from '../lib/onboarding-video.js';
-import { OnboardingVideoDialog } from './OnboardingVideoDialog.js';
+import { DestructiveErrorIcon } from './DestructiveErrorIcon.js';
+import { observeViewportLayout } from '../lib/viewport-layout.js';
+import { BuilderWorkspace } from './BuilderWorkspace.js';
 import { ClassesHome } from './ClassesHome.js';
 import { LibraryOrganizeControls, TagFilter } from './LibraryOrganize.js';
 import { LoadingSkeleton, RecoveryState, RETRY_BUTTON_CLASS, StatusLabel } from './SharedState.js';
@@ -197,6 +210,45 @@ const liveWorkspaceChunk = lazyWithReloadAndPreload(() =>
   import('./LiveWorkspace.js').then((m) => ({ default: m.LiveWorkspace })),
 );
 const LiveWorkspace = liveWorkspaceChunk.Component;
+const TrackSearch = lazyWithReload(() =>
+  import('./TrackSearch.js').then((m) => ({ default: m.TrackSearch })),
+);
+const OnboardingVideoDialog = lazyWithReload(() =>
+  import('./OnboardingVideoDialog.js').then((m) => ({ default: m.OnboardingVideoDialog })),
+);
+// Form failures belong to the initiating dialog. A late rejection must not
+// reload a workspace the instructor has already returned to.
+const CreateClassDialog = lazy<typeof import('./CreateClassDialog.js').CreateClassDialog>(() =>
+  import('./CreateClassDialog.js').then(
+    (m) => ({ default: m.CreateClassDialog }),
+    () => ({ default: CreateFormStatus }),
+  ),
+);
+function CreateFormStatus({ onClose, loading }: { onClose: () => void; loading?: boolean }) {
+  return (
+    <Dialog
+      label="Create a class"
+      onClose={onClose}
+      panelClassName="rounded-panel bg-bg-raised p-4"
+    >
+      <p role={loading ? 'status' : 'alert'}>
+        {loading ? 'Loading class form…' : 'The class form could not load.'}
+      </p>
+      <button type="button" className="min-h-11 px-2 rf-focus-ring" onClick={onClose}>
+        Cancel
+      </button>
+      {!loading && (
+        <button
+          type="button"
+          className="min-h-11 px-2 rf-focus-ring"
+          onClick={() => window.location.reload()}
+        >
+          Reload app
+        </button>
+      )}
+    </Dialog>
+  );
+}
 const ConnectionsDialog = lazyWithReload(() =>
   import('./ConnectionsDialog.js').then((m) => ({ default: m.ConnectionsDialog })),
 );
@@ -246,11 +298,8 @@ function destinationForRoute(route: AppRoute): DashboardDestination {
   return 'classes';
 }
 
-const DESTINATION_PATH: Record<Exclude<DashboardDestination, 'classes'>, string> = {
-  music: '/music',
-  live: '/live',
-  account: '/account',
-};
+const destinationLabels = { classes: 'Classes', music: 'Music', live: 'Live', account: 'Account' };
+const destinations = Object.keys(destinationLabels) as DashboardDestination[];
 
 /** A class path that could not be opened: a wrong or dead link, or a failed load. */
 interface RouteProblem {
@@ -281,7 +330,46 @@ function LoadingScreen() {
 }
 
 type DetailWorkspaceOwner = { classId: string; session: object };
-type DetailRefreshOrigin = 'mutation' | 'live-return';
+type DetailRefreshOrigin = 'mutation' | 'live-return' | 'playlist-import';
+
+// An authorized request can settle after signing out and remounting Dashboard.
+const playlistImportListeners = new Set<(userId: string, classId: string) => void>();
+type ClassMetadataPatch = Partial<
+  Pick<Class, 'title' | 'updatedAt' | 'tags' | 'coverImageUrl' | 'timelineMode'>
+>;
+type ApplyClassUpdate = (classId: string, patch: ClassMetadataPatch, renameOrder?: number) => void;
+type ClassReadState = {
+  published: number;
+  partial?: number;
+  detailed?: boolean;
+  mutation: number;
+  version: number;
+  title?: string;
+  signature?: string;
+};
+
+function classReadState(reads: Map<string, ClassReadState>, classId: string): ClassReadState {
+  const existing = reads.get(classId);
+  if (existing) return existing;
+  const state = { published: 0, mutation: 0, version: 0 };
+  reads.set(classId, state);
+  return state;
+}
+
+function mergeClassPatch<T extends Class>(cls: T, patch: Partial<NoInfer<T>>): T {
+  return { ...cls, ...patch, updatedAt: Math.max(cls.updatedAt, patch.updatedAt ?? 0) };
+}
+
+/** Builder and Classes share the newest known title for each class. */
+function reconcileClassTitle<T extends Class>(card: ClassReadState, cls: T): T {
+  if (card.title === undefined || cls.updatedAt > card.version) {
+    card.title = cls.title;
+    card.version = cls.updatedAt;
+  }
+  return cls.title === card.title && cls.updatedAt >= card.version
+    ? cls
+    : { ...cls, title: card.title, updatedAt: Math.max(cls.updatedAt, card.version) };
+}
 
 export function Dashboard({
   userId,
@@ -315,7 +403,10 @@ export function Dashboard({
   // Music reopens where the viewer left it (RF-137). State here outlives the
   // MusicWorkspace mount, so this works even when storage is unavailable.
   const [musicView, setMusicView] = useState<MusicView | null>(() => recallMusicView(userId));
-  // RF-152: when each Songs search autoload request went out, across search sessions and
+  // A successful redirect is consumed when Music resolves its initial service.
+  const musicReturnProvider = useRef<Provider | null>(null);
+  // RF-152: when each Songs search autoload request went out (on `songSearchAutoLoadClock`,
+  // a monotonic clock, RF-264), across search sessions and
   // services. Held here, not in MusicWorkspace, so leaving Music and coming back within
   // the minute keeps the budget (the server's likes limit is per user).
   const songAutoLoadSentAt = useRef<number[]>([]);
@@ -327,9 +418,14 @@ export function Dashboard({
     [userId],
   );
   const [classes, setClasses] = useState<ClassListItem[]>([]);
+  const updateCard = useCallback((id: string, patch: Partial<ClassListItem>) => {
+    setClasses((items) =>
+      items.map((item) => (item.id === id ? mergeClassPatch(item, patch) : item)),
+    );
+  }, []);
   const [listStatus, setListStatus] = useState<ListStatus>('loading');
   const [libraryError, setLibraryError] = useState<string | null>(null);
-  const [nextClassCursor, setNextClassCursor] = useState<string | null>(null);
+  const [hasMoreClasses, setHasMoreClasses] = useState(false);
   const [loadingMoreClasses, setLoadingMoreClasses] = useState(false);
   // Server-side tag (theme) search. `activeTag` drives the UI; the ref lets the
   // memoized loaders read the current filter without re-creating on every change.
@@ -337,9 +433,24 @@ export function Dashboard({
   // pills persist even while a filter narrows the list to one tag.
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const activeTagRef = useRef<string | null>(null);
+  // Reads crossing a confirmed class update need a fresh page.
+  const listRequest = useRef<{ cursor: string | null; tag?: string; members?: Set<string> }>({
+    cursor: null,
+  });
+  const account = useMemo(
+    () => ({
+      active: true,
+      revision: 0,
+      opened: new Map<string, number>(),
+      readSequence: 0,
+      cardReads: new Map<string, ClassReadState>(),
+      renames: new Map<string, { updatedAt: number; order: number }>(),
+    }),
+    [userId],
+  );
+  const isAccountCurrent = useCallback(() => account.active, [account]);
   const [knownTags, setKnownTags] = useState<string[]>([]);
   const [selected, setSelected] = useState<ClassWithAccess | null>(null);
-  const [newEmptyClassId, setNewEmptyClassId] = useState<string | null>(null);
   const [detail, dispatchDetail] = useReducer(classDetailReducer, initialClassDetailState);
   const detailRequestId = useRef(0);
   const liveRequestId = useRef(0);
@@ -348,6 +459,8 @@ export function Dashboard({
   // Reopening A after visiting B creates another session, while returning from
   // Live must still reconcile legitimate writes from the suspended session.
   const detailWorkspace = useRef<DetailWorkspaceOwner | null>(null);
+  const readyWorkspace = useRef<DetailWorkspaceOwner | null>(null);
+  const detailCacheIsFresh = useRef(false);
   const suspendedWorkspace = useRef<DetailWorkspaceOwner | null>(null);
   const workspaceOwner = detailWorkspace.current;
   const [refreshWarning, setRefreshWarning] = useState<{
@@ -359,6 +472,10 @@ export function Dashboard({
   const refreshRetryRef = useRef<HTMLButtonElement>(null);
   const restoreRefreshFocus = useRef(false);
   const workspaceRef = useRef<HTMLDivElement>(null);
+  const builderEntry = useRef<{ classId: string; preferAddMusic: boolean } | null>(null);
+  const libraryRef = useRef<ClassesHome>(null);
+  const copyRequest = useRef<object | null>(null);
+  const [copyBusy, setCopyBusy] = useState(false);
   const [live, setLive] = useState<RunPayload | null>(null);
   useEffect(() => setLiveActive(live != null), [live]);
   useEffect(() => () => setLiveActive(false), []);
@@ -367,6 +484,7 @@ export function Dashboard({
   // control that opened it never survives to be refocused on exit — the dashboard
   // remounts fresh. Restore focus to the primary heading instead, the same
   // deterministic-landmark discipline as #250's preflight entry-focus fix.
+  const focusMusicOnImport = useRef(false);
   const dashboardHeadingRef = useRef<HTMLHeadingElement>(null);
   const restoreFocusOnExitRef = useRef(false);
   useEffect(() => {
@@ -384,6 +502,16 @@ export function Dashboard({
     playlists: ProviderPlaylistSummary[];
     playlistId: string;
   } | null>(null);
+  useLayoutEffect(() => {
+    account.active = true;
+    setCopyBusy(false);
+    setPlaylistBrowse(null);
+    return () => {
+      copyRequest.current = null;
+      account.active = false;
+      listRequest.current = { cursor: null };
+    };
+  }, [account]);
   const [onboardingVideoOpen, setOnboardingVideoOpen] = useState(false);
   const [oauthResult, setOauthResult] = useState<{ connected?: string; error?: string } | null>(
     null,
@@ -393,93 +521,110 @@ export function Dashboard({
   const [importResult, setImportResult] = useState<CollectionImportResult | null>(null);
   const [retryingImport, setRetryingImport] = useState(false);
 
-  const [createDialogMode, setCreateDialogMode] = useState<CreateClassMode | null>(null);
-  const [createDiscipline, setCreateDiscipline] = useState<ScaffoldDiscipline | null>(null);
-  const createDialogOpen = createDialogMode != null;
-  const focusClassCreator = useCallback(
-    (mode: CreateClassMode = 'scaffold', discipline: ScaffoldDiscipline | null = null) => {
-      setCreateDiscipline(discipline);
-      setCreateDialogMode(mode);
-    },
-    [],
-  );
+  const [creator, setCreator] = useState<{
+    mode: CreateClassMode;
+    discipline: ScaffoldDiscipline | null;
+  } | null>(null);
+  const libraryActive = destination === 'classes' && !selected && !live;
+  const closeCreator = () => setCreator(null);
+  useLayoutEffect(() => {
+    if (!libraryActive) setCreator(null);
+  }, [libraryActive]);
+  const focusClassCreator = (
+    mode: CreateClassMode = 'scaffold',
+    discipline: ScaffoldDiscipline | null = null,
+  ) => setCreator({ mode, discipline });
 
-  // Merge a page's tags into the known-tags set (only an unfiltered page widens
-  // it; a filtered page only re-adds the active tag, which is harmless).
-  const mergeKnownTags = useCallback((items: ClassListItem[]) => {
-    setKnownTags((prev) => {
-      const set = new Set(prev);
-      for (const cls of items) for (const t of cls.tags) set.add(t);
-      return [...set].sort();
-    });
-  }, []);
-
-  const refreshClasses = useCallback(async () => {
-    try {
-      const page = await listClasses(undefined, undefined, activeTagRef.current ?? undefined);
-      const ownedItems = page.items.filter((cls) => cls.ownerUserId === userId);
-      setClasses(ownedItems);
-      setNextClassCursor(page.nextCursor);
-      mergeKnownTags(ownedItems);
-      setListStatus('ready');
+  const loadClassPage = useCallback(
+    async (append = false) => {
+      if (!account.active) return;
+      if (!append) {
+        listRequest.current = { cursor: null, tag: activeTagRef.current ?? undefined };
+        setHasMoreClasses(false);
+      }
+      const request = listRequest.current;
+      const cursor = request.cursor;
+      if (append && !cursor) return;
+      // Consume the cursor synchronously. Only this request can publish its
+      // successor or return it for retry after a pagination failure.
+      request.cursor = null;
+      setLoadingMoreClasses(append);
       setLibraryError(null);
-    } catch (e) {
-      setListStatus('error');
-      setLibraryError(errMessage(e));
-    }
-  }, [mergeKnownTags, userId]);
+      try {
+        while (request === listRequest.current) {
+          const revision = account.revision;
+          const read = ++account.readSequence;
+          const page = await listClasses(undefined, cursor ?? undefined, request.tag);
+          if (request !== listRequest.current) return;
+          if (revision !== account.revision) continue;
+          const members = (request.members ??= new Set());
+          const items = page.items
+            .filter((cls) => cls.ownerUserId === userId && !members.has(cls.id))
+            .map((cls) => reconcileClassTitle(classReadState(account.cardReads, cls.id), cls));
+          for (const cls of items) {
+            members.add(cls.id);
+            const card = classReadState(account.cardReads, cls.id);
+            card.published = Math.max(card.published, read);
+            card.signature = JSON.stringify({
+              trackCount: cls.trackCount,
+              totalDurationMs: cls.totalDurationMs,
+              albumArtUrls: cls.albumArtUrls,
+            });
+          }
+          setClasses((current) => (append ? [...current, ...items] : items));
+          setSelected((current) => {
+            const listed = current && items.find(({ id }) => id === current.id);
+            return current && listed && current.title !== listed.title
+              ? mergeClassPatch(current, { title: listed.title, updatedAt: listed.updatedAt })
+              : current;
+          });
+          request.cursor = page.nextCursor;
+          setHasMoreClasses(!!page.nextCursor);
+          setKnownTags((previous) =>
+            [...new Set([...previous, ...items.flatMap((cls) => cls.tags)])].sort(),
+          );
+          setListStatus('ready');
+          return;
+        }
+      } catch (e) {
+        if (request !== listRequest.current) return;
+        request.cursor = cursor;
+        if (!append) setListStatus('error');
+        setLibraryError(errMessage(e));
+      } finally {
+        if (request === listRequest.current) setLoadingMoreClasses(false);
+      }
+    },
+    [account, userId],
+  );
 
   // Switch the server-side tag filter (null clears it) and reload from page 1.
   const applyTagFilter = useCallback(
     async (tag: string | null) => {
+      if (!account.active) return;
       activeTagRef.current = tag;
       setActiveTag(tag);
       setListStatus('loading');
-      await refreshClasses();
+      await loadClassPage();
     },
-    [refreshClasses],
+    [account, loadClassPage],
   );
 
-  const loadMoreClasses = useCallback(async () => {
-    if (!nextClassCursor || loadingMoreClasses) return;
-    setLoadingMoreClasses(true);
-    setLibraryError(null);
-    try {
-      const page = await listClasses(undefined, nextClassCursor, activeTagRef.current ?? undefined);
-      const ownedItems = page.items.filter((cls) => cls.ownerUserId === userId);
-      setClasses((current) => {
-        const seen = new Set(current.map((cls) => cls.id));
-        return [...current, ...ownedItems.filter((cls) => !seen.has(cls.id))];
-      });
-      setNextClassCursor(page.nextCursor);
-      mergeKnownTags(ownedItems);
-    } catch (e) {
-      setLibraryError(errMessage(e));
-    } finally {
-      setLoadingMoreClasses(false);
-    }
-  }, [loadingMoreClasses, nextClassCursor, mergeKnownTags, userId]);
-
   useEffect(() => {
-    void refreshClasses();
-  }, [refreshClasses]);
+    void loadClassPage();
+  }, [loadClassPage]);
 
   useEffect(() => {
     if (consumeOnboardingVideoPending()) setOnboardingVideoOpen(true);
   }, []);
 
   useEffect(() => {
-    if (destination === 'classes' && selected) {
-      document.title = `${selected.title} - Ritmo Studio`;
-    } else if (destination === 'music') {
-      document.title = 'Music - Ritmo Studio';
-    } else if (destination === 'live') {
-      document.title = 'Live - Ritmo Studio';
-    } else if (destination === 'account') {
-      document.title = 'Account - Ritmo Studio';
-    } else {
-      document.title = 'Ritmo Studio';
-    }
+    // The Classes library names itself; an open class names the page after the class.
+    const title =
+      destination === 'classes'
+        ? (selected?.title ?? destinationLabels.classes)
+        : destinationLabels[destination];
+    document.title = `${title} - Ritmo Studio`;
   }, [destination, selected]);
 
   // Load (or reload) one class detail under a monotonic request generation. The
@@ -499,6 +644,7 @@ export function Dashboard({
         silent?: boolean;
         owner?: DetailWorkspaceOwner | null;
         origin?: DetailRefreshOrigin;
+        refreshCard?: boolean;
       },
     ): Promise<PromiseSettledResult<RunPayload> | undefined> => {
       const requestedOwner = opts?.silent ? opts.owner : detailWorkspace.current;
@@ -506,26 +652,95 @@ export function Dashboard({
       // A successful mutation from the session suspended by Live may complete
       // after Exit. Reconcile through its current presentation, never revive an
       // old class-opening session or publish a response from an old presentation.
-      if (
-        !requestedOwner ||
-        !owner ||
-        requestedOwner.session !== owner.session ||
-        owner.classId !== classId
-      )
-        return;
-      const requestId = ++detailRequestId.current;
-      if (!opts?.silent) dispatchDetail({ type: 'begin', classId, requestId });
-      setRefreshWarning((current) =>
-        current?.owner === owner ? { ...current, retrying: true } : current,
-      );
+      const ownsDetail =
+        owner && requestedOwner?.session === owner.session && owner.classId === classId;
+      if (!account.active || (!ownsDetail && !opts?.refreshCard)) return;
+      const requestId = ownsDetail ? ++detailRequestId.current : null;
+      const read = ++account.readSequence;
+      const card = classReadState(account.cardReads, classId);
+      if (opts?.refreshCard) card.mutation = read;
+      if (requestId !== null) {
+        detailCacheIsFresh.current = false;
+        if (!opts?.silent) {
+          readyWorkspace.current = null;
+          dispatchDetail({ type: 'begin', classId, requestId });
+        }
+        setRefreshWarning((current) =>
+          current?.owner === owner ? { ...current, retrying: true } : current,
+        );
+      }
       const [tracksResult, payloadResult] = await Promise.allSettled([
         listClassTracks(classId),
         getRunPayload(classId),
       ]);
 
-      // Silent reads do not dispatch begin, so the reducer alone cannot know that
-      // a newer read is pending. Guard every presentation effect, including cards.
-      if (owner !== detailWorkspace.current || requestId !== detailRequestId.current) return;
+      if (!account.active) return;
+      const payload = payloadResult.status === 'fulfilled' ? payloadResult.value : null;
+      const ownsCurrentDetail =
+        requestId !== null &&
+        owner &&
+        owner === detailWorkspace.current &&
+        requestId === detailRequestId.current;
+      // A newer accepted page or known mutation can supersede this result.
+      const canPublishCard = () =>
+        account.active &&
+        card.published < read &&
+        card.mutation <= read &&
+        (!card.partial || card.partial <= read) &&
+        account.cardReads.get(classId) === card;
+      const publishCard = (summary: Partial<ClassListItem>) => {
+        if (!canPublishCard()) return;
+        card.published = read;
+        const signature = JSON.stringify(summary);
+        if (card.signature !== signature) {
+          card.signature = signature;
+          account.revision++;
+        }
+        updateCard(classId, summary);
+      };
+      // A track-only result cannot establish the class runtime. Read the
+      // authoritative card without changing the instructor's page or tag.
+      const refreshCardFromLibrary = () => {
+        void (async () => {
+          let cursor: string | undefined;
+          do {
+            const page = await listClasses(undefined, cursor);
+            if (!canPublishCard()) return;
+            const cls = page.items.find(
+              (item) => item.id === classId && item.ownerUserId === userId,
+            );
+            if (cls) {
+              publishCard({
+                trackCount: cls.trackCount,
+                totalDurationMs: cls.totalDurationMs,
+                albumArtUrls: cls.albumArtUrls,
+              });
+              return;
+            }
+            if (page.nextCursor === cursor) return;
+            cursor = page.nextCursor ?? undefined;
+          } while (cursor && canPublishCard());
+        })().catch(() => undefined);
+      };
+      // Only known aggregate changes can update the card after Builder leaves.
+      if (
+        (ownsCurrentDetail || opts?.refreshCard) &&
+        canPublishCard() &&
+        tracksResult.status === 'fulfilled'
+      ) {
+        if (payload) {
+          // A newer partial detail read delegates its aggregate to the
+          // authoritative card. The paired GETs need not see the same layout.
+          publishCard(cardSummaryFromPayload(payload));
+          card.detailed = true;
+        } else if (opts?.refreshCard || card.detailed || card.mutation > 0) {
+          card.partial = read;
+          refreshCardFromLibrary();
+        }
+      }
+
+      // Detail and its focus are owned by the current Builder presentation.
+      if (!ownsCurrentDetail) return;
 
       if (tracksResult.status === 'rejected') {
         const message = errMessage(tracksResult.reason, 'Could not load this class.');
@@ -537,7 +752,10 @@ export function Dashboard({
           setRefreshWarning({
             owner,
             origin: opts.origin ?? 'mutation',
-            message: `${opts.origin === 'live-return' ? 'Back in Builder' : 'Saved'}, but the latest class details could not be refreshed: ${message}`,
+            message:
+              opts.origin === 'playlist-import'
+                ? `Couldn’t refresh class details after the playlist import. ${message}`
+                : `${opts.origin === 'live-return' ? 'Back in Builder' : 'Saved'}, but the latest class details could not be refreshed: ${message}`,
             retrying: false,
           });
           return;
@@ -555,7 +773,8 @@ export function Dashboard({
       // may disappear from the authoritative response, so the old DOM is unsafe.
       if (document.activeElement === refreshRetryRef.current) restoreRefreshFocus.current = true;
       setRefreshWarning((current) => (current?.owner === owner ? null : current));
-      const payload = payloadResult.status === 'fulfilled' ? payloadResult.value : null;
+      readyWorkspace.current = owner;
+      detailCacheIsFresh.current = true;
       if (payload) setLiveRestoreError(null);
       dispatchDetail({
         type: 'success',
@@ -565,19 +784,41 @@ export function Dashboard({
         payload,
       });
 
-      // Keep this class's Library card in sync with its freshly loaded detail, so a
-      // track add/remove/edit updates the rail's count/runtime/collage immediately
-      // instead of waiting for the next full list reload. The run-payload yields the
-      // exact aggregates GET /classes computes; without it (a non-runnable class, e.g.
-      // a track missing duration) the track count is still authoritative.
-      const summary = payload
-        ? cardSummaryFromPayload(payload)
-        : { trackCount: tracksResult.value.length };
-      setClasses((prev) => prev.map((c) => (c.id === classId ? { ...c, ...summary } : c)));
       return payloadResult;
     },
-    [],
+    [account, updateCard, userId],
   );
+
+  const reconcilePlaylistImport = useCallback(
+    (classId: string) => {
+      if (!isAccountCurrent()) return;
+      account.revision++;
+      const current = detailWorkspace.current;
+      const owner = current?.classId === classId ? current : null;
+      if (readyWorkspace.current?.classId === classId) detailCacheIsFresh.current = false;
+      void loadDetail(classId, {
+        silent: !owner || readyWorkspace.current === owner,
+        owner,
+        origin: 'playlist-import',
+        refreshCard: true,
+      });
+    },
+    [account, isAccountCurrent, loadDetail],
+  );
+
+  useLayoutEffect(() => {
+    const receive = (importUserId: string, classId: string) => {
+      if (importUserId === userId) reconcilePlaylistImport(classId);
+    };
+    playlistImportListeners.add(receive);
+    return () => {
+      playlistImportListeners.delete(receive);
+    };
+  }, [reconcilePlaylistImport, userId]);
+
+  const refreshAfterPlaylistImport = (classId: string) => {
+    for (const receive of playlistImportListeners) receive(userId, classId);
+  };
 
   const exitLive = useCallback(() => {
     liveRequestId.current += 1;
@@ -589,26 +830,28 @@ export function Dashboard({
         ? { classId: suspended.classId, session: suspended.session }
         : null;
     detailWorkspace.current = owner;
+    if (readyWorkspace.current === suspended) readyWorkspace.current = owner;
     setLive(null);
     if (owner) void loadDetail(owner.classId, { silent: true, owner, origin: 'live-return' });
   }, [selected, loadDetail]);
 
   // Open and Live start share one clock. The write does not bump updatedAt.
-  const noteClassOpened = useCallback((classId: string) => {
-    const at = Date.now();
-    setClasses((prev) => prev.map((c) => (c.id === classId ? { ...c, lastOpenedAt: at } : c)));
-    void Promise.resolve()
-      .then(() => markClassOpened(classId))
-      .then((updated) => {
-        if (updated?.lastOpenedAt == null) return;
-        setClasses((prev) =>
-          prev.map((c) => (c.id === classId ? { ...c, lastOpenedAt: updated.lastOpenedAt } : c)),
-        );
-      })
-      .catch(() => {
+  const noteClassOpened = useCallback(
+    async (classId: string) => {
+      updateCard(classId, { lastOpenedAt: Date.now() });
+      try {
+        const updated = await markClassOpened(classId);
+        if (updated?.lastOpenedAt == null || !account.active) return;
+        const lastOpenedAt = Math.max(account.opened.get(classId) ?? 0, updated.lastOpenedAt);
+        account.opened.set(classId, lastOpenedAt);
+        account.revision++;
+        updateCard(classId, { lastOpenedAt });
+      } catch {
         /* The optimistic stamp stands until the next list load. */
-      });
-  }, []);
+      }
+    },
+    [account, updateCard],
+  );
 
   const enterLive = useCallback(
     (payload: RunPayload, resumeBuilder = true) => {
@@ -637,27 +880,92 @@ export function Dashboard({
   }, [detail]);
 
   const openClass = useCallback(
-    async (cls: ClassWithAccess) => {
+    async (cls: ClassWithAccess, readFromServer = false) => {
+      if (!account.active) return;
+      const card = classReadState(account.cardReads, cls.id);
+      const previousTitle = card.title;
+      const reconciled = reconcileClassTitle(card, cls);
+      if (readFromServer && reconciled.title !== previousTitle) {
+        account.revision++;
+        updateCard(cls.id, { title: reconciled.title, updatedAt: reconciled.updatedAt });
+      }
       noteClassOpened(cls.id);
       liveRequestId.current += 1;
       detailWorkspace.current = { classId: cls.id, session: {} };
       setRefreshWarning(null);
       setLiveRestoreError(null);
-      setSelected(cls);
+      setSelected(reconciled);
       return loadDetail(cls.id);
     },
-    [loadDetail, noteClassOpened],
+    [account, loadDetail, noteClassOpened, updateCard],
   );
+
+  const refreshAfterTrackChange = (changesAggregates = false) => {
+    if (!account.active || !workspaceOwner) return;
+    // The write can outlive this workspace, so invalidate older library reads
+    // before the presentation-owned detail refresh has a chance to settle.
+    if (changesAggregates) account.revision++;
+    void loadDetail(workspaceOwner.classId, {
+      silent: true,
+      owner: workspaceOwner,
+      refreshCard: changesAggregates,
+    });
+  };
+
+  const openFromLibrary = (cls: ClassWithAccess, preferAddMusic = false) => {
+    builderEntry.current = { classId: cls.id, preferAddMusic };
+    return openClass(cls);
+  };
+
+  const duplicateFromLibrary = async (cls: ClassListItem) => {
+    if (copyRequest.current) return;
+    const request = {};
+    copyRequest.current = request;
+    setCopyBusy(true);
+    const origin = libraryRef.current;
+    const tag = activeTagRef.current;
+    try {
+      const copy = await copyClass(cls.id);
+      if (copyRequest.current !== request) return;
+      const openCopy =
+        origin &&
+        libraryRef.current === origin &&
+        activeTagRef.current === tag &&
+        document.activeElement?.id === `class-actions-${cls.id}`;
+      // POST /copy returns the class but not its track aggregates. Refresh
+      // the current query even if the instructor has since moved elsewhere.
+      if (openCopy && tag) void applyTagFilter(null);
+      else void loadClassPage();
+      if (openCopy) void openFromLibrary({ ...copy, accessLevel: 'owner' });
+    } catch (error) {
+      if (copyRequest.current === request) throw error;
+    } finally {
+      if (copyRequest.current === request) {
+        copyRequest.current = null;
+        setCopyBusy(false);
+      }
+    }
+  };
 
   // Leave the full-focus builder for the Classes library. Bump the live and
   // detail generations so a response still in flight cannot reopen this class.
   const closeBuilder = useCallback(() => {
+    const classId = detailWorkspace.current?.classId;
     liveRequestId.current += 1;
     detailWorkspace.current = null;
-    setRefreshWarning(null);
-    setLiveRestoreError(null);
-    setSelected(null);
-    dispatchDetail({ type: 'reset', requestId: ++detailRequestId.current });
+    flushSync(() => {
+      setRefreshWarning(null);
+      setLiveRestoreError(null);
+      setSelected(null);
+      dispatchDetail({ type: 'reset', requestId: ++detailRequestId.current });
+    });
+    if (classId && document.activeElement === document.body) {
+      const row =
+        document.getElementById(`class-open-${classId}`) ??
+        document.querySelector<HTMLElement>(`[${DIALOG_FOCUS_FALLBACK_ATTR}]`);
+      row?.focus();
+      row?.scrollIntoView?.({ block: 'center' });
+    }
   }, []);
 
   // A provider OAuth round-trip returns the browser to "/?connected=…" or
@@ -671,11 +979,13 @@ export function Dashboard({
     const validProvider = PROVIDER_ORDER.find((provider) => provider === connected);
     const origin = consumeConnectionReturn(userId, validProvider);
     if (origin) {
+      if (origin.destination === 'music' && validProvider && !errorReason)
+        musicReturnProvider.current = validProvider;
       setDestination(origin.destination);
       if (origin.classId) {
         void getClass(origin.classId)
           .then((cls) => {
-            void openClass(cls);
+            void openClass(cls, true);
             if (origin.destination === 'live') {
               const requestId = ++liveRequestId.current;
               pendingLiveRequest.current = { classId: cls.id, requestId };
@@ -721,10 +1031,12 @@ export function Dashboard({
   // Songs-by-Move results, where a match may be on a library page we haven't
   // loaded). Prefer the in-memory list; otherwise fetch it.
   const openClassById = useCallback(
-    async (classId: string) => {
+    async (classId: string, fromLibrary = false) => {
       const known = classes.find((c) => c.id === classId);
       try {
-        await openClass(known ?? (await getClass(classId)));
+        const cls = known ?? (await getClass(classId));
+        if (fromLibrary) builderEntry.current = { classId, preferAddMusic: false };
+        await openClass(cls, !known);
       } catch (e) {
         setError(errMessage(e));
       }
@@ -780,7 +1092,7 @@ export function Dashboard({
   const restoreClass = useCallback(
     async (classId: string, toLive: boolean) => {
       const request = ++restoreRequest.current;
-      const stale = () => request !== restoreRequest.current;
+      const stale = () => !account.active || request !== restoreRequest.current;
       restoringRoute.current = true;
       setRouteProblem(null);
       setError(null);
@@ -801,7 +1113,7 @@ export function Dashboard({
           return;
         }
         if (stale()) return;
-        const loaded = await openClass(cls);
+        const loaded = await openClass(cls, true);
         if (stale() || !toLive || !loaded) return;
         if (loaded.status === 'fulfilled') {
           const blocked = runBlockedMessage(loaded.value);
@@ -823,7 +1135,7 @@ export function Dashboard({
         }
       }
     },
-    [openClass, enterLive],
+    [account, openClass, enterLive],
   );
 
   // A top-level destination (the nav, Back/Forward, a dead link's way out).
@@ -858,7 +1170,7 @@ export function Dashboard({
     // A dead link keeps its path, so it can be read and retried.
     if (routeProblem) return;
     if (destination === 'classes') return stepTo(selectedId ? `/classes/${selectedId}` : '/');
-    stepTo(DESTINATION_PATH[destination]);
+    stepTo(`/${destination}`);
   }, [destination, selectedId, liveClassId, routeProblem, restoreEpoch]);
 
   // The reader: a path this component did not write (Back/Forward).
@@ -868,6 +1180,14 @@ export function Dashboard({
     // Our own Back landed. State may have moved on meanwhile (Back to Classes, then
     // another class at once), so let the writer bring the path up to date.
     if (takeSelfPop()) {
+      // A history traversal can restore the old scroll position after Back has
+      // focused its row. Let the browser finish before revealing it again.
+      const row = document.activeElement;
+      if (pathname === '/' && row?.matches('[data-class-open]')) {
+        requestAnimationFrame(() => {
+          if (document.activeElement === row) row.scrollIntoView?.({ block: 'center' });
+        });
+      }
       settleRestore();
       return;
     }
@@ -887,12 +1207,20 @@ export function Dashboard({
         // Back/Forward to the class still selected and loaded (from Music or
         // Account, say): show it again as it is, with no refetch (RF-195). A newer
         // Live or restore request is dropped, as a nav click would drop it.
-        if (detail.classId === classId && detail.status === 'ready') {
+        if (
+          detail.classId === classId &&
+          detail.status === 'ready' &&
+          readyWorkspace.current?.classId === classId &&
+          detailCacheIsFresh.current
+        ) {
           restoreRequest.current += 1;
           restoringRoute.current = false;
           liveRequestId.current += 1;
-          if (detailWorkspace.current?.classId !== classId)
-            detailWorkspace.current = { classId, session: {} };
+          if (detailWorkspace.current?.classId !== classId) {
+            const owner = { classId, session: {} };
+            detailWorkspace.current = owner;
+            readyWorkspace.current = owner;
+          }
           setError(null);
           setDestination('classes');
           return;
@@ -916,22 +1244,39 @@ export function Dashboard({
     goDestination,
   ]);
 
-  // Merge an updated class into the list + the open detail pane (preserving the
-  // caller's access level, which PATCH responses don't carry).
-  const applyClassUpdate = useCallback((updated: Class) => {
-    // A PATCH response carries only class metadata, so overlay it on the existing
-    // list item to preserve the caller's access level AND the card aggregates
-    // (track count / total runtime / art), which a metadata edit doesn't change.
-    setClasses((prev) => prev.map((c) => (c.id === updated.id ? { ...c, ...updated } : c)));
-    setSelected((prev) =>
-      prev && prev.id === updated.id ? { ...updated, accessLevel: prev.accessLevel } : prev,
-    );
-  }, []);
+  // Publish only the fields changed by the acknowledged write. A response for
+  // a cover, tag or timeline edit can cross a later rename.
+  const applyClassUpdate = useCallback<ApplyClassUpdate>(
+    (classId, patch, renameOrder) => {
+      if (!account.active) return;
+      const { updatedAt } = patch;
+      if (renameOrder !== undefined && updatedAt !== undefined) {
+        const card = classReadState(account.cardReads, classId);
+        if (updatedAt < card.version) return;
+        const previous = account.renames.get(classId);
+        if (
+          previous &&
+          (updatedAt < previous.updatedAt ||
+            (updatedAt === previous.updatedAt && renameOrder < previous.order))
+        )
+          return;
+        account.renames.set(classId, { updatedAt, order: renameOrder });
+        card.version = updatedAt;
+        card.title = patch.title;
+      }
+      account.revision++;
+      updateCard(classId, patch);
+      setSelected((prev) => (prev?.id === classId ? mergeClassPatch(prev, patch) : prev));
+    },
+    [account, updateCard],
+  );
 
   // A deleted class closes its workspace (clearing the detail panes) and refreshes
   // the library list.
   const handleClassDeleted = useCallback(
     (classId: string) => {
+      if (!account.active) return;
+      account.cardReads.delete(classId);
       const ownsPresentation = detailWorkspace.current?.classId === classId;
       const ownsSuspension = suspendedWorkspace.current?.classId === classId;
       const ownsLiveRequest =
@@ -948,9 +1293,9 @@ export function Dashboard({
       if (ownsPresentation || ownsSuspension)
         dispatchDetail({ type: 'reset', requestId: ++detailRequestId.current });
       setClasses((prev) => prev.filter((c) => c.id !== classId));
-      void refreshClasses();
+      void loadClassPage();
     },
-    [refreshClasses],
+    [account, loadClassPage],
   );
 
   const importCollectionTracks = useCallback(
@@ -964,10 +1309,19 @@ export function Dashboard({
         confirmOnly,
         songBlocks,
       });
-      setError(result.error);
+      if (account.active) setError(result.error);
       return session.entries.filter((e) => !e.added).map((e) => e.candidate);
     },
-    [],
+    [account],
+  );
+
+  const createClassForMusicImport = useCallback(
+    async (title: string, template: ClassTemplate) => {
+      const cls = await createClass({ title, template });
+      await applyTagFilter(null);
+      return cls;
+    },
+    [applyTagFilter],
   );
 
   /** Keep source occurrences through partial resolution and ambiguous commits. */
@@ -984,8 +1338,8 @@ export function Dashboard({
           'No tracks found in this playlist. Choose another playlist to start a class.',
         );
       }
-      const cls = await createClass({ title: playlistName, template });
-      await applyTagFilter(null);
+      const cls = await createClassForMusicImport(playlistName, template);
+      if (!account.active) return;
       const session = createOrderedImport(
         tracks,
         `ritmo-import:${cls.id}:class:${provider}:${playlistId}`,
@@ -1000,6 +1354,7 @@ export function Dashboard({
         coverImageUrl: null,
       };
       const failed = await importCollectionTracks(cls.id, session, false, true);
+      if (!account.active) return;
       setImportResult({
         classId: cls.id,
         classTitle: cls.title,
@@ -1014,7 +1369,7 @@ export function Dashboard({
       setDestination('classes');
       await openClass({ ...cls, accessLevel: 'owner' });
     },
-    [applyTagFilter, importCollectionTracks, openClass],
+    [account, createClassForMusicImport, importCollectionTracks, openClass],
   );
 
   /**
@@ -1030,10 +1385,11 @@ export function Dashboard({
       template: ClassTemplate,
       songBlocks = false,
     ) => {
-      const cls = await createClass({ title, template });
-      await applyTagFilter(null);
+      const cls = await createClassForMusicImport(title, template);
+      if (!account.active) return;
       const session = createOrderedImport(tracks);
       const failed = await importCollectionTracks(cls.id, session, false, songBlocks);
+      if (!account.active) return;
       setImportResult({
         classId: cls.id,
         classTitle: cls.title,
@@ -1046,7 +1402,7 @@ export function Dashboard({
       setDestination('classes');
       await openClass({ ...cls, accessLevel: 'owner' });
     },
-    [applyTagFilter, importCollectionTracks, openClass],
+    [account, createClassForMusicImport, importCollectionTracks, openClass],
   );
 
   const retryFailedImport = useCallback(async () => {
@@ -1120,12 +1476,11 @@ export function Dashboard({
       </div>
     );
 
-  const showingLibrary =
-    destination === 'classes' && !selected && !routeProblem && !restoringRoute.current;
+  const showingLibrary = libraryActive && !routeProblem && !restoringRoute.current;
   const pageError =
     error ??
     (destination === 'classes' && selected ? liveRestoreError : null) ??
-    (showingLibrary && (listStatus !== 'error' || classes.length > 0) ? libraryError : null);
+    (showingLibrary && listStatus !== 'error' ? libraryError : null);
 
   return (
     <main id="main-content" className="flex min-h-screen flex-col">
@@ -1157,16 +1512,11 @@ export function Dashboard({
         </div>
         {/* Primary destinations — the same map on every viewport. Mobile compresses
             the rail horizontally; desktop breathes it into the top shell. */}
-        <nav className="flex w-full items-center gap-2 overflow-x-auto pb-1 sm:w-auto sm:flex-1 sm:flex-wrap sm:justify-end sm:overflow-visible sm:pb-0">
-          <p className="hidden font-ui text-sm text-text-secondary sm:block">{profileName}</p>
-          {(
-            [
-              ['classes', 'Classes'],
-              ['music', 'Music'],
-              ['live', 'Live'],
-              ['account', 'Account'],
-            ] as const
-          ).map(([value, label]) => {
+        <nav className="rf-destination-nav">
+          {destination !== 'account' && (
+            <p className="hidden font-ui text-sm text-text-secondary sm:block">{profileName}</p>
+          )}
+          {destinations.map((value) => {
             const active = destination === value;
             return (
               <button
@@ -1180,7 +1530,7 @@ export function Dashboard({
                 }`}
                 onClick={() => goDestination(value)}
               >
-                {label}
+                {destinationLabels[value]}
               </button>
             );
           })}
@@ -1215,30 +1565,6 @@ export function Dashboard({
             onStartClass={startClassFromPlacement}
           />
         )}
-        {onboardingVideoOpen && (
-          <OnboardingVideoDialog
-            onClose={() => {
-              markOnboardingVideoDismissed();
-              setOnboardingVideoOpen(false);
-            }}
-          />
-        )}
-        {createDialogOpen && (
-          <CreateClassDialog
-            mode={createDialogMode ?? 'scaffold'}
-            discipline={createDiscipline}
-            onClose={() => {
-              setCreateDialogMode(null);
-              setCreateDiscipline(null);
-            }}
-            onError={setError}
-            onCreated={async (cls) => {
-              if (cls.scaffoldRecipeId == null) setNewEmptyClassId(cls.id);
-              await applyTagFilter(null);
-              await openClass({ ...cls, accessLevel: 'owner' });
-            }}
-          />
-        )}
         {playlistBrowse && (
           <PlaylistBrowserDialog
             provider={playlistBrowse.provider}
@@ -1257,13 +1583,52 @@ export function Dashboard({
             classId={cardPreview.id}
             onClose={() => setCardPreview(null)}
             onOpenInBuilder={() => {
-              const cls = cardPreview;
-              setCardPreview(null);
-              void openClass(cls);
+              const classId = cardPreview.id;
+              // Release the modal's inert background and restore its row before
+              // Builder takes focus away from the library.
+              flushSync(() => setCardPreview(null));
+              void openClassById(classId, true);
             }}
           />
         )}
       </Suspense>
+      {/* The cold tutorial waits for the dialog the instructor opened. */}
+      <Suspense fallback={null}>
+        {onboardingVideoOpen &&
+          !creator &&
+          !connectionsOpen &&
+          !songsByMoveOpen &&
+          !playlistBrowse &&
+          !cardPreview &&
+          !live && (
+            <OnboardingVideoDialog
+              onClose={() => {
+                markOnboardingVideoDismissed();
+                setOnboardingVideoOpen(false);
+              }}
+            />
+          )}
+      </Suspense>
+
+      {libraryActive && creator && (
+        <Suspense fallback={<CreateFormStatus loading onClose={closeCreator} />}>
+          <CreateClassDialog
+            {...creator}
+            onClose={closeCreator}
+            onError={setError}
+            onCreated={(cls, dismissed) => {
+              if (!account.active) return;
+              if (dismissed) {
+                void loadClassPage();
+                return;
+              }
+              flushSync(closeCreator);
+              void applyTagFilter(null);
+              void openFromLibrary({ ...cls, accessLevel: 'owner' }, cls.scaffoldRecipeId == null);
+            }}
+          />
+        </Suspense>
+      )}
 
       <div className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6">
         {pageError && <p className="mb-4 font-ui text-sm text-state-danger">{pageError}</p>}
@@ -1403,40 +1768,36 @@ export function Dashboard({
             ) : selected ? (
               /* Full-focus builder: the class and its inspector. The Classes library
               stays on its own page, reached by the back link. */
-              <div
-                ref={workspaceRef}
-                className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start"
+              <BuilderWorkspace
+                workspace={workspaceRef}
+                requested={builderEntry}
+                classId={selected.id}
+                ready={detail.classId === selected.id && detail.status === 'ready'}
               >
                 {detail.classId === selected.id && detail.status === 'ready' ? (
                   <ClassWorkspace
+                    userId={userId}
+                    isAccountCurrent={isAccountCurrent}
                     key={selected.id}
                     cls={selected}
                     tracks={detail.tracks}
                     payload={detail.payload}
                     onError={setError}
-                    onTrackChanged={() =>
-                      void loadDetail(selected.id, { silent: true, owner: workspaceOwner })
-                    }
-                    onTrackAdded={() =>
-                      void loadDetail(selected.id, { silent: true, owner: workspaceOwner })
-                    }
-                    onChoreographyChanged={() =>
-                      void loadDetail(selected.id, { silent: true, owner: workspaceOwner })
-                    }
-                    onReordered={() =>
-                      void loadDetail(selected.id, { silent: true, owner: workspaceOwner })
-                    }
-                    onTrackRemoved={() =>
-                      void loadDetail(selected.id, { silent: true, owner: workspaceOwner })
-                    }
+                    onTrackChanged={refreshAfterTrackChange}
+                    onPlaylistImportRefresh={() => refreshAfterPlaylistImport(selected.id)}
+                    onChoreographyChanged={async () => {
+                      const read = await loadDetail(selected.id, {
+                        silent: true,
+                        owner: workspaceOwner,
+                      });
+                      return read && (read.status === 'fulfilled' ? read.value : null);
+                    }}
                     onRun={() => runClass(selected.id)}
                     onClassUpdated={applyClassUpdate}
                     onClassDeleted={handleClassDeleted}
                     onOpenSongsByMove={() => setSongsByMoveOpen(true)}
                     onOpenConnections={() => setConnectionsOpen(true)}
                     connectionRevision={connectionRevision}
-                    focusAddMusic={newEmptyClassId === selected.id}
-                    onFocusedAddMusic={() => setNewEmptyClassId(null)}
                     onBackToClasses={closeBuilder}
                     onRetryDetails={() => void loadDetail(selected.id)}
                   />
@@ -1454,6 +1815,7 @@ export function Dashboard({
                         <button
                           type="button"
                           className={RETRY_BUTTON_CLASS}
+                          data-builder-entry=""
                           onClick={() => void loadDetail(selected.id)}
                         >
                           Retry
@@ -1462,52 +1824,52 @@ export function Dashboard({
                     />
                   </section>
                 ) : (
-                  <section className="flex min-w-0 flex-col gap-4">
-                    <BackToClassesButton onClick={closeBuilder} />
+                  <section key="loading" className="flex min-w-0 flex-col gap-4">
+                    <BackToClassesButton entry onClick={closeBuilder} />
                     <LoadingSkeleton label="Loading class" shape="card" />
                   </section>
                 )}
-              </div>
+              </BuilderWorkspace>
             ) : restoringRoute.current ? (
               <LoadingSkeleton label="Loading class" shape="card" />
             ) : (
               <ClassesHome
+                key={userId}
+                ref={libraryRef}
+                copyBusy={copyBusy}
                 classes={classes}
                 status={listStatus}
                 libraryError={libraryError}
                 activeTag={activeTag}
                 knownTags={knownTags}
-                hasMore={nextClassCursor !== null}
+                hasMore={hasMoreClasses}
                 loadingMore={loadingMoreClasses}
-                onOpen={openClass}
+                onOpen={openFromLibrary}
                 onPreview={(cls) => setCardPreview(cls)}
-                onDuplicate={async (cls) => {
-                  const copy = await copyClass(cls.id);
-                  await applyTagFilter(null);
-                  await refreshClasses();
-                  await openClass({ ...copy, accessLevel: 'owner' });
-                }}
+                onDuplicate={duplicateFromLibrary}
                 onDelete={async (cls) => {
                   await deleteClass(cls.id);
                   handleClassDeleted(cls.id);
                 }}
                 onSelectTag={applyTagFilter}
                 onClearTag={() => void applyTagFilter(null)}
-                onRetry={() => {
-                  setListStatus('loading');
-                  void refreshClasses();
-                }}
-                onLoadMore={loadMoreClasses}
+                onRetry={() => applyTagFilter(activeTag)}
+                onLoadMore={() => loadClassPage(true)}
                 onStartClass={focusClassCreator}
                 onStartTemplate={(template) => focusClassCreator('scaffold', template)}
-                onImportPlaylist={() => setDestination('music')}
+                onImportPlaylist={() => {
+                  focusMusicOnImport.current = true;
+                  setDestination('music');
+                }}
               />
             )
           ) : destination === 'music' ? (
             <MusicWorkspace
+              focusHeading={focusMusicOnImport}
               userId={userId}
               autoLoadSentAt={songAutoLoadSentAt}
               connectionRevision={connectionRevision}
+              returnProvider={musicReturnProvider}
               rememberedView={musicView}
               onViewChange={rememberView}
               onOpenConnections={() => setConnectionsOpen(true)}
@@ -1524,7 +1886,7 @@ export function Dashboard({
                   status={listStatus}
                   onRetry={() => {
                     setListStatus('loading');
-                    void refreshClasses();
+                    void loadClassPage();
                   }}
                   onRunClass={runClass}
                   onOpenClass={async (cls) => {
@@ -1617,11 +1979,12 @@ class LiveChunkBoundary extends Component<{ children: ReactNode }, { failed: boo
 }
 
 /** Leaves the full-focus builder for the Classes library. */
-function BackToClassesButton({ onClick }: { onClick: () => void }) {
+function BackToClassesButton({ onClick, entry }: { onClick: () => void; entry?: boolean }) {
   return (
     <button
       type="button"
       onClick={onClick}
+      data-builder-entry={entry ? '' : undefined}
       className="min-h-11 self-start rounded-control px-1 font-ui text-sm font-semibold text-interactive hover:text-interactive-hover rf-focus-ring"
     >
       <span aria-hidden="true">← </span>
@@ -1635,14 +1998,12 @@ function BackToClassesButton({ onClick }: { onClick: () => void }) {
  * has songs. New songs append; this control does not stretch blocks.
  */
 function AddPlaylistControl({
-  buttonRef,
   expanded,
   note,
   noteId,
   onClick,
   prominent = false,
 }: {
-  buttonRef?: Ref<HTMLButtonElement>;
   expanded: boolean;
   note: string | null;
   noteId: string;
@@ -1652,7 +2013,7 @@ function AddPlaylistControl({
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <button
-        ref={buttonRef}
+        data-builder-empty-action={prominent ? '' : undefined}
         type="button"
         onClick={onClick}
         aria-expanded={expanded}
@@ -1660,7 +2021,7 @@ function AddPlaylistControl({
         className={
           prominent
             ? 'min-h-11 rounded-control sm:rounded-pill rf-btn-primary px-3 font-ui text-sm font-semibold text-text-on-accent rf-focus-ring'
-            : 'min-h-11 rounded-control border border-interactive/50 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring'
+            : 'min-h-11 rounded-control sm:rounded-pill border border-interactive/50 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring'
         }
       >
         Add a playlist
@@ -1803,7 +2164,7 @@ export function LibraryRail({
           <p className="font-ui text-sm text-state-danger">Couldn’t load your classes.</p>
           <button
             type="button"
-            className="rounded-pill border border-interactive px-3 py-1.5 font-ui text-sm text-interactive"
+            className="rounded-control sm:rounded-pill border border-interactive px-3 py-1.5 font-ui text-sm text-interactive"
             onClick={onRetry}
           >
             Try again
@@ -1949,7 +2310,7 @@ function ClassCard({
             onClick={() => onPreview(cls)}
             aria-label={`Rehearsal view — ${cls.title}`}
             title="Read-only rehearsal view"
-            className="min-h-11 rounded-control px-3 hover:bg-bg-base hover:text-text-primary rf-focus-ring sm:min-h-8"
+            className="min-h-11 rounded-control sm:rounded-pill px-3 hover:bg-bg-base hover:text-text-primary rf-focus-ring sm:min-h-8"
           >
             Rehearsal view
           </button>
@@ -1964,7 +2325,7 @@ function ClassCard({
             // second editable class, so the verb says that.
             aria-label={`Duplicate ${cls.title}`}
             title="Save an editable copy of this class"
-            className="min-h-11 rounded-control px-3 hover:bg-bg-base hover:text-text-primary rf-focus-ring disabled:opacity-40 sm:min-h-8"
+            className="min-h-11 rounded-control sm:rounded-pill px-3 hover:bg-bg-base hover:text-text-primary rf-focus-ring disabled:opacity-40 sm:min-h-8"
           >
             {busy ? '…' : 'Duplicate'}
           </button>
@@ -2346,20 +2707,24 @@ function ProviderConnectionsLoadState({
 }
 
 function MusicWorkspace({
+  focusHeading,
   userId,
   autoLoadSentAt: songAutoLoadSentAt,
   connectionRevision,
   rememberedView,
+  returnProvider,
   onViewChange,
   onOpenConnections,
   onOpenPlaylist,
   onCreateClass,
 }: {
   userId: string;
+  focusHeading: { current: boolean };
   /** RF-152: search autoload send times, owned by Dashboard (see there). */
   autoLoadSentAt: { current: number[] };
   connectionRevision: number;
   rememberedView: MusicView | null;
+  returnProvider: { current: Provider | null };
   onViewChange: (view: MusicView) => void;
   onOpenConnections: () => void;
   onOpenPlaylist: (
@@ -2374,6 +2739,29 @@ function MusicWorkspace({
     songBlocks?: boolean,
   ) => Promise<void>;
 }) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    const heading = headingRef.current;
+    const toolbar = heading?.closest('main')?.querySelector<HTMLElement>('.rf-topbar');
+    if (!heading || !toolbar) return;
+    const fit = () => {
+      // Wrapped navigation can leave too little room for the heading at high zoom.
+      const barHeight = toolbar.getBoundingClientRect().height;
+      const headingHeight = heading.getBoundingClientRect().height;
+      toolbar.style.position = barHeight + headingHeight > window.innerHeight ? 'static' : '';
+      if (heading === document.activeElement) heading.scrollIntoView?.({ block: 'end' });
+    };
+    if (focusHeading.current) {
+      focusHeading.current = false;
+      heading.focus({ preventScroll: true });
+    }
+    const stop = observeViewportLayout(fit, toolbar, heading);
+    return () => {
+      stop();
+      toolbar.style.removeProperty('position');
+    };
+  }, [focusHeading]);
+
   const {
     connections,
     connectionsStatus,
@@ -2410,6 +2798,9 @@ function MusicWorkspace({
   // the state copy only re-renders the note.
   const songAutoLoadRef = useRef({ key: '', bound: SONG_SEARCH_AUTOLOAD_BOUND, requests: 0 });
   const [songAutoLoad, setSongAutoLoad] = useState(songAutoLoadRef.current);
+  // RF-270: set by the autoload effect, which knows the delay it chose, so the note never
+  // reads the send-time ref or the clock while rendering.
+  const [songAutoLoadPaced, setSongAutoLoadPaced] = useState(false);
   const [librarySearch, setLibrarySearch] = useState<{
     provider: Provider;
     /** RF-152: the connection and account the result came from (`likesConnectionKey`). */
@@ -2419,6 +2810,13 @@ function MusicWorkspace({
     failed: boolean;
   } | null>(null);
   const librarySearchId = useRef(0);
+  // RF-264: bumped by "Search again" so a failed Apple library search re-sends without
+  // the query changing (a whitespace-only edit still sends nothing).
+  const [librarySearchRetry, setLibrarySearchRetry] = useState(0);
+  // RF-270: the retry count the library search last acted on. A new count means "Search
+  // again" was tapped, which sends at once; only typing waits out the 300 ms debounce.
+  const librarySearchRetrySeen = useRef(0);
+  const librarySearchInput = useRef<HTMLInputElement>(null);
   const typeTouched = useRef(false);
   // Until connections first load, the provider is provisional; a chip tap settles it too.
   const providerResolved = useRef(false);
@@ -2429,10 +2827,18 @@ function MusicWorkspace({
   /** API code of a failed catalog search; decides the sentence and Try again (RF-219). */
   const [searchErrorCode, setSearchErrorCode] = useState<string | undefined>();
   const [searchRetryKey, setSearchRetryKey] = useState(0);
+  /**
+   * Why Start class failed (RF-249). Its own line, not the search error line: a search
+   * Try again beside it would repeat the search, clear the results and drop the tray
+   * the failed start came from. The tray shows it beside Start class, the retry; with
+   * the tray gone it keeps a Start class again button (line 34).
+   */
+  const [startError, setStartError] = useState<string | null>(null);
   const [selectedTracks, setSelectedTracks] = useState<TrackSearchResult[]>([]);
   const [classTitle, setClassTitle] = useState('New music class');
   const [template, setTemplate] = useState<ClassTemplate>('cycle');
   const [creating, setCreating] = useState(false);
+  const startInFlight = useRef(false);
   const requestId = useRef(0);
 
   const isConnected = (provider: Provider) =>
@@ -2455,10 +2861,14 @@ function MusicWorkspace({
     if (!providerResolved.current && connectionsStatus === 'ready') {
       providerResolved.current = true;
       const restore = restoreView.current;
-      const provider = resolveMusicProvider(
-        restore?.provider ?? null,
-        PROVIDER_ORDER.filter(isConnected),
-      );
+      const provider =
+        returnProvider.current ??
+        resolveMusicProvider(
+          restore?.provider ?? null,
+          PROVIDER_ORDER.filter(isConnected),
+          connections.map((row) => row.provider),
+        );
+      returnProvider.current = null;
       const kind = resolveMusicKind(
         provider === restore?.provider ? restore.kind : null,
         isConnected(provider),
@@ -2482,6 +2892,7 @@ function MusicWorkspace({
       setSearching(false);
       setSearchError(null);
       setSearchErrorCode(undefined);
+      setStartError(null);
       return;
     }
     const id = ++requestId.current;
@@ -2489,6 +2900,7 @@ function MusicWorkspace({
     setSearching(true);
     setSearchError(null);
     setSearchErrorCode(undefined);
+    setStartError(null);
     const timeout = window.setTimeout(() => {
       void searchProvider(selectedProvider, trimmed)
         .then((tracks) => {
@@ -2529,18 +2941,25 @@ function MusicWorkspace({
   const libraryQueryTrimmed = libraryQuery.trim();
   useEffect(() => {
     const trimmed = libraryQueryTrimmed;
+    const retried = librarySearchRetry !== librarySearchRetrySeen.current;
     if (libraryKind !== 'songs' || songSearchMode(selectedProvider) !== 'server' || !trimmed) {
+      librarySearchRetrySeen.current = librarySearchRetry;
       librarySearchId.current += 1;
       // RF-152: a cleared search forgets its result, so retyping the same query waits
       // for a fresh answer instead of briefly showing the old result or failure.
       if (!trimmed) setLibrarySearch(null);
       return;
     }
-    if (searchConnectionState !== 'connected') return;
+    if (searchConnectionState !== 'connected') {
+      librarySearchRetrySeen.current = librarySearchRetry;
+      return;
+    }
     const id = ++librarySearchId.current;
     const provider = selectedProvider;
     const connectionKey = searchConnectionKey;
+    const delayMs = retried ? 0 : 300;
     const timeout = window.setTimeout(() => {
+      librarySearchRetrySeen.current = librarySearchRetry;
       void listLikesPage(provider, { q: trimmed })
         .then((page) => {
           if (id !== librarySearchId.current) return;
@@ -2562,7 +2981,7 @@ function MusicWorkspace({
             failed: true,
           });
         });
-    }, 300);
+    }, delayMs);
     return () => window.clearTimeout(timeout);
   }, [
     selectedProvider,
@@ -2570,6 +2989,7 @@ function MusicWorkspace({
     libraryQueryTrimmed,
     searchConnectionState,
     searchConnectionKey,
+    librarySearchRetry,
   ]);
 
   // Other services: keep loading pages while a query is typed, debounced, within
@@ -2589,36 +3009,46 @@ function MusicWorkspace({
         bound: SONG_SEARCH_AUTOLOAD_BOUND,
         requests: 0,
       };
+      // RF-264: the state copy follows, so a spent round of the last search cannot keep
+      // the note of a new search at "Searched your first N" while its autoload waits.
+      setSongAutoLoad(songAutoLoadRef.current);
     }
-    if (libraryKind !== 'songs' || songSearchMode(selectedProvider) !== 'loaded') return;
+    if (libraryKind !== 'songs' || songSearchMode(selectedProvider) !== 'loaded') {
+      setSongAutoLoadPaced(false);
+      return;
+    }
     const budget = songAutoLoadRef.current;
     if (
       !shouldAutoLoadForSearch({
         query: libraryQueryTrimmed,
         hasMore: Boolean(likesNext[selectedProvider]),
-        loading:
-          Boolean(likesLoadingMore[selectedProvider]) || Boolean(likesLoading[selectedProvider]),
+        // A first page never has a cursor yet, so only Load more can be in flight here
+        // (RF-249 line 48).
+        loading: Boolean(likesLoadingMore[selectedProvider]),
         failed: Boolean(likesMoreError[selectedProvider]),
         loadedCount: autoLoadLikedTracks?.length ?? 0,
         bound: budget.bound,
         requests: budget.requests,
       })
     ) {
+      setSongAutoLoadPaced(false);
       return;
     }
     const provider = selectedProvider;
-    const delay = songSearchAutoLoadDelay(songAutoLoadSentAt.current, Date.now());
+    const now = songSearchAutoLoadClock();
+    setSongAutoLoadPaced(songSearchAutoLoadPaced(songAutoLoadSentAt.current, now));
+    const delay = songSearchAutoLoadDelay(songAutoLoadSentAt.current, now);
     const timeout = window.setTimeout(() => {
+      setSongAutoLoadPaced(false);
       const current = songAutoLoadRef.current;
       const loadedCount = autoLoadLikedTracks?.length ?? 0;
       if (current.key !== provider || songSearchAutoLoadSpent({ ...current, loadedCount })) return;
       // RF-152: only a request that actually goes out counts against the budgets.
       if (!canLoadMoreLikes(provider)) return;
-      const now = Date.now();
-      songAutoLoadSentAt.current = [
-        ...songAutoLoadSentAt.current.filter((at) => now - at < SONG_SEARCH_AUTOLOAD_WINDOW_MS),
-        now,
-      ];
+      songAutoLoadSentAt.current = recordSongSearchAutoLoadSend(
+        songAutoLoadSentAt.current,
+        songSearchAutoLoadClock(),
+      );
       const next = { ...current, requests: current.requests + 1 };
       songAutoLoadRef.current = next;
       setSongAutoLoad(next);
@@ -2631,7 +3061,6 @@ function MusicWorkspace({
     libraryQueryTrimmed,
     likesNext,
     likesLoadingMore,
-    likesLoading,
     likesMoreError,
     autoLoadLikedTracks,
     songAutoLoadKey,
@@ -2653,10 +3082,11 @@ function MusicWorkspace({
     );
   };
   const startClass = async () => {
-    if (selectedTracks.length === 0 || creating) return;
+    // Both start buttons can be activated again before React renders the busy state.
+    if (selectedTracks.length === 0 || startInFlight.current) return;
+    startInFlight.current = true;
     setCreating(true);
-    setSearchError(null);
-    setSearchErrorCode(undefined);
+    setStartError(null);
     try {
       await onCreateClass(
         selectedTracks,
@@ -2664,9 +3094,10 @@ function MusicWorkspace({
         template,
       );
     } catch (error) {
-      // Not a search failure: drop any quota treatment a search left behind (RF-219).
-      setSearchError(errMessage(error));
-      setSearchErrorCode(undefined);
+      // Not a search failure, so it never touches the search error or its Try again
+      // (RF-219 kept the quota treatment off it; RF-249 gave it its own line).
+      startInFlight.current = false;
+      setStartError(errMessage(error));
       setCreating(false);
     }
   };
@@ -2830,8 +3261,10 @@ function MusicWorkspace({
           hasMore: likesHasMore,
           loading: loadingMoreLikes,
           failed: Boolean(loadMoreLikesError),
+          paced: songAutoLoadPaced,
         });
   const chooseProvider = (provider: Provider) => {
+    returnProvider.current = null;
     providerResolved.current = true;
     if (flow.operation && flow.operation.provider !== provider) flow.cancel();
     if (provider !== selectedProvider) {
@@ -2848,11 +3281,11 @@ function MusicWorkspace({
   };
 
   return (
-    <section data-music-layout="stack" className="flex w-full min-w-0 flex-col gap-4 lg:gap-5">
-      <header className="flex min-w-0 items-end justify-between gap-3">
+    <section data-music-layout="stack" className="flex flex-col">
+      <header>
         <div className="min-w-0">
           <p className="rf-eyebrow">Music</p>
-          <h2 className="mt-2 font-display text-3xl font-bold tracking-[-0.03em] text-text-primary sm:text-4xl">
+          <h2 ref={headingRef} tabIndex={-1} className="rf-focus-ring">
             Your library
           </h2>
         </div>
@@ -2860,7 +3293,7 @@ function MusicWorkspace({
           type="button"
           onClick={onOpenConnections}
           disabled={connectBusy}
-          className="min-h-11 shrink-0 rounded-control px-2 font-ui text-sm font-semibold text-interactive hover:bg-interactive/10 rf-focus-ring disabled:opacity-50"
+          className="rf-focus-ring"
         >
           Manage connections
         </button>
@@ -2962,7 +3395,7 @@ function MusicWorkspace({
       <div role="group" aria-label="Library" className="flex flex-wrap gap-2">
         {musicLibraryKinds(selectedProvider).map((kind) => {
           const kindLabel =
-            kind === 'playlists' ? 'Playlists' : kind === 'songs' ? 'Songs' : 'Catalog';
+            kind === 'playlists' ? 'Playlists' : kind === 'songs' ? 'Songs' : 'Search music';
           const selected = libraryKind === kind;
           return (
             <button
@@ -2995,6 +3428,7 @@ function MusicWorkspace({
               {libraryKind === 'playlists' ? 'Search playlists' : 'Search songs'}
               <input
                 id="music-library-search"
+                ref={librarySearchInput}
                 type="search"
                 value={libraryQuery}
                 onChange={(event) => setLibraryQuery(event.target.value)}
@@ -3050,6 +3484,24 @@ function MusicWorkspace({
           filtered={libraryQuery.trim() !== ''}
           searching={songSearchInFlight}
           note={songNote}
+          noteAction={
+            songSearch === 'server' && serverSearchState === 'failed'
+              ? {
+                  label: 'Search again',
+                  onClick: (event) => {
+                    // The tap removes this button while the search runs, so a keyboard or
+                    // switch user's focus moves to the searchbox on purpose, not to the page
+                    // (RF-264). A touch tap that never focused the button leaves focus (and
+                    // the on-screen keyboard) alone.
+                    if (document.activeElement === event.currentTarget) {
+                      librarySearchInput.current?.focus();
+                    }
+                    setLibrarySearch(null);
+                    setLibrarySearchRetry((count) => count + 1);
+                  },
+                }
+              : null
+          }
           loadMore={
             // Search results include loaded matches, so Load more can still add some.
             likesHasMore && serverSearchState !== 'pending'
@@ -3058,24 +3510,28 @@ function MusicWorkspace({
                   loading: loadingMoreLikes,
                   error: loadMoreLikesError,
                   onLoadMore: () => {
+                    // A request goes out only when a next-page cursor exists and none is in
+                    // flight; only then does the tap count against the budgets (RF-264).
                     const sends = canLoadMoreLikes(selectedProvider);
                     if (songQuery && songSearch === 'loaded') {
-                      const loadedCount = likedTracks?.length ?? 0;
-                      const current = songAutoLoadRef.current;
                       // RF-152: a round still running keeps its budget (a tap counts as one
                       // of its requests); a spent one starts another round of 1,000 more
-                      // songs or 5 more requests. A tap that sends nothing counts nothing.
-                      const next =
-                        current.key === songAutoLoadKey &&
-                        !songSearchAutoLoadSpent({ ...current, loadedCount })
-                          ? { ...current, requests: current.requests + (sends ? 1 : 0) }
-                          : {
-                              key: songAutoLoadKey,
-                              bound: loadedCount + SONG_SEARCH_AUTOLOAD_BOUND,
-                              requests: sends ? 1 : 0,
-                            };
-                      songAutoLoadRef.current = next;
-                      setSongAutoLoad(next);
+                      // songs or 5 more requests. RF-264: the tap is a likes read too, so it
+                      // counts against the per-minute budget, and autoload then waits for it
+                      // to leave the window. A tap that sends nothing counts nothing.
+                      const tap = songSearchKeepLoadingTap({
+                        current: songAutoLoadRef.current,
+                        key: songAutoLoadKey,
+                        loadedCount: likedTracks?.length ?? 0,
+                        sentAt: songAutoLoadSentAt.current,
+                        now: songSearchAutoLoadClock(),
+                        sends,
+                      });
+                      if (sends) {
+                        songAutoLoadRef.current = tap.budget;
+                        setSongAutoLoad(tap.budget);
+                        songAutoLoadSentAt.current = [...tap.sentAt];
+                      }
                     }
                     if (sends) void loadMoreLikes(selectedProvider);
                   },
@@ -3168,11 +3624,31 @@ function MusicWorkspace({
                   <button
                     type="button"
                     onClick={() => setSearchRetryKey((key) => key + 1)}
-                    className="min-h-11 rounded-control border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
+                    className="min-h-11 rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
                   >
                     Try again
                   </button>
                 )}
+            </div>
+          )}
+
+          {/* With the tray up the failure shows inside it, next to Start class, the retry.
+              With no results the tray is gone, so the line carries its own retry
+              (RF-249 line 34). */}
+          {startError && !(results && results.length > 0) && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <p role="alert" className="font-ui text-sm text-state-danger">
+                {startError}
+              </p>
+              {selectedTracks.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void startClass()}
+                  className="min-h-11 rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
+                >
+                  Start class again
+                </button>
+              )}
             </div>
           )}
 
@@ -3233,6 +3709,7 @@ function MusicWorkspace({
                     primaryBusyLabel: 'Starting…',
                     primaryBusy: creating,
                     onPrimary: () => void startClass(),
+                    error: startError,
                   },
                 }}
               />
@@ -3294,7 +3771,7 @@ function ShelfFailureNotice({
       <button
         type="button"
         onClick={onRetry}
-        className="min-h-11 rounded-control border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive hover:bg-interactive/10 rf-focus-ring"
+        className="min-h-11 rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive hover:bg-interactive/10 rf-focus-ring"
       >
         Retry {label} library
       </button>
@@ -3359,9 +3836,8 @@ function PlaylistShelf({
   }
   return (
     <ul aria-label={`${label} playlists`} className="flex flex-col gap-1">
-      {rows.map((playlist, index) => {
+      {rows.map((playlist) => {
         const meta = playlistMetaLine(playlist.ownerName, playlist.trackCount, label);
-        const metaId = `playlist-meta-${index}`;
         return (
           <li
             key={playlist.playlistId}
@@ -3369,10 +3845,11 @@ function PlaylistShelf({
             className="flex items-center"
           >
             {/* Build a class (pull request C) mounts as the next sibling of this row. */}
+            {/* RF-270: the name carries the whole visible text (title, then the owner and
+                track count) after the verb, so a voice-control user can say what they see. */}
             <button
               type="button"
-              aria-label={`Open ${playlist.name}`}
-              aria-describedby={metaId}
+              aria-label={`Open ${playlist.name}, ${meta}`}
               onClick={() => onOpen(playlist.playlistId)}
               className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-control px-1 text-left rf-focus-ring"
             >
@@ -3396,9 +3873,7 @@ function PlaylistShelf({
                 <span className="block truncate font-ui text-sm font-semibold text-text-primary">
                   {playlist.name}
                 </span>
-                <span id={metaId} className="block truncate font-ui text-xs text-text-secondary">
-                  {meta}
-                </span>
+                <span className="block truncate font-ui text-xs text-text-secondary">{meta}</span>
               </span>
             </button>
           </li>
@@ -3419,6 +3894,7 @@ function SongShelf({
   filtered,
   searching = false,
   note = null,
+  noteAction = null,
   loadMore = null,
   picks,
   preview = null,
@@ -3435,6 +3911,11 @@ function SongShelf({
   searching?: boolean;
   /** What a search covered, or that it is still loading (RF-132). */
   note?: string | null;
+  /** A retry beside the note when a server-side library search failed (RF-264). */
+  noteAction?: {
+    label: string;
+    onClick: (event: ReactMouseEvent<HTMLButtonElement>) => void;
+  } | null;
   /** The next page of liked songs, when the provider has more (RF-132). */
   loadMore?: {
     label: string;
@@ -3488,6 +3969,15 @@ function SongShelf({
             {note}
           </p>
         )}
+        {note && noteAction && (
+          <button
+            type="button"
+            onClick={noteAction.onClick}
+            className="min-h-11 rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
+          >
+            {noteAction.label}
+          </button>
+        )}
         {loadMore?.error && (
           <p role="alert" className="font-ui text-xs text-state-danger">
             Couldn’t load more songs: {loadMore.error}
@@ -3499,7 +3989,7 @@ function SongShelf({
             onClick={loadMore.onLoadMore}
             disabled={loadMore.loading}
             aria-busy={loadMore.loading}
-            className="min-h-11 rounded-control border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring disabled:opacity-50"
+            className="min-h-11 rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring disabled:opacity-50"
           >
             {loadMore.loading ? 'Loading more songs…' : loadMore.label}
           </button>
@@ -3544,7 +4034,12 @@ function SongShelf({
     return (
       <div className="flex flex-col gap-2">
         <p role="status" className="font-ui text-sm text-text-secondary">
-          {filtered ? 'No matches.' : 'No liked songs'}
+          {filtered
+            ? 'No matches.'
+            : // An empty first page with more behind it is not an empty library (RF-249).
+              loadMore
+              ? 'No liked songs loaded yet'
+              : 'No liked songs'}
         </p>
         {footer}
         {bar}
@@ -3673,6 +4168,7 @@ function AccountWorkspace({
   };
 
   const profileTrusted = profile !== null;
+  const accountName = profile ? (profile.displayName ?? profile.email) : profileName;
   const connectionFreshness =
     connectionsStatus === 'ready'
       ? 'verified'
@@ -3684,7 +4180,10 @@ function AccountWorkspace({
     <section className="grid w-full min-w-0 gap-5 xl:grid-cols-[220px_minmax(0,1fr)] xl:items-start">
       <aside className="min-w-0 border-b border-border-subtle pb-4 xl:sticky xl:top-6 xl:border-r xl:border-b-0 xl:pr-4 xl:pb-0">
         <p className="rf-eyebrow">Account</p>
-        <nav className="mt-3 flex max-w-full gap-2 overflow-x-auto xl:flex-col xl:overflow-visible">
+        <nav
+          aria-label="Account sections"
+          className="mt-3 flex max-w-full gap-2 overflow-x-auto xl:flex-col xl:overflow-visible"
+        >
           {['Profile', 'Music connections', 'Security'].map((item) => (
             <a
               key={item}
@@ -3699,19 +4198,38 @@ function AccountWorkspace({
 
       <div className="w-full min-w-0 overflow-hidden rounded-panel border border-border-subtle bg-bg-raised">
         <header className="border-b border-border-subtle p-5 sm:p-6">
-          <p className="rf-eyebrow">Personal workspace</p>
+          <p className="rf-eyebrow">Your account</p>
           <div className="mt-3 flex min-w-0 flex-wrap items-end justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="break-words font-display text-3xl font-semibold text-text-primary">
-                {profile?.displayName ?? profileName}
-              </h2>
-              {profileStatus === 'loading' ? (
-                <LoadingSkeleton label="Loading profile" shape="line" className="mt-2" />
-              ) : (
-                <p className="mt-1 break-all font-ui text-xs text-text-tertiary">
-                  {profile?.email ?? 'Profile details unavailable'}
-                </p>
-              )}
+            <div className="flex min-w-0 items-center gap-3">
+              <div
+                aria-hidden="true"
+                className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border-subtle bg-bg-base font-display text-xl font-semibold text-text-primary"
+              >
+                {profile?.imageUrl ? (
+                  <img
+                    src={profile.imageUrl}
+                    alt=""
+                    className="h-full w-full object-cover"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  accountName.slice(0, 1).toUpperCase()
+                )}
+              </div>
+              <div className="min-w-0">
+                <h2 className="break-words font-display text-3xl font-semibold text-text-primary">
+                  {accountName}
+                </h2>
+                {profileStatus === 'loading' ? (
+                  <LoadingSkeleton label="Loading profile" shape="line" className="mt-2" />
+                ) : (
+                  profile?.email !== accountName && (
+                    <p className="mt-1 break-all font-ui text-xs text-text-tertiary">
+                      {profile?.email ?? 'Profile details unavailable'}
+                    </p>
+                  )
+                )}
+              </div>
             </div>
             {/* This measures whether the profile payload loaded — nothing here
                 verifies an identity or an email address (P1-05). A loaded profile
@@ -3765,12 +4283,16 @@ function AccountWorkspace({
 
         <section
           id="account-profile"
+          aria-labelledby="account-profile-heading"
           className="rf-anchor-offset min-w-0 border-b border-border-subtle p-5 sm:p-6"
         >
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="font-ui text-xs uppercase tracking-wide text-text-tertiary">Profile</p>
-              <h3 className="mt-2 font-display text-xl font-semibold text-text-primary">
+              <h3
+                id="account-profile-heading"
+                className="mt-2 font-display text-xl font-semibold text-text-primary"
+              >
                 Identity
               </h3>
             </div>
@@ -3798,12 +4320,8 @@ function AccountWorkspace({
             </div>
           )}
 
-          <form
-            className="mt-5 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_220px]"
-            onSubmit={submit}
-            aria-busy={saving}
-          >
-            <div className="flex min-w-0 flex-col gap-4">
+          <form className="mt-5 flex min-w-0 flex-col gap-4" onSubmit={submit} aria-busy={saving}>
+            <div className="grid min-w-0 gap-4 lg:grid-cols-2">
               <label className="flex min-w-0 flex-col gap-1.5 font-ui text-sm text-text-secondary">
                 Display name
                 <input
@@ -3827,50 +4345,22 @@ function AccountWorkspace({
                   disabled={!profileTrusted}
                 />
               </label>
-              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-4">
-                <button
-                  type="button"
-                  className="min-h-11 rounded-control border border-border-subtle px-4 font-ui text-sm text-text-secondary transition-colors hover:text-text-primary sm:rounded-pill"
-                  onClick={() => void signOutByUser()}
-                >
-                  Sign out
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving || !profileTrusted}
-                  className="min-h-11 rounded-control rf-btn-primary px-4 font-ui text-sm font-semibold text-text-on-accent disabled:opacity-50 sm:rounded-pill"
-                >
-                  {saving ? 'Saving…' : 'Save profile'}
-                </button>
-              </div>
             </div>
-            <div className="min-w-0 rounded-card border border-border-subtle bg-bg-base p-4">
-              <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full border border-border-subtle bg-bg-raised font-display text-xl font-semibold text-text-primary">
-                {profile?.imageUrl ? (
-                  <img
-                    src={profile.imageUrl}
-                    alt=""
-                    className="h-full w-full object-cover"
-                    referrerPolicy="no-referrer"
-                  />
-                ) : (
-                  (profile?.displayName ?? profile?.email ?? profileName).slice(0, 1).toUpperCase()
-                )}
-              </div>
-              <p className="mt-3 truncate font-ui text-sm font-semibold text-text-primary">
-                {profile?.displayName ?? profileName ?? 'Unnamed instructor'}
-              </p>
-              {profileStatus !== 'loading' && (
-                <p className="break-all font-ui text-xs text-text-tertiary">
-                  {profile?.email ?? 'Profile details unavailable'}
-                </p>
-              )}
+            <div className="flex justify-end border-t border-border-subtle pt-4">
+              <button
+                type="submit"
+                disabled={saving || !profileTrusted}
+                className="min-h-11 rounded-control rf-btn-primary px-4 font-ui text-sm font-semibold text-text-on-accent disabled:opacity-50 sm:rounded-pill"
+              >
+                {saving ? 'Saving…' : 'Save profile'}
+              </button>
             </div>
           </form>
         </section>
 
         <section
           id="account-music-connections"
+          aria-labelledby="account-music-connections-heading"
           className="rf-anchor-offset min-w-0 border-b border-border-subtle p-5 sm:p-6"
         >
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -3878,12 +4368,14 @@ function AccountWorkspace({
               <p className="font-ui text-xs uppercase tracking-wide text-text-tertiary">
                 Music connections
               </p>
-              <h3 className="mt-2 font-display text-xl font-semibold text-text-primary">
+              <h3
+                id="account-music-connections-heading"
+                className="mt-2 font-display text-xl font-semibold text-text-primary"
+              >
                 Provider accounts
               </h3>
               <p className="mt-1 font-ui text-xs leading-5 text-text-tertiary">
-                Provider audio and authorization remain with the music service. Catalog, library,
-                and playback are separate capabilities.
+                See which services you can search, play music from, or use to open your library.
               </p>
             </div>
             <button
@@ -3937,18 +4429,36 @@ function AccountWorkspace({
           </div>
         </section>
 
-        <section id="account-security" className="rf-anchor-offset p-5 sm:p-6">
-          <p className="font-ui text-xs uppercase tracking-wide text-text-tertiary">Security</p>
+        <section
+          id="account-security"
+          aria-labelledby="account-security-heading"
+          className="rf-anchor-offset p-5 sm:p-6"
+        >
+          <h3
+            id="account-security-heading"
+            className="font-display text-xl font-semibold text-text-primary"
+          >
+            Security
+          </h3>
           <p className="mt-2 font-ui text-sm leading-6 text-text-secondary">
             Email, password, and social sign-in remain with the active sign-in provider. Sign in
             with Apple is separate from an Apple Music connection.
           </p>
-          <a
-            href="/privacy"
-            className="mt-3 inline-flex min-h-11 items-center rounded-control border border-interactive/35 px-4 font-ui text-sm font-semibold text-interactive hover:bg-interactive/10 rf-focus-ring sm:rounded-pill"
-          >
-            Privacy and data notice
-          </a>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <a
+              href="/privacy"
+              className="inline-flex min-h-11 items-center rounded-control border border-interactive/35 px-4 font-ui text-sm font-semibold text-interactive hover:bg-interactive/10 rf-focus-ring sm:rounded-pill"
+            >
+              Privacy and data notice
+            </a>
+            <button
+              type="button"
+              className="min-h-11 rounded-control border border-border-subtle px-4 font-ui text-sm text-text-secondary transition-colors hover:text-text-primary rf-focus-ring sm:rounded-pill"
+              onClick={() => void signOutByUser()}
+            >
+              Sign out
+            </button>
+          </div>
         </section>
       </div>
     </section>
@@ -4077,7 +4587,7 @@ export function ProviderShelfCard({
           <button
             type="button"
             onClick={onBrowseLikes}
-            className="flex min-h-11 min-w-0 items-center justify-between gap-3 rounded-control bg-bg-raised px-3 py-2 text-left font-ui text-sm font-semibold text-interactive hover:bg-interactive/10"
+            className="flex min-h-11 w-full min-w-0 items-center justify-between gap-3 rounded-control bg-bg-raised px-3 py-2 text-left font-ui text-sm font-semibold text-interactive hover:bg-interactive/10"
           >
             <span>Browse liked tracks</span>
             <span className="shrink-0 font-data text-xs text-text-tertiary">
@@ -4093,7 +4603,7 @@ export function ProviderShelfCard({
           <button
             type="button"
             onClick={onBrowse}
-            className="flex min-h-11 min-w-0 items-center justify-between gap-3 rounded-control bg-bg-raised px-3 py-2 text-left font-ui text-sm font-semibold text-interactive hover:bg-interactive/10"
+            className="flex min-h-11 w-full min-w-0 items-center justify-between gap-3 rounded-control bg-bg-raised px-3 py-2 text-left font-ui text-sm font-semibold text-interactive hover:bg-interactive/10"
           >
             <span>Browse saved playlists</span>
             <span className="shrink-0 font-data text-xs text-text-tertiary">
@@ -4109,7 +4619,7 @@ export function ProviderShelfCard({
           <button
             type="button"
             onClick={onManageConnections}
-            className="min-h-11 rounded-control bg-interactive px-3 font-ui text-sm font-semibold text-text-on-accent"
+            className="min-h-11 rounded-control sm:rounded-pill bg-interactive px-3 font-ui text-sm font-semibold text-text-on-accent"
           >
             Connect {label}
           </button>
@@ -4123,19 +4633,17 @@ function MusicCarryPath({ source, destination }: { source: string; destination: 
   return (
     <div
       className="mb-4 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 rounded-control border border-interactive/20 bg-interactive/5 px-3 py-2 font-ui text-xs"
-      aria-label={`Source ${source}; destination ${destination}`}
+      aria-label={`From ${source} to ${destination}`}
     >
       <span className="min-w-0">
-        <span className="block text-[10px] uppercase tracking-wide text-text-tertiary">Source</span>
+        <span className="block text-[10px] uppercase tracking-wide text-text-tertiary">From</span>
         <strong className="block truncate font-semibold text-text-primary">{source}</strong>
       </span>
       <span aria-hidden className="text-interactive">
         →
       </span>
       <span className="min-w-0 text-right">
-        <span className="block text-[10px] uppercase tracking-wide text-text-tertiary">
-          Destination
-        </span>
+        <span className="block text-[10px] uppercase tracking-wide text-text-tertiary">To</span>
         <strong className="block truncate font-semibold text-text-primary">{destination}</strong>
       </span>
     </div>
@@ -4281,9 +4789,7 @@ function PlaylistBrowserDialog({
     >
       <div className="mb-5 flex items-start justify-between gap-4">
         <div>
-          <p className="font-ui text-xs uppercase tracking-wide text-text-tertiary">
-            Music sources
-          </p>
+          <p className="font-ui text-xs uppercase tracking-wide text-text-tertiary">Playlists</p>
           <h2 className="mt-1 font-display text-xl font-semibold text-text-primary">
             {selectedPlaylist ? selectedPlaylist.name : `${label} playlists`}
           </h2>
@@ -4298,7 +4804,7 @@ function PlaylistBrowserDialog({
           type="button"
           onClick={onClose}
           aria-label="Close playlist browser"
-          className="min-h-11 shrink-0 rounded-pill border border-interactive/30 px-3 font-ui text-xs text-text-secondary hover:text-text-primary"
+          className="min-h-11 shrink-0 rounded-control sm:rounded-pill border border-interactive/30 px-3 font-ui text-xs text-text-secondary hover:text-text-primary"
         >
           Close
         </button>
@@ -4351,7 +4857,7 @@ function PlaylistBrowserDialog({
             <button
               type="button"
               onClick={() => void openPlaylist(selectedPlaylist)}
-              className="min-h-11 rounded-control border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
+              className="min-h-11 rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
             >
               Try again
             </button>
@@ -4362,7 +4868,7 @@ function PlaylistBrowserDialog({
       {selectedPlaylist ? (
         <div className="flex flex-col gap-3">
           <p className="font-ui text-xs text-text-secondary">
-            The playlist becomes the class blocks. The discipline sets the movement language.
+            Each song becomes a class block. Choose the type of class you teach.
           </p>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <button
@@ -4374,7 +4880,7 @@ function PlaylistBrowserDialog({
                 setOpenErrorCode(undefined);
                 setPicking(false);
               }}
-              className="min-h-11 rounded-pill border border-interactive/30 px-3 font-ui text-xs text-text-secondary hover:text-text-primary"
+              className="min-h-11 rounded-control sm:rounded-pill border border-interactive/30 px-3 font-ui text-xs text-text-secondary hover:text-text-primary"
             >
               Back to playlists
             </button>
@@ -4383,7 +4889,7 @@ function PlaylistBrowserDialog({
               onClick={() => void handleCreate(selectedPlaylist)}
               disabled={!!creatingId || loadingTracks || !tracks?.length}
               aria-label={`Start class from ${selectedPlaylist.name}`}
-              className="min-h-11 rounded-pill rf-btn-primary px-3 font-ui text-xs font-semibold text-text-on-accent disabled:opacity-50"
+              className="min-h-11 rounded-control sm:rounded-pill rf-btn-primary px-3 font-ui text-xs font-semibold text-text-on-accent disabled:opacity-50"
             >
               {creatingId === selectedPlaylist.playlistId ? 'Creating...' : 'Start class'}
             </button>
@@ -4463,7 +4969,7 @@ function PlaylistBrowserDialog({
                 type="button"
                 onClick={() => void openPlaylist(playlist)}
                 aria-label={`Open ${playlist.name}`}
-                className="min-h-11 shrink-0 rounded-pill border border-interactive/35 px-3 font-ui text-xs font-semibold text-text-secondary hover:text-text-primary"
+                className="min-h-11 shrink-0 rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-xs font-semibold text-text-secondary hover:text-text-primary"
               >
                 Open
               </button>
@@ -4483,43 +4989,37 @@ function PlaylistBrowserDialog({
  * class remounts it — clearing the track selection without an effect.
  */
 function ClassWorkspace({
+  userId,
+  isAccountCurrent,
   cls,
   tracks,
   payload,
   onError,
   onTrackChanged,
-  onTrackAdded,
+  onPlaylistImportRefresh,
   onChoreographyChanged,
-  onReordered,
-  onTrackRemoved,
   onRun,
   onClassUpdated,
   onClassDeleted,
   onOpenSongsByMove,
   onOpenConnections,
   connectionRevision,
-  focusAddMusic,
-  onFocusedAddMusic,
   onBackToClasses,
   onRetryDetails,
 }: {
+  userId: string;
+  isAccountCurrent: () => boolean;
   cls: ClassWithAccess;
   tracks: ClassTrack[];
   payload: RunPayload | null;
   onError: (msg: string | null) => void;
-  onTrackChanged: () => void;
-  onTrackAdded: (classTrackId: string) => void;
+  /** Refresh after track changes without unmounting the list or inspector. */
+  onTrackChanged: (changesAggregates?: boolean) => void;
+  onPlaylistImportRefresh: () => void;
   /** Silent refresh after cue/move mutations so inspector focus stays in place. */
-  onChoreographyChanged: () => void;
-  /** Refresh after a reorder without the loading mask, so the track list stays
-   *  mounted (grip focus + the reorder announcement survive). */
-  onReordered: () => void;
-  /** Refresh after a track removal without the loading mask — same reason as
-   *  `onReordered`: the workspace must stay mounted so focus can return to the
-   *  nearest remaining track's row instead of falling to <body>. */
-  onTrackRemoved: () => void;
+  onChoreographyChanged: () => Promise<RunPayload | null | undefined>;
   onRun: () => void;
-  onClassUpdated: (cls: Class) => void;
+  onClassUpdated: ApplyClassUpdate;
   onClassDeleted: (classId: string) => void;
   /** Open the Songs-by-Move dialog (the top-bar dialog, reused in the builder). */
   onOpenSongsByMove: () => void;
@@ -4527,9 +5027,6 @@ function ClassWorkspace({
   onOpenConnections: () => void;
   /** Refresh picker connection truth after the recovery dialog changes it. */
   connectionRevision: number;
-  /** A newly created empty class should land on its first useful action. */
-  focusAddMusic: boolean;
-  onFocusedAddMusic: () => void;
   /** Return from the full-focus builder to the Classes library. */
   onBackToClasses: () => void;
   /** Reload the whole class after its details failed to load. */
@@ -4544,7 +5041,7 @@ function ClassWorkspace({
   const [assigningPlanBlock, setAssigningPlanBlock] = useState<PlanBlockTarget | null>(null);
   const assigningPlanBlockId = assigningPlanBlock?.id ?? null;
   const [assignStay, setAssignStay] = useState(false);
-  const [planLead, setPlanLead] = useState<string | null>(null);
+  const [planLead, setPlanLead] = useState<Pick<PlanGap, 'kind' | 'lead'> | null>(null);
   const [planFailed, setPlanFailed] = useState(false);
   const [planBlocks, setPlanBlocks] = useState<ClassPlanBlock[]>([]);
   const currentAssigningPlanBlock = assigningPlanBlock
@@ -4589,17 +5086,10 @@ function ClassWorkspace({
   // in the DOM at that point (the reload hasn't landed), so the anchor query resolves.
   const trackListRef = useRef<HTMLDivElement | null>(null);
   const trackSourceRef = useRef<HTMLElement | null>(null);
+  const pickerOpener = useRef<Element | null>(null);
   const trackSourceToggleRef = useRef<HTMLButtonElement | null>(null);
-  const addPlaylistRef = useRef<HTMLButtonElement>(null);
   const manualEntryRef = useRef<HTMLDetailsElement | null>(null);
   const inspectorPlaceholderRef = useRef<HTMLDivElement | null>(null);
-  useLayoutEffect(() => {
-    if (!focusAddMusic || tracks.length !== 0) return;
-    const addPlaylist = addPlaylistRef.current;
-    if (!addPlaylist) return;
-    addPlaylist.focus();
-    onFocusedAddMusic();
-  }, [focusAddMusic, tracks.length, onFocusedAddMusic, playlistInEmptyState, playlistInHeader]);
   const [pendingRowFocus, setPendingRowFocus] = useState<string | 'placeholder' | null>(null);
   useLayoutEffect(() => {
     if (pendingRowFocus === null) return;
@@ -4644,8 +5134,8 @@ function ClassWorkspace({
       const updated = await updateClass(cls.id, {
         timelineMode: isFree ? 'sequential' : 'free',
       });
-      onClassUpdated(updated);
-      onTrackChanged();
+      onClassUpdated(cls.id, { timelineMode: updated.timelineMode, updatedAt: updated.updatedAt });
+      onTrackChanged(true);
     } catch (e) {
       onError(errMessage(e));
     }
@@ -4691,19 +5181,7 @@ function ClassWorkspace({
   };
 
   useLayoutEffect(() => {
-    if (!sourceOpen) return;
-    const target = trackSourceRef.current?.querySelector<HTMLElement>(
-      'input:not([type="hidden"]), button, summary',
-    );
-    if (assigningPlanBlock) {
-      // The job is adding a song. Search is the work; dest is already named.
-      const search =
-        trackSourceRef.current?.querySelector<HTMLInputElement>('input[type="search"]');
-      (search ?? target)?.focus({ preventScroll: true });
-      revealPlanDest(assigningPlanBlock.id);
-      return;
-    }
-    target?.focus();
+    if (sourceOpen && assigningPlanBlock) revealPlanDest(assigningPlanBlock.id);
   }, [sourceOpen, assigningPlanBlock]);
 
   const focusPickerSearch = (blockId?: string) => {
@@ -4720,6 +5198,7 @@ function ClassWorkspace({
     });
   };
   const openClassMusic = (mode: 'search' | 'playlist') => {
+    pickerOpener.current = document.activeElement;
     setAssigningPlanBlock(null);
     setClassMusicMode(mode);
     setClassMusicModeKey((key) => key + 1);
@@ -4730,16 +5209,23 @@ function ClassWorkspace({
     openClassMusic('search');
   };
   const chooseMusicForBlock = (block: PlanBlockTarget, options?: { stay?: boolean }) => {
+    pickerOpener.current = document.activeElement;
     setAssigningPlanBlock(block);
     setAssignStay(Boolean(options?.stay));
     setSourceOpen(true);
   };
   const closeMusicSources = () => {
     const closingPlanDest = assigningPlanBlock != null;
+    const closingFocus = document.activeElement;
     setSourceOpen(false);
     setAssigningPlanBlock(null);
     if (closingPlanDest) return;
-    requestAnimationFrame(() => trackSourceToggleRef.current?.focus());
+    requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (!trackSourceRef.current && (active === document.body || active === closingFocus)) {
+        trackSourceToggleRef.current?.focus();
+      }
+    });
   };
   const continuePlanAfterAdd = () => {
     let destId = assigningPlanBlock?.id;
@@ -4758,18 +5244,15 @@ function ClassWorkspace({
   };
   const handleMusicAdded = (id?: string) => {
     if (assigningPlanBlock) {
-      if (id) onTrackAdded(id);
-      else onTrackChanged();
+      onTrackChanged(true);
       continuePlanAfterAdd();
       return;
     }
     if (id) {
       setSelectedTrackId(id);
       setPendingRowFocus(id);
-      onTrackAdded(id);
-    } else {
-      onTrackChanged();
     }
+    onTrackChanged(true);
     revealAssignedBlock(assigningPlanBlockId);
   };
   const revealAssignedBlock = (blockId: string | null) => {
@@ -4808,7 +5291,6 @@ function ClassWorkspace({
         note: playlistAppendNote,
         noteId: playlistAppendNoteId,
         onClick: () => openClassMusic('playlist'),
-        buttonRef: addPlaylistRef,
       }
     : null;
 
@@ -4865,10 +5347,14 @@ function ClassWorkspace({
           musicPicker={
             sourceOpen && assigningPlanBlock ? (
               <BuilderMusicPicker
+                userId={userId}
+                isAccountCurrent={isAccountCurrent}
                 classId={cls.id}
                 classTitle={cls.title}
                 assigningPlanBlock={currentAssigningPlanBlock}
                 sourcePanelId={sourcePanelId}
+                pickerOpener={pickerOpener}
+                onPlaylistImportRefresh={onPlaylistImportRefresh}
                 trackSourceRef={trackSourceRef}
                 manualEntryRef={manualEntryRef}
                 connectionRevision={connectionRevision}
@@ -4904,7 +5390,7 @@ function ClassWorkspace({
                 <button
                   type="button"
                   onClick={toggleTimelineMode}
-                  className="min-h-11 rounded-control border border-interactive/40 px-3 font-ui text-xs font-semibold text-interactive rf-focus-ring"
+                  className="min-h-11 rounded-control sm:rounded-pill border border-interactive/40 px-3 font-ui text-xs font-semibold text-interactive rf-focus-ring"
                 >
                   {isFree ? 'Switch to back-to-back' : 'Switch to free placement'}
                 </button>
@@ -4928,7 +5414,7 @@ function ClassWorkspace({
                   canEdit && isFree
                     ? async (classTrackId, startOffsetMs) => {
                         await updateClassTrack(classTrackId, { startOffsetMs });
-                        onTrackChanged();
+                        onTrackChanged(true);
                       }
                     : undefined
                 }
@@ -4972,7 +5458,7 @@ function ClassWorkspace({
                   onClick={toggleTrackSources}
                   aria-expanded={sourceOpen}
                   aria-controls={sourcePanelId}
-                  className="min-h-11 rounded-control border border-interactive/50 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
+                  className="min-h-11 rounded-control sm:rounded-pill border border-interactive/50 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
                 >
                   {sourceOpen ? 'Close music' : 'Add music'}
                 </button>
@@ -4983,7 +5469,7 @@ function ClassWorkspace({
                   onClick={() => setTimelineOpen((open) => !open)}
                   aria-expanded={timelineOpen}
                   aria-controls={timelinePanelId}
-                  className="min-h-11 rounded-control px-3 font-ui text-sm font-semibold text-text-secondary hover:text-text-primary rf-focus-ring"
+                  className="min-h-11 rounded-control sm:rounded-pill px-3 font-ui text-sm font-semibold text-text-secondary hover:text-text-primary rf-focus-ring"
                 >
                   {timelineOpen ? 'Hide timeline' : 'Show timeline'}
                 </button>
@@ -5048,7 +5534,7 @@ function ClassWorkspace({
                 canReorder={canEdit && !isFree}
                 selectedTrackId={selectedTrackId}
                 onSelect={(id) => setSelectedTrackId((cur) => (cur === id ? null : id))}
-                onReordered={onReordered}
+                onReordered={onTrackChanged}
               />
             ) : (
               <ol className="flex flex-col gap-2">
@@ -5059,10 +5545,14 @@ function ClassWorkspace({
             ))}
           {sourceOpen && !assigningPlanBlock ? (
             <BuilderMusicPicker
+              userId={userId}
+              isAccountCurrent={isAccountCurrent}
               classId={cls.id}
               classTitle={cls.title}
               assigningPlanBlock={null}
               sourcePanelId={sourcePanelId}
+              pickerOpener={pickerOpener}
+              onPlaylistImportRefresh={onPlaylistImportRefresh}
               trackSourceRef={trackSourceRef}
               manualEntryRef={manualEntryRef}
               connectionRevision={connectionRevision}
@@ -5087,8 +5577,8 @@ function ClassWorkspace({
               title={selectedEntry?.track.title ?? 'Track'}
               durationMs={selectedEntry?.track.durationMs ?? null}
               baseDurationMs={selectedEntry?.track.baseDurationMs ?? null}
-              cueSyncKey={selectedEntry ? JSON.stringify(selectedEntry.cues) : undefined}
-              moveSyncKey={selectedEntry ? JSON.stringify(selectedEntry.moves) : undefined}
+              cueSyncKey={selectedEntry?.cues}
+              moveSyncKey={selectedEntry?.moves}
               displayBpm={selectedEntry?.displayBpm ?? null}
               template={cls.template}
               canEdit={canEdit}
@@ -5102,10 +5592,8 @@ function ClassWorkspace({
                   setPendingRowFocus(focusAnchorAfterRemoving(selectedTrackId));
                 }
                 setSelectedTrackId(null);
-                // Silent refresh (not onTrackChanged) so the workspace stays mounted
-                // and the focus-restoration effect above can run — a non-silent reload
-                // would swap in the "Loading class…" mask and drop focus to <body>.
-                onTrackRemoved();
+                // Keep the workspace mounted so focus can return to a surviving row.
+                onTrackChanged(true);
               }}
               onOpenSongsByMove={onOpenSongsByMove}
             />
@@ -5136,16 +5624,9 @@ function ClassWorkspace({
  * ember text, mandatory `error` icon. Hover tints ember; press depresses;
  * disabled drops opacity and removes pointer. Color never carries meaning alone.
  */
-function DestructiveErrorIcon() {
-  return (
-    <svg aria-hidden viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0" fill="currentColor">
-      <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" />
-    </svg>
-  );
-}
 
 const destructiveControlClass =
-  'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-control bg-transparent px-3 font-ui text-sm text-state-danger hover:bg-state-danger/10 active:translate-y-px rf-focus-ring disabled:pointer-events-none disabled:opacity-40 sm:px-4';
+  'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-control sm:rounded-pill bg-transparent px-3 font-ui text-sm text-state-danger hover:bg-state-danger/10 active:translate-y-px rf-focus-ring disabled:pointer-events-none disabled:opacity-40 sm:px-4';
 
 function DestructiveControl({
   children,
@@ -5173,6 +5654,7 @@ function DestructiveControl({
  * number, never color alone.
  */
 const CLASS_DETAILS_NOT_LOADED = "Class details didn't load.";
+let classRenameOrder = 0;
 
 export function ClassHeaderCard({
   cls,
@@ -5203,17 +5685,16 @@ export function ClassHeaderCard({
   onSelectTrack: (classTrackId: string) => void;
   /** Send the instructor to the first track's cue entry (readiness action). */
   onStartChoreography: () => void;
-  onClassUpdated: (cls: Class) => void;
+  onClassUpdated: ApplyClassUpdate;
   onDeleted: () => void;
   /** Plan-block next step, shown ahead of Live-readiness when the class can already run. */
-  planLead?: string | null;
+  planLead?: Pick<PlanGap, 'kind' | 'lead'> | null;
   /** Header Add a playlist. Absent when the empty run of show owns that action. */
   addPlaylist?: {
     expanded: boolean;
     note: string | null;
     noteId: string;
     onClick: () => void;
-    buttonRef: Ref<HTMLButtonElement>;
   } | null;
   /** The run payload or the plan blocks failed to load, so readiness is unknown. */
   detailsFailed?: boolean;
@@ -5315,9 +5796,11 @@ export function ClassHeaderCard({
       document.activeElement,
     );
     renameFailureReturnFocusRef.current = false;
+    const order = ++classRenameOrder;
     void runRename(async () => {
       try {
-        onClassUpdated(await updateClass(cls.id, { title: next }));
+        const { title, updatedAt } = await updateClass(cls.id, { title: next });
+        onClassUpdated(cls.id, { title, updatedAt }, order);
         finishRename();
       } catch (error) {
         renameFailureReturnFocusRef.current =
@@ -5347,7 +5830,7 @@ export function ClassHeaderCard({
     }
     void run(async () => {
       await addClassTag(cls.id, tag);
-      onClassUpdated({ ...cls, tags: [...cls.tags, tag] });
+      onClassUpdated(cls.id, { tags: [...cls.tags, tag] });
       setTagInput('');
     });
   };
@@ -5355,7 +5838,7 @@ export function ClassHeaderCard({
   const removeTag = (tag: string) => {
     void run(async () => {
       await removeClassTag(cls.id, tag);
-      onClassUpdated({ ...cls, tags: cls.tags.filter((t) => t !== tag) });
+      onClassUpdated(cls.id, { tags: cls.tags.filter((t) => t !== tag) });
     });
   };
 
@@ -5365,8 +5848,8 @@ export function ClassHeaderCard({
     // Permit choosing the same file again after a validation/network failure.
     e.target.value = '';
     void run(async () => {
-      const updatedClass = await uploadClassCover(cls.id, file);
-      onClassUpdated(updatedClass);
+      const { coverImageUrl, updatedAt } = await uploadClassCover(cls.id, file);
+      onClassUpdated(cls.id, { coverImageUrl, updatedAt });
     });
   };
 
@@ -5392,7 +5875,11 @@ export function ClassHeaderCard({
             )}
           </div>
           <div className="min-w-0 max-w-full">
-            <h2 className="truncate font-display text-xl font-semibold text-text-primary">
+            <h2
+              data-builder-entry=""
+              tabIndex={-1}
+              className="truncate font-display text-xl font-semibold text-text-primary rf-focus-ring"
+            >
               {cls.title}
             </h2>
             {templateLabel && (
@@ -5401,20 +5888,12 @@ export function ClassHeaderCard({
           </div>
         </div>
         <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:shrink-0 sm:items-end">
-          {addPlaylist && (
-            <AddPlaylistControl
-              buttonRef={addPlaylist.buttonRef}
-              expanded={addPlaylist.expanded}
-              note={addPlaylist.note}
-              noteId={addPlaylist.noteId}
-              onClick={addPlaylist.onClick}
-            />
-          )}
+          {addPlaylist && <AddPlaylistControl {...addPlaylist} />}
           <button
             // Enabled whenever durations allow (RF-133). Copper only when it is the
-            // surface's one primary: while the plan has gaps the plan step leads (RF-135).
+            // surface’s one primary: an editable music placement/fill step leads over Run.
             className={
-              runEnabled && !planLead
+              runEnabled && (!planLead || planLead.kind === 'over' || !canEdit)
                 ? 'order-first col-span-2 min-h-11 rounded-control rf-btn-primary px-3 font-ui text-sm font-semibold text-text-on-accent disabled:opacity-40 sm:order-none sm:col-span-auto sm:rounded-pill sm:px-4'
                 : 'order-first col-span-2 min-h-11 rounded-control border border-interactive/35 px-3 font-ui text-sm font-semibold text-text-secondary disabled:opacity-40 sm:order-none sm:col-span-auto sm:rounded-pill sm:px-4'
             }
@@ -5441,6 +5920,7 @@ export function ClassHeaderCard({
           {runBlockedReason === CLASS_DETAILS_NOT_LOADED && onRetryDetails && (
             <button
               type="button"
+              data-builder-entry=""
               onClick={onRetryDetails}
               className="ml-1 min-h-11 rounded-control px-2 font-ui text-xs font-semibold text-interactive hover:text-interactive-hover rf-focus-ring"
             >
@@ -5482,14 +5962,14 @@ export function ClassHeaderCard({
         )}
       </div>
       {/* Plan next step can speak at 0 tracks. Live readiness waits until there
-          are tracks — and collapses again while the plan is still unfinished. */}
+          are tracks, then shows the timeline gaps alongside any plan guidance. */}
       {(planLead || (readiness && trackCount > 0)) && (
         <ClassReadinessSummary
           readiness={readiness && trackCount > 0 ? readiness : null}
           canEdit={canEdit}
           onSelectTrack={onSelectTrack}
           onStartChoreography={onStartChoreography}
-          planLead={planLead}
+          planLead={planLead?.lead}
           compact
         />
       )}
@@ -5570,7 +6050,7 @@ export function ClassHeaderCard({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="min-h-11 self-start rounded-control px-2 font-ui text-xs font-semibold text-interactive hover:bg-interactive/10 rf-focus-ring"
+                  className="min-h-11 self-start rounded-control sm:rounded-pill px-2 font-ui text-xs font-semibold text-interactive hover:bg-interactive/10 rf-focus-ring"
                 >
                   {cls.coverImageUrl ? 'Change cover' : 'Upload cover'}
                 </button>
@@ -5973,8 +6453,7 @@ function startAtFieldValue(startOffsetMs: number | null): string {
 
 /** Preserve stored precision on unrelated saves; typed anchors use the m:ss contract. */
 function parseInspectorAnchor(value: string, storedMs: number | null): number | null {
-  const displayed = storedMs ? formatDurationInput(storedMs) : '';
-  if (value === displayed) return storedMs ?? 0;
+  if (isStoredClock(value, storedMs ?? 0, startAtFieldValue)) return storedMs ?? 0;
   return value.trim() === '' ? 0 : parseClockToMs(value);
 }
 
@@ -6022,8 +6501,8 @@ function TrackInspector({
   focus: { kind: 'cue' | 'move'; id: string; anchorMs: number; nonce: number } | null;
   /** Bumped when readiness sends the instructor here to write the first cue. */
   startCueEntry: number;
-  onSaved: () => void;
-  onChoreographyChanged: () => void;
+  onSaved: (changesAggregates?: boolean) => void;
+  onChoreographyChanged: () => Promise<RunPayload | null | undefined>;
   onRemoved: () => void;
   /** Open the Songs-by-Move dialog from the Moves section. */
   onOpenSongsByMove: () => void;
@@ -6031,8 +6510,8 @@ function TrackInspector({
    * This track's cues / moves as the run payload last saw them. A change (a
    * timeline marker drag) reloads the inspector's lists (RF-90, Codex B-2).
    */
-  cueSyncKey?: string;
-  moveSyncKey?: string;
+  cueSyncKey?: RunPayloadTrackEntry['cues'];
+  moveSyncKey?: RunPayloadTrackEntry['moves'];
 }) {
   const containerRef = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -6297,12 +6776,14 @@ function TrackInspector({
       const trimmedBpm = bpm.trim();
       const trimmedRpm = rpm.trim();
       const trimmedHolds = holdCountVal.trim();
+      const durationMsOverride =
+        parsedDuration !== roundedBaseDurationMs ? parsedDuration : undefined;
       const updated = await updateClassTrack(track.id, {
         intensity,
         displayBpmOverride: trimmedBpm === '' ? null : Number(trimmedBpm),
         displayRpm: trimmedRpm === '' ? null : Number(trimmedRpm),
         holdCount: trimmedHolds === '' ? null : Number(trimmedHolds),
-        ...(parsedDuration !== roundedBaseDurationMs ? { durationMsOverride: parsedDuration } : {}),
+        ...(durationMsOverride !== undefined ? { durationMsOverride } : {}),
         clipStartMs,
         clipEndMs,
         beatAnchorMs,
@@ -6320,7 +6801,12 @@ function TrackInspector({
         setSavedDraft(draft);
       }
       setJustSaved(true);
-      onSaved();
+      onSaved(
+        (durationMsOverride !== undefined && durationMsOverride !== track.durationMsOverride) ||
+          clipStartMs !== track.clipStartMs ||
+          clipEndMs !== track.clipEndMs ||
+          startOffsetMs !== undefined,
+      );
     } catch (e) {
       setError(errMessage(e, 'Could not save the track. Try again.'));
     } finally {
@@ -6720,11 +7206,15 @@ function TrackInspector({
 }
 
 function BuilderMusicPicker({
+  userId,
+  isAccountCurrent,
   classId,
   classTitle,
   assigningPlanBlock,
   sourcePanelId,
   trackSourceRef,
+  pickerOpener,
+  onPlaylistImportRefresh,
   manualEntryRef,
   connectionRevision,
   onOpenConnections,
@@ -6734,11 +7224,15 @@ function BuilderMusicPicker({
   requestedModeKey = 0,
   existingProviderTrackKeys,
 }: {
+  userId: string;
+  isAccountCurrent: () => boolean;
   classId: string;
   classTitle: string;
   assigningPlanBlock: PlanBlockTarget | null;
   sourcePanelId: string;
   trackSourceRef: Ref<HTMLElement>;
+  pickerOpener: { current: Element | null };
+  onPlaylistImportRefresh: () => void;
   manualEntryRef: Ref<HTMLDetailsElement>;
   connectionRevision: number;
   onOpenConnections: () => void;
@@ -6748,6 +7242,19 @@ function BuilderMusicPicker({
   requestedModeKey?: number;
   existingProviderTrackKeys: ReadonlySet<string>;
 }) {
+  const focusSearch = assigningPlanBlock != null;
+  const focusPicker = useCallback(
+    (panel: HTMLDivElement | null) => {
+      if (!panel) return;
+      const active = document.activeElement;
+      const opener = pickerOpener.current;
+      if (active !== opener && !(active === document.body && !opener?.isConnected)) return;
+      const search = focusSearch ? panel.querySelector<HTMLElement>('input[type="search"]') : null;
+      (search ?? panel.querySelector<HTMLElement>('button'))?.focus({ preventScroll: focusSearch });
+    },
+    [focusSearch, pickerOpener],
+  );
+
   return (
     <section
       id={sourcePanelId}
@@ -6760,17 +7267,29 @@ function BuilderMusicPicker({
       }
       className="rounded-card border border-border-subtle bg-bg-sunken p-3 outline-none rf-focus-ring"
     >
-      <TrackSearch
-        classId={classId}
-        planBlockId={assigningPlanBlock?.id ?? null}
-        destinationLabel={assigningPlanBlock ? planBlockOptionLabel(assigningPlanBlock) : null}
-        onOpenConnections={onOpenConnections}
-        connectionRevision={connectionRevision}
-        onAdded={onAdded}
-        requestedMode={assigningPlanBlock ? null : requestedMode}
-        requestedModeKey={requestedModeKey}
-        existingProviderTrackKeys={existingProviderTrackKeys}
-      />
+      <Suspense
+        fallback={
+          <p role="status" className="font-ui text-sm text-text-secondary">
+            Loading music search…
+          </p>
+        }
+      >
+        <TrackSearch
+          userId={userId}
+          isAccountCurrent={isAccountCurrent}
+          pickerRef={focusPicker}
+          onPlaylistImportRefresh={onPlaylistImportRefresh}
+          classId={classId}
+          planBlockId={assigningPlanBlock?.id ?? null}
+          destinationLabel={assigningPlanBlock ? planBlockOptionLabel(assigningPlanBlock) : null}
+          onOpenConnections={onOpenConnections}
+          connectionRevision={connectionRevision}
+          onAdded={onAdded}
+          requestedMode={assigningPlanBlock ? null : requestedMode}
+          requestedModeKey={requestedModeKey}
+          existingProviderTrackKeys={existingProviderTrackKeys}
+        />
+      </Suspense>
       {/* Manual entry stays available but de-emphasized (search/import is the
           primary path; 09). For a track a provider can't return, or no creds. */}
       <details ref={manualEntryRef} className="mt-3 border-t border-border-subtle pt-3">

@@ -8,7 +8,11 @@ import {
   shouldAutoLoadForSearch,
   SONG_SEARCH_AUTOLOAD_BOUND,
   SONG_SEARCH_AUTOLOAD_REQUESTS,
+  recordSongSearchAutoLoadSend,
+  songSearchAutoLoadClock,
   songSearchAutoLoadDelay,
+  songSearchKeepLoadingTap,
+  songSearchAutoLoadPaced,
   songSearchAutoLoadSpent,
   SONG_SEARCH_AUTOLOAD_PER_MINUTE,
   songSearchMode,
@@ -174,14 +178,17 @@ describe('music library shelves', () => {
 
 describe('library rows', () => {
   it('omits a track count the provider did not report', () => {
-    expect(playlistMetaLine('Steven', null, 'Spotify')).toBe('Playlist · Steven');
-    expect(playlistMetaLine('Steven', 1, 'Spotify')).toBe('Playlist · Steven · 1 track');
-    expect(playlistMetaLine(null, 24, 'Spotify')).toBe('Playlist · Spotify · 24 tracks');
+    expect(playlistMetaLine('Steven', null, 'Spotify')).toBe('Steven');
+    expect(playlistMetaLine('Steven', 1, 'Spotify')).toBe('Steven · 1 track');
+    expect(playlistMetaLine(null, 24, 'Spotify')).toBe('Spotify · 24 tracks');
+    // Rows never repeat their own type (RF-142).
+    expect(playlistMetaLine('Steven', 3, 'Spotify')).not.toMatch(/^Playlist/);
   });
 
   it('puts artist and duration on one song line', () => {
-    expect(songMetaLine('Avicii', 200000)).toBe('Song · Avicii · 3:20');
-    expect(songMetaLine('Avicii', null)).toBe('Song · Avicii');
+    expect(songMetaLine('Avicii', 200000)).toBe('Avicii · 3:20');
+    expect(songMetaLine('Avicii', null)).toBe('Avicii');
+    expect(songMetaLine('Avicii', 1000)).not.toMatch(/^Song/);
   });
 
   it('keeps service order for Library order and sorts Name without inventing dates', () => {
@@ -386,6 +393,12 @@ describe('Music view memory (RF-137)', () => {
     expect(resolveMusicProvider('apple_music', [])).toBe('apple_music');
   });
 
+  it('keeps a remembered account that needs to reconnect ahead of a healthy service', () => {
+    expect(resolveMusicProvider('soundcloud', ['spotify'], ['spotify', 'soundcloud'])).toBe(
+      'soundcloud',
+    );
+  });
+
   it('falls back to the first connected service in order', () => {
     expect(resolveMusicProvider('apple_music', ['spotify'])).toBe('spotify');
     expect(resolveMusicProvider(null, ['apple_music', 'spotify'])).toBe('spotify');
@@ -446,5 +459,110 @@ describe('songSearchAutoLoadDelay (RF-152)', () => {
   it('ignores requests older than a minute', () => {
     const old = Array.from({ length: SONG_SEARCH_AUTOLOAD_PER_MINUTE }, () => now - 60_000);
     expect(songSearchAutoLoadDelay(old, now)).toBe(300);
+  });
+});
+
+describe('search autoload pacing and clock (RF-264)', () => {
+  const now = 1_000_000;
+  const full = Array.from(
+    { length: SONG_SEARCH_AUTOLOAD_PER_MINUTE },
+    (_, i) => now - 50_000 + i * 1_000,
+  );
+  it('is paced only while the last minute holds the per-minute cap', () => {
+    expect(songSearchAutoLoadPaced([], now)).toBe(false);
+    expect(songSearchAutoLoadPaced(full.slice(1), now)).toBe(false);
+    expect(songSearchAutoLoadPaced(full, now)).toBe(true);
+    // The oldest leaves the window: room again.
+    expect(songSearchAutoLoadPaced(full, now + 10_000)).toBe(false);
+  });
+  it('records a send beside only the sends still inside the window', () => {
+    const kept = recordSongSearchAutoLoadSend([now - 70_000, now - 1_000], now);
+    expect(kept).toEqual([now - 1_000, now]);
+  });
+  it('reads a monotonic clock, not the wall clock', () => {
+    const wall = vi.spyOn(Date, 'now');
+    const before = songSearchAutoLoadClock();
+    wall.mockReturnValue(Date.now() - 3_600_000);
+    const after = songSearchAutoLoadClock();
+    wall.mockRestore();
+    expect(after).toBeGreaterThanOrEqual(before);
+  });
+});
+
+describe('songSearchScopeNote while paced (RF-264)', () => {
+  const base = {
+    query: 'q',
+    hasMore: true,
+    loading: false,
+    failed: false,
+    loadedCount: 600,
+    bound: 1000,
+    requests: 2,
+  };
+  it('says the wait is paced while no request is in flight', () => {
+    expect(songSearchScopeNote({ ...base, paced: true })).toBe(
+      'Waiting a moment for the service’s request limit, then the search continues… 600 loaded so far.',
+    );
+  });
+  it('says Searching while a request is in flight, paced or not', () => {
+    expect(songSearchScopeNote({ ...base, paced: true, loading: true })).toBe(
+      'Searching your liked songs… 600 loaded so far.',
+    );
+    expect(songSearchScopeNote({ ...base, paced: false })).toBe(
+      'Searching your liked songs… 600 loaded so far.',
+    );
+  });
+  it('keeps the spent and failed notes whatever the pacing', () => {
+    expect(songSearchScopeNote({ ...base, paced: true, requests: 5 })).toBe(
+      'Searched your first 600 liked songs.',
+    );
+    expect(songSearchScopeNote({ ...base, paced: true, failed: true })).toBe(
+      'Searched your first 600 liked songs.',
+    );
+  });
+});
+
+describe('songSearchKeepLoadingTap (RF-264)', () => {
+  const now = 1_000_000;
+  const running = { key: 'spotify:a', bound: 1000, requests: 2 };
+  const spent = { key: 'spotify:a', bound: 1000, requests: 5 };
+  const sentAt = [now - 5_000];
+  it('counts a sending tap as one of a running round’s requests and records the send', () => {
+    const tap = songSearchKeepLoadingTap({
+      current: running,
+      key: 'spotify:a',
+      loadedCount: 400,
+      sentAt,
+      now,
+      sends: true,
+    });
+    expect(tap.budget).toEqual({ key: 'spotify:a', bound: 1000, requests: 3 });
+    expect(tap.sentAt).toEqual([now - 5_000, now]);
+  });
+  it('starts another round of 1,000 more songs when the last is spent', () => {
+    const tap = songSearchKeepLoadingTap({
+      current: spent,
+      key: 'spotify:a',
+      loadedCount: 600,
+      sentAt,
+      now,
+      sends: true,
+    });
+    expect(tap.budget).toEqual({ key: 'spotify:a', bound: 1600, requests: 1 });
+    expect(tap.sentAt).toEqual([now - 5_000, now]);
+  });
+  it('counts nothing and starts no round when the tap sends nothing (no cursor)', () => {
+    for (const current of [running, spent, { key: 'other', bound: 1000, requests: 0 }]) {
+      const tap = songSearchKeepLoadingTap({
+        current,
+        key: 'spotify:a',
+        loadedCount: 600,
+        sentAt,
+        now,
+        sends: false,
+      });
+      expect(tap.budget).toBe(current);
+      expect(tap.sentAt).toBe(sentAt);
+    }
   });
 });

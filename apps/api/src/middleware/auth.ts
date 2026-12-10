@@ -14,7 +14,7 @@
  * - Every other route (`requireSession`) resolves with refresh disabled.
  * - No `/api/v1` response ever carries a session cookie: not the refresh, and not
  *   Better Auth's `Max-Age=0` clear on 401. `getSession` is called without
- *   `returnHeaders`, so those cookies are discarded.
+ *   `returnHeaders`; the versioned response boundary also strips any session token.
  *
  * Why no cookie at all (owner decision, option C, 2026-11-02): the session cookie
  * has the same name for every account, and URLSession applies `Set-Cookie` on its
@@ -34,8 +34,9 @@ const UNAUTHORIZED = { error: { code: 'UNAUTHORIZED', message: 'Authentication r
 function sessionGate({ refresh }: { refresh: boolean }) {
   return createMiddleware<AppEnv>(async (c, next) => {
     // Most routers register `use('*', requireSession)` and are mounted at `/`, so
-    // this runs once per router on every request. Resolve only in the first run.
-    if (c.get('sessionResolved')) return next();
+    // each router intentionally guards its own routes. Reuse the first read-only
+    // resolution; an explicit refresh still needs to extend a due session.
+    if (!refresh && c.get('sessionResolved')) return next();
 
     const auth = createAuth(c.env);
     const session = await auth.api.getSession({
@@ -59,3 +60,19 @@ export const requireSession = sessionGate({ refresh: false });
  * updateAge server-side, and still sets no cookie.
  */
 export const refreshSession = sessionGate({ refresh: true });
+
+// Matches only Better Auth's session-token cookie, including a clearing Set-Cookie.
+const sessionTokenCookie = /^(?:__Secure-|__Host-)?better-auth\.session_token\s*=/;
+
+export const stripSessionCookies = createMiddleware<AppEnv>(async (c, next) => {
+  await next();
+  if (!c.res.headers.has('Set-Cookie')) return;
+  // The Worker supports getSetCookie(), which preserves Expires dates containing commas.
+  const cookies = (c.res.headers as Headers & { getSetCookie(): string[] }).getSetCookie();
+  const keep = cookies.filter((cookie) => !sessionTokenCookie.test(cookie.trimStart()));
+  if (keep.length === cookies.length) return;
+  // Hono makes a finalized response mutable on the first header edit. Append
+  // the preserved cookies directly to its headers to avoid a copy per cookie.
+  c.header('Set-Cookie', undefined);
+  for (const cookie of keep) c.res.headers.append('Set-Cookie', cookie);
+});

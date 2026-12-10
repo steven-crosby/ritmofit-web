@@ -94,7 +94,7 @@ export function UpdatePrompt() {
           <button
             type="button"
             onClick={() => setNeedRefresh(false)}
-            className="min-h-11 shrink-0 rounded-input px-3 font-ui text-sm font-semibold text-text-tertiary hover:bg-bg-overlay hover:text-text-secondary"
+            className="min-h-11 shrink-0 rounded-control sm:rounded-pill px-3 font-ui text-sm font-semibold text-text-tertiary hover:bg-bg-overlay hover:text-text-secondary"
           >
             Later
           </button>

@@ -181,7 +181,7 @@ export function LiveWorkspace({
         : !allResolved
           ? `Checking readiness for ${candidates.length} ${candidates.length === 1 ? 'class' : 'classes'}…`
           : // Counts what it checked (RF-134): every track has a length, so the class can run.
-            `${summary.runnable} of ${candidates.length} ${candidates.length === 1 ? 'class' : 'classes'} can run live: every track has a length.`;
+            `${summary.runnable} of ${candidates.length} ${candidates.length === 1 ? 'class' : 'classes'} can run live.`;
 
   return (
     <LiveWorkspaceLayout
@@ -266,7 +266,7 @@ export function LiveWorkspace({
 const LIVE_QUEUE_PRIMARY_CLASS =
   'min-h-11 rounded-control sm:rounded-pill rf-btn-primary px-4 font-ui text-sm font-semibold text-text-on-accent rf-focus-ring';
 const LIVE_QUEUE_SECONDARY_CLASS =
-  'min-h-11 rounded-control border border-interactive/35 px-4 font-ui text-sm font-semibold text-interactive hover:bg-interactive/10 rf-focus-ring';
+  'min-h-11 rounded-control sm:rounded-pill border border-interactive/35 px-4 font-ui text-sm font-semibold text-interactive hover:bg-interactive/10 rf-focus-ring';
 
 /**
  * One class in the Live queue. A short row: name, shape, and the next action.
@@ -344,7 +344,7 @@ function LiveQueueCard({
           type="button"
           onClick={onEdit}
           aria-label={`Edit ${cls.title}`}
-          className="min-h-11 rounded-control border border-interactive/35 px-3 font-ui text-sm text-text-secondary hover:text-text-primary rf-focus-ring"
+          className="min-h-11 rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-sm text-text-secondary hover:text-text-primary rf-focus-ring"
         >
           Edit
         </button>

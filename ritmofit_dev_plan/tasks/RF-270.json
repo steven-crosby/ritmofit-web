@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-270",
+  "title": "Dashboard Songs polish: Music playlist-row accessible name, Search again skips the debounce, paced note and wording, likesLoading, empty-likes copy and Start class retry tests (RF-249 slice)",
+  "kind": "task",
+  "status": "done",
+  "priority": "P3",
+  "parent": "RF-249",
+  "dependsOn": [],
+  "acceptance": [
+    "Dashboard Music playlist row (RF-249 line 27): the row button's accessible name contains its visible text, \"Open <name>, <owner or service · count>\" (the same line the row shows under the title), and the duplicate aria-describedby on that line is gone; a test lists the rows through the label-in-name checker with a count of 2 compared and no mismatch, and fails on main.",
+    "Dashboard Songs search (RF-249 line 28): Search again sends the Apple library search in the same tick instead of waiting out the 300 ms debounce, and typing still waits 300 ms; a test locks both with fake timers and fails on main.",
+    "Dashboard Songs note (RF-249 lines 30 and 31): the paced flag is set by the autoload effect from the delay it chose, so the note no longer reads the send-time ref or the clock while rendering; the paced sentence reads \"Waiting a moment for the service’s request limit, then the search continues… N loaded so far.\" with \"the search\" as the subject of \"continues\".",
+    "Dashboard tests (RF-249 line 32): a component test locks that a query typed while the first liked-songs page loads shows Loading songs and neither a scope note nor an autoload request, then the note and one autoload request once the first page brings its cursor.",
+    "Dashboard tests (RF-249 line 29): the service-switch and leave-Music autoload tests wait with a condition on the fake clock instead of a fixed advance(50); the playlists-and-back test no longer retypes the query (the RF-152 retype test owns that), and checks that the box comes back empty with no old result and no new search; the account-switch fixture comment says what the fixture does (a refresh with another providerUserId after a Disconnect tap, not RF-202 line 9's re-authorization without one).",
+    "Dashboard SongShelf (RF-249 line 36): \"No liked songs loaded yet\" has no period, like its sibling \"No liked songs\"; both empty-likes tests assert neither ends in a period or an ellipsis.",
+    "Dashboard tests (RF-249 line 38): the Start class retry test holds the retry pending and asserts that the old failure and its alert are gone while it runs and the results stay, then that the second failure shows."
+  ],
+  "nextAction": null,
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/Dashboard.tsx",
+      "summary": "Step 0 audit on main 39c1380d (RF-249 lines 27, 28, 29, 30, 31, 32, 36 and 38; line 34 is the next slice). Line 27: the Music playlist row button had aria-label `Open ${name}` and aria-describedby on the owner and count line, so its name left out visible text; it is now `Open ${name}, ${meta}` and the describedby is gone. Line 28: the library-search effect always waited 300 ms; Search again bumps librarySearchRetry, and the effect now sends at once when the count differs from the last one it acted on (a ref set when the request goes out, or when the effect returns early, so a strict-mode double run still sees the tap), while typing keeps 300 ms. Line 30: paced was computed at render from songAutoLoadSentAt.current and the monotonic clock; the autoload effect already knows the delay it picks, so it now sets a songAutoLoadPaced state (false on every early return and when the timer fires) and the note reads that. Line 36: the empty-likes line behind Load more lost its period, like \"No liked songs\" and \"No saved playlists\". \"No matches.\" keeps its period; it is outside the line.",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "source",
+      "ref": "apps/web/src/lib/music-library.ts",
+      "summary": "Line 31: the paced sentence was \"Paused a moment to stay within the service’s request limit, then resumes on its own… N loaded so far.\" (84 characters before the count, with \"resumes\" hanging on the unnamed search). It is now \"Waiting a moment for the service’s request limit, then the search continues… N loaded so far.\" (76 characters, the search is the subject).",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "New or changed tests. Run against main's Dashboard.tsx and music-library.ts with the new tests, 27 fail; the three that are reproductions of the described bugs: the playlist-row label-in-name test (line 27: 2 compared, mismatches on main), 'sends Search again at once' (line 28: the second search is not sent until 300 ms), and the empty-likes period test (line 36). The rest of the 27 are the existing playlist-row selectors, now `/^Open <name>,/`, and the three paced-wording tests. Locks, which pass on main: the Start class retry test (line 38; it now holds the retry pending and asserts the old failure and alert are gone) and the first-page-loading test (line 32). Revert checks on the final tests, each source-only: (a) row aria-label back to `Open ${name}`: 22 fail (the new label test plus the playlist-row selectors). (b) Search again delay back to a flat 300: 1 fails (the Search again test). (c) paced read at render again: 0 fail, so the paced change is behaviour-neutral and no test can tell the two apart (the note and the autoload timer move together). (d) paced sentence back to the old text: 3 fail. (e) empty-likes period back: 1 fails. (f) drop the likesLoading clause from the note's loading flag: 0 fail; (g) the same clause from the autoload's loading flag: 0 fail. Both are unreachable today: a reload for a new connection clears the cursor first, so hasMore is false while the first page loads, and canLoadMoreLikes also refuses while a first-page request is open. The test locks the behaviour the clauses protect, not the clauses. (h) the shelf's loading prop forced false: 1 fails (Loading songs). (i) remove the setStartError(null) at the start of Start class: 1 fails (the retry test). (j) chooseKind no longer clears the query: 1 fails (the rewritten playlists-and-back test). (k) the cleared-query forget (`if (!trimmed) setLibrarySearch(null)`) removed: 1 fails, the RF-152 retype test; the playlists-and-back test used to fail with it too, which is the overlap line 29 names, and it no longer does. Removing the librarySearchId bump on leaving the Songs view failed neither the old playlists-and-back test nor the RF-152 retype test (checked before the rewrite); no test covers it. Line 29: the two fixed advance(50) waits in the service-switch and leave-Music tests are advanceUntil conditions; the account-switch comment no longer says re-auth.",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/lib/music-library.test.ts",
+      "summary": "The paced-sentence test pins the new wording; it fails with the old text.",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "document",
+      "ref": "ritmofit_dev_plan/tasks/RF-249.json",
+      "summary": "Parent record. This slice covers acceptance lines 27, 28, 29, 30, 31, 32, 36 and 38 only. The other lines stay open there.",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "document",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/issues/865",
+      "summary": "Pre-approved batch item 5: \"RF-249 (slice → child): acceptance lines 27, 28, 29, 30, 31, 32, 36 and 38 only. The Music playlist-row button's accessible name contains its visible text; Search again does not retrigger the 300 ms library-search debounce; the Songs `paced` note and `songSearchScopeNote` wording are corrected; tests cover `likesLoading`, drop the fixed `advance(50)` / overlapping-retype / mismatched fixture issues, lock period consistency on the empty-likes copy, and assert that a Start class retry clears the old failure. (`Dashboard.tsx`, `Dashboard.test.tsx`, `music-library.ts`, `music-library.test.ts`)\"",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/issues/865",
+      "summary": "On the Ritmo box at branch head bf6172e9 (code, tests and this record; the next push adds only this evidence entry and the board), on main 3373ee6b, the CI-equivalent gate passed: format, owner-gate (6 changed files against origin/main, none owner-gated), owner-gate, rf-trace, release-status and task tests, tasks:check, typecheck, lint, design-system verify, theme-classes (self-test and check), unit tests (web 2099, api 983, music 30), API integration (351), web build with the SPA entry at 172.97 kB gzip of the 180 kB budget (172.91 kB on main before RF-269's evidence), e2e (111 passed, first run), openapi with no diff, contract-parity and audit. Not proven here: the full gate on the final head after this evidence push, which CI runs.",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/869",
+      "summary": "Pre-approved batch issue #865 item 5 (RF-270, child of RF-249). This PR ships the RF-249 slice of acceptance lines 27, 28, 29, 30, 31, 32, 36 and 38 only. The other RF-249 lines stay on that record.",
+      "checkedOn": "2026-12-05"
+    }
+  ],
+  "resolution": "The Music playlist row's name now holds its whole visible text, Search again sends at once while typing keeps its 300 ms wait, the paced note comes from the autoload effect with a plainer sentence, the first-page likes loading, the empty-likes copy and the Start class retry have component tests, and three test-setup problems are gone. The other RF-249 lines stay on that record.",
+  "followUps": []
+}

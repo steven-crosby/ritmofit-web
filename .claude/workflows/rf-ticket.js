@@ -33,7 +33,7 @@ const NEVER =
   'Never merge, never apply owner-approved or ready-to-merge, never set any task to Ready, and never deploy or touch production, remote D1 or secrets.';
 const CLAIM = batchIssue
   ? `This ticket is queued in the pre-approved batch of issue #${batchIssue}. That issue's queue is the claim (ritmofit_dev_plan/two-machine-rules.md › 7.4), so open no PR until publish; push the branch.`
-  : "Open a draft PR as the claim as soon as the branch is pushed, and cite it as the record's pr evidence.";
+  : "Open a draft PR as the claim as soon as the branch is pushed, and cite it as the record's pr evidence. Confirm your new PR wins the tasks/README.md PR claim check before any implementation.";
 
 // ---------- Schemas ----------
 

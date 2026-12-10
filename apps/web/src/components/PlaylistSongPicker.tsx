@@ -95,7 +95,7 @@ export function PlaylistSongPicker({
         <button
           type="button"
           onClick={onCancel}
-          className="min-h-11 shrink-0 rounded-pill border border-interactive/30 px-3 font-ui text-xs text-text-secondary"
+          className="min-h-11 shrink-0 rounded-control sm:rounded-pill border border-interactive/30 px-3 font-ui text-xs text-text-secondary"
         >
           Cancel
         </button>
@@ -151,7 +151,7 @@ export function PlaylistSongPicker({
         type="button"
         disabled={count === 0}
         onClick={() => onConfirm(orderedIds)}
-        className="min-h-11 rounded-pill rf-btn-primary px-3 font-ui text-sm font-semibold text-text-on-accent disabled:opacity-40"
+        className="min-h-11 rounded-control sm:rounded-pill rf-btn-primary px-3 font-ui text-sm font-semibold text-text-on-accent disabled:opacity-40"
       >
         {confirmLabel}
       </button>

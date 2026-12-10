@@ -37,7 +37,7 @@ export function CreateClassDialog({
   mode?: CreateClassMode;
   discipline?: ScaffoldDiscipline | null;
   onClose: () => void;
-  onCreated: (cls: Class) => void;
+  onCreated: (cls: Class, dismissed?: boolean) => void;
   onError: (msg: string | null) => void;
 }) {
   const [mode, setMode] = useState<CreateClassMode>(initialMode);
@@ -88,6 +88,10 @@ export function CreateClassDialog({
               template: discipline,
               targetDurationMs: duration * MINUTE_MS,
             });
+      if (!titleRef.current) {
+        onCreated(cls, true);
+        return;
+      }
       onCreated(cls);
       onClose();
     });
@@ -240,11 +244,10 @@ export function CreateClassDialog({
         >
           {missing === 'discipline' ? (
             <>
-              <span aria-hidden>! </span>Pick a discipline — it names the movement language and the
-              class clock.
+              <span aria-hidden>! </span>Choose a discipline to create your class.
             </>
           ) : emptyFirst ? (
-            `Creates an empty ${duration}-minute class. The discipline sets its movement language.`
+            `Creates an empty ${duration}-minute class.`
           ) : preview ? (
             `Creates ${preview.length} editable blocks totaling ${duration} minutes.`
           ) : (
@@ -294,7 +297,7 @@ export function CreateClassDialog({
             type="button"
             disabled={busy}
             onClick={() => setMode(emptyFirst ? 'scaffold' : 'empty')}
-            className="min-h-11 rounded-control px-3 font-ui text-sm text-text-tertiary hover:text-text-secondary disabled:opacity-40 rf-focus-ring"
+            className="min-h-11 rounded-control sm:rounded-pill px-3 font-ui text-sm text-text-tertiary hover:text-text-secondary disabled:opacity-40 rf-focus-ring"
           >
             {emptyFirst ? 'Use a teaching plan instead' : 'Start empty instead'}
           </button>

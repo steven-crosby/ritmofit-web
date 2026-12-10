@@ -167,6 +167,7 @@ beforeEach(() => {
     .mockReset()
     .mockResolvedValue({
       isAuthorized: true,
+      unauthorize: vi.fn(async () => {}),
       authorize: vi.fn().mockResolvedValue('music-user-token'),
     } as unknown as Awaited<ReturnType<typeof prepareAppleMusic>>);
   vi.mocked(connectAppleMusic).mockReset().mockResolvedValue(undefined);
@@ -815,11 +816,17 @@ describe('LiveMode playback failure', () => {
     // Handoff links live ONLY here (recovery surface), and only trusted URIs:
     // the track's soundcloud ref is a javascript: URI and must not render.
     fireEvent.click(within(alert).getByText('Open in music app'));
-    const spotify = within(alert).getByRole('link', { name: 'Open Active Track in Spotify' });
-    expect(spotify.getAttribute('href')).toBe('spotify:track:4cOdK2wGLETKBW3PvgPWqT');
-    expect(
-      within(alert).getByRole('link', { name: 'Open Active Track in Apple Music' }),
-    ).toBeTruthy();
+    for (const [label, href] of [
+      ['Open in Spotify', 'spotify:track:4cOdK2wGLETKBW3PvgPWqT'],
+      ['Open in Apple Music', 'https://music.apple.com/us/song/active-track/123'],
+    ] as const) {
+      const visibleLink = within(alert).getByText(label, { selector: 'a', exact: true });
+      const accessibleLink = within(alert).getByRole('link', { name: `${label} — Active Track` });
+      expect(accessibleLink).toBe(visibleLink);
+      expect(accessibleLink.getAttribute('href')).toBe(href);
+      expect(accessibleLink.getAttribute('target')).toBe('_blank');
+      expect(accessibleLink.getAttribute('rel')).toBe('noreferrer');
+    }
     expect(within(alert).queryByRole('link', { name: /SoundCloud/ })).toBeNull();
 
     // Bailing out keeps the class running, prompter-only.
@@ -1737,6 +1744,36 @@ describe('LiveMode runtime composition', () => {
     ).toEqual(['in 2:15', 'in 2:45']);
   });
 
+  it("names the cue's song when the next song has no choreography", async () => {
+    await renderLive({
+      ...threeTrack,
+      tracks: [
+        threeTrack.tracks[0]!,
+        threeTrack.tracks[1]!,
+        { ...threeTrack.tracks[2]!, cues: [teachingCue('third-cue', 'Sprint', 15000)] },
+      ],
+    });
+    const focal = document.querySelector<HTMLElement>('[data-live-region="focal"]')!;
+    // A cue still ahead in this track keeps its original label.
+    expect(within(focal).getByText('Climb now')).toBeTruthy();
+    const slider = screen.getByRole('slider', { name: 'Seek class timeline' });
+    fireEvent.keyDown(slider, { key: 'PageUp' });
+    fireEvent.keyDown(slider, { key: 'PageUp' });
+
+    // At 1:00 the next song starts at 3:00, but the next cue is at 5:15 in song 3.
+    expect(focal.querySelector('[data-teaching="next-song"]')?.textContent).toBe(
+      'Next song: Second Track',
+    );
+    expect(within(focal).getByText('Sprint · Third Track')).toBeTruthy();
+    expect(
+      within(focal).getByRole('timer', { name: 'Time to next cue in Third Track' }).textContent,
+    ).toBe('4:15');
+    const queue = screen.getByRole('list', { name: 'Choreography queue' });
+    const upcoming = within(queue).getAllByRole('listitem')[1]!;
+    expect(upcoming.textContent).toContain('Sprintcue · Track 3');
+    expect(within(upcoming).getByLabelText('Time until this starts').textContent).toBe('in 4:15');
+  });
+
   it('still ends at the last cue of the class', async () => {
     await renderLive({
       ...payload,
@@ -2584,15 +2621,38 @@ describe('nextSongTitle', () => {
   it("names the next song when this song's last cue or move is next", () => {
     expect(nextSongTitle(songs, song1, 0, 60000)).toBe("Rollin'");
     expect(nextSongTitle(songs, song1, 0, 90000)).toBe("Rollin'");
-    // A song with one action: it is the last one, even before it starts.
-    expect(nextSongTitle(songs, [at(60000)], 0, 0)).toBe("Rollin'");
   });
 
-  it('keeps naming the next song after the last action and on a song without any', () => {
+  it('keeps naming the next song after the last action', () => {
     expect(nextSongTitle(songs, song1, 0, 120000)).toBe("Rollin'");
     expect(nextSongTitle(songs, song1, 0, 170000)).toBe("Rollin'");
-    expect(nextSongTitle(songs, [], 0, 0)).toBe("Rollin'");
   });
+
+  it('counts a cue and move at the final anchor as one upcoming time', () => {
+    const tied: TimelineEvent[] = [...song1, { ...at(120000), kind: 'move' }];
+    expect(nextSongTitle(songs, tied, 0, 59999)).toBeNull();
+    expect(nextSongTitle(songs, tied, 0, 60000)).toBe("Rollin'");
+    expect(nextSongTitle(songs, tied, 0, 120000)).toBe("Rollin'");
+  });
+
+  it.each([{ actions: [] }, { actions: [at(50001)] }])(
+    'uses the final fifth of a sparse song’s own duration',
+    ({ actions }: { actions: TimelineEvent[] }) => {
+      const short = {
+        ...activeTrack,
+        startOffsetMs: 50000,
+        track: { ...activeTrack.track, durationMs: 1001 },
+      };
+      const testSongs = { ...songs, tracks: [short, songs.tracks[1]!] };
+      expect(nextSongTitle(testSongs, actions, 0, 50000)).toBeNull();
+      expect(nextSongTitle(testSongs, actions, 0, 50800)).toBeNull();
+      expect(nextSongTitle(testSongs, actions, 0, 50801)).toBe("Rollin'");
+      const unknown = { ...short, track: { ...short.track, durationMs: null } };
+      expect(
+        nextSongTitle({ ...testSongs, tracks: [unknown, songs.tracks[1]!] }, actions, 0, 90000),
+      ).toBeNull();
+    },
+  );
 
   it('is null on the last song and for an empty class', () => {
     expect(nextSongTitle(songs, [], 1, 200000)).toBeNull();
@@ -3866,6 +3926,7 @@ describe('Live browser authorization gate', () => {
     vi.mocked(listConnections).mockResolvedValue([soundcloudConnection, appleMusicConnection]);
     const instance = {
       isAuthorized: false,
+      unauthorize: vi.fn(async () => {}),
       authorize: vi.fn(async () => {
         instance.isAuthorized = true;
         return 'music-user-token';

@@ -396,7 +396,12 @@ describe('ClassPlanBlocks', () => {
         onPlanNextStep={onPlanNextStep}
       />,
     );
-    await waitFor(() => expect(onPlanNextStep).toHaveBeenCalledWith('Block 1 still needs music'));
+    await waitFor(() =>
+      expect(onPlanNextStep).toHaveBeenCalledWith({
+        kind: 'empty',
+        lead: 'Block 1 still needs music',
+      }),
+    );
   });
 
   it('hides the move control when the class is read-only', async () => {

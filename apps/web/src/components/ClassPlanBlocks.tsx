@@ -51,14 +51,18 @@ import {
   planBlockDetailLine,
   planBlockFit,
   planFitLabel,
-  planNextStep,
+  planGap,
+  type PlanGap,
   planTotalMs,
   syncHiitSequenceFocus,
   tracksForPlanBlock,
   unassignedClassTracks,
 } from '../lib/class-scaffold.js';
+import { canRunPayload } from '../lib/duration.js';
 import { formatDuration } from '../lib/class-summary.js';
+import { focusBuilderTarget } from '../lib/viewport-layout.js';
 import { errMessage } from '../lib/errors.js';
+import { DestructiveErrorIcon } from './DestructiveErrorIcon.js';
 import { IntensityReadout } from './IntensityReadout.js';
 import { IntensitySegmentedControl } from './IntensitySegmentedControl.js';
 import { PendingList } from './PendingList.js';
@@ -69,15 +73,6 @@ export type PlanBlockTarget = { id: string; label: string; position: number };
 
 export const planBlockOptionLabel = (block: { label: string; position: number }) =>
   `Block ${block.position + 1} · ${block.label}`;
-
-/** Error glyph for destructive actions (05 · Buttons). Paired with the action name. */
-function DestructiveErrorIcon() {
-  return (
-    <svg aria-hidden viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0" fill="currentColor">
-      <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" />
-    </svg>
-  );
-}
 
 /**
  * A Cooldown label stays where the instructor left it. Once that block is no
@@ -111,7 +106,7 @@ function CooldownPlacementHint({
             return next;
           })
         }
-        className="min-h-11 shrink-0 rounded-control px-2 font-ui text-xs font-semibold text-text-tertiary rf-focus-ring"
+        className="min-h-11 shrink-0 rounded-control sm:rounded-pill px-2 font-ui text-xs font-semibold text-text-tertiary rf-focus-ring"
       >
         Dismiss
       </button>
@@ -147,7 +142,6 @@ export function ClassPlanBlocks({
   onPlanNextStep,
   onHasPlanBlocks,
   onPlanBlocks,
-  onPlanReady,
   onPlanFailed,
 }: {
   classId: string;
@@ -167,11 +161,9 @@ export function ClassPlanBlocks({
   onCloseMusic?: () => void;
   onSelectTrack: (classTrackId: string) => void;
   onTracksChanged: () => void;
-  onPlanNextStep?: (label: string | null) => void;
+  onPlanNextStep?: (gap: Pick<PlanGap, 'kind' | 'lead'> | null) => void;
   onHasPlanBlocks?: (hasBlocks: boolean) => void;
   onPlanBlocks?: (blocks: ClassPlanBlock[]) => void;
-  /** False until a plan-block fetch succeeds. A failed fetch does not publish []. */
-  onPlanReady?: (ready: boolean) => void;
   /** True while the latest plan-block fetch has failed, so the header can say why. */
   onPlanFailed?: (failed: boolean) => void;
 }) {
@@ -197,8 +189,6 @@ export function ClassPlanBlocks({
       )
     : tracks;
   const assignmentKey = tracks.map((track) => `${track.id}:${track.planBlockId ?? ''}`).join('|');
-  const onPlanReadyRef = useRef(onPlanReady);
-  onPlanReadyRef.current = onPlanReady;
   const onPlanFailedRef = useRef(onPlanFailed);
   onPlanFailedRef.current = onPlanFailed;
   const loadedClassRef = useRef(classId);
@@ -208,7 +198,6 @@ export function ClassPlanBlocks({
     if (loadedClassRef.current !== classId) {
       loadedClassRef.current = classId;
       setBlocks(null);
-      onPlanReadyRef.current?.(false);
     }
     setError(null);
     void (async () => {
@@ -216,13 +205,11 @@ export function ClassPlanBlocks({
         const rows = await listClassPlanBlocks(classId);
         if (!alive) return;
         setBlocks(Array.isArray(rows) ? rows : []);
-        onPlanReadyRef.current?.(true);
         onPlanFailedRef.current?.(false);
       } catch (e) {
         if (!alive) return;
         // Keep the last successful plan. Publishing [] would look like an empty class.
         setError(errMessage(e));
-        onPlanReadyRef.current?.(false);
         onPlanFailedRef.current?.(true);
       }
     })();
@@ -231,12 +218,18 @@ export function ClassPlanBlocks({
     };
   }, [classId, reloadKey, assignmentKey]);
 
+  const gap = blocks && planGap(blocks, visibleTracks, payload);
+  const gapKind = gap?.kind;
+  const gapLead = gap?.lead;
+  useEffect(() => {
+    onPlanNextStep?.(gapKind && gapLead ? { kind: gapKind, lead: gapLead } : null);
+  }, [gapKind, gapLead, onPlanNextStep]);
+
   useEffect(() => {
     if (blocks == null) return;
-    onPlanNextStep?.(planNextStep(blocks, visibleTracks, payload));
     onHasPlanBlocks?.(blocks.length > 0);
     onPlanBlocks?.(blocks);
-  }, [blocks, visibleTracks, payload, onPlanNextStep, onHasPlanBlocks, onPlanBlocks]);
+  }, [blocks, onHasPlanBlocks, onPlanBlocks]);
 
   useEffect(() => () => onPlanNextStep?.(null), [classId, onPlanNextStep]);
 
@@ -249,11 +242,13 @@ export function ClassPlanBlocks({
     if (focusAfterMutationRef.current) return;
     if (choseFocusRef.current) return;
     choseFocusRef.current = true;
+    // Continue the Builder landing only while it still owns focus.
+    if (!document.activeElement?.matches('body, [data-builder-entry]')) return;
     const firstBlock = [...blocks].sort((a, b) => a.position - b.position)[0]!;
     const first = document.querySelector<HTMLButtonElement>(
       `#plan-block-card-${firstBlock.id} button[aria-label^="Choose music"]`,
     );
-    first?.focus();
+    focusBuilderTarget(first);
   }, [focusFirstChoose, canEdit, blocks, tracks.length, classId]);
 
   useLayoutEffect(() => {
@@ -515,7 +510,7 @@ export function ClassPlanBlocks({
               setActionError(null);
               setAdding(true);
             }}
-            className="min-h-11 self-start rounded-control sm:rounded-pill rf-btn-primary px-4 font-ui text-sm font-semibold text-text-on-accent rf-focus-ring disabled:opacity-40"
+            className={`min-h-11 self-start rounded-control sm:rounded-pill px-4 font-ui text-sm font-semibold rf-focus-ring disabled:opacity-40 ${gapKind === 'over' && payload && canRunPayload(payload) ? 'border border-interactive/35 text-interactive' : 'rf-btn-primary text-text-on-accent'}`}
           >
             Add block
           </button>
@@ -706,7 +701,7 @@ function PlanBlockCard({
               type="button"
               onClick={() => setEditing(true)}
               aria-label={`Edit ${blockName}`}
-              className="min-h-11 rounded-control px-2 font-ui text-sm font-semibold text-interactive rf-focus-ring"
+              className="min-h-11 rounded-control sm:rounded-pill px-2 font-ui text-sm font-semibold text-interactive rf-focus-ring"
             >
               Edit block
             </button>
@@ -719,7 +714,7 @@ function PlanBlockCard({
             disabled={!canMoveEarlier || manageBusy || deleting || confirmDelete}
             onClick={onMoveEarlier}
             aria-label={`Move ${blockName} earlier`}
-            className="min-h-11 rounded-control border border-border px-3 font-ui text-xs text-text-secondary rf-focus-ring disabled:opacity-40"
+            className="min-h-11 rounded-control sm:rounded-pill border border-border px-3 font-ui text-xs text-text-secondary rf-focus-ring disabled:opacity-40"
           >
             Move earlier
           </button>
@@ -728,7 +723,7 @@ function PlanBlockCard({
             disabled={!canMoveLater || manageBusy || deleting || confirmDelete}
             onClick={onMoveLater}
             aria-label={`Move ${blockName} later`}
-            className="min-h-11 rounded-control border border-border px-3 font-ui text-xs text-text-secondary rf-focus-ring disabled:opacity-40"
+            className="min-h-11 rounded-control sm:rounded-pill border border-border px-3 font-ui text-xs text-text-secondary rf-focus-ring disabled:opacity-40"
           >
             Move later
           </button>
@@ -764,7 +759,7 @@ function PlanBlockCard({
                       setDeleting(false);
                     });
                   }}
-                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-control bg-transparent px-3 font-ui text-xs font-semibold text-state-danger hover:bg-state-danger/10 active:translate-y-px rf-focus-ring disabled:pointer-events-none disabled:opacity-40"
+                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-control sm:rounded-pill bg-transparent px-3 font-ui text-xs font-semibold text-state-danger hover:bg-state-danger/10 active:translate-y-px rf-focus-ring disabled:pointer-events-none disabled:opacity-40"
                 >
                   <DestructiveErrorIcon />
                   {deleting ? 'Deleting…' : 'Delete block'}
@@ -777,7 +772,7 @@ function PlanBlockCard({
                     setConfirmDelete(false);
                     setDeleteError(null);
                   }}
-                  className="min-h-11 rounded-control px-3 font-ui text-xs text-text-secondary rf-focus-ring disabled:opacity-40"
+                  className="min-h-11 rounded-control sm:rounded-pill px-3 font-ui text-xs text-text-secondary rf-focus-ring disabled:opacity-40"
                 >
                   Cancel
                 </button>
@@ -789,7 +784,7 @@ function PlanBlockCard({
                 disabled={manageBusy}
                 onClick={() => setConfirmDelete(true)}
                 aria-label={`Delete ${blockName}`}
-                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-control bg-transparent px-3 font-ui text-xs text-state-danger hover:bg-state-danger/10 active:translate-y-px rf-focus-ring disabled:pointer-events-none disabled:opacity-40"
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-control sm:rounded-pill bg-transparent px-3 font-ui text-xs text-state-danger hover:bg-state-danger/10 active:translate-y-px rf-focus-ring disabled:pointer-events-none disabled:opacity-40"
               >
                 <DestructiveErrorIcon />
                 Delete block
@@ -818,7 +813,7 @@ function PlanBlockCard({
               onClick={() => (destOpen ? onCloseMusic?.() : onChooseMusic())}
               aria-expanded={destOpen}
               aria-label={destOpen ? 'Close music' : `Choose music for ${blockName}`}
-              className="mt-2 min-h-11 rounded-control border border-interactive/50 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
+              className="mt-2 min-h-11 rounded-control sm:rounded-pill border border-interactive/50 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
             >
               {destOpen ? 'Close music' : 'Choose music'}
             </button>
@@ -1629,7 +1624,7 @@ function PlanBlockEditor({
           type="button"
           disabled={saving}
           onClick={onCancel}
-          className="min-h-11 rounded-control px-3 font-ui text-sm text-text-tertiary hover:text-text-secondary disabled:opacity-40 rf-focus-ring"
+          className="min-h-11 rounded-control sm:rounded-pill px-3 font-ui text-sm text-text-tertiary hover:text-text-secondary disabled:opacity-40 rf-focus-ring"
         >
           Cancel
         </button>
