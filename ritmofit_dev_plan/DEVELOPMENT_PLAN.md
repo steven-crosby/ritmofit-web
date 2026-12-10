@@ -44,11 +44,10 @@ them now: M0a iOS on TestFlight, M0b macOS, M1 Spotify in native Live, then nati
 work is tracked as iOS RF records). Web work below continues as maintenance and production checks.
 **Current actionable state:** [RF board](./tasks.md), backed by canonical [task records](./tasks/README.md).
 The order of work is [Phases](#phases) below; each phase lists RF records, not a second backlog.
-**Main vs production (2026-12-09 Mountain Time)** — `main` at `7f3db7b7` is ahead of [production](https://ritmofit.studio).
-Wrangler showed `f2bf7ab` at 100% on Worker `674c8411-eb3a-4b44-b275-f07d876e15c1`, and three cache-busted public responses served `assets/index-DrJW81dH.js`.
-Pending releases in order are #884 and #882 together, #885 alone, #883 alone, then #888 alone. The owner deferred these releases at close.
-The two earlier December 8 releases shipped #878 and #879 in order and passed public and authenticated checks.
-See [HISTORY](./HISTORY.md) for the [latest deploy tag](https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-08T1538Z-f2bf7ab) and verification, and the [temporary maintenance assignment](https://github.com/steven-crosby/ritmofit-ios/issues/113#issuecomment-7452818094) for coverage through the Grok usage reset.
+**Main vs production (2026-12-10 Mountain Time)** — `main` at `f330e469` and [production](https://ritmofit.studio) are in sync.
+The last deploy put `f330e469` live at 1:21 AM MT on December 10 on Worker `eeab7e9e-f577-4f5a-bba8-a1c7cb9f8a9c` (100%), serving `assets/index-IIl7oJXw.js`. Nothing is waiting to ship.
+Six owner-approved releases went out on December 9 and 10: `9df30aee`, `ac3ed0f5`, `e7836517`, `7f3db7b7` and `7411e9a5` on the evening of December 9, then `f330e469` early on December 10. They shipped #884, #882, #885, #883, #888, #887, #890 (RF-280) and #891 (RF-281), with records from #881, #886, #889 and #892.
+See [HISTORY](./HISTORY.md) for the [latest deploy tag](https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-10T0821Z-f330e46) and verification, and the [temporary maintenance assignment](https://github.com/steven-crosby/ritmofit-ios/issues/113#issuecomment-7452818094) for coverage through the Grok usage reset.
 **In flight:** [RF-183](./tasks/RF-183.json) is Blocked on the owner's checks: sign in again after
 sign-out (the rest of the native check passed on the simulator, #715), and on web two `expiresAt`
 readings from the app's own get-session at least 24 hours apart (first not yet taken). The signed-in
