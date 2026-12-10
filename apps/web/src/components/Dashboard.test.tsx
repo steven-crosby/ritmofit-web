@@ -508,6 +508,35 @@ describe('Dashboard class library states', () => {
     expect(document.title).toBe('Music - Ritmo Studio');
   });
 
+  it('marks the signed-in name in the top nav as an identity, not a tab (RF-142)', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.getMe).mockResolvedValue(null as never);
+    vi.mocked(api.listConnections).mockResolvedValue([]);
+    renderDashboard();
+
+    const nav = (await screen.findByRole('button', { name: 'Classes' })).closest('nav')!;
+    const identity = within(nav).getByText('Tester', { exact: true }).closest('p')!;
+    // Spoken as an identity; the visible initial is hidden from the name.
+    expect(identity.textContent).toBe('Signed in as TTester');
+    const chip = identity.querySelector('[data-testid="nav-identity-chip"]');
+    expect(chip?.textContent).toBe('T');
+    expect(chip?.getAttribute('aria-hidden')).toBe('true');
+    expect(within(identity).getByText('Signed in as', { exact: false }).className).toContain(
+      'sr-only',
+    );
+    // Not a tab: nothing focusable inside it, and the destinations stay the only buttons.
+    expect(identity.querySelector('button, a, input, [tabindex]')).toBeNull();
+    expect(
+      within(nav)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Classes', 'Music', 'Live', 'Account']);
+
+    // Account names the person in its own header, so the nav marker steps aside.
+    fireEvent.click(screen.getByRole('button', { name: 'Account' }));
+    expect(within(nav).queryByText('Tester', { exact: true })).toBeNull();
+  });
+
   it('shows a distinct error state when the class list fails to load, and retries', async () => {
     vi.mocked(api.listClasses).mockRejectedValueOnce(new Error('network down'));
 
@@ -2277,6 +2306,26 @@ describe('Dashboard class library states', () => {
     await waitFor(() => expect(titles()).toEqual(['Blocked ride', 'Finished ride']));
   });
 
+  it('names the Live queue order switch with visible text (RF-142)', async () => {
+    const ride = { ...makeClass('Only ride', 'owner', 'me'), trackCount: 1 };
+    vi.mocked(api.listClasses).mockResolvedValue(page([ride]));
+    vi.mocked(api.getRunPayload).mockResolvedValue(
+      liveRunPayload([{ classTrackId: 'ct-1', durationMs: 1800000 }]),
+    );
+
+    renderDashboard();
+    fireEvent.click(await screen.findByRole('button', { name: 'Live' }));
+    await screen.findByText('Only ride');
+
+    const order = screen.getByRole('group', { name: 'Order by' });
+    expect(within(order).getByText('Order by').className).not.toContain('sr-only');
+    expect(
+      within(order)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Ready to teach', 'Needs work']);
+  });
+
   it('blocks a class that looks runnable by aggregate but has a track missing its duration', async () => {
     // Naive heuristic (trackCount > 0 && totalDurationMs > 0) would call this
     // runnable — one track carries a length. The real run-payload shows a second
@@ -2754,6 +2803,26 @@ describe('Music tab library', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Playlists' }));
     expect(screen.getByText(/Connect SoundCloud to see your playlists/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Connect SoundCloud' })).toBeTruthy();
+  });
+
+  it('keeps each service chip wide enough for its name and sets its status at 11px or more (RF-142)', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([]);
+
+    renderDashboard();
+    fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
+    await screen.findByRole('button', { name: 'SoundCloud, Catalog only' });
+
+    const chips = within(screen.getByRole('group', { name: 'Music services' })).getAllByRole(
+      'button',
+    );
+    for (const chip of chips) {
+      // Room for "Apple Music" beside "Catalog only" on one row, so no name ends in "…".
+      expect(chip.className).toContain('sm:min-w-[15rem]');
+      const status = within(chip).getByText('Catalog only').closest('.font-data')!;
+      expect(status.className).toContain('text-caption');
+      expect(status.className).not.toContain('text-[10px]');
+    }
   });
 
   it('shows no connection panel or duplicate Connected for a healthy service', async () => {
