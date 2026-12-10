@@ -50,7 +50,8 @@ it('keeps the responsive Live header, ordering row, and queue grid while the mod
   expect(pendingQueue?.previousElementSibling?.className).toContain(
     'flex flex-col gap-3 sm:flex-row',
   );
-  expect(screen.getAllByRole('status')).toHaveLength(1);
+  // One loading status; Dashboard's empty Class created region (RF-111) has no name.
+  expect(screen.getAllByRole('status', { name: /^Loading/ })).toHaveLength(1);
 });
 
 it('shows focused Live-scoped recovery when the module rejects after the reload guard', async () => {
