@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-278 tasks. backlog: 54 · ready: 0 · in_progress: 0 · blocked: 3 · review: 10 · done: 206 · cancelled: 5.
+279 tasks. backlog: 54 · ready: 0 · in_progress: 1 · blocked: 3 · review: 10 · done: 206 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-282](tasks/RF-282.json) Dashboard.test.tsx resets the Start class mocks after every test, and keyboard focus moves to the catalog searchbox when Start class again is pressed (RF-249 lines 68 and 72) | P3 / task | parent RF-249 | Builder on branch fix/rf-282-dashboard-mock-reset-start-again-focus: finish the code, tests and RF-249 triage evidence, run the full gate, open the draft PR as the claim, then hand the head to the verifier and reviewers. | none |
 
 ## Blocked / waiting
 

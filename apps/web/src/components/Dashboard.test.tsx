@@ -324,6 +324,11 @@ afterEach(async () => {
   await settleAppRouteForTests();
   crash.planBlocks = false;
   vi.clearAllMocks();
+  // clearAllMocks keeps implementations and once-queued values, so a test that leaves an
+  // unused mockResolvedValueOnce on createClass or searchProvider would hand it to a later
+  // test. Reset both for every test, not only the one RF-249 line 51 named (line 68).
+  vi.mocked(api.createClass).mockReset();
+  vi.mocked(api.searchProvider).mockReset();
   window.localStorage?.clear();
   // The class ordering is session state shared by Classes and Live, so it really
   // does survive a re-render — clear it or one test's switch is the next one's
@@ -879,11 +884,62 @@ describe('Dashboard class library states', () => {
     expect(screen.getByRole('button', { name: 'Start class again' })).toBeTruthy();
   });
 
+  it('moves keyboard focus to the searchbox when Start class again is pressed (RF-249 line 72)', async () => {
+    const results = [
+      {
+        provider: 'soundcloud' as const,
+        providerTrackId: 'tr-1',
+        providerUri: 'https://soundcloud.com/ritmo/tr-1',
+        title: 'Result 1',
+        artist: 'Artist',
+        albumArtUrl: null,
+        durationMs: 180000,
+      },
+    ];
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([]);
+    const nextSearch = deferred<Awaited<ReturnType<typeof api.searchProvider>>>();
+    vi.mocked(api.searchProvider)
+      .mockResolvedValueOnce(results)
+      .mockImplementationOnce(() => nextSearch.promise);
+    const firstStart = deferred<Awaited<ReturnType<typeof api.createClass>>>();
+    const retryStart = deferred<Awaited<ReturnType<typeof api.createClass>>>();
+    vi.mocked(api.createClass)
+      .mockImplementationOnce(() => firstStart.promise)
+      .mockImplementationOnce(() => retryStart.promise);
+    renderDashboard();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
+    const search = screen.getByRole('searchbox', { name: 'Search SoundCloud catalog' });
+    fireEvent.change(search, { target: { value: 'climb' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Select Result 1 by Artist' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start class' }));
+    await waitFor(() => expect(api.createClass).toHaveBeenCalledTimes(1));
+    fireEvent.change(search, { target: { value: 'climbs' } });
+    await waitFor(() => expect(api.searchProvider).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      firstStart.reject(new Error('Could not create the class.'));
+    });
+
+    // A keyboard user is on the retry when they press it.
+    const again = await screen.findByRole('button', { name: 'Start class again' });
+    again.focus();
+    expect(document.activeElement).toBe(again);
+    act(() => {
+      fireEvent.click(again);
+    });
+    await waitFor(() => expect(api.createClass).toHaveBeenCalledTimes(2));
+    // The button is gone while the retry runs; focus is on the searchbox, not the page.
+    expect(screen.queryByRole('button', { name: 'Start class again' })).toBeNull();
+    expect(document.activeElement).toBe(search);
+    expect(document.activeElement).not.toBe(document.body);
+    await act(async () => {
+      retryStart.reject(new Error('Could not create the class.'));
+    });
+    expect(await screen.findByRole('button', { name: 'Start class again' })).toBeTruthy();
+  });
+
   it('starts one class from Music after two same-turn clicks and imports in instructor order (RF-273)', async () => {
-    // afterEach only clears calls, so a once-queued value an earlier test left behind would
-    // reach this test's first start (RF-249 line 51).
-    vi.mocked(api.createClass).mockReset();
-    vi.mocked(api.searchProvider).mockReset();
     const results = [
       {
         provider: 'soundcloud' as const,

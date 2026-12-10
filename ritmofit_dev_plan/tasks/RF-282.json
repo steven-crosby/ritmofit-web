@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-282",
+  "title": "Dashboard.test.tsx resets the Start class mocks after every test, and keyboard focus moves to the catalog searchbox when Start class again is pressed (RF-249 lines 68 and 72)",
+  "kind": "task",
+  "status": "in_progress",
+  "priority": "P3",
+  "parent": "RF-249",
+  "dependsOn": [],
+  "acceptance": [
+    "Dashboard.test.tsx (RF-249 line 68): the file-level afterEach resets api.createClass and api.searchProvider, so a once-queued value one test leaves behind cannot reach a later test; the line 51 mockReset inside the one named test is no longer the only reset.",
+    "Dashboard (RF-249 line 72): pressing Start class again with the keyboard moves focus to the catalog searchbox above it instead of dropping it to the body, as the Songs Search again button does; a tap that never focused the button leaves focus alone. A test fails without the fix.",
+    "RF-249 records the Dec 10 triage Steven approved at 9:54 AM MT: lines 58, 60, 61, 65, 66, 67, 69, 16 and 23 dropped with his reason; line 70 resolved by #894; lines 56, 57, 62, 59, 63, 64 and 71 folded into later work and left open; lines 68 and 72 fixed here."
+  ],
+  "nextAction": "Builder on branch fix/rf-282-dashboard-mock-reset-start-again-focus: finish the code, tests and RF-249 triage evidence, run the full gate, open the draft PR as the claim, then hand the head to the verifier and reviewers.",
+  "blocker": null,
+  "evidence": [],
+  "resolution": null,
+  "followUps": []
+}
