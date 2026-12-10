@@ -25,7 +25,7 @@
     {
       "kind": "test",
       "ref": "e2e/rf-142-surfaces.spec.ts",
-      "summary": "Local Playwright Chromium. At 1440 and 390 a Tab walk of the Classes home reached 20 controls and every accessible name from the browser accessibility tree contained its visible text; a temporary aria-label on \"Go to Recents\" made it fail. At 713 and 1440 the nav shows an S chip and \"Signed in as Steven\" with no link or button inside, and no Music service name was clipped; before the change \"SoundCloud\" and \"Apple Music\" were cut off at 713 and the status text measured 10px. The Live \"Order by\" group showed at 390 with 44px buttons.",
+      "summary": "Local Playwright Chromium. At 1440 and 390 a Tab walk of the default Classes home reached 20 controls, and every accessible name from the browser accessibility tree contained its visible text where the walk compares it: it covers the text controls reachable by Tab, and skips sr-only elements (including the skip link, which becomes visible on focus), icon-only buttons (\"More actions\") and the search input; a temporary aria-label on \"Go to Recents\" made it fail. At 713 and 1440 the nav shows an S chip and \"Signed in as Steven\" with no link or button inside, and no Music service name was clipped; before the change \"SoundCloud\" and \"Apple Music\" were cut off at 713 and the status text measured 10px. The Live \"Order by\" group showed at 390 with 44px buttons.",
       "checkedOn": "2026-12-10"
     },
     {
@@ -36,11 +36,11 @@
     },
     {
       "kind": "observation",
-      "ref": "e2e/rf-142-surfaces.spec.ts",
-      "summary": "Observed on local fixtures at 713 and 375 px across Classes, Music, Live and Account: no page overflowed sideways. Fixed here: the clipped Music service names and the 10px Music status text. Left as designed: a very long class title ends in an ellipsis on one line in Classes and the Live queue while its track count and length stay whole. Sign-in lists the form H1 before the panel H2 at both widths. Not provable here: the Apple button logo, because the local server reports Apple sign-in as unavailable.",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/893",
+      "summary": "Manual browser sweep on local fixtures (not the committed e2e/rf-142-surfaces.spec.ts, which never visits 375 px or sign-in and does not scan for 10px text), at 713 and 375 px across Classes, Music, Live, Account and sign-in: no page overflowed sideways. Fixed here: the clipped Music service names and the 10px Music status text. Left as designed: a very long class title ends in an ellipsis on one line in Classes and the Live queue while its track count and length stay whole. Sign-in lists the form H1 before the panel H2 at both widths. Not provable here: the Apple button logo, because the local server reports Apple sign-in as unavailable.",
       "checkedOn": "2026-12-10"
     }
   ],
-  "resolution": "The signed-in name in the nav is now an identity marker with an initial chip and a spoken \"Signed in as\" prefix. A keyboard walk test locks Label in Name across the Classes home at desktop and phone widths. The Music service chips no longer clip their names at tablet width and their status text is 11px, and the Live queue's order buttons are labelled \"Order by\". The 10px text elsewhere (Class Summary, Library organize, Class Pulse) and the Apple button logo check are left to RF-142 and the owner.",
+  "resolution": "The signed-in name in the nav is now an identity marker with an initial chip and a spoken \"Signed in as\" prefix. A keyboard walk test locks Label in Name for the text controls reachable by Tab on the default Classes home at desktop and phone widths (it skips sr-only elements such as the skip link, icon-only buttons and the search input). The Music service chips no longer clip their names at tablet width and their status text is 11px, and the Live queue's order buttons are labelled \"Order by\". The 10px text elsewhere (Class Summary, Library organize, Class Pulse) and the Apple button logo check are left to RF-142 and the owner.",
   "followUps": []
 }
