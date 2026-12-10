@@ -3,7 +3,7 @@
   "id": "RF-111",
   "title": "Opening, closing and duplicating in Music and Classes never acts on a stale or hidden request",
   "kind": "task",
-  "status": "backlog",
+  "status": "review",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -13,7 +13,7 @@
     "Closing the playlist or likes dialog during Creating skips navigation into the new class and shows a toast, as the owner confirmed in batch #805 and carried into #808.",
     "TrackPreview Reconnect writes a destination:'builder' return record and catches failures; a new test covers the return record. The e2e smoke is unchanged."
   ],
-  "nextAction": "Draft #811 is parked after the owner-authorized third fix round. Ask the owner whether to leave it parked, request another fix round, or explicitly accept the three known findings with a follow-up and approve the final PR head. Keep the existing 180 kB cap unless separately approved. A real Spotify sign-in from TrackPreview Reconnect back to the builder is still owed.",
+  "nextAction": "Draft #811 was caught up with main on 2026-12-10. The merge replaced the branch's walk-away card refresh with main's reconcilePlaylistImport and dropped its Duplicate changes in favour of main's copy guard (#851), so a fresh verifier and both reviews are owed on the new head before the owner is asked. Re-check the three walk-away findings of 2026-11-27 on that head, and confirm acceptance line 2 is met by main's copy guard rather than useAsyncAction. Keep the existing 180 kB cap unless separately approved. A real Spotify sign-in from TrackPreview Reconnect back to the builder is still owed.",
   "blocker": null,
   "evidence": [
     {
@@ -39,6 +39,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/811",
       "summary": "Draft head d69c0f62fc241fe4ab9970d3b391f5be85a7b8fb had green GitHub CI. Claude’s verifier and acceptance audit reported all four acceptance lines met in their test environments, with real provider sign-in outstanding. The verifier measured 179,976 of 180,000 gzip bytes. Claude’s final review and audit reported three unresolved walk-away findings: (1) Recents can show a stale “No tracks” label beside a fresh count and duration and keep Preview disabled until Classes reopens; (2) leaving and returning with browser Back during the silent reload can restore pre-import songs; (3) a failed reload while the class is opening can leave “Loading class” until details are refreshed. These final findings came from the Nov 27 session; the draft description still describes round two.",
       "checkedOn": "2026-11-27"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/811",
+      "summary": "Dec 10 recovery round (owner-approved 2026-12-10, catch-up only): merge commit a7b53fa74bad409b56a3bb1190a2d41758e24982 brings main f330e4697a5487aa51e2e053485b9cd9479f6ee3 (76 commits) into the draft at d69c0f62. Resolution on main's newer structure: the walk-away path keeps the toast and skipped navigation but uses main's reconcilePlaylistImport (ordered card reads, silent builder reload, detail cache marked stale for Back) in place of the branch's refreshClassCard; Duplicate keeps main's list-wide copyRequest guard, aria-disabled item and row error from #851 (RF-259), which main's e2e smoke asserts, so the branch's ClassesHome useAsyncAction and 'Duplicating…' label are dropped; the builder return record moves into main's split TrackPreview. Dashboard.stale-requests tests follow main's names and row error. The full local CI-equivalent gate passed on the merge commit: web 2141, api 983 and music 30 unit tests, 354 D1 integration tests, 117 Playwright tests with 3 configured skips, startup entry 173.56 kB gzip of the 180 kB budget; owner-gate on the PR diff: 11 files, none owner-gated.",
+      "checkedOn": "2026-12-10"
     }
   ],
   "resolution": null,
