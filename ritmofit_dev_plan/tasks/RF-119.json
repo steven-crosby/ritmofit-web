@@ -11,7 +11,7 @@
     "When the stored clipStartMs or beatAnchorMs of the selected track changes underneath the open track inspector (e.g. a clip-window or downbeat edit made outside the inspector), an untouched Clip start / Downbeat field shows the new value.",
     "A later unrelated inspector Save (e.g. notes) does not re-send the stale clipStartMs or beatAnchorMs, mirroring RF-90's startOffsetMs fix; a deliberately edited value is still sent."
   ],
-  "nextAction": "Product code changed again on Dec 10 (fix round 2 for reviewer A's P2: a newer Clip end from another tab must survive an older acknowledgement), so the earlier verification and reviews no longer cover this head. A fresh verifier run and a re-review by reviewer A are owed on the new head; then the owner is asked about merging. The draft stays a draft until then.",
+  "nextAction": "Waiting on owner approval to merge #827. The fresh verifier (PASS) and reviewer A (APPROVE) both checked head e943f6e077c8e5dd28f789fb0224c4144a68d824; reviewer B's second-pass APPROVE covered the earlier head 30c8794d, and the only product change since then is the acknowledgement logic in 804ff22d, which reviewer A covered. Three P3 notes (the publishedNow republish clause, the ordering ambiguity after a failed reload, and a null clipEndMs in the PATCH response read as absent) are recorded as known follow-ups and are not fixed in this PR.",
   "blocker": null,
   "evidence": [
     {
@@ -114,6 +114,18 @@
       "kind": "pr",
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/827",
       "summary": "Dec 10 fix round 2 (owner-approved 2026-12-10: the owner's Dec 10 words \"Let's complete A-E, and your recommend the order based on priority\" (9:22 AM MT), covering the recovery fix rounds; not merge approval). Product commit 804ff22d fixes reviewer A's P2 and its two P3 notes. Main 334b6748 (#893) was merged with a merge commit, and the record and board were re-rendered. The PR stays a draft. A fresh verifier run and a re-review by reviewer A are owed on the new head; reviewer B's second-pass APPROVE covered the previous head 30c8794d.",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/827",
+      "summary": "Dec 10 catch-ups after fix round 2 (verifier P3-3). Merge commit 7fda0a6ee53b344f8725db2c74a7e4e52241d2f0 brings main 258a4251140296823aff2b55e5ec25c191b51f70 (#895) into the draft, and merge commit e943f6e077c8e5dd28f789fb0224c4144a68d824 brings main 19f2880918a6f89fcb1ca570a49f068ce0704e3e (#811). In each merge the only conflict was the generated board ritmofit_dev_plan/tasks.md, resolved by pnpm tasks:render. The fix-round-2 product commit 804ff22d is unchanged by either merge: the Dashboard.tsx changes they brought in are main's and end above the inspector timing hook.",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/827",
+      "summary": "Dec 10 pipeline on head e943f6e077c8e5dd28f789fb0224c4144a68d824. Fresh verifier: PASS (gate green, both acceptance lines proven, reviewer A's P2 fixed with fail-first tests; one P3 residual race and two P3 record/PR-body notes). Reviewer A re-review (correctness): APPROVE (three P3 limits, no P1/P2). Reviewer B (acceptance) second pass: APPROVE on the earlier head 30c8794d; the only product change since then is the acknowledgement logic in 804ff22d, which reviewer A covered. Known follow-ups, not fixed in this PR: (1) verifier P3-1 / reviewer A P3-1, the publishedNow clause of the republish check lets a narrow race (an earlier failed reload, then another tab writing back exactly the old row value) lose another tab's Clip end; the verifier's experiment showed that dropping that clause fixes it. (2) Reviewer A P3-2, ordering ambiguity after a failed reload: another tab's value read by a refresh before our write committed shows over our own acknowledged value. (3) Reviewer A P3-3, a null clipEndMs in the PATCH response is read as absent (updated?.clipEndMs ?? clipEndMs); the fix would be updated ? updated.clipEndMs : clipEndMs.",
       "checkedOn": "2026-12-10"
     }
   ],
