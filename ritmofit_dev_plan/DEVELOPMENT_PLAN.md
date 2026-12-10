@@ -44,9 +44,9 @@ them now: M0a iOS on TestFlight, M0b macOS, M1 Spotify in native Live, then nati
 work is tracked as iOS RF records). Web work below continues as maintenance and production checks.
 **Current actionable state:** [RF board](./tasks.md), backed by canonical [task records](./tasks/README.md).
 The order of work is [Phases](#phases) below; each phase lists RF records, not a second backlog.
-**Main vs production (2026-12-08 Mountain Time)** — `main` at `6826e965` is ahead of [production](https://ritmofit.studio).
+**Main vs production (2026-12-09 Mountain Time)** — `main` at `7f3db7b7` is ahead of [production](https://ritmofit.studio).
 Wrangler showed `f2bf7ab` at 100% on Worker `674c8411-eb3a-4b44-b275-f07d876e15c1`, and three cache-busted public responses served `assets/index-DrJW81dH.js`.
-Pending releases in order are #884 and #882 together, #885 alone, then #883 alone.
+Pending releases in order are #884 and #882 together, #885 alone, #883 alone, then #888 alone. The owner deferred these releases at close.
 The two earlier December 8 releases shipped #878 and #879 in order and passed public and authenticated checks.
 See [HISTORY](./HISTORY.md) for the [latest deploy tag](https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-08T1538Z-f2bf7ab) and verification, and the [temporary maintenance assignment](https://github.com/steven-crosby/ritmofit-ios/issues/113#issuecomment-7452818094) for coverage through the Grok usage reset.
 **In flight:** [RF-183](./tasks/RF-183.json) is Blocked on the owner's checks: sign in again after
