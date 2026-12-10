@@ -59,6 +59,18 @@
       "ref": "ritmofit_dev_plan/tasks/RF-272.json",
       "summary": "Line 55: the RF-272 resolution and SourceList test evidence now say the tray error sits above Start class, not beside it.",
       "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/891",
+      "summary": "On the Ritmo box at branch head 01c02ce5 (code, tests and this record; the next push adds only this evidence and the pr entry), on main 4ce48c48, the CI-equivalent gate passed: format, owner-gate (8 changed files against origin/main, none owner-gated), owner-gate, rf-trace, release-status and task tests, tasks:check, typecheck, lint, design-system verify, theme-classes (self-test and check), unit tests (web 2112, api 983, music 30), API integration (354), web build with the SPA entry at 173.19 kB gzip of the 180 kB budget, e2e (117 passed, 3 skipped, first run), openapi with no diff, contract-parity and audit. Not proven here: the full gate on the final head after this evidence push, which CI runs.",
+      "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/891",
+      "summary": "RF-281 (child of RF-249), Steven's 2026-12-09 choice of the non-gated RF-249 product and test lines. This PR ships acceptance lines 48, 49, 51, 52, 53 and 55 of RF-249 only; the parent's other lines stay there.",
+      "checkedOn": "2026-12-09"
     }
   ],
   "resolution": "The unreachable likesLoading clauses in the Songs autoload and note loading flags are gone, and Start class again drops its dead disabled={creating} (the line it sits on unmounts as soon as a start begins; RF-273's synchronous guard is what stops a second start). The TrackSearch line 33 test also checks both buttons still read \"Manage connections\" and runs labelInNameReport, the line 35 test has its own block, the Music start-class test resets createClass and searchProvider, and the SourceList tray wraps from sm up only while it shows an error, with comments, test titles and the RF-272 record saying the error sits above Start class. The other RF-249 lines stay on that record.",
