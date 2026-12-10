@@ -309,6 +309,9 @@ interface RouteProblem {
   message: string;
 }
 
+/** How long the "Class created" notice stays up (RF-111). */
+const CREATED_NOTICE_MS = 6_000;
+
 interface CollectionImportResult {
   classId: string;
   classTitle: string;
@@ -539,6 +542,14 @@ export function Dashboard({
   const [liveRestoreError, setLiveRestoreError] = useState<string | null>(null);
   const [importResult, setImportResult] = useState<CollectionImportResult | null>(null);
   const [retryingImport, setRetryingImport] = useState(false);
+  // RF-111: a class finished creating after its dialog was closed. Say so briefly
+  // instead of pulling the instructor into it; a fresh object restarts the timer.
+  const [createdNotice, setCreatedNotice] = useState<{ title: string } | null>(null);
+  useEffect(() => {
+    if (!createdNotice) return;
+    const timer = window.setTimeout(() => setCreatedNotice(null), CREATED_NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [createdNotice]);
 
   const [creator, setCreator] = useState<{
     mode: CreateClassMode;
@@ -756,6 +767,17 @@ export function Dashboard({
           card.partial = read;
           refreshCardFromLibrary();
         }
+      } else if (
+        opts?.refreshCard &&
+        tracksResult.status === 'rejected' &&
+        // The walk-away reload of a finished import (RF-111). The class holds the
+        // imported songs even though this read of them failed, so ask the library
+        // for the card's totals rather than leave "0 tracks · 0:00" on Classes.
+        opts.origin === 'playlist-import' &&
+        canPublishCard()
+      ) {
+        card.partial = read;
+        refreshCardFromLibrary();
       }
 
       // Detail and its focus are owned by the current Builder presentation.
@@ -1002,7 +1024,7 @@ export function Dashboard({
     if (origin) {
       if (origin.destination === 'music' && validProvider && !errorReason)
         musicReturnProvider.current = validProvider;
-      setDestination(origin.destination);
+      setDestination(origin.destination === 'builder' ? 'classes' : origin.destination);
       if (origin.classId) {
         void getClass(origin.classId)
           .then((cls) => {
@@ -1357,6 +1379,7 @@ export function Dashboard({
       playlistName: string,
       template: ClassTemplate,
       tracks: TrackSearchResult[],
+      dialogOpen: () => boolean,
     ) => {
       if (tracks.length === 0) {
         throw new Error(
@@ -1389,12 +1412,24 @@ export function Dashboard({
         session,
         songBlocks: true,
       });
+      // RF-111: closed during Creating, so the instructor has moved on.
+      if (!dialogOpen()) {
+        setCreatedNotice({ title: cls.title });
+        reconcilePlaylistImport(cls.id);
+        return;
+      }
       setPlaylistBrowse(null);
       // The builder only mounts on Classes. Closing the dialog is not navigation.
       setDestination('classes');
       await openClass({ ...cls, accessLevel: 'owner' });
     },
-    [account, createClassForMusicImport, importCollectionTracks, openClass],
+    [
+      account,
+      createClassForMusicImport,
+      importCollectionTracks,
+      openClass,
+      reconcilePlaylistImport,
+    ],
   );
 
   /**
@@ -1409,6 +1444,7 @@ export function Dashboard({
       title: string,
       template: ClassTemplate,
       songBlocks = false,
+      dialogOpen?: () => boolean,
     ) => {
       const cls = await createClassForMusicImport(title, template);
       if (!account.active) return;
@@ -1424,10 +1460,22 @@ export function Dashboard({
         session,
         songBlocks,
       });
+      // RF-111: closed during Creating, so the instructor has moved on.
+      if (dialogOpen && !dialogOpen()) {
+        setCreatedNotice({ title: cls.title });
+        reconcilePlaylistImport(cls.id);
+        return;
+      }
       setDestination('classes');
       await openClass({ ...cls, accessLevel: 'owner' });
     },
-    [account, createClassForMusicImport, importCollectionTracks, openClass],
+    [
+      account,
+      createClassForMusicImport,
+      importCollectionTracks,
+      openClass,
+      reconcilePlaylistImport,
+    ],
   );
 
   const retryFailedImport = useCallback(async () => {
@@ -1942,6 +1990,17 @@ export function Dashboard({
             />
           )}
         </ErrorBoundary>
+      </div>
+      {/* RF-111: the live region stays mounted so the notice is announced. */}
+      <div
+        role="status"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+      >
+        {createdNotice && (
+          <p className="max-w-md break-words rounded-card border border-border-subtle bg-bg-raised px-4 py-3 font-ui text-sm text-text-primary shadow-lifted">
+            Class created: {createdNotice.title}
+          </p>
+        )}
       </div>
     </main>
   );
@@ -2774,6 +2833,7 @@ function MusicWorkspace({
     title: string,
     template: ClassTemplate,
     songBlocks?: boolean,
+    dialogOpen?: () => boolean,
   ) => Promise<void>;
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -3149,6 +3209,15 @@ function MusicWorkspace({
     songPickScope(selectedProvider, connectionState === 'connected', connection),
   );
   const [songPickCreateOpen, setSongPickCreateOpen] = useState(false);
+  // RF-111: bumped when the sheet closes or Music unmounts, so a create still
+  // running knows the instructor walked away and does not open the class.
+  const songPickCreateSession = useRef(0);
+  useEffect(() => {
+    const session = songPickCreateSession;
+    return () => {
+      session.current += 1;
+    };
+  }, []);
   const [SongRowPreview, setSongRowPreview] = useState<SongRowPreviewComponent | null>(null);
   // RF-172: the one Songs row whose inline player is open. Changing provider or
   // leaving Songs closes it, which unmounts the player and releases the SDK.
@@ -3773,9 +3842,13 @@ function MusicWorkspace({
           <SongPickCreateDialog
             count={songPicks.tracks.length}
             defaultTitle={`${label} likes`}
-            onClose={() => setSongPickCreateOpen(false)}
-            onCreate={(title, chosenTemplate) =>
-              onCreateClass(
+            onClose={() => {
+              songPickCreateSession.current += 1;
+              setSongPickCreateOpen(false);
+            }}
+            onCreate={(title, chosenTemplate) => {
+              const session = songPickCreateSession.current;
+              return onCreateClass(
                 // The class follows the list order the instructor sees.
                 orderPicks(
                   songPicks.tracks,
@@ -3784,8 +3857,9 @@ function MusicWorkspace({
                 title,
                 chosenTemplate,
                 true,
-              )
-            }
+                () => songPickCreateSession.current === session,
+              );
+            }}
           />
         </Suspense>
       )}
@@ -4737,6 +4811,8 @@ function PlaylistBrowserDialog({
     playlistName: string,
     template: ClassTemplate,
     tracks: TrackSearchResult[],
+    /** False once this dialog has closed (RF-111). */
+    dialogOpen: () => boolean,
   ) => Promise<void>;
   /** Reconnect path for a playlist that needs the account reconnected (RF-74). */
   onOpenConnections?: () => void;
@@ -4751,21 +4827,36 @@ function PlaylistBrowserDialog({
   const [openErrorCode, setOpenErrorCode] = useState<string | undefined>();
   const [picking, setPicking] = useState(false);
   const label = providerLabel(provider);
+  // RF-111: bumped when the dialog unmounts (Close, Escape, backdrop), so a class
+  // still being created knows the instructor walked away from it.
+  const dialogSession = useRef(0);
+  useEffect(() => {
+    const session = dialogSession;
+    return () => {
+      session.current += 1;
+    };
+  }, []);
 
+  // RF-111: only the newest open may write. Back and a later open bump this, so a
+  // slow reply for a playlist no longer shown cannot fill another playlist's songs.
+  const playlistRequest = useRef(0);
   const openPlaylist = useCallback(
     async (playlist: ProviderPlaylistSummary) => {
+      const request = ++playlistRequest.current;
       setSelectedPlaylist(playlist);
       setTracks(null);
       setLoadingTracks(true);
       setRowError(null);
       setOpenErrorCode(undefined);
       try {
-        setTracks(await listPlaylistTracks(provider, playlist.playlistId));
+        const rows = await listPlaylistTracks(provider, playlist.playlistId);
+        if (request === playlistRequest.current) setTracks(rows);
       } catch (e) {
+        if (request !== playlistRequest.current) return;
         setRowError(errMessage(e));
         setOpenErrorCode(e instanceof ApiError ? e.code : undefined);
       } finally {
-        setLoadingTracks(false);
+        if (request === playlistRequest.current) setLoadingTracks(false);
       }
     },
     [provider],
@@ -4785,7 +4876,15 @@ function PlaylistBrowserDialog({
     setPicking(false);
     setRowError(null);
     try {
-      await onCreateClass(provider, playlist.playlistId, playlist.name, template, chosen);
+      const session = dialogSession.current;
+      await onCreateClass(
+        provider,
+        playlist.playlistId,
+        playlist.name,
+        template,
+        chosen,
+        () => dialogSession.current === session,
+      );
     } catch (e) {
       setRowError(errMessage(e));
       setCreatingId(null);
@@ -4925,8 +5024,10 @@ function PlaylistBrowserDialog({
             <button
               type="button"
               onClick={() => {
+                playlistRequest.current += 1;
                 setSelectedPlaylist(null);
                 setTracks(null);
+                setLoadingTracks(false);
                 setRowError(null);
                 setOpenErrorCode(undefined);
                 setPicking(false);
@@ -5380,7 +5481,7 @@ function ClassWorkspace({
 
         {selectedEntry && !planLead && (
           <Suspense fallback={null}>
-            <TrackPreview entry={selectedEntry} />
+            <TrackPreview entry={selectedEntry} returnTo={{ userId, classId: cls.id }} />
           </Suspense>
         )}
 
