@@ -27,8 +27,8 @@ Radius: `control` (10px) below the `sm` breakpoint (640px) and `pill` from it up
 and the Mac the pill. Every variant above takes it, and so do the paired buttons of one dialog,
 card or row (UpdatePrompt's Later and Reload now, the Live queue's Edit and Preflight). The
 mockups' `.button` (`mockups/theme.css`) draws the same two radii by page width, except inside
-the iPhone frame, which always draws the narrow one. Chips and compact tags are
-pills at every width. Hover: primary brightens;
+the iPhone frame, which always draws the narrow one. Compact tags are pills at every width;
+chips and toggles take the radius the Radius exceptions table below gives them. Hover: primary brightens;
 secondary/ghost controls lighten their neutral fill; destructive controls gain a subtle ember tint.
 Pressed: a subtle depress (`transform: translateY(1px)`). Disabled drops to 40% opacity and removes
 hover. Only one primary per surface. **Plasma is never a button fill.**
@@ -42,7 +42,7 @@ fill an edge against a light page; the dark default has no outline.
 
 | Control | Radius | Reason |
 | ------- | ------ | ------ |
-| Chips, toggles and selection pills (anything that announces `aria-pressed`, `aria-checked`, `aria-selected`, or role `radio`, `tab` or `switch`) | `control` or `pill` at every width | They are chips, not buttons (the sentence above and Chips & toggles). Most are a pill. Three `aria-pressed` controls keep `control`, because a pill would change their shape: the intensity zone picks (`IntensitySegmentedControl.tsx`), the password Show/Hide (`PasswordField.tsx`) and the new-class template picks (`Dashboard.tsx`). |
+| Chips, toggles and selection pills (anything that announces `aria-pressed`, `aria-checked`, `aria-selected`, or role `radio`, `tab` or `switch`) | `control` or `pill` at every width, or the rule (the Live queue's ordering toggles) | They are chips, not buttons (the sentence above and Chips & toggles). Most are a pill. Three `aria-pressed` controls keep `control`, because a pill would change their shape: the intensity zone picks (`IntensitySegmentedControl.tsx`), the password Show/Hide (`PasswordField.tsx`) and the new-class template picks (`Dashboard.tsx`). The Live queue's ordering toggles (`LiveWorkspace.tsx`) follow the button rule instead, as RF-236 drew them. |
 | Inline actions: a lone cyan text action with no border and no fill at rest, with no shaped button beside it (a back link, Forgot password?, Retry inside a sentence) | `control` at every width | Nothing is drawn at rest, so the radius only shows as the hover tint and the focus ring, and a pill ring around one word looks wrong. A cyan action that shares a row with a button that follows the rule (Save beside Cancel, Edit beside Delete, Change cover beside Rename) follows the rule too, so the row's corners match from 640 px up. A borderless ghost or destructive button is never an inline action. |
 | Icon-only and fixed-size controls: close marks (✕), steppers, grips, thumbnails, the Classes row menu trigger and the timeline handles | Their own: `control` or a circle | Their width equals their height, so a pill would only turn some of them into circles. A close mark keeps the radius it has (the Create class dialog's is `control`; the Connections, Custom moves and Songs by move dialogs' are a circle or pill). The mockups' `.button-square` keeps `control`. |
 | Buttons that are a whole row, card or menu item (full-width, left-aligned text) | The row, card or menu radius | They are rows. |

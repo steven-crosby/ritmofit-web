@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-277 tasks. backlog: 54 · ready: 0 · in_progress: 1 · blocked: 3 · review: 10 · done: 204 · cancelled: 5.
+277 tasks. backlog: 54 · ready: 0 · in_progress: 0 · blocked: 3 · review: 10 · done: 205 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| [RF-280](tasks/RF-280.json) Button radius audit closes its heuristic and coverage gaps; design-system chip wording and the #fff allowlist are scoped (RF-249 slice) | P3 / task | parent RF-249 | Ritmo box builder on branch test/rf-280-button-radius-audit: implement RF-249 lines 41, 42, 43 and 46, run the CI-equivalent gate, set the final state and hand the head to the verifier and reviewers. Steven chose this batch (non-gated RF-249 product and test lines) on 2026-12-09. | checked 2026-12-09 |
+| — | — | — | — | — |
 
 ## Blocked / waiting
 
@@ -234,6 +234,7 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-276](tasks/RF-276.json) Live preflight and recovery fit short viewports with a safe-center fallback | P3 / task | parent RF-249; follow-ups RF-277, RF-279 | LiveMode preflight, recovery and the cue card use flex auto margins to center content when space is available and align it to the start when it overflows. The keyboard and scroll checks passed at 390 × 480 and 1440 × 900 CSS px on local fixtures. Playback logic and the shared Login utility are unchanged. | recorded; checked 2026-12-08 |
 | [RF-278](tasks/RF-278.json) TrackSearch ignores stale likes expiry after a connection refresh | P3 / task | parent RF-249 | TrackSearch invalidates pending likes reads on a connection revision. It restarts a pending first page and releases pending pagination while preserving the loaded rows and cursor. Obsolete responses cannot restore expiry or clear newer loading state. A settled current expiry still offers Reconnect and the saved cursor remains retryable after refresh. | recorded; checked 2026-12-09 |
 | [RF-279](tasks/RF-279.json) Live recovery handoff links include their visible provider label | P3 / task | needs RF-276 | Expanded Live recovery links use their visible provider label verbatim in the accessible name and append the track title when available. Focused LiveMode tests and local Chromium fixtures passed for the original destinations, keyboard reachability and focus restoration at both requested viewports. Independent exact-head verification remains pending on draft #888. | recorded; checked 2026-12-09 |
+| [RF-280](tasks/RF-280.json) Button radius audit closes its heuristic and coverage gaps; design-system chip wording and the #fff allowlist are scoped (RF-249 slice) | P3 / task | parent RF-249 | The button radius audit closes the gaps the #860 review listed: rows must span their row, handles need a drag cursor, close marks must show no words, text links and inline actions both take the pair rule, control-radius chips are limited to the files 05 names, allowlist entries must still be needed, the app shell and the Music header CSS button are judged, conditional-label buttons are checked, shared constants no longer resolve first-wins, and the 05 table and CSS readers are format-tolerant. The stricter audit caught App.tsx's skip link (now rounded-control sm:rounded-pill) and two Dashboard provider-card rows (now w-full, no visual change inside their grid), and adds ResetPassword's stacked Back to sign in link to the pair allowlist beside Login's. 05 › Buttons now defers chip radius to the exceptions table, which names the Live queue ordering toggles' button rule, and lint-tokens allows #fff only in .button-apple rules. The other RF-249 lines stay on that record. | checked 2026-12-09 |
 | [RF-1](tasks/RF-1.json) Desktop hold, BPM, and effort recorded on the QA cycle song | untriaged / task | — | Recorded complete on the imported board; product behavior was not re-tested during task migration. | recorded |
 | [RF-2](tasks/RF-2.json) Teaching-screen deploy record on main | untriaged / documentation | — | Recorded complete on the imported board; product behavior was not re-tested during task migration. | recorded; checked 2026-10-27 |
 | [RF-3](tasks/RF-3.json) Teaching screen live | untriaged / task | — | Recorded complete on the imported board; product behavior was not re-tested during task migration. | recorded; checked 2026-10-27 |
