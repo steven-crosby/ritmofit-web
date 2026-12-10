@@ -517,6 +517,25 @@ export function Dashboard({
     null,
   );
   const [error, setError] = useState<string | null>(null);
+  // A Builder action notice (a failed Run live, a failed track save) belongs to the
+  // class it came from. It leaves with that class: Back to Classes, another
+  // destination or another Builder. Notices nothing owns (the import handoff, a
+  // library action) stay until something replaces them.
+  const ownedNotice = useRef<{ classId: string; message: string } | null>(null);
+  const reportOwnedNotice = useCallback((classId: string, message: string | null) => {
+    ownedNotice.current = message ? { classId, message } : null;
+    setError(message);
+  }, []);
+  const dropOwnedNotice = useCallback((keepClassId?: string) => {
+    const owned = ownedNotice.current;
+    if (!owned || owned.classId === keepClassId) return;
+    ownedNotice.current = null;
+    setError((current) => (current === owned.message ? null : current));
+  }, []);
+  const reportBuilderNotice = useCallback(
+    (message: string | null) => reportOwnedNotice(detailWorkspace.current?.classId ?? '', message),
+    [reportOwnedNotice],
+  );
   const [liveRestoreError, setLiveRestoreError] = useState<string | null>(null);
   const [importResult, setImportResult] = useState<CollectionImportResult | null>(null);
   const [retryingImport, setRetryingImport] = useState(false);
@@ -890,6 +909,7 @@ export function Dashboard({
         updateCard(cls.id, { title: reconciled.title, updatedAt: reconciled.updatedAt });
       }
       noteClassOpened(cls.id);
+      dropOwnedNotice(cls.id);
       liveRequestId.current += 1;
       detailWorkspace.current = { classId: cls.id, session: {} };
       setRefreshWarning(null);
@@ -897,7 +917,7 @@ export function Dashboard({
       setSelected(reconciled);
       return loadDetail(cls.id);
     },
-    [account, loadDetail, noteClassOpened, updateCard],
+    [account, dropOwnedNotice, loadDetail, noteClassOpened, updateCard],
   );
 
   const refreshAfterTrackChange = (changesAggregates = false) => {
@@ -953,6 +973,7 @@ export function Dashboard({
     const classId = detailWorkspace.current?.classId;
     liveRequestId.current += 1;
     detailWorkspace.current = null;
+    dropOwnedNotice();
     flushSync(() => {
       setRefreshWarning(null);
       setLiveRestoreError(null);
@@ -966,7 +987,7 @@ export function Dashboard({
       row?.focus();
       row?.scrollIntoView?.({ block: 'center' });
     }
-  }, []);
+  }, [dropOwnedNotice]);
 
   // A provider OAuth round-trip returns the browser to "/?connected=…" or
   // "/?error=…". Open the connections dialog with that result, then strip the
@@ -1057,18 +1078,18 @@ export function Dashboard({
         if (!current()) return;
         const blocked = runBlockedMessage(payload);
         if (blocked) {
-          setError(blocked);
+          reportOwnedNotice(classId, blocked);
           return;
         }
         enterLive(payload);
-        setError(null);
+        reportOwnedNotice(classId, null);
       } catch (e) {
-        if (current()) setError(errMessage(e));
+        if (current()) reportOwnedNotice(classId, errMessage(e));
       } finally {
         if (pendingLiveRequest.current?.requestId === requestId) pendingLiveRequest.current = null;
       }
     },
-    [enterLive],
+    [enterLive, reportOwnedNotice],
   );
 
   // --- URL sync (RF-129) -------------------------------------------------------
@@ -1139,20 +1160,24 @@ export function Dashboard({
   );
 
   // A top-level destination (the nav, Back/Forward, a dead link's way out).
-  const goDestination = useCallback((value: DashboardDestination) => {
-    restoreRequest.current += 1;
-    restoringRoute.current = false;
-    setRouteProblem(null);
-    liveRequestId.current += 1;
-    detailWorkspace.current = null;
-    setRefreshWarning(null);
-    setLiveRestoreError(null);
-    setDestination(value);
-    if (value === 'classes') {
-      setSelected(null);
-      dispatchDetail({ type: 'reset', requestId: ++detailRequestId.current });
-    }
-  }, []);
+  const goDestination = useCallback(
+    (value: DashboardDestination) => {
+      restoreRequest.current += 1;
+      restoringRoute.current = false;
+      setRouteProblem(null);
+      liveRequestId.current += 1;
+      detailWorkspace.current = null;
+      dropOwnedNotice();
+      setRefreshWarning(null);
+      setLiveRestoreError(null);
+      setDestination(value);
+      if (value === 'classes') {
+        setSelected(null);
+        dispatchDetail({ type: 'reset', requestId: ++detailRequestId.current });
+      }
+    },
+    [dropOwnedNotice],
+  );
 
   // Restore the screen a refresh or a link names, once (empty deps: on mount only).
   useEffect(() => {
@@ -1782,7 +1807,7 @@ export function Dashboard({
                     cls={selected}
                     tracks={detail.tracks}
                     payload={detail.payload}
-                    onError={setError}
+                    onError={reportBuilderNotice}
                     onTrackChanged={refreshAfterTrackChange}
                     onPlaylistImportRefresh={() => refreshAfterPlaylistImport(selected.id)}
                     onChoreographyChanged={async () => {

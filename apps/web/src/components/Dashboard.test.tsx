@@ -7754,6 +7754,60 @@ describe('Dashboard URLs (RF-129)', () => {
     expect(isLiveActive()).toBe(false);
   });
 
+  describe('a Run live error belongs to its Builder (RF-207)', () => {
+    async function failRunLive() {
+      const ride = { ...makeClass('Sunset climb'), trackCount: 1 };
+      const other = { ...makeClass('Other ride'), trackCount: 1 };
+      vi.mocked(api.listClasses).mockResolvedValue(page([ride, other]));
+      vi.mocked(api.getClass).mockImplementation((id: string) =>
+        Promise.resolve(id === other.id ? other : ride),
+      );
+      vi.mocked(api.listClassTracks).mockResolvedValue([makeClassTrack('ct-1', 0)]);
+      vi.mocked(api.listConnections).mockResolvedValue([]);
+      vi.mocked(api.getMe).mockResolvedValue(ME);
+      vi.mocked(api.getRunPayload).mockResolvedValue(runnable(ride));
+      renderDashboard();
+      fireEvent.click(await screen.findByRole('button', { name: classRowName('Sunset climb') }));
+      const run = await screen.findByRole('button', { name: /Run live/ });
+      await waitFor(() => expect(run).toHaveProperty('disabled', false));
+      vi.mocked(api.getRunPayload).mockRejectedValueOnce(new Error('Could not start Live.'));
+      fireEvent.click(run);
+      expect(await screen.findByText('Could not start Live.')).toBeTruthy();
+      return { ride, other };
+    }
+
+    it('drops it when its class is deleted from the library', async () => {
+      await failRunLive();
+      vi.mocked(api.deleteClass).mockResolvedValue(undefined);
+      fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+      vi.mocked(api.listClasses).mockResolvedValue(page([]));
+      fireEvent.click(await screen.findByRole('button', { name: 'More actions — Sunset climb' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Delete — Sunset climb' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Delete class' }));
+      await waitFor(() => expect(api.deleteClass).toHaveBeenCalled());
+
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: classRowName('Sunset climb') })).toBeNull(),
+      );
+      expect(screen.queryByText('Could not start Live.')).toBeNull();
+    });
+
+    it('does not follow Back to Classes', async () => {
+      await failRunLive();
+      fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+      await screen.findByRole('button', { name: classRowName('Other ride') });
+      expect(screen.queryByText('Could not start Live.')).toBeNull();
+    });
+
+    it('does not carry into another Builder', async () => {
+      await failRunLive();
+      fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+      fireEvent.click(await screen.findByRole('button', { name: classRowName('Other ride') }));
+      await screen.findByRole('heading', { name: 'Other ride' });
+      expect(screen.queryByText('Could not start Live.')).toBeNull();
+    });
+  });
+
   it('keeps Live on Back, so an edge swipe mid-class does not end it', async () => {
     const ride = makeClass('Sunset climb');
     stubClass(ride);
