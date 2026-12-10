@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-280",
+  "title": "Button radius audit closes its heuristic and coverage gaps; design-system chip wording and the #fff allowlist are scoped (RF-249 slice)",
+  "kind": "task",
+  "status": "in_progress",
+  "priority": "P3",
+  "parent": "RF-249",
+  "dependsOn": [],
+  "acceptance": [
+    "button-radius.test.ts heuristics (RF-249 line 41): a text-left row needs w-full, flex-1 or rounded-card; the handle class needs a drag cursor or a slider role, not just absolute; the close mark needs an icon-only label (no visible words); an unshaped <a> beside a rule-following button takes part in the pair rule; a rounded-control chip is allowed only in the files 05 names; and each PAIR_ALLOWLIST entry must still be an inline action in a row with a rule-following button. Synthetic cases lock each rule, and any real control the stricter rules catch is fixed to 05 or named with a reason.",
+    "button-radius.test.ts coverage (RF-249 line 42): the named-label list includes SourceList Add and TrackSearch Import all and Import; the audit also reads apps/web/src/*.tsx (App.tsx's skip link); the CSS-only Music header button is checked; a shared constant defined in more than one file is not resolved first-wins; the 05 lock reads the Radius exceptions table rows; the CSS block reader tolerates formatting; and a test fails when @types/node arrives so node-fs.d.ts is removed.",
+    "ritmofit_design_system/05-components.md (RF-249 line 43): the Buttons paragraph no longer says chips and compact tags are pills at every width, and it agrees with the Radius exceptions table, naming the Live queue chips' rule.",
+    "ritmofit_design_system/scripts/lint-tokens.mjs (RF-249 line 46): #fff and #000 are allowed only inside the Sign in with Apple (.button-apple) rules of hand-written theme.css, not file-wide, and a raw #fff elsewhere fails the lint."
+  ],
+  "nextAction": "Ritmo box builder on branch test/rf-280-button-radius-audit: implement RF-249 lines 41, 42, 43 and 46, run the CI-equivalent gate, set the final state and hand the head to the verifier and reviewers. Steven chose this batch (non-gated RF-249 product and test lines) on 2026-12-09.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "document",
+      "ref": "ritmofit_dev_plan/tasks/RF-249.json",
+      "summary": "Parent rolling polish record. This slice covers acceptance lines 41, 42, 43 and 46 only; the other lines stay there.",
+      "checkedOn": "2026-12-09"
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}

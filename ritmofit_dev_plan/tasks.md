@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-276 tasks. backlog: 54 · ready: 0 · in_progress: 0 · blocked: 3 · review: 10 · done: 204 · cancelled: 5.
+277 tasks. backlog: 54 · ready: 0 · in_progress: 1 · blocked: 3 · review: 10 · done: 204 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-280](tasks/RF-280.json) Button radius audit closes its heuristic and coverage gaps; design-system chip wording and the #fff allowlist are scoped (RF-249 slice) | P3 / task | parent RF-249 | Ritmo box builder on branch test/rf-280-button-radius-audit: implement RF-249 lines 41, 42, 43 and 46, run the CI-equivalent gate, set the final state and hand the head to the verifier and reviewers. Steven chose this batch (non-gated RF-249 product and test lines) on 2026-12-09. | checked 2026-12-09 |
 
 ## Blocked / waiting
 
