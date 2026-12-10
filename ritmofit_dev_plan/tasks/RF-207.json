@@ -56,6 +56,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/830/commits/24fa4d67af1e6ad07b78f93ed6a84849d326170d",
       "summary": "Two independent reviews on the second fix-round head found that a failed explicit Run live in Builder A can stay visible after Back to Classes and a library duplicate, delete, or pagination action. The stale error can hide a newer notice or carry into another Builder. This is code-review evidence. The PR stays in draft after two fix rounds.",
       "checkedOn": "2026-11-30"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/830",
+      "summary": "Dec 10 recovery round (owner-approved 2026-12-10, catch-up only): merge commit 9e5cb6c90e50a19f8f30dde26e39feee1e7fc8fc brings main f330e4697a5487aa51e2e053485b9cd9479f6ee3 into the draft. Dashboard.tsx conflicted with main's rewritten class library loading: library errors stay in libraryError on main's loadClassPage, Live restore reuses the detail read's settled run payload with main's openClass(cls, true), and main's onChoreographyChanged unwraps that settled read. Main's 'prior Live preflight fails after unmount' test now holds the detail read's payload, since this change removes the second preflight. The full local CI-equivalent gate passed on the merge commit: web 2127, api 983 and music 30 unit tests, 354 D1 integration tests, 117 Playwright tests with 3 configured skips, startup entry 173.26 kB gzip of the 180 kB budget. The resolution changed product code, so the stale action-notice regression in nextAction is unverified on this head and a fresh verifier and both reviews are owed. The branch does not include #827 (RF-119); the two share only Dashboard files, with no code dependency.",
+      "checkedOn": "2026-12-10"
     }
   ],
   "resolution": null,
