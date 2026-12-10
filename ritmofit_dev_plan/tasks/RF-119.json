@@ -85,6 +85,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/48407344728",
       "summary": "Hosted CI passed at the exact audited product head ce96dddbbae33f86d9c240f6970ce1e5e43882e8. The independent failed-reload finding remains open.",
       "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/827",
+      "summary": "Dec 10 recovery round (owner-approved 2026-12-10, catch-up only): merge commit 10e11d7d2bee9ca3e581df94168ac879334e01ea brings main f330e4697a5487aa51e2e053485b9cd9479f6ee3 into the draft. The only conflict was the generated board, re-rendered with pnpm tasks:render. The product diff (apps/) is unchanged: same git patch-id before and after. The full local CI-equivalent gate passed on the merge commit: web 2130, api 983 and music 30 unit tests, 354 D1 integration tests, 117 Playwright tests with 3 configured skips, startup entry 173.53 kB gzip of the 180 kB budget. The four findings in this record's nextAction were not re-examined and still hold the draft.",
+      "checkedOn": "2026-12-10"
     }
   ],
   "resolution": null,
