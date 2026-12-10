@@ -13,7 +13,7 @@
     "Closing the playlist or likes dialog during Creating skips navigation into the new class and shows a toast, as the owner confirmed in batch #805 and carried into #808.",
     "TrackPreview Reconnect writes a destination:'builder' return record and catches failures; a new test covers the return record. The e2e smoke is unchanged."
   ],
-  "nextAction": "Draft #811 was caught up with main on 2026-12-10. The merge replaced the branch's walk-away card refresh with main's reconcilePlaylistImport and dropped its Duplicate changes in favour of main's copy guard (#851), so a fresh verifier and both reviews are owed on the new head before the owner is asked. Re-check the three walk-away findings of 2026-11-27 on that head, and confirm acceptance line 2 is met by main's copy guard rather than useAsyncAction. Keep the existing 180 kB cap unless separately approved. A real Spotify sign-in from TrackPreview Reconnect back to the builder is still owed.",
+  "nextAction": "Draft #811 is caught up with main and its Dec 10 fix round is done. A fresh verifier and both reviewers are owed on the new head before the owner is asked. The owner decides: (1) whether to accept acceptance line 2 as met by main's #851 copy guard (no 'Duplicating…' text, only aria-disabled), and (2) whether the ticket may merge. A real Spotify sign-in from TrackPreview Reconnect back to the builder is still owed by the owner. Keep the existing 180 kB cap unless separately approved.",
   "blocker": null,
   "evidence": [
     {
@@ -41,9 +41,129 @@
       "checkedOn": "2026-11-27"
     },
     {
+      "kind": "document",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/issues/808",
+      "summary": "Pre-approved batch #808 queues RF-111 as item 2 and quotes the owner's product call: closing the playlist or likes dialog during Creating skips navigation and shows a toast (owner's \"Yes\" of 2026-11-26, recorded in #805).",
+      "checkedOn": "2026-11-27"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.stale-requests.test.tsx",
+      "summary": "New on the RF-111 branch and passing in the builder session, 2026-11-27 (9 tests). Seven fail on main's sources with these tests in place: the two lane-B B-01 orderings (A answers after B; A answers first), B-01b playlist close during Creating (stays on Account, toast shown), likes sheet Cancel during Creating (stays on Music, toast clears after 6 s), both lane-B B-02 Duplicate repros (error shown with no unhandled rejection; Duplicating… and one copyClass call), and a destination:'builder' return reopening the class in the builder. Two are guards that pass either way: Back clears the songs, and a likes sheet left open still opens the builder with no toast. Mocked api; no real provider.",
+      "checkedOn": "2026-11-27"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/TrackPreview.test.tsx",
+      "summary": "New on the RF-111 branch, 2026-11-27: 'writes a destination:builder return record before the playback-scope redirect' and 'catches a failed start from the interrupted-preview Reconnect, then returns on retry' (no unhandled rejection, no record on failure, a builder record on the retry). Both fail on main's TrackPreview. Mocked api and playback adapter; a same-document hash stands in for the provider authorize URL.",
+      "checkedOn": "2026-11-27"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/ClassesHome.test.tsx",
+      "summary": "New on the RF-111 branch, 2026-11-27: 'runs Duplicate once at a time across the list and reports a failure (RF-111)' (Duplicating… and disabled on both rows while one copy runs, one onDuplicate call, onError(null) then the failure message). Fails on main's ClassesHome.",
+      "checkedOn": "2026-11-27"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/lib/connection-return.test.ts",
+      "summary": "New on the RF-111 branch, 2026-11-27: a builder record with its class is returned once (fails on main, which rejected the destination), and a builder record with no classId is rejected.",
+      "checkedOn": "2026-11-27"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/811",
+      "summary": "(The test file was dropped on 2026-12-10 with the useAsyncAction change, so this entry is kept as history and names no file.) New file on the RF-111 branch, 2026-11-27: a blank Error or non-Error failure reports 'Something went wrong.' (fails on main, which reported '' and '[object Object]'), and a second run while one is in flight is ignored with busy cleared after.",
+      "checkedOn": "2026-11-27"
+    },
+    {
+      "kind": "observation",
+      "ref": "AGENTS.md",
+      "summary": "CI-equivalent gate run by the builder on the implementation commit 8543165 in a cloud session, 2026-11-27, all passing: format:check, owner-gate:test, rf-trace:test, release-status:test, tasks:test, tasks:check, -r typecheck, lint, design-system verify, theme-classes --selftest and theme-classes, pnpm test (web 109 files / 1869 tests, api 49 / 698, music 3 / 30), api test:integration, web build with bundle budget (entry 179.59 kB gzip, within 180 kB; main's sources built in the same session gave 179.17 kB), pnpm e2e (Playwright smoke 4 passed, e2e/ unchanged), openapi with no openapi.json drift, contract-parity, audit:ci. owner-gate on the branch diff: 12 files, none owner-gated. Not proven here: a real provider OAuth round trip back into the builder.",
+      "checkedOn": "2026-11-27"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.stale-requests.test.tsx",
+      "summary": "Fix round 1, 2026-11-27 (now 11 tests): new 'playlist: after a walk-away, the new class card shows its songs and length' and 'likes: after a walk-away, the new class card shows its songs and length' (the class is listed at 0 tracks · 0:00 when created; after the import the Classes row reads 'Cycle · 1 track · 3:00', with no builder opened). Both fail on 31f98e4's Dashboard, which left the card at 0 tracks · 0:00. The lane-B Duplicate repro now finds the pending item by the name 'Duplicating… — Morning ride' and fails on 31f98e4's ClassesHome. Mocked api; no real provider.",
+      "checkedOn": "2026-11-27"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/ClassesHome.test.tsx",
+      "summary": "Fix round 1, 2026-11-27: 'runs Duplicate once at a time across the list and reports a failure (RF-111)' now also checks that while a copy runs no item is named 'Duplicate — <title>' and each is named 'Duplicating… — <title>' (WCAG 2.5.3). Fails on 31f98e4's ClassesHome.",
+      "checkedOn": "2026-11-27"
+    },
+    {
+      "kind": "observation",
+      "ref": "AGENTS.md",
+      "summary": "Fix round 1 for the acceptance audit of 31f98e4: (1) the playlist and likes walk-away branches in Dashboard.tsx now call refreshClassCard after the toast, which reads getRunPayload (falling back to listClassTracks) and patches that class's card; no navigation, the toast is unchanged, and a failed read leaves the card for the next list load. (2) The pending Duplicate item's aria-label starts with 'Duplicating…'. Commit c8d5866, then main 8acd048 merged (only the generated board conflicted; re-rendered) at ed708d9. The full CI-equivalent gate ran on ed708d9 in a cloud session, 2026-11-27, all 19 steps passing: format:check, owner-gate:test, rf-trace:test, release-status:test, tasks:test, tasks:check, -r typecheck, lint, design-system verify, theme-classes --selftest and theme-classes, pnpm test (web 109 files / 1889 tests, api 49 / 698, music 3 / 30), api test:integration (44 files / 277 tests), web build with bundle budget (entry 179.94 kB gzip, within 180 kB), pnpm e2e (Playwright smoke 4 passed, e2e/ unchanged), openapi with no openapi.json drift, contract-parity, audit:ci. owner-gate on the branch diff: 12 files, none owner-gated.",
+      "checkedOn": "2026-11-27"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.stale-requests.test.tsx",
+      "summary": "Fix round 2, 2026-11-27 (now 13 tests): new 'playlist: a class opened from Recents before its import ends shows the imported songs' and 'likes: a class opened from Recents before its import ends shows the imported songs'. Each closes the create dialog during Creating, opens the new class from Classes › Recents while the import is pending (the builder shows its heading and no song), then lets the import commit and checks the open builder lists the imported song, with the toast shown and Classes still current. Both fail on ccc60cb's Dashboard at the 'builder lists the song' assertion (the builder stayed empty) and pass with the fix. The likes flow is tested on its own because it is a separate handler. Mocked api; no real provider.",
+      "checkedOn": "2026-11-27"
+    },
+    {
+      "kind": "observation",
+      "ref": "AGENTS.md",
+      "summary": "Fix round 2 for the correctness review and acceptance audit of ccc60cb (an opened builder stayed empty after a walk-away import ended): refreshClassCard, which only the playlist and likes walk-away branches call, now checks detailWorkspace.current first and, when that class is the one open in the builder, runs loadDetail(classId, { silent: true, owner }) (the retryFailedImport pattern) instead of patching only the card; otherwise it refreshes the card as before. Toast and skipped navigation unchanged. Commit 9dd3ae1; origin/main was still 8acd048, so no merge. The full CI-equivalent gate ran on 9dd3ae1 in a cloud session, 2026-11-27, all 19 steps passing: format:check, owner-gate:test, rf-trace:test, release-status:test, tasks:test, tasks:check, -r typecheck, lint, design-system verify, theme-classes --selftest and theme-classes, pnpm test (web 109 files / 1891 tests, api 49 / 698, music 3 / 30), api test:integration (44 files / 277 tests), web build with bundle budget (entry 179.96 kB gzip, 0.04 kB under 180 kB), pnpm e2e (Playwright smoke 4 passed, e2e/ unchanged), openapi with no openapi.json drift, contract-parity, audit:ci. owner-gate on the branch diff: 12 files, none owner-gated. Audit package note: the original docs/audits/claude-code-audit-2026-10-28-4c344e2/repro/b-web-duplicate-class.repro.test.tsx, copied into apps/web/src/components and run on 9dd3ae1, passes 'tells the instructor when the copy fails' and fails 'does not create a second copy…' only at its selector, because its second duplicateFromMenu() looks for 'Duplicate — Morning ride' while the pending item is correctly named 'Duplicating… — Morning ride' (WCAG 2.5.3); with that one name changed the test passes (one copyClass call). The audit files were not edited; the temporary copies were deleted.",
+      "checkedOn": "2026-11-27"
+    },
+    {
       "kind": "pr",
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/811",
-      "summary": "Dec 10 recovery round (owner-approved 2026-12-10, catch-up only): merge commit a7b53fa74bad409b56a3bb1190a2d41758e24982 brings main f330e4697a5487aa51e2e053485b9cd9479f6ee3 (76 commits) into the draft at d69c0f62. Resolution on main's newer structure: the walk-away path keeps the toast and skipped navigation but uses main's reconcilePlaylistImport (ordered card reads, silent builder reload, detail cache marked stale for Back) in place of the branch's refreshClassCard; Duplicate keeps main's list-wide copyRequest guard, aria-disabled item and row error from #851 (RF-259), which main's e2e smoke asserts, so the branch's ClassesHome useAsyncAction and 'Duplicating…' label are dropped; the builder return record moves into main's split TrackPreview. Dashboard.stale-requests tests follow main's names and row error. The full local CI-equivalent gate passed on the merge commit: web 2141, api 983 and music 30 unit tests, 354 D1 integration tests, 117 Playwright tests with 3 configured skips, startup entry 173.56 kB gzip of the 180 kB budget; owner-gate on the PR diff: 11 files, none owner-gated.",
+      "summary": "Opened as a draft by batch #808's conductor after RF-111 parked, outside the batch and for the owner's review (#808 lists any ticket that parks as not pre-approved). Heads: 31f98e4 (first build), ccc60cb (fix round 1 c8d5866 plus a merge of main 8acd048), d189f58 (fix round 2 9dd3ae1).",
+      "checkedOn": "2026-11-27"
+    },
+    {
+      "kind": "observation",
+      "ref": "agent-prompts/rf-pipeline.md",
+      "summary": "Parked 2026-11-27 under stage 5 after fix round 2 of 2. The fresh-context correctness review of d189f58 (by hand at /code-review high recall, with probe tests) found one significant bug, now this record's next action, and seven that are not significant (listed in #811's Pipeline section); it found the silent reload's hook order, stale-read checks and error handling sound, and the 13 Dashboard.stale-requests tests passed 6 runs of 6. The acceptance audit was not run. Status set from Done to For review and the resolution cleared, since an open task has none. The resolution as built at d189f58, kept for when the ticket closes: Built in batch #808 on branch fix/rf-111-stale-hidden-requests. (1) The Music saved-playlist dialog's openPlaylist keeps a request id: a reply, error or finally for a playlist no longer shown is ignored, and Back bumps the id and clears the songs and the loading state, so Start class can no longer create class B with A's songs or enable Start on A's songs under B's heading. (2) Classes › Recents row menu Duplicate runs through one useAsyncAction for the whole list: while a copy runs the menu item reads 'Duplicating…', is named 'Duplicating… — <title>' so its accessible name carries the visible text (WCAG 2.5.3, fix round 1), and is disabled, a repeat tap is a no-op, and a failure reaches the Dashboard error line (ClassesHome gained an onError prop). useAsyncAction now reports through errMessage, so a blank or non-Error failure shows 'Something went wrong.' instead of nothing. (3) The owner's call quoted in #808: closing the playlist dialog or the likes 'Create a class' sheet (SongPickCreateDialog, which replaced the audit's LikesBrowserDialog) during Creating skips the navigation into the new class and shows a toast, 'Class created: <title>', in a bottom role=status region that clears after 6 s. Once the import ends, that walk-away path reads the class's run payload (or its track count when it cannot run) and updates its card in place, so Recents and Jump back in show its songs and length without opening it or reloading (fix round 1); if the instructor opened that class in the builder meanwhile, it reloads the builder silently instead, which also syncs the card, so the open builder shows the imported songs (fix round 2). A dialog left open still opens the class as before; the import result banner is unchanged. (4) TrackPreview takes returnTo {userId, classId}; its Reconnect writes a destination:'builder' return record before the provider redirect, connection-return accepts 'builder' only with a classId, and the OAuth return reopens that class in the builder. The interrupted-preview Reconnect button catches a failed start silently (no new copy), leaving the button to try again; the Spotify playback-scope Reconnect keeps its existing error line. The e2e smoke is unchanged. After fix round 2 the SPA startup entry is 179.96 kB gzip, 0.04 kB under the 180 kB budget (179.94 kB after fix round 1 and the merge of main 8acd048; 179.59 kB at the first build, against 179.17 kB for main 25a4b81 then). No API, contract, schema or provider-code change; CI cannot prove a real provider OAuth round trip back into the builder.",
+      "checkedOn": "2026-11-27"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.stale-requests.test.tsx",
+      "summary": "Fix round 3, 2026-11-27 (now 15 tests): new 'playlist: Back to a class left by the nav before its import ended shows the imported songs' closes the playlist dialog during Creating, opens the new class from Classes › Recents while the import is pending, leaves by the top nav (Music), lets the import commit, then goes Back to /classes/<id> (path change plus popstate) and checks the builder lists the imported song with Classes current. It fails on 933d366's Dashboard at the 'builder lists the song' assertion (RF-195's restore showed the cached empty builder) and passes with the fix. New 'playlist: a builder closed during its walk-away reload still leaves the card in sync' holds the builder's silent reload once the import has committed, closes the builder with Back to Classes, then releases the read and checks the card reads 'Cycle · 1 track · 3:00' with no '0 tracks · 0:00'. It fails on 933d366's Dashboard (the card stayed at 0 tracks · 0:00) and passes with the fix. No timing waits beyond the file's existing Recents helper. The file's 15 tests passed 6 runs of 6. Mocked api; no real provider.",
+      "checkedOn": "2026-11-27"
+    },
+    {
+      "kind": "observation",
+      "ref": "AGENTS.md",
+      "summary": "Fix round 3, outside batch #808 on the owner's word recorded there (\"Let's give RF-111 another fix round\"), for the significant finding from the correctness review of d189f58. refreshClassCard in Dashboard.tsx: (1) the silent loadDetail(classId, { silent: true, owner }) now returns only when it resolves a payload or null; when it resolves undefined (the read was dropped, for example the builder was closed or switched mid-read) it falls through to the card-only refresh; (2) on the card-only path, when no builder is open (detailWorkspace) or suspended by Live (suspendedWorkspace) and the cached builder detail is this class (a new detailClassId ref mirrors detail.classId each render), it dispatches the file's existing reset with ++detailRequestId.current before the card reads, so Back or Forward to /classes/:id refetches through restoreClass instead of RF-195's no-refetch restore. The Live guard is a judgment call beyond the brief: exitLive already reloads a suspended builder silently, and resetting it there would show a loading skeleton, or leave one if that reload failed. Toast, skipped navigation and every other path unchanged. Commit cd4fa5a; origin/main was still 8acd048, so no merge. The full CI-equivalent gate ran on cd4fa5a in a cloud session, 2026-11-27: all 19 steps passing: format:check, owner-gate:test, rf-trace:test, release-status:test, tasks:test, tasks:check, -r typecheck, lint, design-system verify, theme-classes --selftest and theme-classes, pnpm test (web 109 files / 1893 tests, api 49 / 698, music 3 / 30), api test:integration (277 tests), web build with bundle budget (entry 179.98 kB gzip, within 180 kB), pnpm e2e (Playwright smoke 4 passed, e2e/ unchanged), openapi with no openapi.json drift, contract-parity, audit:ci (2 known advisories, both ignored by config). The record edits after it were checked with format:check, tasks:render and tasks:check. owner-gate on the branch diff: 12 files, none owner-gated. Bundle: the startup entry is 179.98 kB gzip (179,976 bytes at gzip level 9 against 180,000), so 24 bytes of headroom remains; the next change that grows the startup entry will need a split or the owner's call on the budget. Not proven here: a real provider OAuth round trip back into the builder, and real-browser Back or an iOS edge swipe (jsdom path change plus popstate stands in).",
+      "checkedOn": "2026-11-27"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/811",
+      "summary": "Dec 10 recovery round (owner-approved 2026-12-10, catch-up only): merge commit a7b53fa74bad409b56a3bb1190a2d41758e24982 brings main f330e4697a5487aa51e2e053485b9cd9479f6ee3 (76 commits) into the draft at d69c0f62. Approval, quoted: the owner's Dec 10 words \"Let's complete A-E, and your recommend the order based on priority\" (the recovery round for parked draft #811; 9:22 AM MT, scope: catch-up first, then this fix round). #808's window ended Nov 29 and never covered a parked ticket, so the owner still approves any merge of this PR on its exact head. Resolution on main's newer structure: the walk-away path keeps the toast and skipped navigation but uses main's reconcilePlaylistImport (ordered card reads, silent builder reload, detail cache marked stale for Back) in place of the branch's refreshClassCard; Duplicate keeps main's list-wide copyRequest guard, aria-disabled item and row error from #851 (RF-259), which main's e2e asserts (e2e/classes-navigation.spec.ts, not the smoke), so the branch's ClassesHome useAsyncAction and 'Duplicating…' label are dropped; the builder return record moves into main's split TrackPreview. Dashboard.stale-requests tests follow main's names and row error. The full local CI-equivalent gate passed on the merge commit: web 2141, api 983 and music 30 unit tests, 354 D1 integration tests, 117 Playwright tests with 3 configured skips, startup entry 173.56 kB gzip of the 180 kB budget; owner-gate on the PR diff: 11 files, none owner-gated.",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "observation",
+      "ref": "agent-prompts/rf-pipeline.md",
+      "summary": "History note, 2026-12-10: the 2026-11-27 entries above that name refreshClassCard, ClassesHome's useAsyncAction Duplicate or its 'Duplicating…' label, and the useAsyncAction errMessage change describe code that the Dec 10 catch-up (merge a7b53fa7) replaced or that the Dec 10 fix round dropped. They are kept as the branch's history. What carried over unchanged: the Dashboard.stale-requests tests for stale playlist replies, closing a create dialog during Creating, and the walk-away card and builder reads (now reconcilePlaylistImport); the TrackPreview and connection-return tests. The fix round 3 Back fix (cd4fa5a: a Back to /classes/:id after a walk-away refetches instead of restoring the cached empty builder) is now done by main's detailCacheIsFresh, which reconcilePlaylistImport clears for the open class; the test 'playlist: Back to a class left by the nav before its import ended shows the imported songs' still covers it and passes. Round 3's Live-suspended guard (do not reset the cached detail for a builder suspended by Live, since exitLive reloads it silently and a reset would show a skeleton) was a judgment call beyond the brief that the owner was not told about at the time; it is not carried as code, because reconcilePlaylistImport only clears the cache when the ready workspace is this class and exitLive's silent reload is unchanged. No test names the Live-suspended case.",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "observation",
+      "ref": "apps/web/src/components/ClassesHome.tsx",
+      "summary": "Acceptance line 2 (Duplicate runs through useAsyncAction, shows pending state and an error, a repeat tap makes no second copy), 2026-12-10: met in behavior by main's #851 (RF-259) copy guard, not by useAsyncAction. A list-wide copyRequest makes a repeat tap a no-op, and a failed copy shows the row alert 'Could not duplicate <title>. <message>'; the tests 'shows the error when the copy fails, with no unhandled rejection (lane-B repro)' and 'keeps Duplicate disabled and makes one copy when it is chosen again in flight (lane-B repro)' pass here and on main f330e469, and the e2e 'Duplicate reports failure on either shelf and leaves later navigation alone' (e2e/classes-navigation.spec.ts) passes. THE GAP, for the owner to accept: while a copy runs the menu item is only aria-disabled and dimmed to 40% and still reads 'Duplicate'; there is no 'Duplicating…' text, and the menu closes after the first choice, so the dimming shows only if the menu is reopened. The record's wording 'runs through useAsyncAction' and 'shows pending state' is therefore met by substitution. The owner is asked to accept it when this PR is reviewed.",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.stale-requests.test.tsx",
+      "summary": "Dec 10 recovery fix round for the Nov 27 walk-away findings, 5 new tests (now 20 in the file). Finding 1 (Recents row kept 'No tracks' after a walk-away import finished while Classes was open; cause: ClassesHome re-read row details only when the set of class ids changed): 'playlist: a Recents row open during a walk-away import drops its stale \"No tracks\" label' fails without the ClassesHome change. Finding 3 (a failed walk-away reload while the class is opening): the verifier saw an empty builder with no warning and reviewer A saw 'This class didn't load.' with Retry. Reproduced both ways: with the opening read held, the reload failing once and the import's own reads left alone, the builder shows 'This class didn't load.' with Retry (reviewer A's result; test 'a walk-away reload that fails while the class opens says so, and Retry shows the songs', which passes before and after the change). The verifier's empty builder came from a probe that failed the import's own track read, not the reload: the import then reports '0 of 1 tracks imported' with Retry and the class is truly empty. The real gap that remained is the Classes card: after a failed reload, with the builder erroring or with no class open, the card kept 'Cycle · 0 tracks · 0:00' with no warning although the import had succeeded. Tests 'a walk-away reload that fails while the class opens leaves no empty card on Classes' and 'a walk-away reload that fails while no class is open leaves no empty card' fail without the Dashboard change; 'a walk-away reload that fails in an open builder keeps a Refresh warning on screen' passes before and after. Mocked api; no real provider.",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "observation",
+      "ref": "apps/web/src/components/Dashboard.tsx",
+      "summary": "Dec 10 recovery fix round (builder): (1) ClassesHome re-reads one Recents row's details when that card's track count or total length changes, without resetting the whole list (readRow with per-row supersession, so a late older read never overwrites a newer one). (2) loadDetail: when the reload of a finished playlist import fails to read tracks, it now asks the library for the card's totals (the same refreshCardFromLibrary the payload-less path uses) instead of leaving the card at its pre-import totals. (3) The branch's useAsyncAction errMessage change and its test file are dropped, because Duplicate no longer uses the hook and no acceptance line needs it; other callers of the hook behave as on main. Nothing else in product code changed. GATE_PLACEHOLDER",
       "checkedOn": "2026-12-10"
     }
   ],
