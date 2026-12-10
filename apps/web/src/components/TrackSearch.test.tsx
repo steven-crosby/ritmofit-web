@@ -18,6 +18,7 @@ import {
 } from './TrackSearch.js';
 import * as api from '../lib/api.js';
 import { providerTrackKeysFromRun } from '../lib/ordered-import.js';
+import { labelInNameReport } from '../lib/label-in-name.js';
 
 function TrackSearch({
   userId = 'user-a',
@@ -3252,6 +3253,32 @@ describe('TrackSearch RF-249 slice', () => {
       expect(screen.getAllByRole('button', { name: /Manage connections/ })).toHaveLength(2);
       // The bare name would match both on main.
       expect(screen.queryByRole('button', { name: 'Manage connections' })).toBeNull();
+      // Only the accessible names differ: both still read "Manage connections" (RF-281).
+      expect(footer.textContent?.trim()).toBe('Manage connections');
+      expect(row.textContent?.trim()).toBe('Manage connections');
+      // Each contextual name keeps its visible text, as Dashboard and ClassesHome check.
+      for (const button of [footer, row]) {
+        const report = labelInNameReport(button.parentElement as ParentNode);
+        expect(report.compared).toBeGreaterThan(0);
+        expect(report.mismatches).toEqual([]);
+      }
+    });
+  });
+
+  // RF-281: the line 35 proof had sat under line 19's block.
+  describe('line 35: quota-footer focus never lands on a container that wraps the alert', () => {
+    it('does not move focus onto a container that wraps the quota alert', async () => {
+      await openLikes({ items: [liked('a', 'Kept')], nextCursor: 'cursor-2' });
+      vi.mocked(api.listLikesPage).mockRejectedValueOnce(quotaError());
+      await pressLoadMore();
+
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toBe(QUOTA_MESSAGE);
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'My likes' })),
+      );
+      expect(alert.parentElement?.getAttribute('tabindex')).toBeNull();
+      expect(document.activeElement?.contains(alert)).toBe(false);
     });
   });
 
@@ -3270,20 +3297,6 @@ describe('TrackSearch RF-249 slice', () => {
           within(alert).getByRole('button', { name: 'Manage connections (session expired)' }),
         ),
       );
-    });
-
-    it('does not move focus onto a container that wraps the quota alert', async () => {
-      await openLikes({ items: [liked('a', 'Kept')], nextCursor: 'cursor-2' });
-      vi.mocked(api.listLikesPage).mockRejectedValueOnce(quotaError());
-      await pressLoadMore();
-
-      const alert = await screen.findByRole('alert');
-      expect(alert.textContent).toBe(QUOTA_MESSAGE);
-      await waitFor(() =>
-        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'My likes' })),
-      );
-      expect(alert.parentElement?.getAttribute('tabindex')).toBeNull();
-      expect(document.activeElement?.contains(alert)).toBe(false);
     });
 
     it('moves focus to Start again when the API rejects the cursor', async () => {
