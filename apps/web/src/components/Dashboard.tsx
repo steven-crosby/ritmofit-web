@@ -747,6 +747,17 @@ export function Dashboard({
           card.partial = read;
           refreshCardFromLibrary();
         }
+      } else if (
+        opts?.refreshCard &&
+        tracksResult.status === 'rejected' &&
+        // The walk-away reload of a finished import (RF-111). The class holds the
+        // imported songs even though this read of them failed, so ask the library
+        // for the card's totals rather than leave "0 tracks · 0:00" on Classes.
+        opts.origin === 'playlist-import' &&
+        canPublishCard()
+      ) {
+        card.partial = read;
+        refreshCardFromLibrary();
       }
 
       // Detail and its focus are owned by the current Builder presentation.

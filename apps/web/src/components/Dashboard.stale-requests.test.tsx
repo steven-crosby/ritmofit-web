@@ -604,6 +604,166 @@ describe('RF-111 closing a create dialog during Creating', () => {
     expect(screen.queryByText('Cycle · 0 tracks · 0:00')).toBeNull();
   });
 
+  it('playlist: a Recents row open during a walk-away import drops its stale "No tracks" label', async () => {
+    const id = '00000000-0000-4000-8000-0000000000d2';
+    classFillsWhenImportCommits(id, 'Warm Song');
+    // The row's details come from the same payload the builder reads.
+    vi.mocked(api.getClassShelfPayload).mockImplementation((classId: string) =>
+      api.getRunPayload(classId),
+    );
+    const imported = await walkAwayFromPlaylistCreate();
+    fireEvent.click(navButton('Classes'));
+    const rowText = async () =>
+      (await screen.findAllByRole('button', { name: /^Warmup Ride / }))[0]!.closest('li')
+        ?.textContent ?? '';
+    await waitFor(async () => expect(await rowText()).toContain('No tracks'));
+    expect(await rowText()).toContain('Cycle · 0 tracks · 0:00');
+
+    await act(async () => imported.resolve({ id: 't-1', durationMs: 180000 }));
+    await screen.findByText('Class created: Warmup Ride');
+
+    await waitFor(async () => {
+      const text = await rowText();
+      expect(text).toContain('Cycle · 1 track · 3:00');
+      expect(text).not.toContain('No tracks');
+    });
+  });
+
+  /**
+   * The server's class list reports the imported song once the import commits, as
+   * the real list does, so a card refreshed from the library can show it.
+   */
+  function libraryReportsCommit(id: string) {
+    let committed = false;
+    const commit = vi.mocked(api.importClassTracks).getMockImplementation()!;
+    vi.mocked(api.importClassTracks).mockImplementation(
+      async (...args: Parameters<typeof api.importClassTracks>) => {
+        committed = true;
+        return commit(...args);
+      },
+    );
+    const list = vi.mocked(api.listClasses).getMockImplementation()!;
+    vi.mocked(api.listClasses).mockImplementation(
+      async (...args: Parameters<typeof api.listClasses>) => {
+        const page = await list(...args);
+        return {
+          ...page,
+          items: page.items.map((item: ClassListItem) =>
+            item.id === id && committed
+              ? { ...item, trackCount: 1, totalDurationMs: 180000 }
+              : item,
+          ),
+        };
+      },
+    );
+  }
+
+  /**
+   * Reads of the class's tracks made after `armed`, other than the import's own,
+   * answer by their order: held until released, failed once, or served.
+   */
+  function scriptedReads(script: (n: number) => 'hold' | 'fail' | 'ok') {
+    const served = vi.mocked(api.listClassTracks).getMockImplementation()!;
+    const held = deferred<void>();
+    const state = { armed: false, calls: 0 };
+    vi.mocked(api.listClassTracks).mockImplementation(async (classId: string) => {
+      if (!state.armed || (new Error().stack ?? '').includes('ordered-import')) {
+        return served(classId);
+      }
+      const what = script(++state.calls);
+      if (what === 'hold') {
+        await held.promise;
+        return [] as never;
+      }
+      if (what === 'fail') throw new Error('reload failed');
+      return served(classId);
+    });
+    return { state, held };
+  }
+
+  it('playlist: a walk-away reload that fails while the class opens says so, and Retry shows the songs', async () => {
+    const id = '00000000-0000-4000-8000-0000000000d3';
+    classFillsWhenImportCommits(id, 'Warm Song');
+    libraryReportsCommit(id);
+    // The opening read is held; the reload after the import then fails once.
+    const reads = scriptedReads((n) => (n === 1 ? 'hold' : n === 2 ? 'fail' : 'ok'));
+    const imported = await walkAwayFromPlaylistCreate();
+    fireEvent.click(navButton('Classes'));
+    const rows = await screen.findAllByRole('button', { name: /^Warmup Ride / });
+    reads.state.armed = true;
+    fireEvent.click(rows[0]!);
+    await waitFor(() => expect(reads.state.calls).toBe(1));
+    expect(screen.getByText('Loading class')).toBeTruthy();
+
+    await act(async () => imported.resolve({ id: 't-1', durationMs: 180000 }));
+    await screen.findByText('Class created: Warmup Ride');
+    // The earlier, pre-import read returns last. It must not put an empty class on screen.
+    await act(async () => reads.held.resolve());
+    expect(await screen.findByText(/This class didn.t load/)).toBeTruthy();
+    expect(screen.queryByText(/0 tracks/)).toBeNull();
+    expect(screen.queryByText('Add a track to run this class.')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    const builder = await screen.findByRole('region', { name: 'Class builder' });
+    expect((await within(builder).findAllByText('Warm Song')).length).toBeGreaterThan(0);
+  });
+
+  it('playlist: a walk-away reload that fails while the class opens leaves no empty card on Classes', async () => {
+    const id = '00000000-0000-4000-8000-0000000000d4';
+    classFillsWhenImportCommits(id, 'Warm Song');
+    libraryReportsCommit(id);
+    const reads = scriptedReads((n) => (n === 1 ? 'hold' : n === 2 ? 'fail' : 'ok'));
+    const imported = await walkAwayFromPlaylistCreate();
+    fireEvent.click(navButton('Classes'));
+    const rows = await screen.findAllByRole('button', { name: /^Warmup Ride / });
+    reads.state.armed = true;
+    fireEvent.click(rows[0]!);
+    await waitFor(() => expect(reads.state.calls).toBe(1));
+    await act(async () => imported.resolve({ id: 't-1', durationMs: 180000 }));
+    await screen.findByText('Class created: Warmup Ride');
+    await act(async () => reads.held.resolve());
+    await screen.findByText(/This class didn.t load/);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+    expect((await screen.findAllByText('Cycle · 1 track · 3:00')).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Cycle · 0 tracks · 0:00')).toBeNull();
+  });
+
+  it('playlist: a walk-away reload that fails while no class is open leaves no empty card', async () => {
+    const id = '00000000-0000-4000-8000-0000000000d5';
+    classFillsWhenImportCommits(id, 'Warm Song');
+    libraryReportsCommit(id);
+    const reads = scriptedReads((n) => (n === 1 ? 'fail' : 'ok'));
+    const imported = await walkAwayFromPlaylistCreate();
+    reads.state.armed = true;
+    await act(async () => imported.resolve({ id: 't-1', durationMs: 180000 }));
+    await screen.findByText('Class created: Warmup Ride');
+    await waitFor(() => expect(reads.state.calls).toBe(1));
+
+    fireEvent.click(navButton('Classes'));
+    expect((await screen.findAllByText('Cycle · 1 track · 3:00')).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Cycle · 0 tracks · 0:00')).toBeNull();
+  });
+
+  it('playlist: a walk-away reload that fails in an open builder keeps a Refresh warning on screen', async () => {
+    const id = '00000000-0000-4000-8000-0000000000d6';
+    classFillsWhenImportCommits(id, 'Warm Song');
+    libraryReportsCommit(id);
+    const reads = scriptedReads((n) => (n === 1 ? 'fail' : 'ok'));
+    const imported = await walkAwayFromPlaylistCreate();
+    await openFromRecentsMidImport('Warmup Ride');
+    reads.state.armed = true;
+
+    await act(async () => imported.resolve({ id: 't-1', durationMs: 180000 }));
+    await screen.findByText('Class created: Warmup Ride');
+    expect(
+      await screen.findByText(/Couldn.t refresh class details after the playlist import/),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh class details' }));
+    const builder = await screen.findByRole('region', { name: 'Class builder' });
+    expect((await within(builder).findAllByText('Warm Song')).length).toBeGreaterThan(0);
+  });
+
   it('likes: with the dialog left open, Create class still opens the new class and shows no toast', async () => {
     vi.mocked(api.listLikes).mockResolvedValue([song('like-1', 'Liked One')]);
     vi.mocked(api.createClass).mockImplementation(async (body: { title: string }) =>

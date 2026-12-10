@@ -217,39 +217,66 @@ function LibraryShell({
   const [retryRevision, setRetryRevision] = useState(0);
 
   const candidateKey = classes.map((cls) => cls.id).join('|');
+  // A row's readiness label comes from its own detail read. The list card's totals
+  // change when a walk-away import finishes (RF-111) without the set of ids changing.
+  const aggregateKey = classes
+    .map((cls) => `${cls.id}:${cls.trackCount}:${cls.totalDurationMs}`)
+    .join('|');
+  const mounted = useRef(true);
+  const rowReads = useRef(new Map<string, number>());
+  const loadedAggregates = useRef(new Map<string, string>());
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  // Read one row's details. A newer read of the same row supersedes an older one.
+  const readRow = useCallback(async (cls: ClassListItem, live: () => boolean) => {
+    const read = (rowReads.current.get(cls.id) ?? 0) + 1;
+    rowReads.current.set(cls.id, read);
+    const current = () => live() && rowReads.current.get(cls.id) === read;
+    try {
+      const payload = await getClassShelfPayload(cls.id);
+      if (!payload || !Array.isArray(payload.tracks)) {
+        throw new Error('Class details unavailable');
+      }
+      if (!current()) return;
+      try {
+        // A plan can also start with a manual block or a playlist import.
+        const blocks = await listClassPlanBlocks(cls.id);
+        if (!current()) return;
+        const tracks = blocks.length ? await listClassTracks(cls.id) : [];
+        if (!current()) return;
+        setPlans((plansNow) => ({ ...plansNow, [cls.id]: { blocks, tracks } }));
+      } catch {
+        if (!current()) return;
+        setPlans((plansNow) => ({ ...plansNow, [cls.id]: null }));
+      }
+      setDetails((detailsNow) => ({ ...detailsNow, [cls.id]: { status: 'ready', payload } }));
+    } catch {
+      if (!current()) return;
+      setDetails((detailsNow) => ({ ...detailsNow, [cls.id]: { status: 'error' } }));
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
     setDetails(Object.fromEntries(classes.map((cls) => [cls.id, { status: 'loading' }])));
     setPlans({});
+    loadedAggregates.current = new Map(
+      classes.map((cls) => [cls.id, `${cls.trackCount}:${cls.totalDurationMs}`]),
+    );
     const queue = [...classes];
 
     const worker = async () => {
       while (queue.length > 0) {
         const cls = queue.shift();
         if (!cls) return;
-        try {
-          const payload = await getClassShelfPayload(cls.id);
-          if (!payload || !Array.isArray(payload.tracks)) {
-            throw new Error('Class details unavailable');
-          }
-          if (!active) return;
-          try {
-            // A plan can also start with a manual block or a playlist import.
-            const blocks = await listClassPlanBlocks(cls.id);
-            if (!active) return;
-            const tracks = blocks.length ? await listClassTracks(cls.id) : [];
-            if (!active) return;
-            setPlans((current) => ({ ...current, [cls.id]: { blocks, tracks } }));
-          } catch {
-            if (!active) return;
-            setPlans((current) => ({ ...current, [cls.id]: null }));
-          }
-          setDetails((current) => ({ ...current, [cls.id]: { status: 'ready', payload } }));
-        } catch {
-          if (!active) return;
-          setDetails((current) => ({ ...current, [cls.id]: { status: 'error' } }));
-        }
+        await readRow(cls, () => active);
+        if (!active) return;
       }
     };
 
@@ -259,7 +286,20 @@ function LibraryShell({
     return () => {
       active = false;
     };
-  }, [candidateKey, retryRevision]);
+  }, [candidateKey, retryRevision, readRow]);
+
+  // A card update (an import that finished after the instructor walked away) makes
+  // the row's details stale. Re-read just that row; the old label stays until the
+  // new read lands, so the list does not flash.
+  useEffect(() => {
+    for (const cls of classes) {
+      const signature = `${cls.trackCount}:${cls.totalDurationMs}`;
+      const loaded = loadedAggregates.current.get(cls.id);
+      if (loaded === undefined || loaded === signature) continue;
+      loadedAggregates.current.set(cls.id, signature);
+      void readRow(cls, () => mounted.current);
+    }
+  }, [aggregateKey]);
 
   const { jumpBack, recents } = useMemo(() => {
     const byDiscipline =
