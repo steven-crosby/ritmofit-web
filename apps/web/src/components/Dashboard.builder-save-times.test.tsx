@@ -500,8 +500,133 @@ describe('Builder saves keep timeline edits (RF-90)', () => {
     fireEvent.change(clipStart, { target: { value: '0:25' } });
     fireEvent.change(inspector.getByLabelText('Creator notes'), { target: { value: 'Push' } });
     const saved = await saveInspector(inspector);
-    expect(saved).not.toHaveProperty('clipEndMs');
+    // An untouched end is sent as the fresh published value, never the old one.
+    expect(saved.clipEndMs).toBe(40000);
     expect(saved).not.toHaveProperty('clipStartMs');
+  });
+
+  describe('RF-119 recovery findings (Dec 10)', () => {
+    // Each call is a real intensity change: its PATCH carries only intensity, then the
+    // inspector reloads, like another tab's write showing up.
+    let refreshes = 0;
+    const refresh = (inspector: ReturnType<typeof within>) =>
+      fireEvent.click(
+        inspector.getByRole('button', { name: refreshes++ % 2 === 0 ? 'Attack' : 'Build' }),
+      );
+    const field = (inspector: ReturnType<typeof within>, label: RegExp) =>
+      inspector.getByLabelText(label) as HTMLInputElement;
+
+    it('finding 1: an acknowledged Clip end survives a failed track-list reload', async () => {
+      state.clipEndMs = 60000;
+      state.cueAnchorMs = 30000;
+      const inspector = await openInspectorWithTimeline();
+      expect(field(inspector, /^Clip end/).value).toBe('1:00');
+      fireEvent.change(field(inspector, /^Clip end/), { target: { value: '0:45' } });
+
+      // The PATCH succeeds; the follow-up reload of the track list fails (503).
+      vi.mocked(api.listClassTracks).mockRejectedValue(new Error('503'));
+      expect((await saveInspector(inspector)).clipEndMs).toBe(45000);
+      expect(state.clipEndMs).toBe(45000);
+      await waitFor(() => expect(api.listClassTracks).toHaveBeenCalledTimes(2));
+
+      // The field and the validation both use the acknowledged 0:45, not the old 1:00.
+      expect(field(inspector, /^Clip end/).value).toBe('0:45');
+      fireEvent.change(field(inspector, /^Clip start/), { target: { value: '0:50' } });
+      fireEvent.click(inspector.getByRole('button', { name: 'Save' }));
+      expect(inspector.getByText('Clip end must be after clip start.')).toBeTruthy();
+      fireEvent.change(field(inspector, /^Clip start/), { target: { value: '0:10' } });
+      fireEvent.change(inspector.getByLabelText('Creator notes'), { target: { value: 'Push' } });
+      expect((await saveInspector(inspector)).clipEndMs).toBe(45000);
+    });
+
+    it('finding 2: Clip end typed away and back during a save does not write over a later refresh', async () => {
+      state.clipEndMs = 60000;
+      state.cueAnchorMs = 30000;
+      const inspector = await openInspectorWithTimeline();
+      const clipEnd = () => field(inspector, /^Clip end/);
+
+      // Tab B moves the end to 0:50; an intensity PATCH in tab A reloads it.
+      state.clipEndMs = 50000;
+      refresh(inspector);
+      await waitFor(() => expect(clipEnd().value).toBe('0:50'));
+
+      // A notes save is pending. Meanwhile the instructor types 0:55, then back to 0:50.
+      const pending = deferred<ClassTrack>();
+      vi.mocked(api.updateClassTrack).mockImplementationOnce(() => pending.promise);
+      fireEvent.change(inspector.getByLabelText('Creator notes'), { target: { value: 'Push' } });
+      fireEvent.click(inspector.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(api.updateClassTrack).toHaveBeenCalledTimes(2));
+      fireEvent.change(clipEnd(), { target: { value: '0:55' } });
+      fireEvent.change(clipEnd(), { target: { value: '0:50' } });
+      await act(async () => pending.resolve(classTrack()));
+      await waitFor(() => expect(inspector.queryByText('Saved.')).toBeTruthy());
+
+      // Tab B moves the end back to 1:00. The field follows it, and so does the next save.
+      state.clipEndMs = 60000;
+      refresh(inspector);
+      await waitFor(() => expect(clipEnd().value).toBe('1:00'));
+      fireEvent.change(inspector.getByLabelText('Creator notes'), { target: { value: 'Again' } });
+      expect((await saveInspector(inspector)).clipEndMs).toBe(60000);
+      expect(state.clipEndMs).toBe(60000);
+    });
+
+    it('finding 3: a successful Clip start save shows its value when a refresh republished the old one first', async () => {
+      state.clipStartMs = 15000;
+      state.cueAnchorMs = 30000;
+      const inspector = await openInspectorWithTimeline();
+      const clipStart = () => field(inspector, /^Clip start/);
+      fireEvent.change(clipStart(), { target: { value: '0:20' } });
+
+      const pending = deferred<ClassTrack>();
+      vi.mocked(api.updateClassTrack).mockImplementationOnce(() => pending.promise);
+      fireEvent.click(inspector.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(api.updateClassTrack).toHaveBeenCalledTimes(1));
+
+      // A refresh republishes 0:15 before the write commits.
+      refresh(inspector);
+      await waitFor(() => expect(api.listClassTracks).toHaveBeenCalledTimes(2));
+      expect(clipStart().value).toBe('0:20');
+
+      // The write commits and succeeds; its own follow-up reload fails.
+      state.clipStartMs = 20000;
+      vi.mocked(api.listClassTracks).mockRejectedValue(new Error('503'));
+      await act(async () => pending.resolve(classTrack()));
+      await waitFor(() => expect(inspector.queryByText('Saved.')).toBeTruthy());
+      expect(clipStart().value).toBe('0:20');
+    });
+
+    it('finding 4: a notes acknowledgement keeps a typed Downbeat that a refresh made a pending change', async () => {
+      state.beatAnchorMs = 0;
+      state.cueAnchorMs = 30000;
+      const inspector = await openInspectorWithTimeline();
+      fireEvent.click(inspector.getByText('Advanced timing and placement'));
+      const downbeat = () => field(inspector, /^Downbeat/);
+      fireEvent.change(downbeat(), { target: { value: '0:02' } });
+
+      // Tab B writes 0:02 as well; a refresh publishes it, so the typed value matches.
+      state.beatAnchorMs = 2000;
+      refresh(inspector);
+      await waitFor(() => expect(api.listClassTracks).toHaveBeenCalledTimes(2));
+
+      // A notes save omits the matching Downbeat and is still pending when tab B
+      // writes 0:03: the typed 0:02 is now a real change.
+      const pending = deferred<ClassTrack>();
+      vi.mocked(api.updateClassTrack).mockImplementationOnce(() => pending.promise);
+      fireEvent.change(inspector.getByLabelText('Creator notes'), { target: { value: 'Push' } });
+      fireEvent.click(inspector.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(api.updateClassTrack).toHaveBeenCalledTimes(2));
+      expect(vi.mocked(api.updateClassTrack).mock.calls[1]![1]).not.toHaveProperty('beatAnchorMs');
+      state.beatAnchorMs = 3000;
+      refresh(inspector);
+      await waitFor(() => expect(api.listClassTracks).toHaveBeenCalledTimes(3));
+      await act(async () => pending.resolve(classTrack()));
+      // The save's own reload follows; the typed Downbeat is not saved, so it stays.
+      await waitFor(() => expect(api.listClassTracks).toHaveBeenCalledTimes(4));
+
+      expect(downbeat().value).toBe('0:02');
+      fireEvent.change(inspector.getByLabelText('Creator notes'), { target: { value: 'Again' } });
+      expect((await saveInspector(inspector)).beatAnchorMs).toBe(2000);
+    });
   });
 
   it('B-1: saving inspector notes keeps a start the timeline just moved', async () => {

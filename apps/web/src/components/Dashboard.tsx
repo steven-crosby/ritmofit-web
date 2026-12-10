@@ -6452,26 +6452,65 @@ function parseInspectorAnchor(value: string, storedMs: number | null): number | 
   return value.trim() === '' ? 0 : parseClockToMs(value);
 }
 
-function useInspectorAnchor(row: ClassTrack, publishedMs: number | null) {
-  const [edit, setEdit] = useState<{ text: string } | null>(null);
-  const [receipt, setReceipt] = useState<{ row: ClassTrack; ms: number } | null>(null);
-  // Use the PATCH value immediately, even if the reload fails. Any fresh row
-  // supersedes it, including a row which republishes the original number.
-  const storedMs = receipt?.row === row ? receipt.ms : (publishedMs ?? 0);
-  const storedText = startAtFieldValue(storedMs);
-  const text = edit?.text ?? storedText;
-  const ms = edit === null ? storedMs : parseInspectorAnchor(text, null);
+/**
+ * One typed timing field of the track inspector (Clip start, Clip end, Downbeat).
+ * 'anchor' fields treat blank as 0:00; 'end' treats blank as null (to the track's end).
+ *
+ * Stored value: the row's published value, or what the last acknowledged PATCH wrote
+ * until a newer row is published. The receipt is tied to the newest row at acknowledgement
+ * time, so neither a row republished while the write was pending nor a failed follow-up
+ * reload can put the old value back.
+ * Edit: an untouched field follows every refresh and is never sent. A typed edit is the
+ * instructor's intent until a request that sent the field acknowledges it, judged by the
+ * edit event rather than its text. The exception is text typed away and back to the stored
+ * value: that was never a change, so it follows a later refresh unless it still reads
+ * the same as the refreshed value (a deliberate rounded value, kept).
+ */
+function useInspectorTime(row: ClassTrack, publishedMs: number | null, mode: 'anchor' | 'end') {
+  const [edit, setEdit] = useState<{ text: string; intent: boolean } | null>(null);
+  const [receipt, setReceipt] = useState<{ row: ClassTrack; ms: number | null } | null>(null);
+  const storedMs: number | null =
+    receipt?.row === row ? receipt.ms : mode === 'anchor' ? (publishedMs ?? 0) : publishedMs;
+  const textOf = (ms: number | null) =>
+    mode === 'anchor' ? startAtFieldValue(ms ?? 0) : ms == null ? '' : formatDurationInput(ms);
+  const storedText = textOf(storedMs);
+  /** The value a text means; undefined when it is not a valid time. */
+  const parse = (value: string): number | null | undefined => {
+    if (mode === 'anchor') return parseInspectorAnchor(value, null) ?? undefined;
+    if (value.trim() === '') return null;
+    // Text equal to the stored end keeps its stored sub-second precision.
+    if (value === storedText) return storedMs;
+    return parseDurationInput(value) ?? undefined;
+  };
+  const live =
+    edit && (edit.intent || edit.text === storedText || parse(edit.text) === storedMs)
+      ? edit
+      : null;
+  const text = live ? live.text : storedText;
+  const ms = live ? parse(live.text) : storedMs;
+  // What an acknowledgement sees: the newest render, not the one that submitted.
+  const latest = useRef({ row, storedMs, parse });
+  latest.current = { row, storedMs, parse };
   return {
     text,
     ms,
-    changed: ms !== storedMs,
-    dirty: text !== storedText || ms !== storedMs,
-    change: (text: string) => setEdit({ text }),
-    acknowledge: (ms: number | undefined) => {
-      if (ms !== undefined) setReceipt({ row, ms });
-      // Identity belongs to the edit event, even if the instructor typed away
-      // and back to exactly the submitted text while the request was pending.
-      setEdit((current) => (current === edit ? null : current));
+    valid: ms !== undefined,
+    changed: live !== null && ms !== storedMs,
+    dirty: live !== null && (text !== storedText || ms !== storedMs),
+    change: (next: string) => setEdit({ text: next, intent: parse(next) !== storedMs }),
+    /** Call after a PATCH. Pass what was sent, or undefined when the field was omitted. */
+    acknowledge: (sent: { ms: number | null } | undefined) => {
+      const now = latest.current;
+      if (sent) {
+        setReceipt({ row: now.row, ms: sent.ms });
+        // Identity belongs to the edit event, even if the instructor typed away
+        // and back to exactly the submitted text while the request was pending.
+        setEdit((current) => (current === edit ? null : current));
+      } else if (edit && now.parse(edit.text) === now.storedMs) {
+        // Omitted because it matched the stored value. If a refresh has since made
+        // it a real change, it stays as the instructor's pending edit.
+        setEdit((current) => (current === edit ? null : current));
+      }
     },
   };
 }
@@ -6541,10 +6580,9 @@ function TrackInspector({
   const [rpm, setRpm] = useState(track.displayRpm?.toString() ?? '');
   const [holdCountVal, setHoldCountVal] = useState(track.holdCount?.toString() ?? '');
   const [duration, setDuration] = useState(formatDurationInput(baseDurationMs));
-  const clipStart = useInspectorAnchor(track, track.clipStartMs);
-  const downbeat = useInspectorAnchor(track, track.beatAnchorMs);
-  const currentClipEnd = track.clipEndMs == null ? '' : formatDurationInput(track.clipEndMs);
-  const [clipEnd, setClipEnd] = useState(currentClipEnd);
+  const clipStart = useInspectorTime(track, track.clipStartMs, 'anchor');
+  const clipEnd = useInspectorTime(track, track.clipEndMs, 'end');
+  const downbeat = useInspectorTime(track, track.beatAnchorMs, 'anchor');
   // The timeline can move the class-relative Start at underneath the inspector.
   const [startAt, setStartAt] = useState(() => startAtFieldValue(track.startOffsetMs));
   const [startAtStoredMs, setStartAtStoredMs] = useState(track.startOffsetMs ?? 0);
@@ -6594,7 +6632,6 @@ function TrackInspector({
     rpm,
     holdCountVal,
     duration,
-    clipEnd,
     startAt,
     notes,
   });
@@ -6622,13 +6659,10 @@ function TrackInspector({
       }
     }
   }
-  const savedClipEnd = (JSON.parse(savedDraftRef.current) as Record<string, string>).clipEnd;
-  const refreshedUntouchedEnd = clipEnd === savedClipEnd && clipEnd !== currentClipEnd;
-  const effectiveClipEnd = refreshedUntouchedEnd ? currentClipEnd : clipEnd;
   const [justSaved, setJustSaved] = useState(false);
   const saveButtonRef = useRef<HTMLButtonElement>(null);
   const saveStatusRef = useRef<HTMLParagraphElement>(null);
-  const dirty = draft !== savedDraft || clipStart.dirty || downbeat.dirty;
+  const dirty = draft !== savedDraft || clipStart.dirty || clipEnd.dirty || downbeat.dirty;
   // BPM lookup (the third-party tempo provider — never Spotify) fills the track's
   // base display BPM; the resolved row BPM is still override ?? base.
   const [bpmBusy, setBpmBusy] = useState(false);
@@ -6736,15 +6770,10 @@ function TrackInspector({
       );
       return;
     }
-    // Preserve a stored sub-second end when only another field changed, just as
-    // the other anchors do. Blank still resets to null; newly typed ends stay positive.
-    const clipEndMs =
-      effectiveClipEnd === currentClipEnd
-        ? track.clipEndMs
-        : effectiveClipEnd.trim() === ''
-          ? null
-          : parseDurationInput(effectiveClipEnd);
-    if (effectiveClipEnd.trim() !== '' && clipEndMs == null) {
+    // The end the instructor sees: an untouched end is the stored one with its sub-second
+    // precision, or the last acknowledged write while a reload is missing. Blank is null.
+    const clipEndMs = clipEnd.ms;
+    if (clipEndMs === undefined) {
       rejectField(
         'clipEnd',
         'Enter the clip end as minutes:seconds, for example 2:15 (or leave it blank).',
@@ -6802,7 +6831,7 @@ function TrackInspector({
         holdCount: trimmedHolds === '' ? null : Number(trimmedHolds),
         ...(durationMsOverride !== undefined ? { durationMsOverride } : {}),
         ...(clipStartMs !== undefined ? { clipStartMs } : {}),
-        ...(!refreshedUntouchedEnd ? { clipEndMs } : {}),
+        clipEndMs,
         ...(beatAnchorMs !== undefined ? { beatAnchorMs } : {}),
         ...(startOffsetMs !== undefined ? { startOffsetMs } : {}),
         notes: notes.trim() === '' ? null : notes.trim(),
@@ -6819,10 +6848,11 @@ function TrackInspector({
           : {}),
       };
       clipStart.acknowledge(
-        clipStartMs === undefined ? undefined : (updated?.clipStartMs ?? clipStartMs),
+        clipStartMs === undefined ? undefined : { ms: updated?.clipStartMs ?? clipStartMs },
       );
+      clipEnd.acknowledge({ ms: updated?.clipEndMs ?? clipEndMs });
       downbeat.acknowledge(
-        beatAnchorMs === undefined ? undefined : (updated?.beatAnchorMs ?? beatAnchorMs),
+        beatAnchorMs === undefined ? undefined : { ms: updated?.beatAnchorMs ?? beatAnchorMs },
       );
       if (startOffsetMs !== undefined && startAtRef.current === submittedStartAt) {
         const storedText = startAtFieldValue(updated?.startOffsetMs ?? startOffsetMs);
@@ -6834,7 +6864,7 @@ function TrackInspector({
       onSaved(
         (durationMsOverride !== undefined && durationMsOverride !== track.durationMsOverride) ||
           clipStartMs !== undefined ||
-          clipEndMs !== track.clipEndMs ||
+          clipEnd.changed ||
           startOffsetMs !== undefined,
       );
     } catch (e) {
@@ -7019,14 +7049,8 @@ function TrackInspector({
                   aria-label="Clip end (minutes:seconds)"
                   {...fieldProps('clipEnd', `clip-help-${track.id}`)}
                   className={timeFieldClass('clipEnd', 'w-24')}
-                  value={effectiveClipEnd}
-                  onChange={(e) => {
-                    if (refreshedUntouchedEnd) {
-                      const saved = JSON.parse(savedDraftRef.current) as Record<string, string>;
-                      replaceSavedDraft({ ...saved, clipEnd: currentClipEnd });
-                    }
-                    setClipEnd(e.target.value);
-                  }}
+                  value={clipEnd.text}
+                  onChange={(e) => clipEnd.change(e.target.value)}
                 />
               </div>
               <span id={`clip-help-${track.id}`} className="font-ui text-xs text-text-tertiary">
