@@ -595,6 +595,94 @@ describe('Builder saves keep timeline edits (RF-90)', () => {
       expect(clipStart().value).toBe('0:20');
     });
 
+    it('review A P2: a newer Clip end from another tab survives an older acknowledgement and a failed reload', async () => {
+      state.clipEndMs = 60000;
+      state.cueAnchorMs = 30000;
+      const inspector = await openInspectorWithTimeline();
+      const clipEnd = () => field(inspector, /^Clip end/);
+      expect(clipEnd().value).toBe('1:00');
+
+      // A notes save is in flight; it sends the stored end (1:00) and its response, the row
+      // as the server re-read it after our write, still says 1:00.
+      const pending = deferred<ClassTrack>();
+      vi.mocked(api.updateClassTrack).mockImplementationOnce(() => pending.promise);
+      fireEvent.change(inspector.getByLabelText('Creator notes'), { target: { value: 'Push' } });
+      fireEvent.click(inspector.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(api.updateClassTrack).toHaveBeenCalledTimes(1));
+      expect(vi.mocked(api.updateClassTrack).mock.calls[0]![1].clipEndMs).toBe(60000);
+      const acknowledged = classTrack();
+
+      // Meanwhile tab B moves the end to 0:50 and a refresh publishes it.
+      state.clipEndMs = 50000;
+      refresh(inspector);
+      await waitFor(() => expect(clipEnd().value).toBe('0:50'));
+
+      // The older acknowledgement arrives and the save's own reload fails.
+      vi.mocked(api.listClassTracks).mockRejectedValue(new Error('503'));
+      await act(async () => pending.resolve(acknowledged));
+      await waitFor(() => expect(inspector.queryByText('Saved.')).toBeTruthy());
+      await waitFor(() => expect(api.listClassTracks).toHaveBeenCalledTimes(3));
+      expect(clipEnd().value).toBe('0:50');
+
+      // The next unrelated save sends tab B's end, not the old one.
+      fireEvent.change(inspector.getByLabelText('Creator notes'), { target: { value: 'Again' } });
+      expect((await saveInspector(inspector)).clipEndMs).toBe(50000);
+      expect(state.clipEndMs).toBe(50000);
+    });
+
+    it('review A P2: a newer Clip start from another tab shows after an older acknowledgement and a failed reload', async () => {
+      state.clipStartMs = 15000;
+      state.cueAnchorMs = 30000;
+      const inspector = await openInspectorWithTimeline();
+      const clipStart = () => field(inspector, /^Clip start/);
+      fireEvent.change(clipStart(), { target: { value: '0:20' } });
+
+      const pending = deferred<ClassTrack>();
+      vi.mocked(api.updateClassTrack).mockImplementationOnce(() => pending.promise);
+      fireEvent.click(inspector.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(api.updateClassTrack).toHaveBeenCalledTimes(1));
+      // Our write commits as 0:20; tab B then writes 0:25 and a refresh publishes it.
+      const acknowledged = { ...classTrack(), clipStartMs: 20000 };
+      state.clipStartMs = 25000;
+      refresh(inspector);
+      await waitFor(() => expect(api.listClassTracks).toHaveBeenCalledTimes(2));
+
+      vi.mocked(api.listClassTracks).mockRejectedValue(new Error('503'));
+      await act(async () => pending.resolve(acknowledged));
+      await waitFor(() => expect(inspector.queryByText('Saved.')).toBeTruthy());
+      await waitFor(() => expect(api.listClassTracks).toHaveBeenCalledTimes(3));
+      expect(clipStart().value).toBe('0:25');
+      fireEvent.change(inspector.getByLabelText('Creator notes'), { target: { value: 'Push' } });
+      expect(await saveInspector(inspector)).not.toHaveProperty('clipStartMs');
+      expect(state.clipStartMs).toBe(25000);
+    });
+
+    it('review A P2: a Clip end republished before the write commits still shows the acknowledged end', async () => {
+      state.clipEndMs = 60000;
+      state.cueAnchorMs = 30000;
+      const inspector = await openInspectorWithTimeline();
+      const clipEnd = () => field(inspector, /^Clip end/);
+      fireEvent.change(clipEnd(), { target: { value: '0:45' } });
+
+      const pending = deferred<ClassTrack>();
+      vi.mocked(api.updateClassTrack).mockImplementationOnce(() => pending.promise);
+      fireEvent.click(inspector.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(api.updateClassTrack).toHaveBeenCalledTimes(1));
+
+      // A refresh reads 1:00 before the write commits, then the write commits 0:45
+      // and its own reload fails: the republished old value must not win.
+      refresh(inspector);
+      await waitFor(() => expect(api.listClassTracks).toHaveBeenCalledTimes(2));
+      state.clipEndMs = 45000;
+      vi.mocked(api.listClassTracks).mockRejectedValue(new Error('503'));
+      await act(async () => pending.resolve(classTrack()));
+      await waitFor(() => expect(inspector.queryByText('Saved.')).toBeTruthy());
+      await waitFor(() => expect(api.listClassTracks).toHaveBeenCalledTimes(3));
+      expect(clipEnd().value).toBe('0:45');
+      fireEvent.change(inspector.getByLabelText('Creator notes'), { target: { value: 'Push' } });
+      expect((await saveInspector(inspector)).clipEndMs).toBe(45000);
+    });
+
     it('finding 4: a notes acknowledgement keeps a typed Downbeat that a refresh made a pending change', async () => {
       state.beatAnchorMs = 0;
       state.cueAnchorMs = 30000;

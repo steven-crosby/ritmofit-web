@@ -6457,9 +6457,12 @@ function parseInspectorAnchor(value: string, storedMs: number | null): number | 
  * 'anchor' fields treat blank as 0:00; 'end' treats blank as null (to the track's end).
  *
  * Stored value: the row's published value, or what the last acknowledged PATCH wrote
- * until a newer row is published. The receipt is tied to the newest row at acknowledgement
- * time, so neither a row republished while the write was pending nor a failed follow-up
- * reload can put the old value back.
+ * until a newer row is published. The receipt is tied to the row as it was when the save
+ * was submitted, so a failed follow-up reload keeps the acknowledged value, and a newer
+ * row published while the write was pending (another tab's newer value) wins over it.
+ * The one exception is a row that only republished a value this save already knew or
+ * sent (a refresh that read before the write committed): it carries no newer
+ * information, so the receipt moves to it and the acknowledged value is not lost.
  * Edit: an untouched field follows every refresh and is never sent. A typed edit is the
  * instructor's intent until a request that sent the field acknowledges it, judged by the
  * edit event rather than its text. The exception is text typed away and back to the stored
@@ -6488,9 +6491,11 @@ function useInspectorTime(row: ClassTrack, publishedMs: number | null, mode: 'an
       : null;
   const text = live ? live.text : storedText;
   const ms = live ? parse(live.text) : storedMs;
-  // What an acknowledgement sees: the newest render, not the one that submitted.
-  const latest = useRef({ row, storedMs, parse });
-  latest.current = { row, storedMs, parse };
+  // What an acknowledgement compares against: the newest render. The submitting render's
+  // own row, storedMs and publishedNow stay in its closure.
+  const publishedNow = mode === 'anchor' ? (publishedMs ?? 0) : publishedMs;
+  const latest = useRef({ row, storedMs, parse, published: publishedNow });
+  latest.current = { row, storedMs, parse, published: publishedNow };
   return {
     text,
     ms,
@@ -6502,7 +6507,15 @@ function useInspectorTime(row: ClassTrack, publishedMs: number | null, mode: 'an
     acknowledge: (sent: { ms: number | null } | undefined) => {
       const now = latest.current;
       if (sent) {
-        setReceipt({ row: now.row, ms: sent.ms });
+        // Bind to the row as submitted, so any newer row replaces the receipt. A newer
+        // row that only repeats the value known at submit (or the value sent) is a
+        // refresh that read before the write committed, not another tab's change.
+        const republished =
+          now.row !== row &&
+          (now.published === storedMs ||
+            now.published === publishedNow ||
+            now.published === sent.ms);
+        setReceipt({ row: republished ? now.row : row, ms: sent.ms });
         // Identity belongs to the edit event, even if the instructor typed away
         // and back to exactly the submitted text while the request was pending.
         setEdit((current) => (current === edit ? null : current));
