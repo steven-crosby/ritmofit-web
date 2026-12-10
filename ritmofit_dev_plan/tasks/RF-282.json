@@ -42,7 +42,7 @@
     {
       "kind": "pr",
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/895",
-      "summary": "RF-282 (child of RF-249), Steven's Dec 10 triage choice (9:54 AM MT) of RF-249 lines 68 and 72 for one small PR. This PR fixes those two lines and records the triage decisions in RF-249; the parent's other lines stay there. The branch includes the unmerged records PR #894 (e4dc741c), which adds RF-249 lines 56-72.",
+      "summary": "RF-282 (child of RF-249), Steven's Dec 10 triage choice (9:54 AM MT) of RF-249 lines 68 and 72 for one small PR. This PR fixes those two lines and records the triage decisions in RF-249; the parent's other lines stay there. The branch was cut from main f330e469 and merged the then-unmerged records PR #894 (e4dc741c), which adds RF-249 lines 56-72. #894 has since squash-merged as 09bb255e; merging main 09bb255e into this branch conflicted only in RF-249's evidence list and kept this slice's triage entry, and the PR's own diff has the same git patch-id before and after.",
       "checkedOn": "2026-12-10"
     }
   ],
