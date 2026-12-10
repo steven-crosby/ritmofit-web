@@ -2884,6 +2884,8 @@ function MusicWorkspace({
   // again" was tapped, which sends at once; only typing waits out the 300 ms debounce.
   const librarySearchRetrySeen = useRef(0);
   const librarySearchInput = useRef<HTMLInputElement>(null);
+  /** The catalog searchbox; Start class again hands focus to it (RF-249 line 72). */
+  const catalogSearchInput = useRef<HTMLInputElement>(null);
   const typeTouched = useRef(false);
   // Until connections first load, the provider is provisional; a chip tap settles it too.
   const providerResolved = useRef(false);
@@ -3665,6 +3667,7 @@ function MusicWorkspace({
             Search {label} catalog
           </label>
           <input
+            ref={catalogSearchInput}
             id="music-catalog-search"
             type="search"
             value={query}
@@ -3721,7 +3724,16 @@ function MusicWorkspace({
               {selectedTracks.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => void startClass()}
+                  onClick={(event) => {
+                    // The tap clears the failure, which removes this button while the start
+                    // runs, so a keyboard or switch user's focus moves to the searchbox above
+                    // on purpose, not to the page, as Search again does (RF-249 line 72). A
+                    // touch tap that never focused the button leaves focus alone.
+                    if (document.activeElement === event.currentTarget) {
+                      catalogSearchInput.current?.focus();
+                    }
+                    void startClass();
+                  }}
                   className="min-h-11 rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
                 >
                   Start class again

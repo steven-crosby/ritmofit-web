@@ -3,7 +3,7 @@
   "id": "RF-111",
   "title": "Opening, closing and duplicating in Music and Classes never acts on a stale or hidden request",
   "kind": "task",
-  "status": "review",
+  "status": "done",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -13,7 +13,7 @@
     "Closing the playlist or likes dialog during Creating skips navigation into the new class and shows a toast, as the owner confirmed in batch #805 and carried into #808.",
     "TrackPreview Reconnect writes a destination:'builder' return record and catches failures; a new test covers the return record. The e2e smoke is unchanged."
   ],
-  "nextAction": "Draft #811 is caught up with main and its Dec 10 fix round is done. A fresh verifier and both reviewers are owed on the new head before the owner is asked. The owner decides: (1) whether to accept acceptance line 2 as met by main's #851 copy guard (no 'Duplicating…' text, only aria-disabled), and (2) whether the ticket may merge. A real Spotify sign-in from TrackPreview Reconnect back to the builder is still owed by the owner. Keep the existing 180 kB cap unless separately approved.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -165,8 +165,14 @@
       "ref": "apps/web/src/components/Dashboard.tsx",
       "summary": "Dec 10 recovery fix round (builder): (1) ClassesHome re-reads one Recents row's details when that card's track count or total length changes, without resetting the whole list (readRow with per-row supersession, so a late older read never overwrites a newer one). (2) loadDetail: when the reload of a finished playlist import fails to read tracks, it now asks the library for the card's totals (the same refreshCardFromLibrary the payload-less path uses) instead of leaving the card at its pre-import totals. (3) The branch's useAsyncAction errMessage change and its test file are dropped, because Duplicate no longer uses the hook and no acceptance line needs it; other callers of the hook behave as on main. Nothing else in product code changed. The full local CI-equivalent gate passed on the code and records head before this note (E2E_PORT=8881): web 2144, api 983 and music 30 unit tests, 354 D1 integration tests, 117 Playwright tests with 3 configured skips and no flake, startup entry 173.78 kB gzip of the 180 kB budget, openapi with no drift, contract-parity, audit:ci and a clean tree; this note and the PR body were added afterwards and re-checked with format:check, tasks:check and tasks:test. owner-gate on the PR diff: 10 files, none owner-gated.",
       "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/811",
+      "summary": "Owner decision, 2026-12-10, 11:15 AM MT: Steven wrote \"#811 yes merge\" in chat, answering a card whose primary option read \"Merge #811 at 9ffd4c65; accept line 2 as met by #851; I pre-approve a records/main-only catch-up head.\" He thereby accepted acceptance line 2 (Duplicate) as met by main's #851 (RF-259) copy guard, without a \"Duplicating…\" label, and pre-approved a catch-up head whose diff from 9ffd4c65a751052cd8f3d9ebce9fcff6b6071d44 is limited to main's changes plus records and the PR body. Main had since moved to 258a4251 (#895), so this branch merged main 258a4251 with a merge commit; the only conflict was the generated board ritmofit_dev_plan/tasks.md, and the PR's own product diff is unchanged. The fresh verifier and both reviewers passed 49c1a866 (see the PR body's Pipeline). RF-111 is set Done in this PR; a real Spotify sign-in from TrackPreview Reconnect back to the builder is still owed by Steven.",
+      "checkedOn": "2026-12-10"
     }
   ],
-  "resolution": null,
+  "resolution": "Squash-merged in #811 on 2026-12-10 after Steven approved the merge at 11:15 AM MT (\"#811 yes merge\"). Lines 1, 3 and 4 are met as tested: a late playlist reply for a playlist no longer shown is ignored and Back clears the songs; closing the playlist or likes dialog during Creating skips navigation and shows the \"Class created\" toast; TrackPreview Reconnect writes a destination:'builder' return record and catches a failed start. Line 2 (Duplicate) is met in behavior by main's #851 (RF-259) copy guard, not by useAsyncAction: Steven accepted it that way at 11:15 AM MT on 2026-12-10, without a \"Duplicating…\" label. The Dec 10 fix round also fixed two Nov 27 walk-away findings: a Recents row kept a stale \"No tracks\" label, and the Classes card kept pre-import totals after a failed reload. Still owed by Steven: a real Spotify sign-in from TrackPreview Reconnect back to the builder.",
   "followUps": []
 }
