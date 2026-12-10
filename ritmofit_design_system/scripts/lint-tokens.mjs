@@ -24,19 +24,42 @@ const fail = (file, msg) => problems.push(`${file}: ${msg}`);
 
 // --- 1 + 2. Raw hex discipline ---------------------------------------------
 const HEX = /#[0-9a-fA-F]{3,8}\b/g;
-// Documented one-off literals allowed in hand-written theme.css (each commented in-file).
-// #fff is Apple's required Sign in with Apple fill (`.button-apple`, RF-249).
-const THEME_HEX_ALLOW = new Set(["#050403", "#000", "#fff"]);
+// Documented one-off literals allowed anywhere in hand-written theme.css (each commented in-file).
+const THEME_HEX_ALLOW = new Set(["#050403", "#000"]);
+// One-offs allowed only inside rules whose selector names a class: #fff is Apple's required
+// Sign in with Apple fill, so it may appear only in `.button-apple` rules (RF-235, RF-249).
+const THEME_HEX_SCOPED = new Map([["#fff", ".button-apple"]]);
 
 const theme = read("mockups/theme.css");
 // Strip the two generated blocks (hex there is authored in tokens.json, not by hand).
 const handCss = theme
   .replace(/\/\* >>> tokens:start[\s\S]*?\/\* <<< tokens:end \*\//, "")
   .replace(/\/\* >>> theme:light:start[\s\S]*?\/\* <<< theme:light:end \*\//, "");
+// The same text with comments blanked (offsets kept), so a brace in a comment cannot move a
+// selector lookup. Hex inside a comment is still checked, against the rule it sits in.
+const bareCss = handCss.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " "));
+// The selector of the innermost rule a position sits in ("" outside any rule).
+const selectorAt = (css, index) => {
+  const open = css.lastIndexOf("{", index);
+  if (open < 0 || css.lastIndexOf("}", index) > open) return "";
+  const start = Math.max(
+    css.lastIndexOf("}", open),
+    css.lastIndexOf("{", open - 1),
+    css.lastIndexOf(";", open),
+  );
+  return css.slice(start + 1, open).trim();
+};
 for (const m of handCss.matchAll(HEX)) {
-  if (!THEME_HEX_ALLOW.has(m[0].toLowerCase()) && !THEME_HEX_ALLOW.has(m[0])) {
-    fail("mockups/theme.css", `raw hex ${m[0]} in hand-written CSS — use a token`);
-  }
+  const hex = m[0].toLowerCase();
+  if (THEME_HEX_ALLOW.has(hex)) continue;
+  const scope = THEME_HEX_SCOPED.get(hex);
+  if (scope && selectorAt(bareCss, m.index).split(",").every((s) => s.includes(scope))) continue;
+  fail(
+    "mockups/theme.css",
+    scope
+      ? `raw hex ${m[0]} outside a ${scope} rule — it is allowed only there`
+      : `raw hex ${m[0]} in hand-written CSS — use a token`,
+  );
 }
 
 const htmlFiles = readdirSync(join(root, "mockups")).filter((f) => f.endsWith(".html"));
