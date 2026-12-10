@@ -32,6 +32,18 @@
       "ref": "apps/web/src/components/Dashboard.tsx",
       "summary": "Line 72: Start class again's onClick checks whether the button is document.activeElement, the keyboard and switch case, and if so focuses the catalog searchbox (a new ref on #music-catalog-search) before calling startClass(), which clears startError and unmounts the button. This is the Search again pattern (RF-264). A pointer tap that never focused the button leaves focus alone. The searchbox sits directly above the failure line, is always rendered, and survives the retry's outcome except a successful start, which opens the new class.",
       "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/895",
+      "summary": "On the Ritmo box at branch head a4192bf7 (code and tests; the next push 744b40a6 adds only this record's Done state and evidence, plus the re-rendered board), on main f330e469 with the unmerged #894 head e4dc741c merged in, the CI-equivalent gate passed: format, owner-gate (8 changed files against origin/main, none owner-gated), owner-gate, rf-trace, release-status and task tests, tasks:check, typecheck, lint, design-system verify, theme-classes (self-test and check), unit tests (web 2121, api 983, music 30), API integration (354), web build with the SPA entry at 173.19 kB gzip of the 180 kB budget, e2e (117 passed, 3 skipped, first run), openapi with no diff, contract-parity and audit. Not proven here: the full gate on the final head after this evidence push, which CI runs.",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/895",
+      "summary": "RF-282 (child of RF-249), Steven's Dec 10 triage choice (9:54 AM MT) of RF-249 lines 68 and 72 for one small PR. This PR fixes those two lines and records the triage decisions in RF-249; the parent's other lines stay there. The branch includes the unmerged records PR #894 (e4dc741c), which adds RF-249 lines 56-72.",
+      "checkedOn": "2026-12-10"
     }
   ],
   "resolution": "Dashboard.test.tsx resets api.createClass and api.searchProvider in its file-level afterEach, so once-queued mocks cannot leak into later tests (RF-249 line 68). Pressing Start class again with the keyboard moves focus to the catalog searchbox above the failure line instead of dropping it to the body (RF-249 line 72), with a test that fails without the fix. RF-249 records the Dec 10 triage decisions.",
