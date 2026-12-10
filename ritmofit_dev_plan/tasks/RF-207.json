@@ -12,7 +12,7 @@
     "A refreshed /classes/<id>/live whose detail read could not get the run payload shows that read’s error instead of sending a second run-payload request for it.",
     "App reads a failed Apple sign-in code once per page load (for example a ref captured on the first sign-in render), so showing it no longer depends on Login having captured it before the code is stripped."
   ],
-  "nextAction": "With a new owner-approved scope, fail Run live in Builder A, go Back to Classes, then duplicate B or delete A using the library row menu, or load another page. Scope outgoing Builder notices to class ownership and explicit navigation or recovery. Preserve the intentional import error handoff and prevent asynchronous library responses from changing the current Builder notice. Add regression coverage for the library and the next Builder.",
+  "nextAction": "Product code changed on Dec 10 (recovery round, owner-approved), so a fresh verifier and two fresh reviewers (A: correctness, B: acceptance) must check the new head before the owner is asked about merging. The draft stays a draft until then.",
   "blocker": null,
   "evidence": [
     {
@@ -61,6 +61,18 @@
       "kind": "pr",
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/830",
       "summary": "Dec 10 recovery round (owner-approved 2026-12-10, catch-up only): merge commit 9e5cb6c90e50a19f8f30dde26e39feee1e7fc8fc brings main f330e4697a5487aa51e2e053485b9cd9479f6ee3 into the draft. Dashboard.tsx conflicted with main's rewritten class library loading: library errors stay in libraryError on main's loadClassPage, Live restore reuses the detail read's settled run payload with main's openClass(cls, true), and main's onChoreographyChanged unwraps that settled read. Main's 'prior Live preflight fails after unmount' test now holds the detail read's payload, since this change removes the second preflight. The full local CI-equivalent gate passed on the merge commit: web 2127, api 983 and music 30 unit tests, 354 D1 integration tests, 117 Playwright tests with 3 configured skips, startup entry 173.26 kB gzip of the 180 kB budget. The resolution changed product code, so the stale action-notice regression in nextAction is unverified on this head and a fresh verifier and both reviews are owed. The branch does not include #827 (RF-119); the two share only Dashboard files, with no code dependency.",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "Dec 10 recovery fix at product commit 4452cd48cf08a7dfdaf4763c558bed6f19169517. The stale action-notice finding reproduced on the caught-up head: after a failed Run live, the error stayed over Classes after Back, stayed after the class was deleted from the library row, and showed over another class's Builder. A Builder action notice is now owned by its class and dropped on Back to Classes, a destination change, or opening another class. Unowned notices (the import handoff, library actions) are unchanged, and background library responses still cannot change the Builder notice. Three fail-first tests (delete from the library, Back to Classes, opening another Builder) failed before the fix and pass now.",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/830",
+      "summary": "Dec 10 recovery round, builder pass (owner-approved 2026-12-10). Product commit 4452cd48cf08a7dfdaf4763c558bed6f19169517 fixes the stale action-notice finding, then main 09bb255e (#894, records only) was merged with a merge commit and this record update followed. The full local CI-equivalent gate passed on the product commit with E2E_PORT=8861: format, owner-gate, rf-trace, release-status, tasks tests and check, typecheck, lint, ds-verify, theme checks, web 2130, api 983 and music 30 unit tests, 354 D1 integration tests, build with the startup entry 173.46 kB gzip of the 180 kB budget, 117 Playwright tests with 3 configured skips, openapi no-diff, contract parity, audit and a clean tree. The PR remains a draft and still does not include #827. A fresh verifier and reviews A and B are owed on the new head.",
       "checkedOn": "2026-12-10"
     }
   ],
