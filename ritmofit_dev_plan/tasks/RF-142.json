@@ -16,8 +16,8 @@
     "Browser checks done and recorded: Apple sign-in button logo, panel heading order, 10px badges, \"SoundC...\" and class-length truncation at 713 and 375px, Live sort label.",
     "Optional, owner call: Exit from preflight returns focus to the card that opened it instead of the landmark H1 (#250)."
   ],
-  "nextAction": "Left: (1) the playlist dialog's single exit, after parked draft #811 settles; (2) the optional preflight focus return to the card that opened it (#250), if the owner wants it; (3) the Apple sign-in button logo check on production; and (4) the leftover 10px text outside Music (Class Summary, Library organize, Class Pulse), a polish item RF-290 left to this record and the owner. Everything else on this record is done through its children: RF-256 (reveal toggle, landing nav), RF-259 and RF-263 (Jump back in, Music prefixes, tab title, label-in-name), RF-260 (Account), RF-143 (sign-in panel) and RF-290 (nav identity marker, keyboard label-in-name walk, Music chips, Live \"Order by\", browser checks). The owner decides which of these to close or drop.",
-  "blocker": "The playlist dialog's single exit waits on parked draft #811, which rewrites that dialog's close behavior; the preflight focus return (#250) is the owner's call; the Apple sign-in button logo needs a look at the production sign-in page, since the local server never offers Apple.",
+  "nextAction": "Left: (1) the playlist dialog's single exit, now that #811 has merged without changing the dialog's exits; (2) the optional preflight focus return to the card that opened it (#250), if the owner wants it; (3) the Apple sign-in button logo check on production; and (4) the leftover 10px text outside Music (Class Summary, Library organize, Class Pulse), a polish item RF-290 left to this record and the owner. Everything else on this record is done through its children: RF-256 (reveal toggle, landing nav), RF-259 and RF-263 (Jump back in, Music prefixes, tab title, label-in-name), RF-260 (Account), RF-143 (sign-in panel) and RF-290 (nav identity marker, keyboard label-in-name walk, Music chips, Live \"Order by\", browser checks). The owner decides which of these to close or drop.",
+  "blocker": "The playlist dialog's single exit is still open: #811 merged on 2026-12-10 as 19f28809 without changing the dialog's exits, and on main 3e40692c the playlist browser still has both \"Close\" (Dashboard.tsx:4956) and \"Back to playlists\" (Dashboard.tsx:5037). The preflight focus return (#250) is the owner's call; the Apple sign-in button logo needs a look at the production sign-in page, since the local server never offers Apple.",
   "evidence": [
     {
       "kind": "source",
@@ -53,6 +53,12 @@
       "kind": "pr",
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/893",
       "summary": "RF-290, a child of this record, finished the nav identity marker, the keyboard label-in-name walk and the recorded browser checks. Checked on main f330e469; the Account, show-password and landing-nav lines were already met by RF-260 and RF-256, so this record's nextAction was stale.",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/Dashboard.tsx",
+      "summary": "Dec 10 close-session source check on main 3e40692c: the playlist browser dialog still renders a \"Close\" button (aria-label \"Close playlist browser\", Dashboard.tsx:4956) and, when a playlist is open, a \"Back to playlists\" button (Dashboard.tsx:5037). #811 (RF-111), squash-merged as 19f28809, changed when a class created after the dialog closed shows a toast, but not the dialog's exits. So acceptance line 2's single-exit half is still open, and it no longer waits on #811. The blocker and next action said \"parked draft #811\"; both are reworded. Status stays Blocked, unchanged.",
       "checkedOn": "2026-12-10"
     }
   ],
