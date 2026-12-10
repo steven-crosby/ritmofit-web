@@ -51,6 +51,18 @@
       "ref": "ritmofit_design_system/scripts/lint-tokens.mjs",
       "summary": "Line 46: #fff moves from the file-wide THEME_HEX_ALLOW to a scoped allow that passes only when every selector of the enclosing rule names .button-apple (comments are blanked only for the selector lookup). The theme.css Sign in with Apple comment no longer spells the hex. Mutation checks: #fff added to .button, a .button-apple, .chip selector list, and #fff in a comment outside the rule each fail the lint; the real file passes, and design-system verify passes.",
       "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/890",
+      "summary": "On the Ritmo box at branch head f18a90ff (code, tests and this record; the next push adds only this evidence and the pr entry), on main 4ce48c48, the CI-equivalent gate passed: format, owner-gate (8 changed files against origin/main, none owner-gated), owner-gate, rf-trace, release-status and task tests, tasks:check, typecheck, lint, design-system verify (lint-tokens included), theme-classes (self-test and check), unit tests (web 2120, api 983, music 30), API integration (354), web build with the SPA entry at 173.21 kB gzip of the 180 kB budget, e2e (117 passed, 3 skipped, first run), openapi with no diff, contract-parity and audit. Not proven here: the full gate on the final head after this evidence push, which CI runs.",
+      "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/890",
+      "summary": "RF-280 (child of RF-249), Steven's 2026-12-09 choice of the non-gated RF-249 product and test lines. This PR ships acceptance lines 41, 42, 43 and 46 of RF-249 only; the parent's other lines stay there.",
+      "checkedOn": "2026-12-09"
     }
   ],
   "resolution": "The button radius audit closes the gaps the #860 review listed: rows must span their row, handles need a drag cursor, close marks must show no words, text links and inline actions both take the pair rule, control-radius chips are limited to the files 05 names, allowlist entries must still be needed, the app shell and the Music header CSS button are judged, conditional-label buttons are checked, shared constants no longer resolve first-wins, and the 05 table and CSS readers are format-tolerant. The stricter audit caught App.tsx's skip link (now rounded-control sm:rounded-pill) and two Dashboard provider-card rows (now w-full, no visual change inside their grid), and adds ResetPassword's stacked Back to sign in link to the pair allowlist beside Login's. 05 › Buttons now defers chip radius to the exceptions table, which names the Live queue ordering toggles' button rule, and lint-tokens allows #fff only in .button-apple rules. The other RF-249 lines stay on that record.",
