@@ -3,7 +3,7 @@
   "id": "RF-119",
   "title": "Track inspector re-seeds untouched clip start and downbeat when the stored value changes",
   "kind": "task",
-  "status": "review",
+  "status": "done",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -11,7 +11,7 @@
     "When the stored clipStartMs or beatAnchorMs of the selected track changes underneath the open track inspector (e.g. a clip-window or downbeat edit made outside the inspector), an untouched Clip start / Downbeat field shows the new value.",
     "A later unrelated inspector Save (e.g. notes) does not re-send the stale clipStartMs or beatAnchorMs, mirroring RF-90's startOffsetMs fix; a deliberately edited value is still sent."
   ],
-  "nextAction": "Waiting on owner approval to merge #827. The fresh verifier (PASS) and reviewer A (APPROVE) both checked head e943f6e077c8e5dd28f789fb0224c4144a68d824; reviewer B's second-pass APPROVE covered the earlier head 30c8794d, and the only product change since then is the acknowledgement logic in 804ff22d, which reviewer A covered. Three P3 notes (the publishedNow republish clause, the ordering ambiguity after a failed reload, and a null clipEndMs in the PATCH response read as absent) are recorded as known follow-ups and are not fixed in this PR.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -127,8 +127,16 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/827",
       "summary": "Dec 10 pipeline on head e943f6e077c8e5dd28f789fb0224c4144a68d824. Fresh verifier: PASS (gate green, both acceptance lines proven, reviewer A's P2 fixed with fail-first tests; one P3 residual race and two P3 record/PR-body notes). Reviewer A re-review (correctness): APPROVE (three P3 limits, no P1/P2). Reviewer B (acceptance) second pass: APPROVE on the earlier head 30c8794d; the only product change since then is the acknowledgement logic in 804ff22d, which reviewer A covered. Known follow-ups, not fixed in this PR: (1) verifier P3-1 / reviewer A P3-1, the publishedNow clause of the republish check lets a narrow race (an earlier failed reload, then another tab writing back exactly the old row value) lose another tab's Clip end; the verifier's experiment showed that dropping that clause fixes it. (2) Reviewer A P3-2, ordering ambiguity after a failed reload: another tab's value read by a refresh before our write committed shows over our own acknowledged value. (3) Reviewer A P3-3, a null clipEndMs in the PATCH response is read as absent (updated?.clipEndMs ?? clipEndMs); the fix would be updated ? updated.clipEndMs : clipEndMs.",
       "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/827",
+      "summary": "Dec 10 merge and deploy. At 12:31 PM MT Steven wrote “Merge #830 at f2626f2f and #827 at 6410ac8e; I pre-approve a records/main-only catch-up head for whichever merges second; then deploy main with #811, #830 and #827”. #830 merged first as dfaa2cad. #827 then merged main dfaa2cad with a merge commit, giving catch-up head 3f99adbd; the [approval comment](https://github.com/steven-crosby/ritmofit-web/pull/827#issuecomment-7598224983) records that this head is covered by the records/main-only pre-approval. CI passed on 3f99adbd on the first attempt, and #827 was squash-merged as f8a19309 at 12:43 PM MT. Post-merge CI on main f8a19309 passed. The [deploy/2026-12-10T1948Z-f8a1930](https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-10T1948Z-f8a1930) release at 12:48 PM MT put f8a19309 live on Worker ef404f0a-c959-4c25-aedf-30522529502c (HISTORY records it). This close-session record sets RF-119 Done: its acceptance names no owner or production check. The three P3 notes are copied to RF-249 in this same records PR.",
+      "checkedOn": "2026-12-10"
     }
   ],
-  "resolution": null,
-  "followUps": []
+  "resolution": "Delivered by #827, which Steven approved for merge at 12:31 PM MT on 2026-12-10 (“Merge #830 at f2626f2f and #827 at 6410ac8e; I pre-approve a records/main-only catch-up head for whichever merges second; then deploy main with #811, #830 and #827”). #827 merged second, at its records/main-only catch-up head 3f99adbd covered by that pre-approval, as f8a19309, and shipped in the f8a1930 deploy at 12:48 PM MT. Both acceptance lines are met as tested and reviewed: the fresh verifier passed and reviewer A approved head e943f6e0, and reviewer B's second-pass APPROVE covered 30c8794d; the only product change after that was the acknowledgement logic in 804ff22d, which reviewer A covered. Three P3 notes (the publishedNow republish clause, the ordering ambiguity after a failed reload, and a null clipEndMs in the PATCH response read as absent) are outside this task's acceptance and are copied to the rolling polish record RF-249.",
+  "followUps": [
+    "RF-249"
+  ]
 }

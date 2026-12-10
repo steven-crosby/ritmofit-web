@@ -3,7 +3,7 @@
   "id": "RF-207",
   "title": "RF-195 final-review follow-ups: Back reshow clears page errors, one run-payload read on a failed /live restore, one Apple error read",
   "kind": "task",
-  "status": "review",
+  "status": "done",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "A refreshed /classes/<id>/live whose detail read could not get the run payload shows that read’s error instead of sending a second run-payload request for it.",
     "App reads a failed Apple sign-in code once per page load (for example a ref captured on the first sign-in render), so showing it no longer depends on Login having captured it before the code is stripped."
   ],
-  "nextAction": "Waiting on owner approval to merge #830. A fresh verifier passed and reviewers A (correctness) and B (acceptance) both approved head 5eeef0e2 on Dec 10; the only changes since then are records, docs and catch-up merges of main (latest 19f28809, #811).",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -74,8 +74,16 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/830",
       "summary": "Dec 10 recovery round, builder pass (owner-approved 2026-12-10). Product commit 4452cd48cf08a7dfdaf4763c558bed6f19169517 fixes the stale action-notice finding, then main 09bb255e (#894, records only) was merged with a merge commit and this record update followed. The full local CI-equivalent gate passed on the product commit with E2E_PORT=8861: format, owner-gate, rf-trace, release-status, tasks tests and check, typecheck, lint, ds-verify, theme checks, web 2130, api 983 and music 30 unit tests, 354 D1 integration tests, build with the startup entry 173.46 kB gzip of the 180 kB budget, 117 Playwright tests with 3 configured skips, openapi no-diff, contract parity, audit and a clean tree. The PR remains a draft and still does not include #827. A fresh verifier and reviews A and B are owed on the new head.",
       "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/830",
+      "summary": "Dec 10 merge and deploy. At 12:31 PM MT Steven wrote “Merge #830 at f2626f2f and #827 at 6410ac8e; I pre-approve a records/main-only catch-up head for whichever merges second; then deploy main with #811, #830 and #827”. The [approval comment](https://github.com/steven-crosby/ritmofit-web/pull/830#issuecomment-7597957080) names the approved head f2626f2f. #830 was squash-merged as dfaa2cad at 12:33 PM MT, and post-merge CI on main dfaa2cad passed. The [deploy/2026-12-10T1948Z-f8a1930](https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-10T1948Z-f8a1930) release at 12:48 PM MT put f8a19309 live on Worker ef404f0a-c959-4c25-aedf-30522529502c (HISTORY records it). This close-session record sets RF-207 Done: its acceptance names no owner or production check. The four P3 notes from the #830 reviews are copied to RF-249 in this same records PR.",
+      "checkedOn": "2026-12-10"
     }
   ],
-  "resolution": null,
-  "followUps": []
+  "resolution": "Delivered by #830, which Steven approved for merge at 12:31 PM MT on 2026-12-10 (“Merge #830 at f2626f2f and #827 at 6410ac8e; I pre-approve a records/main-only catch-up head for whichever merges second; then deploy main with #811, #830 and #827”) at head f2626f2f. #830 was squash-merged as dfaa2cad and shipped in the f8a1930 deploy at 12:48 PM MT. All three acceptance lines are met as tested and reviewed: a fresh verifier passed and reviewers A (correctness) and B (acceptance) approved head 5eeef0e2 on Dec 10; the later changes were records, docs and catch-up merges of main. Four P3 notes from those reviews (two test-only) are outside this task's acceptance and are copied to the rolling polish record RF-249.",
+  "followUps": [
+    "RF-249"
+  ]
 }
