@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-278 tasks. backlog: 54 · ready: 0 · in_progress: 0 · blocked: 3 · review: 10 · done: 206 · cancelled: 5.
+279 tasks. backlog: 54 · ready: 0 · in_progress: 1 · blocked: 3 · review: 10 · done: 206 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-290](tasks/RF-290.json) The signed-in name in the top nav is an identity marker, and Classes control names are keyboard-checked in the browser (RF-142 slice) | P2 / task | parent RF-142 | Builder in progress on branch fix/rf-142-account-signin-landing-a11y; restart from the PR's latest commit. | none |
 
 ## Blocked / waiting
 

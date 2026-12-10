@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-290",
+  "title": "The signed-in name in the top nav is an identity marker, and Classes control names are keyboard-checked in the browser (RF-142 slice)",
+  "kind": "task",
+  "status": "in_progress",
+  "priority": "P2",
+  "parent": "RF-142",
+  "dependsOn": [],
+  "acceptance": [
+    "The signed-in name in the top navigation reads as an identity marker (an initial chip and a screen-reader \"Signed in as\" prefix), not as a fifth tab, and is not focusable.",
+    "A keyboard walk through the Classes home at 1440 and 390 px checks that every focused control's accessible name contains its visible text (WCAG 2.5.3), and the check fails when a name stops doing so.",
+    "The remaining RF-142 browser checks (10px badges, \"SoundC...\" and class-length truncation at 713 and 375 px, Live sort label) are observed and recorded, with any gap found fixed or filed."
+  ],
+  "nextAction": "Builder in progress on branch fix/rf-142-account-signin-landing-a11y; restart from the PR's latest commit.",
+  "blocker": null,
+  "evidence": [],
+  "resolution": null,
+  "followUps": []
+}
