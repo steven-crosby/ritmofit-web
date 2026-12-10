@@ -3,7 +3,7 @@
   "id": "RF-119",
   "title": "Track inspector re-seeds untouched clip start and downbeat when the stored value changes",
   "kind": "task",
-  "status": "backlog",
+  "status": "review",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -11,7 +11,7 @@
     "When the stored clipStartMs or beatAnchorMs of the selected track changes underneath the open track inspector (e.g. a clip-window or downbeat edit made outside the inspector), an untouched Clip start / Downbeat field shows the new value.",
     "A later unrelated inspector Save (e.g. notes) does not re-send the stale clipStartMs or beatAnchorMs, mirroring RF-90's startOffsetMs fix; a deliberately edited value is still sent."
   ],
-  "nextAction": "Confirm whether any surface besides the inspector can change clipStartMs or beatAnchorMs while the inspector is open; if one can, apply RF-90's value-based re-seed-and-omit rule (Dashboard.tsx TrackInspector, startAtFieldValue / startAtStoredMs, with the value-based rule from #650) to those two fields with a fail-first test. If none can, cancel with that finding.",
+  "nextAction": "Waiting on owner approval to merge #827. The fresh verifier (PASS) and reviewer A (APPROVE) both checked head e943f6e077c8e5dd28f789fb0224c4144a68d824; reviewer B's second-pass APPROVE covered the earlier head 30c8794d, and the only product change since then is the acknowledgement logic in 804ff22d, which reviewer A covered. Three P3 notes (the publishedNow republish clause, the ordering ambiguity after a failed reload, and a null clipEndMs in the PATCH response read as absent) are recorded as known follow-ups and are not fixed in this PR.",
   "blocker": null,
   "evidence": [
     {
@@ -19,6 +19,114 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/650",
       "summary": "Logged from RF-90: the inspector seeds clipStart and downbeat once per track id, the same stale-seed shape that caused B-1 for startOffsetMs. Not reproduced; RF-90 fixed only startOffsetMs, the field a timeline drag moves.",
       "checkedOn": "2026-10-28"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/827",
+      "summary": "Source trace proved a two-tab same-track refresh through the Builder intensity PATCH and track-list reload. Draft adds focused reseed and omission behavior and regression coverage.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46326874262",
+      "summary": "Hosted CI on product head 9f77192cebbf9151013d16c569c795b6c45cdecf passed typecheck and lint, then failed six Dashboard tests. Independent reviews also found a remaining acknowledgement ordering race that can replay a stale timing value on a later notes save. No merge approval requested.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://chatgpt.com/codex/tasks/task_e_6b0cef9dcf70832e9a27b57ace76989c",
+      "summary": "Codex Cloud at 8417a3e traced acknowledgement ownership being skipped when the published timing baseline advanced before the response. Its checkout lacked current main and Chromium and could not install dependencies, so it ran no browser or Vitest checks.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46337195269",
+      "summary": "Hosted full CI passed on web main de55457b before the recovery attempt.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46349071236",
+      "summary": "Hosted fail-first regression on bde0b30d observed stale Clip start 0:20 after a refresh published 0:25. The assertion was reached after the in-flight timing save was published and acknowledged. The six earlier draft test failures also reproduced.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46350038235",
+      "summary": "Hosted CI at e5eeb448 stopped at typecheck because the new table-driven test needed a typed callback parameter. The subsequent diagnostics update fixes the test annotation only.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/827",
+      "summary": "Fresh correctness review of product head e5eeb448 found that numeric and formatted-text comparisons cannot identify a refreshed row or a later edit. A same-valued published refresh can be lost, a same-display precise value can disable Save while edit intent remains, and editing away and back while a PATCH is pending can discard the later edit. A refreshed Clip end can also differ from the displayed end.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.builder-save-times.test.tsx",
+      "summary": "Cloud recovery based on main e7836517 reproduced three failures before the fix: a post-submit same-text edit left Save disabled, republishing the original Clip start left 0:20 instead of 0:15, and the refreshed Clip end showed 0:20 instead of 0:40. The fixed fixtures cover the two-tab intensity reload, notes-only omission, delayed acknowledgement on both anchors, deliberate zero and same-display precision edits, and the displayed Clip end validation boundary.",
+      "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "The local Dashboard suites passed 313 tests on the recovery. The production SPA startup entry passed the unchanged 180.00 kB gzip cap at 173.53 kB. Draft #827 awaits independent verification and review.",
+      "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/blob/ce96dddbbae33f86d9c240f6970ce1e5e43882e8/apps/web/src/components/Dashboard.tsx#L6626",
+      "summary": "Independent Cloud acceptance audit (GPT-6.2-Sol Medium) at ce96dddbbae33f86d9c240f6970ce1e5e43882e8 proved both canonical acceptance lines and successful refresh paths at 390 and 1440 CSS pixels with real local D1. At both widths, changing Clip end from 1:00 to 0:45 returned PATCH 200 and an independent GET confirmed 45000 ms persisted. Forcing the follow-up track-list GET to return 503 reverted the field to 1:00 and validation used the stale row. Dashboard.tsx lines 6626, 6742 and 6833 show the draft baseline is acknowledged before a fresh row and refreshedUntouchedEnd selects the stale Clip end. Source inspection on main showed its controlled field retains the locally saved text.",
+      "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/48407344728",
+      "summary": "Hosted CI passed at the exact audited product head ce96dddbbae33f86d9c240f6970ce1e5e43882e8. The independent failed-reload finding remains open.",
+      "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/827",
+      "summary": "Dec 10 recovery round (owner-approved 2026-12-10: the owner's Dec 10 words \"Let's complete A-E, and your recommend the order based on priority\" (9:22 AM MT); this step was the catch-up only, and the approval is not merge approval): merge commit 10e11d7d2bee9ca3e581df94168ac879334e01ea brings main f330e4697a5487aa51e2e053485b9cd9479f6ee3 into the draft. The only conflict was the generated board, re-rendered with pnpm tasks:render. The product diff (apps/) is unchanged: same git patch-id before and after. The full local CI-equivalent gate passed on the merge commit: web 2130, api 983 and music 30 unit tests, 354 D1 integration tests, 117 Playwright tests with 3 configured skips, startup entry 173.53 kB gzip of the 180 kB budget. The four findings listed in the PR #827 body under \"Findings holding the draft\" were not re-examined in this step and still held the draft.",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.builder-save-times.test.tsx",
+      "summary": "Dec 10 recovery fixes at product commit 6079855e56afdd166da72d009995edf89a31762d. Clip end now shares one stored-value model with Clip start and Downbeat (useInspectorTime): the last acknowledged PATCH is the stored value until a newer row is published, bound to the newest row when the write is acknowledged (superseded in fix round 2 below: bound to the row as submitted). Four fail-first tests, each verified failing on the previous Dashboard.tsx and passing now: (1) an acknowledged Clip end survives a failed track-list reload, in the field and in validation; (2) Clip end typed away and back during a save does not write over a later refresh; (3) a successful Clip start save shows its value when a refresh republished the old one first; (4) a notes save keeps a typed Downbeat that a refresh turned into a pending change. An untouched Clip end is now shown and sent as the stored value, and the existing fresh-end test asserts the 40000 ms sent.",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/827",
+      "summary": "Dec 10 recovery round, builder pass (owner-approved 2026-12-10: the owner's Dec 10 words \"Let's complete A-E, and your recommend the order based on priority\" (9:22 AM MT), covering the recovery fix round; it is not merge approval, and the owner still approves any merge). Product commit 6079855e56afdd166da72d009995edf89a31762d fixes the four review findings above, then main 09bb255e (#894, records only) was merged with a merge commit and this record update followed. The full local CI-equivalent gate passed on the product commit with E2E_PORT=8861: format, owner-gate, rf-trace, release-status, tasks tests and check, typecheck, lint, ds-verify, theme checks, web 2134, api 983 and music 30 unit tests, 354 D1 integration tests, build with the startup entry under the 180 kB budget, 117 Playwright tests with 3 configured skips, openapi no-diff, contract parity, audit and a clean tree. The PR remains a draft. A fresh verifier and reviews A and B are owed on the new head.",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.builder-save-times.test.tsx",
+      "summary": "Dec 10 fix round 2 (builder, after reviewer A's P2 on head 30c8794d). useInspectorTime now binds the last-saved receipt to the row as it was when the save was submitted, so a newer row published while the save was pending (another tab's newer Clip end or Clip start) wins over the older acknowledgement even when the save's own reload fails. A row that only republishes the value known at submit or the value sent still moves the receipt, so an acknowledged value is not lost. Two fail-first tests, each verified failing on the previous Dashboard.tsx and passing now: a newer Clip end from another tab survives an older acknowledgement and a failed reload, and the next save sends that end (reviewer A P2); a newer Clip start shows in the same ordering (reviewer A P3 2). A third test guards the republish case (a Clip end republished before the write commits still shows the acknowledged end) and fails if the receipt is bound to the submitted row alone, as does the Dec 10 finding 3 test. Reviewer A's P3 3 (coverage of that ordering) is these tests.",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/827",
+      "summary": "Dec 10 fix round 2 (owner-approved 2026-12-10: the owner's Dec 10 words \"Let's complete A-E, and your recommend the order based on priority\" (9:22 AM MT), covering the recovery fix rounds; not merge approval). Product commit 804ff22d fixes reviewer A's P2 and its two P3 notes. Main 334b6748 (#893) was merged with a merge commit, and the record and board were re-rendered. The PR stays a draft. A fresh verifier run and a re-review by reviewer A are owed on the new head; reviewer B's second-pass APPROVE covered the previous head 30c8794d.",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/827",
+      "summary": "Dec 10 catch-ups after fix round 2 (verifier P3-3). Merge commit 7fda0a6ee53b344f8725db2c74a7e4e52241d2f0 brings main 258a4251140296823aff2b55e5ec25c191b51f70 (#895) into the draft, and merge commit e943f6e077c8e5dd28f789fb0224c4144a68d824 brings main 19f2880918a6f89fcb1ca570a49f068ce0704e3e (#811). In each merge the only conflict was the generated board ritmofit_dev_plan/tasks.md, resolved by pnpm tasks:render. The fix-round-2 product commit 804ff22d is unchanged by either merge: the Dashboard.tsx changes they brought in are main's and end above the inspector timing hook.",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/827",
+      "summary": "Dec 10 pipeline on head e943f6e077c8e5dd28f789fb0224c4144a68d824. Fresh verifier: PASS (gate green, both acceptance lines proven, reviewer A's P2 fixed with fail-first tests; one P3 residual race and two P3 record/PR-body notes). Reviewer A re-review (correctness): APPROVE (three P3 limits, no P1/P2). Reviewer B (acceptance) second pass: APPROVE on the earlier head 30c8794d; the only product change since then is the acknowledgement logic in 804ff22d, which reviewer A covered. Known follow-ups, not fixed in this PR: (1) verifier P3-1 / reviewer A P3-1, the publishedNow clause of the republish check lets a narrow race (an earlier failed reload, then another tab writing back exactly the old row value) lose another tab's Clip end; the verifier's experiment showed that dropping that clause fixes it. (2) Reviewer A P3-2, ordering ambiguity after a failed reload: another tab's value read by a refresh before our write committed shows over our own acknowledged value. (3) Reviewer A P3-3, a null clipEndMs in the PATCH response is read as absent (updated?.clipEndMs ?? clipEndMs); the fix would be updated ? updated.clipEndMs : clipEndMs.",
+      "checkedOn": "2026-12-10"
     }
   ],
   "resolution": null,

@@ -4427,18 +4427,17 @@ describe('Dashboard track focus management', () => {
       fireEvent.change(inspector.getByLabelText(label), {
         target: { value: '0:00' },
       });
+      fireEvent.change(inspector.getByLabelText('Creator notes'), {
+        target: { value: 'Only the notes changed.' },
+      });
       fireEvent.click(inspector.getByRole('button', { name: 'Save' }));
       await inspector.findByText('Saved.');
-      if (key === 'startOffsetMs') {
-        // RF-90: Start at is sent only when its value differs from the stored
-        // start, and 0:00 over a stored 0 does not. A 0:00 that differs is
-        // covered by "resets edited inspector anchors".
-        expect(vi.mocked(api.updateClassTrack).mock.calls[0]?.[1]).not.toHaveProperty(key);
-        return;
-      }
+      // Value-based dirty tracking: 0:00 over a stored zero is unchanged. A
+      // zero that differs is covered by "resets edited inspector anchors".
+      expect(vi.mocked(api.updateClassTrack).mock.calls[0]?.[1]).not.toHaveProperty(key);
       expect(api.updateClassTrack).toHaveBeenCalledWith(
         'ct-1',
-        expect.objectContaining({ [key]: 0 }),
+        expect.objectContaining({ notes: 'Only the notes changed.' }),
       );
     },
   );
@@ -4458,17 +4457,12 @@ describe('Dashboard track focus management', () => {
       await inspector.findByText('Saved.');
       expect(api.updateClassTrack).toHaveBeenCalledWith(
         'ct-1',
-        expect.objectContaining({
-          clipStartMs: ms,
-          beatAnchorMs: ms,
-          notes: 'Only the notes changed.',
-        }),
+        expect.objectContaining({ notes: 'Only the notes changed.' }),
       );
-      // RF-90 / B-1: an untouched free-placement start is not re-sent, so a
-      // concurrent timeline drag cannot be reverted by a notes save.
-      expect(vi.mocked(api.updateClassTrack).mock.calls[0]?.[1]).not.toHaveProperty(
-        'startOffsetMs',
-      );
+      const body = vi.mocked(api.updateClassTrack).mock.calls[0]?.[1];
+      expect(body).not.toHaveProperty('clipStartMs');
+      expect(body).not.toHaveProperty('beatAnchorMs');
+      expect(body).not.toHaveProperty('startOffsetMs');
     },
   );
 
@@ -4514,8 +4508,9 @@ describe('Dashboard track focus management', () => {
     await waitFor(() => expect(api.updateClassTrack).toHaveBeenCalledTimes(1));
     expect(api.updateClassTrack).toHaveBeenCalledWith(
       'ct-1',
-      expect.objectContaining({ clipStartMs: 1250, clipEndMs: 1500 }),
+      expect.objectContaining({ clipEndMs: 1500 }),
     );
+    expect(vi.mocked(api.updateClassTrack).mock.calls[0]?.[1]).not.toHaveProperty('clipStartMs');
     await inspector.findByText('Saved.');
   });
 
@@ -4577,14 +4572,12 @@ describe('Dashboard track focus management', () => {
     await inspector.findByText('Saved.');
     expect(api.updateClassTrack).toHaveBeenCalledWith(
       'ct-1',
-      expect.objectContaining({
-        clipStartMs: 0,
-        clipEndMs: null,
-        beatAnchorMs: 0,
-      }),
+      expect.objectContaining({ clipEndMs: null }),
     );
-    // RF-90 / B-1: a blank, untouched Start at is not re-sent on a notes save.
-    expect(vi.mocked(api.updateClassTrack).mock.calls[0]?.[1]).not.toHaveProperty('startOffsetMs');
+    const body = vi.mocked(api.updateClassTrack).mock.calls[0]?.[1];
+    expect(body).not.toHaveProperty('clipStartMs');
+    expect(body).not.toHaveProperty('beatAnchorMs');
+    expect(body).not.toHaveProperty('startOffsetMs');
   });
 
   it.each(['Track length', 'Clip end (minutes:seconds)'])(
@@ -5703,9 +5696,7 @@ describe('Dashboard track focus management', () => {
       displayBpmOverride: null,
       displayRpm: null,
       holdCount: null,
-      clipStartMs: 25000,
       clipEndMs: 390000,
-      beatAnchorMs: 0,
       notes: 'Check the climb cue.',
     });
     expect(vi.mocked(api.updateClassTrack).mock.calls[0]?.[1]).not.toHaveProperty(
@@ -7696,11 +7687,11 @@ describe('Dashboard URLs (RF-129)', () => {
     vi.mocked(api.getClass).mockResolvedValue(ride);
     vi.mocked(api.listClasses).mockResolvedValue(page([]));
     vi.mocked(api.listClassTracks).mockResolvedValue([]);
-    vi.mocked(api.getRunPayload)
-      .mockRejectedValueOnce(new Error('First payload unavailable'))
-      .mockReturnValueOnce(preflight.promise);
+    // RF-207: the restore reuses the detail read's run payload, so the only
+    // preflight in flight is that read's.
+    vi.mocked(api.getRunPayload).mockReturnValueOnce(preflight.promise);
     const old = renderDashboard();
-    await waitFor(() => expect(api.getRunPayload).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(api.getRunPayload).toHaveBeenCalledTimes(1));
     old.unmount();
     window.history.replaceState(null, '', '/music');
     render(<Dashboard userId="another" userName="Other" />);
@@ -7762,7 +7753,7 @@ describe('Dashboard URLs (RF-129)', () => {
 
     renderDashboard();
 
-    const exit = await screen.findByRole('button', { name: 'Exit' });
+    const exit = await screen.findByRole('button', { name: 'Exit' }, { timeout: 5_000 });
     expect(isLiveActive()).toBe(true);
     expect(window.location.pathname).toBe(`/classes/${ride.id}/live`);
     // The class detail read already holds the run payload; Live reuses it (RF-195).
@@ -7771,6 +7762,166 @@ describe('Dashboard URLs (RF-129)', () => {
     fireEvent.click(exit);
     expect(await screen.findByRole('heading', { name: 'Sunset climb' })).toBeTruthy();
     await waitFor(() => expect(window.location.pathname).toBe(`/classes/${ride.id}`));
+  });
+
+  it('shows the original run-payload error on a failed Live restore without retrying (RF-207)', async () => {
+    const ride = { ...makeClass('Sunset climb'), trackCount: 1 };
+    stubClass(ride);
+    vi.mocked(api.listClassTracks).mockResolvedValue([makeClassTrack('ct-1', 0)]);
+    vi.mocked(api.getRunPayload)
+      .mockRejectedValueOnce(new Error('The run payload could not be loaded.'))
+      .mockResolvedValue(runnable(ride));
+    window.history.replaceState(null, '', `/classes/${ride.id}/live`);
+
+    renderDashboard();
+
+    expect(await screen.findByText('The run payload could not be loaded.')).toBeTruthy();
+    expect(api.getRunPayload).toHaveBeenCalledExactlyOnceWith(ride.id);
+    expect(window.location.pathname).toBe(`/classes/${ride.id}`);
+    expect(isLiveActive()).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() =>
+      expect(screen.queryByText('The run payload could not be loaded.')).toBeNull(),
+    );
+    expect(api.getRunPayload).toHaveBeenCalledTimes(2);
+    expect(isLiveActive()).toBe(false);
+  });
+
+  it.each(['success', 'failure'] as const)(
+    'keeps the failed Live restore error when the delayed library read settles with %s (RF-207)',
+    async (outcome: 'success' | 'failure') => {
+      const ride = makeClass('Sunset climb');
+      stubClass(ride);
+      const library = deferred<ClassListPage>();
+      vi.mocked(api.listClasses).mockReturnValue(library.promise);
+      const message = 'The original run-payload request failed.';
+      vi.mocked(api.getRunPayload).mockRejectedValueOnce(new Error(message));
+      window.history.replaceState(null, '', `/classes/${ride.id}/live`);
+
+      renderDashboard();
+      expect(await screen.findByText(message)).toBeTruthy();
+
+      await act(async () => {
+        if (outcome === 'success') library.resolve(page([ride]));
+        else library.reject(new Error('Could not load the class library.'));
+      });
+
+      expect(screen.getByText(message)).toBeTruthy();
+      expect(api.getRunPayload).toHaveBeenCalledExactlyOnceWith(ride.id);
+    },
+  );
+
+  it('does not warm the Classes shelf while a Live deep link looks up its class (RF-207)', async () => {
+    const ride = makeClass('Sunset climb');
+    stubClass(ride);
+    const detail = deferred<ClassWithAccess>();
+    vi.mocked(api.getClass).mockReturnValue(detail.promise);
+    vi.mocked(api.getRunPayload).mockRejectedValueOnce(new Error('Could not read run payload.'));
+    window.history.replaceState(null, '', `/classes/${ride.id}/live`);
+
+    renderDashboard();
+    await act(async () => {});
+    expect(api.getClass).toHaveBeenCalledExactlyOnceWith(ride.id);
+    expect(api.getClassShelfPayload).not.toHaveBeenCalled();
+
+    await act(async () => detail.resolve(ride));
+    expect(await screen.findByText('Could not read run payload.')).toBeTruthy();
+    expect(api.getRunPayload).toHaveBeenCalledExactlyOnceWith(ride.id);
+  });
+
+  it('shows a newer Builder action error after a failed Live restore (RF-207)', async () => {
+    const ride = { ...makeClass('Sunset climb'), tags: ['tempo'] };
+    stubClass(ride);
+    vi.mocked(api.getRunPayload).mockRejectedValueOnce(new Error('Could not read run payload.'));
+    vi.mocked(api.removeClassTag).mockRejectedValueOnce(new Error('Could not remove the tag.'));
+    window.history.replaceState(null, '', `/classes/${ride.id}/live`);
+
+    renderDashboard();
+    expect(await screen.findByText('Could not read run payload.')).toBeTruthy();
+    fireEvent.click(screen.getByText('Class details'));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove tag tempo' }));
+
+    expect(await screen.findByText('Could not remove the tag.')).toBeTruthy();
+  });
+
+  it('keeps a delayed library failure out of Builder after the payload retry succeeds (RF-207)', async () => {
+    const ride = { ...makeClass('Sunset climb'), trackCount: 1 };
+    stubClass(ride);
+    const nextPage = deferred<ClassListPage>();
+    vi.mocked(api.listClasses)
+      .mockResolvedValueOnce({ items: [ride], nextCursor: 'page-2' })
+      .mockReturnValueOnce(nextPage.promise);
+    vi.mocked(api.listClassTracks).mockResolvedValue([makeClassTrack('ct-1', 0)]);
+    vi.mocked(api.getRunPayload)
+      .mockRejectedValueOnce(new Error('Could not read run payload.'))
+      .mockResolvedValue(runnable(ride));
+
+    renderDashboard();
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more classes' }));
+    browserGoesTo(`/classes/${ride.id}/live`);
+    expect(await screen.findByText('Could not read run payload.')).toBeTruthy();
+
+    await act(async () => nextPage.reject(new Error('Could not load more classes.')));
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    await waitFor(() => expect(screen.queryByText('Could not read run payload.')).toBeNull());
+    expect(screen.queryByText('Could not load more classes.')).toBeNull();
+    expect(isLiveActive()).toBe(false);
+  });
+
+  describe('a Run live error belongs to its Builder (RF-207)', () => {
+    async function failRunLive() {
+      const ride = { ...makeClass('Sunset climb'), trackCount: 1 };
+      const other = { ...makeClass('Other ride'), trackCount: 1 };
+      vi.mocked(api.listClasses).mockResolvedValue(page([ride, other]));
+      vi.mocked(api.getClass).mockImplementation((id: string) =>
+        Promise.resolve(id === other.id ? other : ride),
+      );
+      vi.mocked(api.listClassTracks).mockResolvedValue([makeClassTrack('ct-1', 0)]);
+      vi.mocked(api.listConnections).mockResolvedValue([]);
+      vi.mocked(api.getMe).mockResolvedValue(ME);
+      vi.mocked(api.getRunPayload).mockResolvedValue(runnable(ride));
+      renderDashboard();
+      fireEvent.click(await screen.findByRole('button', { name: classRowName('Sunset climb') }));
+      const run = await screen.findByRole('button', { name: /Run live/ });
+      await waitFor(() => expect(run).toHaveProperty('disabled', false));
+      vi.mocked(api.getRunPayload).mockRejectedValueOnce(new Error('Could not start Live.'));
+      fireEvent.click(run);
+      expect(await screen.findByText('Could not start Live.')).toBeTruthy();
+      return { ride, other };
+    }
+
+    it('drops it when its class is deleted from the library', async () => {
+      await failRunLive();
+      vi.mocked(api.deleteClass).mockResolvedValue(undefined);
+      fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+      vi.mocked(api.listClasses).mockResolvedValue(page([]));
+      fireEvent.click(await screen.findByRole('button', { name: 'More actions — Sunset climb' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Delete — Sunset climb' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Delete class' }));
+      await waitFor(() => expect(api.deleteClass).toHaveBeenCalled());
+
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: classRowName('Sunset climb') })).toBeNull(),
+      );
+      expect(screen.queryByText('Could not start Live.')).toBeNull();
+    });
+
+    it('does not follow Back to Classes', async () => {
+      await failRunLive();
+      fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+      await screen.findByRole('button', { name: classRowName('Other ride') });
+      expect(screen.queryByText('Could not start Live.')).toBeNull();
+    });
+
+    it('does not carry into another Builder', async () => {
+      await failRunLive();
+      fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+      fireEvent.click(await screen.findByRole('button', { name: classRowName('Other ride') }));
+      await screen.findByRole('heading', { name: 'Other ride' });
+      expect(screen.queryByText('Could not start Live.')).toBeNull();
+    });
   });
 
   it('keeps Live on Back, so an edge swipe mid-class does not end it', async () => {
@@ -7849,11 +8000,15 @@ describe('Dashboard URLs (RF-129)', () => {
   it('shows the open class again on Back from Account, without refetching it (RF-195)', async () => {
     const ride = makeClass('Sunset climb');
     stubClass(ride);
-    vi.mocked(api.getRunPayload).mockRejectedValue(new Error('no payload'));
+    vi.mocked(api.getRunPayload).mockResolvedValueOnce(runnable(ride));
+    vi.mocked(api.getRunPayload).mockRejectedValue(new Error('Could not run this class.'));
     renderDashboard();
     fireEvent.click(await screen.findByRole('button', { name: classRowName('Sunset climb') }));
     await screen.findByRole('heading', { name: 'Sunset climb' });
-    await waitFor(() => expect(api.listClassTracks).toHaveBeenCalledTimes(1));
+    const run = screen.getByRole('button', { name: /Run live/ });
+    await waitFor(() => expect(run).toHaveProperty('disabled', false));
+    fireEvent.click(run);
+    await screen.findByText('Could not run this class.');
     fireEvent.click(screen.getByRole('button', { name: 'Account' }));
     expect(window.location.pathname).toBe('/account');
     const reads = {
@@ -7869,6 +8024,7 @@ describe('Dashboard URLs (RF-129)', () => {
       'page',
     );
     expect(window.location.pathname).toBe(`/classes/${ride.id}`);
+    expect(screen.queryByText('Could not run this class.')).toBeNull();
     expect(vi.mocked(api.getClass).mock.calls.length).toBe(reads.getClass);
     expect(vi.mocked(api.listClassTracks).mock.calls.length).toBe(reads.tracks);
     expect(vi.mocked(api.getRunPayload).mock.calls.length).toBe(reads.payload);

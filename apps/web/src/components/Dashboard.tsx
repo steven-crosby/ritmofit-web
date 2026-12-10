@@ -309,6 +309,9 @@ interface RouteProblem {
   message: string;
 }
 
+/** How long the "Class created" notice stays up (RF-111). */
+const CREATED_NOTICE_MS = 6_000;
+
 interface CollectionImportResult {
   classId: string;
   classTitle: string;
@@ -424,6 +427,7 @@ export function Dashboard({
     );
   }, []);
   const [listStatus, setListStatus] = useState<ListStatus>('loading');
+  const [libraryError, setLibraryError] = useState<string | null>(null);
   const [hasMoreClasses, setHasMoreClasses] = useState(false);
   const [loadingMoreClasses, setLoadingMoreClasses] = useState(false);
   // Server-side tag (theme) search. `activeTag` drives the UI; the ref lets the
@@ -516,8 +520,36 @@ export function Dashboard({
     null,
   );
   const [error, setError] = useState<string | null>(null);
+  // A Builder action notice (a failed Run live, a failed track save) belongs to the
+  // class it came from. It leaves with that class: Back to Classes, another
+  // destination or another Builder. Notices nothing owns (the import handoff, a
+  // library action) stay until something replaces them.
+  const ownedNotice = useRef<{ classId: string; message: string } | null>(null);
+  const reportOwnedNotice = useCallback((classId: string, message: string | null) => {
+    ownedNotice.current = message ? { classId, message } : null;
+    setError(message);
+  }, []);
+  const dropOwnedNotice = useCallback((keepClassId?: string) => {
+    const owned = ownedNotice.current;
+    if (!owned || owned.classId === keepClassId) return;
+    ownedNotice.current = null;
+    setError((current) => (current === owned.message ? null : current));
+  }, []);
+  const reportBuilderNotice = useCallback(
+    (message: string | null) => reportOwnedNotice(detailWorkspace.current?.classId ?? '', message),
+    [reportOwnedNotice],
+  );
+  const [liveRestoreError, setLiveRestoreError] = useState<string | null>(null);
   const [importResult, setImportResult] = useState<CollectionImportResult | null>(null);
   const [retryingImport, setRetryingImport] = useState(false);
+  // RF-111: a class finished creating after its dialog was closed. Say so briefly
+  // instead of pulling the instructor into it; a fresh object restarts the timer.
+  const [createdNotice, setCreatedNotice] = useState<{ title: string } | null>(null);
+  useEffect(() => {
+    if (!createdNotice) return;
+    const timer = window.setTimeout(() => setCreatedNotice(null), CREATED_NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [createdNotice]);
 
   const [creator, setCreator] = useState<{
     mode: CreateClassMode;
@@ -547,7 +579,7 @@ export function Dashboard({
       // successor or return it for retry after a pagination failure.
       request.cursor = null;
       setLoadingMoreClasses(append);
-      setError(null);
+      setLibraryError(null);
       try {
         while (request === listRequest.current) {
           const revision = account.revision;
@@ -588,7 +620,7 @@ export function Dashboard({
         if (request !== listRequest.current) return;
         request.cursor = cursor;
         if (!append) setListStatus('error');
-        setError(errMessage(e));
+        setLibraryError(errMessage(e));
       } finally {
         if (request === listRequest.current) setLoadingMoreClasses(false);
       }
@@ -633,9 +665,8 @@ export function Dashboard({
   // reorder) never unmounts the workspace — preserving grip focus and the reorder
   // announcement. Only use it to refresh the class already open, never to switch.
   //
-  // Resolves to the run payload this read published (null when it could not be
-  // read), or undefined when the read was dropped as stale, so a caller that
-  // needs the payload next (a refreshed /live path) does not fetch it twice.
+  // Return the settled run-payload read to Live restore so either its value or
+  // its original error can be reused. A discarded read returns undefined.
   const loadDetail = useCallback(
     async (
       classId: string,
@@ -645,7 +676,7 @@ export function Dashboard({
         origin?: DetailRefreshOrigin;
         refreshCard?: boolean;
       },
-    ): Promise<RunPayload | null | undefined> => {
+    ): Promise<PromiseSettledResult<RunPayload> | undefined> => {
       const requestedOwner = opts?.silent ? opts.owner : detailWorkspace.current;
       const owner = detailWorkspace.current;
       // A successful mutation from the session suspended by Live may complete
@@ -736,6 +767,17 @@ export function Dashboard({
           card.partial = read;
           refreshCardFromLibrary();
         }
+      } else if (
+        opts?.refreshCard &&
+        tracksResult.status === 'rejected' &&
+        // The walk-away reload of a finished import (RF-111). The class holds the
+        // imported songs even though this read of them failed, so ask the library
+        // for the card's totals rather than leave "0 tracks · 0:00" on Classes.
+        opts.origin === 'playlist-import' &&
+        canPublishCard()
+      ) {
+        card.partial = read;
+        refreshCardFromLibrary();
       }
 
       // Detail and its focus are owned by the current Builder presentation.
@@ -765,7 +807,7 @@ export function Dashboard({
           requestId,
           error: message,
         });
-        return;
+        return payloadResult;
       }
 
       // Restore retry focus after the fresh detail commits: its selected song
@@ -774,6 +816,7 @@ export function Dashboard({
       setRefreshWarning((current) => (current?.owner === owner ? null : current));
       readyWorkspace.current = owner;
       detailCacheIsFresh.current = true;
+      if (payload) setLiveRestoreError(null);
       dispatchDetail({
         type: 'success',
         classId,
@@ -782,7 +825,7 @@ export function Dashboard({
         payload,
       });
 
-      return payload;
+      return payloadResult;
     },
     [account, updateCard, userId],
   );
@@ -888,13 +931,15 @@ export function Dashboard({
         updateCard(cls.id, { title: reconciled.title, updatedAt: reconciled.updatedAt });
       }
       noteClassOpened(cls.id);
+      dropOwnedNotice(cls.id);
       liveRequestId.current += 1;
       detailWorkspace.current = { classId: cls.id, session: {} };
       setRefreshWarning(null);
+      setLiveRestoreError(null);
       setSelected(reconciled);
       return loadDetail(cls.id);
     },
-    [account, loadDetail, noteClassOpened, updateCard],
+    [account, dropOwnedNotice, loadDetail, noteClassOpened, updateCard],
   );
 
   const refreshAfterTrackChange = (changesAggregates = false) => {
@@ -950,8 +995,10 @@ export function Dashboard({
     const classId = detailWorkspace.current?.classId;
     liveRequestId.current += 1;
     detailWorkspace.current = null;
+    dropOwnedNotice();
     flushSync(() => {
       setRefreshWarning(null);
+      setLiveRestoreError(null);
       setSelected(null);
       dispatchDetail({ type: 'reset', requestId: ++detailRequestId.current });
     });
@@ -962,7 +1009,7 @@ export function Dashboard({
       row?.focus();
       row?.scrollIntoView?.({ block: 'center' });
     }
-  }, []);
+  }, [dropOwnedNotice]);
 
   // A provider OAuth round-trip returns the browser to "/?connected=…" or
   // "/?error=…". Open the connections dialog with that result, then strip the
@@ -977,7 +1024,7 @@ export function Dashboard({
     if (origin) {
       if (origin.destination === 'music' && validProvider && !errorReason)
         musicReturnProvider.current = validProvider;
-      setDestination(origin.destination);
+      setDestination(origin.destination === 'builder' ? 'classes' : origin.destination);
       if (origin.classId) {
         void getClass(origin.classId)
           .then((cls) => {
@@ -1042,6 +1089,7 @@ export function Dashboard({
 
   const runClass = useCallback(
     async (classId: string) => {
+      setLiveRestoreError(null);
       const requestId = ++liveRequestId.current;
       pendingLiveRequest.current = { classId, requestId };
       const owner = detailWorkspace.current;
@@ -1052,18 +1100,18 @@ export function Dashboard({
         if (!current()) return;
         const blocked = runBlockedMessage(payload);
         if (blocked) {
-          setError(blocked);
+          reportOwnedNotice(classId, blocked);
           return;
         }
         enterLive(payload);
-        setError(null);
+        reportOwnedNotice(classId, null);
       } catch (e) {
-        if (current()) setError(errMessage(e));
+        if (current()) reportOwnedNotice(classId, errMessage(e));
       } finally {
         if (pendingLiveRequest.current?.requestId === requestId) pendingLiveRequest.current = null;
       }
     },
-    [enterLive],
+    [enterLive, reportOwnedNotice],
   );
 
   // --- URL sync (RF-129) -------------------------------------------------------
@@ -1077,6 +1125,7 @@ export function Dashboard({
     initialRoute.kind === 'class' || initialRoute.kind === 'class-live',
   );
   const restoreRequest = useRef(0);
+  const appliedPath = useRef(pathname);
   // Re-runs the writer once a restore settles: a click during the restore (Back to
   // Classes, say) changed state while the writer was holding the path.
   const [restoreEpoch, settleRestore] = useReducer((n: number) => n + 1, 0);
@@ -1089,6 +1138,7 @@ export function Dashboard({
       const stale = () => !account.active || request !== restoreRequest.current;
       restoringRoute.current = true;
       setRouteProblem(null);
+      setError(null);
       setDestination('classes');
       try {
         let cls: ClassWithAccess;
@@ -1107,33 +1157,20 @@ export function Dashboard({
         }
         if (stale()) return;
         const loaded = await openClass(cls, true);
-        if (stale() || !toLive) return;
-        const requestId = ++liveRequestId.current;
-        pendingLiveRequest.current = { classId, requestId };
-        const owner = detailWorkspace.current;
-        try {
-          // The detail read already fetched the run payload; fetch again only when
-          // it could not (its error is the one to show).
-          const payload = loaded ?? (await getRunPayload(classId));
-          if (stale() || requestId !== liveRequestId.current || owner !== detailWorkspace.current)
-            return;
-          const blocked = runBlockedMessage(payload);
-          if (blocked) {
-            setError(blocked);
-            navigate(`/classes/${classId}`, { replace: true });
+        if (stale() || !toLive || !loaded) return;
+        if (loaded.status === 'fulfilled') {
+          const blocked = runBlockedMessage(loaded.value);
+          if (!blocked) {
+            restoringRoute.current = false;
+            enterLive(loaded.value);
             return;
           }
-          restoringRoute.current = false;
-          enterLive(payload);
-        } catch (e) {
-          if (stale() || requestId !== liveRequestId.current || owner !== detailWorkspace.current)
-            return;
-          setError(errMessage(e));
-          navigate(`/classes/${classId}`, { replace: true });
-        } finally {
-          if (pendingLiveRequest.current?.requestId === requestId)
-            pendingLiveRequest.current = null;
-        }
+          setLiveRestoreError(blocked);
+        } else setLiveRestoreError(errMessage(loaded.reason));
+        // The detail read already handled this class. Treat the fallback as a
+        // path we wrote, even if React hasn't published the selected class yet.
+        appliedPath.current = `/classes/${classId}`;
+        navigate(appliedPath.current, { replace: true });
       } finally {
         if (!stale()) {
           restoringRoute.current = false;
@@ -1145,19 +1182,24 @@ export function Dashboard({
   );
 
   // A top-level destination (the nav, Back/Forward, a dead link's way out).
-  const goDestination = useCallback((value: DashboardDestination) => {
-    restoreRequest.current += 1;
-    restoringRoute.current = false;
-    setRouteProblem(null);
-    liveRequestId.current += 1;
-    detailWorkspace.current = null;
-    setRefreshWarning(null);
-    setDestination(value);
-    if (value === 'classes') {
-      setSelected(null);
-      dispatchDetail({ type: 'reset', requestId: ++detailRequestId.current });
-    }
-  }, []);
+  const goDestination = useCallback(
+    (value: DashboardDestination) => {
+      restoreRequest.current += 1;
+      restoringRoute.current = false;
+      setRouteProblem(null);
+      liveRequestId.current += 1;
+      detailWorkspace.current = null;
+      dropOwnedNotice();
+      setRefreshWarning(null);
+      setLiveRestoreError(null);
+      setDestination(value);
+      if (value === 'classes') {
+        setSelected(null);
+        dispatchDetail({ type: 'reset', requestId: ++detailRequestId.current });
+      }
+    },
+    [dropOwnedNotice],
+  );
 
   // Restore the screen a refresh or a link names, once (empty deps: on mount only).
   useEffect(() => {
@@ -1179,7 +1221,6 @@ export function Dashboard({
   }, [destination, selectedId, liveClassId, routeProblem, restoreEpoch]);
 
   // The reader: a path this component did not write (Back/Forward).
-  const appliedPath = useRef(pathname);
   useEffect(() => {
     if (appliedPath.current === pathname) return;
     appliedPath.current = pathname;
@@ -1227,6 +1268,7 @@ export function Dashboard({
             detailWorkspace.current = owner;
             readyWorkspace.current = owner;
           }
+          setError(null);
           setDestination('classes');
           return;
         }
@@ -1337,6 +1379,7 @@ export function Dashboard({
       playlistName: string,
       template: ClassTemplate,
       tracks: TrackSearchResult[],
+      dialogOpen: () => boolean,
     ) => {
       if (tracks.length === 0) {
         throw new Error(
@@ -1369,12 +1412,24 @@ export function Dashboard({
         session,
         songBlocks: true,
       });
+      // RF-111: closed during Creating, so the instructor has moved on.
+      if (!dialogOpen()) {
+        setCreatedNotice({ title: cls.title });
+        reconcilePlaylistImport(cls.id);
+        return;
+      }
       setPlaylistBrowse(null);
       // The builder only mounts on Classes. Closing the dialog is not navigation.
       setDestination('classes');
       await openClass({ ...cls, accessLevel: 'owner' });
     },
-    [account, createClassForMusicImport, importCollectionTracks, openClass],
+    [
+      account,
+      createClassForMusicImport,
+      importCollectionTracks,
+      openClass,
+      reconcilePlaylistImport,
+    ],
   );
 
   /**
@@ -1389,6 +1444,7 @@ export function Dashboard({
       title: string,
       template: ClassTemplate,
       songBlocks = false,
+      dialogOpen?: () => boolean,
     ) => {
       const cls = await createClassForMusicImport(title, template);
       if (!account.active) return;
@@ -1404,10 +1460,22 @@ export function Dashboard({
         session,
         songBlocks,
       });
+      // RF-111: closed during Creating, so the instructor has moved on.
+      if (dialogOpen && !dialogOpen()) {
+        setCreatedNotice({ title: cls.title });
+        reconcilePlaylistImport(cls.id);
+        return;
+      }
       setDestination('classes');
       await openClass({ ...cls, accessLevel: 'owner' });
     },
-    [account, createClassForMusicImport, importCollectionTracks, openClass],
+    [
+      account,
+      createClassForMusicImport,
+      importCollectionTracks,
+      openClass,
+      reconcilePlaylistImport,
+    ],
   );
 
   const retryFailedImport = useCallback(async () => {
@@ -1480,6 +1548,12 @@ export function Dashboard({
         </div>
       </div>
     );
+
+  const showingLibrary = libraryActive && !routeProblem && !restoringRoute.current;
+  const pageError =
+    error ??
+    (destination === 'classes' && selected ? liveRestoreError : null) ??
+    (showingLibrary && listStatus !== 'error' ? libraryError : null);
 
   return (
     <main id="main-content" className="flex min-h-screen flex-col">
@@ -1642,9 +1716,7 @@ export function Dashboard({
       )}
 
       <div className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6">
-        {error && !(libraryActive && listStatus === 'error') && (
-          <p className="mb-4 font-ui text-sm text-state-danger">{error}</p>
-        )}
+        {pageError && <p className="mb-4 font-ui text-sm text-state-danger">{pageError}</p>}
         {refreshWarning && refreshWarning.owner === workspaceOwner && destination === 'classes' && (
           <section
             role="status"
@@ -1795,12 +1867,16 @@ export function Dashboard({
                     cls={selected}
                     tracks={detail.tracks}
                     payload={detail.payload}
-                    onError={setError}
+                    onError={reportBuilderNotice}
                     onTrackChanged={refreshAfterTrackChange}
                     onPlaylistImportRefresh={() => refreshAfterPlaylistImport(selected.id)}
-                    onChoreographyChanged={() =>
-                      loadDetail(selected.id, { silent: true, owner: workspaceOwner })
-                    }
+                    onChoreographyChanged={async () => {
+                      const read = await loadDetail(selected.id, {
+                        silent: true,
+                        owner: workspaceOwner,
+                      });
+                      return read && (read.status === 'fulfilled' ? read.value : null);
+                    }}
                     onRun={() => runClass(selected.id)}
                     onClassUpdated={applyClassUpdate}
                     onClassDeleted={handleClassDeleted}
@@ -1839,6 +1915,8 @@ export function Dashboard({
                   </section>
                 )}
               </BuilderWorkspace>
+            ) : restoringRoute.current ? (
+              <LoadingSkeleton label="Loading class" shape="card" />
             ) : (
               <ClassesHome
                 key={userId}
@@ -1846,7 +1924,7 @@ export function Dashboard({
                 copyBusy={copyBusy}
                 classes={classes}
                 status={listStatus}
-                libraryError={error}
+                libraryError={libraryError}
                 activeTag={activeTag}
                 knownTags={knownTags}
                 hasMore={hasMoreClasses}
@@ -1912,6 +1990,17 @@ export function Dashboard({
             />
           )}
         </ErrorBoundary>
+      </div>
+      {/* RF-111: the live region stays mounted so the notice is announced. */}
+      <div
+        role="status"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+      >
+        {createdNotice && (
+          <p className="max-w-md break-words rounded-card border border-border-subtle bg-bg-raised px-4 py-3 font-ui text-sm text-text-primary shadow-lifted">
+            Class created: {createdNotice.title}
+          </p>
+        )}
       </div>
     </main>
   );
@@ -2744,6 +2833,7 @@ function MusicWorkspace({
     title: string,
     template: ClassTemplate,
     songBlocks?: boolean,
+    dialogOpen?: () => boolean,
   ) => Promise<void>;
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -3119,6 +3209,15 @@ function MusicWorkspace({
     songPickScope(selectedProvider, connectionState === 'connected', connection),
   );
   const [songPickCreateOpen, setSongPickCreateOpen] = useState(false);
+  // RF-111: bumped when the sheet closes or Music unmounts, so a create still
+  // running knows the instructor walked away and does not open the class.
+  const songPickCreateSession = useRef(0);
+  useEffect(() => {
+    const session = songPickCreateSession;
+    return () => {
+      session.current += 1;
+    };
+  }, []);
   const [SongRowPreview, setSongRowPreview] = useState<SongRowPreviewComponent | null>(null);
   // RF-172: the one Songs row whose inline player is open. Changing provider or
   // leaving Songs closes it, which unmounts the player and releases the SDK.
@@ -3743,9 +3842,13 @@ function MusicWorkspace({
           <SongPickCreateDialog
             count={songPicks.tracks.length}
             defaultTitle={`${label} likes`}
-            onClose={() => setSongPickCreateOpen(false)}
-            onCreate={(title, chosenTemplate) =>
-              onCreateClass(
+            onClose={() => {
+              songPickCreateSession.current += 1;
+              setSongPickCreateOpen(false);
+            }}
+            onCreate={(title, chosenTemplate) => {
+              const session = songPickCreateSession.current;
+              return onCreateClass(
                 // The class follows the list order the instructor sees.
                 orderPicks(
                   songPicks.tracks,
@@ -3754,8 +3857,9 @@ function MusicWorkspace({
                 title,
                 chosenTemplate,
                 true,
-              )
-            }
+                () => songPickCreateSession.current === session,
+              );
+            }}
           />
         </Suspense>
       )}
@@ -4707,6 +4811,8 @@ function PlaylistBrowserDialog({
     playlistName: string,
     template: ClassTemplate,
     tracks: TrackSearchResult[],
+    /** False once this dialog has closed (RF-111). */
+    dialogOpen: () => boolean,
   ) => Promise<void>;
   /** Reconnect path for a playlist that needs the account reconnected (RF-74). */
   onOpenConnections?: () => void;
@@ -4721,21 +4827,36 @@ function PlaylistBrowserDialog({
   const [openErrorCode, setOpenErrorCode] = useState<string | undefined>();
   const [picking, setPicking] = useState(false);
   const label = providerLabel(provider);
+  // RF-111: bumped when the dialog unmounts (Close, Escape, backdrop), so a class
+  // still being created knows the instructor walked away from it.
+  const dialogSession = useRef(0);
+  useEffect(() => {
+    const session = dialogSession;
+    return () => {
+      session.current += 1;
+    };
+  }, []);
 
+  // RF-111: only the newest open may write. Back and a later open bump this, so a
+  // slow reply for a playlist no longer shown cannot fill another playlist's songs.
+  const playlistRequest = useRef(0);
   const openPlaylist = useCallback(
     async (playlist: ProviderPlaylistSummary) => {
+      const request = ++playlistRequest.current;
       setSelectedPlaylist(playlist);
       setTracks(null);
       setLoadingTracks(true);
       setRowError(null);
       setOpenErrorCode(undefined);
       try {
-        setTracks(await listPlaylistTracks(provider, playlist.playlistId));
+        const rows = await listPlaylistTracks(provider, playlist.playlistId);
+        if (request === playlistRequest.current) setTracks(rows);
       } catch (e) {
+        if (request !== playlistRequest.current) return;
         setRowError(errMessage(e));
         setOpenErrorCode(e instanceof ApiError ? e.code : undefined);
       } finally {
-        setLoadingTracks(false);
+        if (request === playlistRequest.current) setLoadingTracks(false);
       }
     },
     [provider],
@@ -4755,7 +4876,15 @@ function PlaylistBrowserDialog({
     setPicking(false);
     setRowError(null);
     try {
-      await onCreateClass(provider, playlist.playlistId, playlist.name, template, chosen);
+      const session = dialogSession.current;
+      await onCreateClass(
+        provider,
+        playlist.playlistId,
+        playlist.name,
+        template,
+        chosen,
+        () => dialogSession.current === session,
+      );
     } catch (e) {
       setRowError(errMessage(e));
       setCreatingId(null);
@@ -4895,8 +5024,10 @@ function PlaylistBrowserDialog({
             <button
               type="button"
               onClick={() => {
+                playlistRequest.current += 1;
                 setSelectedPlaylist(null);
                 setTracks(null);
+                setLoadingTracks(false);
                 setRowError(null);
                 setOpenErrorCode(undefined);
                 setPicking(false);
@@ -5350,7 +5481,7 @@ function ClassWorkspace({
 
         {selectedEntry && !planLead && (
           <Suspense fallback={null}>
-            <TrackPreview entry={selectedEntry} />
+            <TrackPreview entry={selectedEntry} returnTo={{ userId, classId: cls.id }} />
           </Suspense>
         )}
 
@@ -6478,6 +6609,82 @@ function parseInspectorAnchor(value: string, storedMs: number | null): number | 
   return value.trim() === '' ? 0 : parseClockToMs(value);
 }
 
+/**
+ * One typed timing field of the track inspector (Clip start, Clip end, Downbeat).
+ * 'anchor' fields treat blank as 0:00; 'end' treats blank as null (to the track's end).
+ *
+ * Stored value: the row's published value, or what the last acknowledged PATCH wrote
+ * until a newer row is published. The receipt is tied to the row as it was when the save
+ * was submitted, so a failed follow-up reload keeps the acknowledged value, and a newer
+ * row published while the write was pending (another tab's newer value) wins over it.
+ * The one exception is a row that only republished a value this save already knew or
+ * sent (a refresh that read before the write committed): it carries no newer
+ * information, so the receipt moves to it and the acknowledged value is not lost.
+ * Edit: an untouched field follows every refresh and is never sent. A typed edit is the
+ * instructor's intent until a request that sent the field acknowledges it, judged by the
+ * edit event rather than its text. The exception is text typed away and back to the stored
+ * value: that was never a change, so it follows a later refresh unless it still reads
+ * the same as the refreshed value (a deliberate rounded value, kept).
+ */
+function useInspectorTime(row: ClassTrack, publishedMs: number | null, mode: 'anchor' | 'end') {
+  const [edit, setEdit] = useState<{ text: string; intent: boolean } | null>(null);
+  const [receipt, setReceipt] = useState<{ row: ClassTrack; ms: number | null } | null>(null);
+  const storedMs: number | null =
+    receipt?.row === row ? receipt.ms : mode === 'anchor' ? (publishedMs ?? 0) : publishedMs;
+  const textOf = (ms: number | null) =>
+    mode === 'anchor' ? startAtFieldValue(ms ?? 0) : ms == null ? '' : formatDurationInput(ms);
+  const storedText = textOf(storedMs);
+  /** The value a text means; undefined when it is not a valid time. */
+  const parse = (value: string): number | null | undefined => {
+    if (mode === 'anchor') return parseInspectorAnchor(value, null) ?? undefined;
+    if (value.trim() === '') return null;
+    // Text equal to the stored end keeps its stored sub-second precision.
+    if (value === storedText) return storedMs;
+    return parseDurationInput(value) ?? undefined;
+  };
+  const live =
+    edit && (edit.intent || edit.text === storedText || parse(edit.text) === storedMs)
+      ? edit
+      : null;
+  const text = live ? live.text : storedText;
+  const ms = live ? parse(live.text) : storedMs;
+  // What an acknowledgement compares against: the newest render. The submitting render's
+  // own row, storedMs and publishedNow stay in its closure.
+  const publishedNow = mode === 'anchor' ? (publishedMs ?? 0) : publishedMs;
+  const latest = useRef({ row, storedMs, parse, published: publishedNow });
+  latest.current = { row, storedMs, parse, published: publishedNow };
+  return {
+    text,
+    ms,
+    valid: ms !== undefined,
+    changed: live !== null && ms !== storedMs,
+    dirty: live !== null && (text !== storedText || ms !== storedMs),
+    change: (next: string) => setEdit({ text: next, intent: parse(next) !== storedMs }),
+    /** Call after a PATCH. Pass what was sent, or undefined when the field was omitted. */
+    acknowledge: (sent: { ms: number | null } | undefined) => {
+      const now = latest.current;
+      if (sent) {
+        // Bind to the row as submitted, so any newer row replaces the receipt. A newer
+        // row that only repeats the value known at submit (or the value sent) is a
+        // refresh that read before the write committed, not another tab's change.
+        const republished =
+          now.row !== row &&
+          (now.published === storedMs ||
+            now.published === publishedNow ||
+            now.published === sent.ms);
+        setReceipt({ row: republished ? now.row : row, ms: sent.ms });
+        // Identity belongs to the edit event, even if the instructor typed away
+        // and back to exactly the submitted text while the request was pending.
+        setEdit((current) => (current === edit ? null : current));
+      } else if (edit && now.parse(edit.text) === now.storedMs) {
+        // Omitted because it matched the stored value. If a refresh has since made
+        // it a real change, it stays as the instructor's pending edit.
+        setEdit((current) => (current === edit ? null : current));
+      }
+    },
+  };
+}
+
 /** The inspector's typed timing fields that Save validates before writing. */
 type InspectorField = 'duration' | 'clipStart' | 'clipEnd' | 'downbeat' | 'startAt';
 
@@ -6543,25 +6750,11 @@ function TrackInspector({
   const [rpm, setRpm] = useState(track.displayRpm?.toString() ?? '');
   const [holdCountVal, setHoldCountVal] = useState(track.holdCount?.toString() ?? '');
   const [duration, setDuration] = useState(formatDurationInput(baseDurationMs));
-  // Trim window (m:ss, track-relative). Empty start = from the beginning (0);
-  // empty end = to the track's end (null).
-  const [clipStart, setClipStart] = useState(
-    track.clipStartMs ? formatDurationInput(track.clipStartMs) : '',
-  );
-  const [clipEnd, setClipEnd] = useState(
-    track.clipEndMs != null ? formatDurationInput(track.clipEndMs) : '',
-  );
-  // Downbeat offset (m:ss, track-relative) for the beat grid. Blank = 0:00.
-  const [downbeat, setDownbeat] = useState(
-    track.beatAnchorMs ? formatDurationInput(track.beatAnchorMs) : '',
-  );
-  // Free-placement start on the class timeline (m:ss). Blank = 0:00.
+  const clipStart = useInspectorTime(track, track.clipStartMs, 'anchor');
+  const clipEnd = useInspectorTime(track, track.clipEndMs, 'end');
+  const downbeat = useInspectorTime(track, track.beatAnchorMs, 'anchor');
+  // The timeline can move the class-relative Start at underneath the inspector.
   const [startAt, setStartAt] = useState(() => startAtFieldValue(track.startOffsetMs));
-  // The stored start (ms) the inspector last saw. A timeline drag changes
-  // `track.startOffsetMs` underneath this keyed-by-id inspector (RF-90, Codex B-1).
-  // Start at follows one value rule, not keystrokes: the field is untouched while
-  // it parses to the stored start (`01:05` equals `1:05`; typing a value away and
-  // back counts as untouched), and only a different value is sent.
   const [startAtStoredMs, setStartAtStoredMs] = useState(track.startOffsetMs ?? 0);
   const startAtRef = useRef(startAt);
   startAtRef.current = startAt;
@@ -6609,34 +6802,37 @@ function TrackInspector({
     rpm,
     holdCountVal,
     duration,
-    clipStart,
-    clipEnd,
-    downbeat,
     startAt,
     notes,
   });
   const [savedDraft, setSavedDraft] = useState(draft);
+  const savedDraftRef = useRef(savedDraft);
+  savedDraftRef.current = savedDraft;
+  const replaceSavedDraft = (saved: Record<string, string>) => {
+    const next = JSON.stringify(saved);
+    savedDraftRef.current = next;
+    setSavedDraft(next);
+  };
   // When the stored start moves, re-seed Start at with its canonical text if the
-  // field still held the previous stored value (adjusting state during render,
-  // so the field never shows the stale value). Text that parses to anything else
-  // is the instructor's edit and is kept. The saved snapshot moves with the
-  // field, so the re-seed does not read as unsaved.
+  // field has no explicit local intent (adjusting state during render, so the
+  // field never shows the stale value). The saved snapshot moves with the field,
+  // so the re-seed does not read as unsaved.
   const storedStartMs = track.startOffsetMs ?? 0;
   if (storedStartMs !== startAtStoredMs) {
     setStartAtStoredMs(storedStartMs);
     if (parseInspectorAnchor(startAt, startAtStoredMs) === startAtStoredMs) {
       const reseeded = startAtFieldValue(track.startOffsetMs);
       setStartAt(reseeded);
-      const saved = JSON.parse(savedDraft) as { startAt?: string };
+      const saved = JSON.parse(savedDraftRef.current) as Record<string, string>;
       if (saved.startAt === startAt) {
-        setSavedDraft(JSON.stringify({ ...saved, startAt: reseeded }));
+        replaceSavedDraft({ ...saved, startAt: reseeded });
       }
     }
   }
   const [justSaved, setJustSaved] = useState(false);
   const saveButtonRef = useRef<HTMLButtonElement>(null);
   const saveStatusRef = useRef<HTMLParagraphElement>(null);
-  const dirty = draft !== savedDraft;
+  const dirty = draft !== savedDraft || clipStart.dirty || clipEnd.dirty || downbeat.dirty;
   // BPM lookup (the third-party tempo provider — never Spotify) fills the track's
   // base display BPM; the resolved row BPM is still override ?? base.
   const [bpmBusy, setBpmBusy] = useState(false);
@@ -6736,42 +6932,39 @@ function TrackInspector({
     const roundedBaseDurationMs =
       baseDurationMs == null ? null : parseDurationInput(formatDurationInput(baseDurationMs));
     // Clip start: blank = 0 (from the beginning). Clip end: blank = null (to the end).
-    const clipStartMs = parseInspectorAnchor(clipStart, track.clipStartMs);
-    if (clipStartMs == null) {
+    const parsedClipStartMs = clipStart.ms;
+    if (parsedClipStartMs == null) {
       rejectField(
         'clipStart',
         'Enter the clip start as minutes:seconds, for example 0:30 (or leave it blank).',
       );
       return;
     }
-    // Preserve a stored sub-second end when only another field changed, just as
-    // the other anchors do. Blank still resets to null; newly typed ends stay positive.
-    const clipEndMs =
-      clipEnd === (track.clipEndMs != null ? formatDurationInput(track.clipEndMs) : '')
-        ? track.clipEndMs
-        : clipEnd.trim() === ''
-          ? null
-          : parseDurationInput(clipEnd);
-    if (clipEnd.trim() !== '' && clipEndMs == null) {
+    // The end the instructor sees: an untouched end is the stored one with its sub-second
+    // precision, or the last acknowledged write while a reload is missing. Blank is null.
+    const clipEndMs = clipEnd.ms;
+    if (clipEndMs === undefined) {
       rejectField(
         'clipEnd',
         'Enter the clip end as minutes:seconds, for example 2:15 (or leave it blank).',
       );
       return;
     }
-    if (clipEndMs != null && clipEndMs <= clipStartMs) {
+    if (clipEndMs != null && clipEndMs <= parsedClipStartMs) {
       rejectField('clipEnd', 'Clip end must be after clip start.');
       return;
     }
     // Downbeat: blank = 0 (grid starts at the track start).
-    const beatAnchorMs = parseInspectorAnchor(downbeat, track.beatAnchorMs);
-    if (beatAnchorMs == null) {
+    const parsedBeatAnchorMs = downbeat.ms;
+    if (parsedBeatAnchorMs == null) {
       rejectField(
         'downbeat',
         'Enter the downbeat as minutes:seconds, for example 0:02 (or leave it blank).',
       );
       return;
     }
+    const clipStartMs = clipStart.changed ? parsedClipStartMs : undefined;
+    const beatAnchorMs = downbeat.changed ? parsedBeatAnchorMs : undefined;
     // Free-placement start: sent only in free mode (the server rejects it
     // otherwise) and only when the field's value differs from the stored start,
     // so a notes save cannot revert a timeline drag (RF-90, Codex B-1).
@@ -6791,6 +6984,8 @@ function TrackInspector({
     // status first, so a button-initiated save does not strand focus on <body>.
     if (document.activeElement === saveButtonRef.current) saveStatusRef.current?.focus();
     const submittedStartAt = startAt;
+    const submittedSavedStartAt = (JSON.parse(savedDraftRef.current) as Record<string, string>)
+      .startAt;
     setBusy(true);
     clearError();
     try {
@@ -6805,27 +7000,41 @@ function TrackInspector({
         displayRpm: trimmedRpm === '' ? null : Number(trimmedRpm),
         holdCount: trimmedHolds === '' ? null : Number(trimmedHolds),
         ...(durationMsOverride !== undefined ? { durationMsOverride } : {}),
-        clipStartMs,
+        ...(clipStartMs !== undefined ? { clipStartMs } : {}),
         clipEndMs,
-        beatAnchorMs,
+        ...(beatAnchorMs !== undefined ? { beatAnchorMs } : {}),
         ...(startOffsetMs !== undefined ? { startOffsetMs } : {}),
         notes: notes.trim() === '' ? null : notes.trim(),
       });
       // A sent start now shows what the server stored, which may be clamped
       // (even back to the unchanged value). Text typed while the save was in
       // flight is a newer edit and is kept.
+      const submitted = JSON.parse(draft) as Record<string, string>;
+      const refreshed = JSON.parse(savedDraftRef.current) as Record<string, string>;
+      const saved = {
+        ...submitted,
+        ...(startOffsetMs === undefined && refreshed.startAt !== submittedSavedStartAt
+          ? { startAt: refreshed.startAt }
+          : {}),
+      };
+      clipStart.acknowledge(
+        clipStartMs === undefined ? undefined : { ms: updated?.clipStartMs ?? clipStartMs },
+      );
+      clipEnd.acknowledge({ ms: updated?.clipEndMs ?? clipEndMs });
+      downbeat.acknowledge(
+        beatAnchorMs === undefined ? undefined : { ms: updated?.beatAnchorMs ?? beatAnchorMs },
+      );
       if (startOffsetMs !== undefined && startAtRef.current === submittedStartAt) {
         const storedText = startAtFieldValue(updated?.startOffsetMs ?? startOffsetMs);
         setStartAt(storedText);
-        setSavedDraft(JSON.stringify({ ...(JSON.parse(draft) as object), startAt: storedText }));
-      } else {
-        setSavedDraft(draft);
+        saved.startAt = storedText;
       }
+      replaceSavedDraft(saved);
       setJustSaved(true);
       onSaved(
         (durationMsOverride !== undefined && durationMsOverride !== track.durationMsOverride) ||
-          clipStartMs !== track.clipStartMs ||
-          clipEndMs !== track.clipEndMs ||
+          clipStartMs !== undefined ||
+          clipEnd.changed ||
           startOffsetMs !== undefined,
       );
     } catch (e) {
@@ -6997,8 +7206,8 @@ function TrackInspector({
                   aria-label="Clip start (minutes:seconds)"
                   {...fieldProps('clipStart', `clip-help-${track.id}`)}
                   className={timeFieldClass('clipStart', 'w-24')}
-                  value={clipStart}
-                  onChange={(e) => setClipStart(e.target.value)}
+                  value={clipStart.text}
+                  onChange={(e) => clipStart.change(e.target.value)}
                 />
                 <span aria-hidden className="font-ui text-sm text-text-tertiary">
                   –
@@ -7010,8 +7219,8 @@ function TrackInspector({
                   aria-label="Clip end (minutes:seconds)"
                   {...fieldProps('clipEnd', `clip-help-${track.id}`)}
                   className={timeFieldClass('clipEnd', 'w-24')}
-                  value={clipEnd}
-                  onChange={(e) => setClipEnd(e.target.value)}
+                  value={clipEnd.text}
+                  onChange={(e) => clipEnd.change(e.target.value)}
                 />
               </div>
               <span id={`clip-help-${track.id}`} className="font-ui text-xs text-text-tertiary">
@@ -7100,8 +7309,8 @@ function TrackInspector({
                     placeholder="m:ss"
                     {...fieldProps('downbeat', `downbeat-help-${track.id}`)}
                     className={timeFieldClass('downbeat', 'w-32')}
-                    value={downbeat}
-                    onChange={(e) => setDownbeat(e.target.value)}
+                    value={downbeat.text}
+                    onChange={(e) => downbeat.change(e.target.value)}
                   />
                   <span
                     id={`downbeat-help-${track.id}`}

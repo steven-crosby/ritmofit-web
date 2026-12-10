@@ -212,6 +212,26 @@ describe('App deep links', () => {
     expect(window.location.search).toBe('');
   });
 
+  it('retains an Apple callback error through a form remount only on the same sign-in visit (RF-207)', async () => {
+    const message = 'Apple sign-in didn’t finish. Try again, or use your email.';
+    window.history.pushState({}, '', '/sign-in?error=invalid_code');
+    const view = render(<App />);
+    expect(screen.getByText(message)).toBeTruthy();
+    expect(window.location.search).toBe('');
+
+    sessionState.isPending = true;
+    view.rerender(<App />);
+    expect(screen.queryByText(message)).toBeNull();
+    sessionState.isPending = false;
+    view.rerender(<App />);
+    expect(screen.getByText(message)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to home' }));
+    await screen.findByRole('heading', { name: /find the class inside the music/i });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(screen.queryByText(message)).toBeNull();
+  });
+
   it('waits for the session check before deciding where a deep link goes', () => {
     sessionState.isPending = true;
     window.history.pushState({}, '', '/music');
