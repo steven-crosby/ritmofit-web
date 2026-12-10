@@ -12,7 +12,7 @@
     "A refreshed /classes/<id>/live whose detail read could not get the run payload shows that read’s error instead of sending a second run-payload request for it.",
     "App reads a failed Apple sign-in code once per page load (for example a ref captured on the first sign-in render), so showing it no longer depends on Login having captured it before the code is stripped."
   ],
-  "nextAction": "Waiting on owner approval to merge #830. A fresh verifier passed and reviewers A (correctness) and B (acceptance) both approved head 5eeef0e2 on Dec 10; the only changes since then are records, docs and a catch-up merge of main 334b6748.",
+  "nextAction": "Waiting on owner approval to merge #830. A fresh verifier passed and reviewers A (correctness) and B (acceptance) both approved head 5eeef0e2 on Dec 10; the only changes since then are records, docs and catch-up merges of main (latest 19f28809, #811).",
   "blocker": null,
   "evidence": [
     {
