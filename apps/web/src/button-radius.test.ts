@@ -209,7 +209,8 @@ function audit(): Found[] {
       if (local) return variants(local, file);
       const others = shared.get(n.text) ?? [];
       const texts = new Set(others.map((o) => o.node.getText()));
-      if (others.length > 0 && texts.size === 1) return variants(others[0].node, others[0].file);
+      const [one] = others;
+      if (one && texts.size === 1) return variants(one.node, one.file);
       // A `className` prop the caller adds to a base class.
       if (n.text === 'className') return [''];
     }
@@ -561,11 +562,15 @@ it.each<[string, string]>([
   ['SourceList.tsx', ": 'Add'}"],
   ['TrackSearch.tsx', '`Import all ${results.length}`}'],
   ['TrackSearch.tsx', ": 'Import'}"],
-])('%s: the button whose label ends %j takes rounded-control sm:rounded-pill', (file, end) => {
-  const matches = found.filter((f) => f.file === file && label(f).endsWith(end));
-  expect(matches.length, `${file} "${end}"`).toBe(1);
-  expect(verdictsOf(matches[0]).every((v) => v === 'ok')).toBe(true);
-});
+])(
+  '%s: the button whose label ends %j takes rounded-control sm:rounded-pill',
+  (file: string, end: string) => {
+    const matches = found.filter((f) => f.file === file && label(f).endsWith(end));
+    expect(matches.length, `${file} "${end}"`).toBe(1);
+    const [match] = matches;
+    expect(match && verdictsOf(match).every((v) => v === 'ok')).toBe(true);
+  },
+);
 
 const escapeRe = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -669,7 +674,7 @@ describe('RF-237: stylesheet buttons and the mockup', () => {
           .map((c) => c.trim()),
       );
     expect(lines[first]).toMatch(/^\|\s*Control\s*\|\s*Radius\s*\|\s*Reason\s*\|$/);
-    const control = (lead: string) => rows.find((cells) => cells[0].startsWith(lead));
+    const control = (lead: string) => rows.find((cells) => cells[0]?.startsWith(lead));
     for (const [lead, radius] of [
       ['Chips, toggles and selection pills', /control` or `pill` at every width/],
       ['Inline actions', /^`control` at every width$/],
