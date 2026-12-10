@@ -188,7 +188,16 @@ export function LiveWorkspace({
       controls={
         // Same two orderings, same session setting, same words as Classes — the
         // queue must not invent a second ranking vocabulary.
-        <div role="group" aria-label="Order the queue by" className="flex shrink-0 flex-wrap gap-2">
+        <div
+          role="group"
+          aria-labelledby="live-queue-order-label"
+          className="flex shrink-0 flex-wrap items-center gap-2"
+        >
+          {/* The visible name of the group: without it the two buttons read as filters, not as
+              the order of the queue (RF-142). */}
+          <span id="live-queue-order-label" className="font-ui text-sm text-text-secondary">
+            Order by
+          </span>
           {CLASS_ORDERING_OPTIONS.map((option) => {
             const active = option.value === ordering;
             return (
