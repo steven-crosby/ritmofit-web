@@ -1513,7 +1513,19 @@ export function Dashboard({
             the rail horizontally; desktop breathes it into the top shell. */}
         <nav className="rf-destination-nav">
           {destination !== 'account' && (
-            <p className="hidden font-ui text-sm text-text-secondary sm:block">{profileName}</p>
+            // Who is signed in: an initial chip and a spoken "Signed in as" prefix tell it apart
+            // from the destination tabs beside it (RF-142). It is text, never a control.
+            <p className="hidden min-w-0 items-center gap-2 font-ui text-sm text-text-secondary sm:flex">
+              <span className="sr-only">Signed in as </span>
+              <span
+                aria-hidden="true"
+                data-testid="nav-identity-chip"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border-subtle bg-bg-base font-display text-xs font-semibold text-text-primary"
+              >
+                {profileName.slice(0, 1).toUpperCase()}
+              </span>
+              <span className="max-w-[12rem] truncate">{profileName}</span>
+            </p>
           )}
           {destinations.map((value) => {
             const active = destination === value;
@@ -3322,7 +3334,9 @@ function MusicWorkspace({
               ? 'border-border-strong bg-bg-overlay font-semibold'
               : 'border-border-subtle bg-bg-base font-medium'
           }`;
-          const width = 'sm:w-auto sm:min-w-[9.5rem] sm:flex-1';
+          // Wide enough for the name and its status at once, so a service name is never cut
+          // to "SoundC…" at tablet widths; a narrower row wraps its chips instead (RF-142).
+          const width = 'sm:w-auto sm:min-w-[15rem] sm:flex-1';
           if (musicChipOffersReconnect(chip.kind)) {
             const own = flow.operation?.provider === provider ? flow.operation : null;
             const busy = !!own && !own.error && own.stage !== 'ready';
@@ -3352,7 +3366,7 @@ function MusicWorkspace({
                     <ConnectionStateMark
                       kind="expired"
                       label={busy ? 'Reconnecting…' : 'Reconnect'}
-                      className="shrink-0 font-data text-[10px]"
+                      className="shrink-0 font-data text-caption"
                     />
                   </button>
                 </div>
@@ -3380,7 +3394,7 @@ function MusicWorkspace({
               <ConnectionStateMark
                 kind={chip.kind}
                 label={chip.label}
-                className="shrink-0 font-data text-[10px]"
+                className="shrink-0 font-data text-caption"
               />
             </button>
           );
