@@ -32,7 +32,7 @@
     {
       "kind": "pr",
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/888",
-      "summary": "Draft #888 is the confirmed open claim. Its body quotes the owner’s December 9 scoped implementation authorization and records the Cloud verification still due.",
+      "summary": "PR #888 completed the scoped implementation. Its body records the independent Cloud verification and both reviews on 59a9d470. The owner approved that head and GitHub recorded squash commit 7f3db7b7 on main.",
       "checkedOn": "2026-12-09"
     },
     {
@@ -44,7 +44,19 @@
     {
       "kind": "test",
       "ref": "e2e/live-mode-layout.spec.ts",
-      "summary": "Builder Cloud run passed all four local Chromium fixture cases and captured both viewports, 390 × 480 and 1440 × 900 CSS px. Both safe-center modes checked the visible label, computed name, original fixture URL, keyboard reachability and focus restoration. The short Full List case checked scroll-to-focus and heading visibility at scroll origin. Independent exact-head verification is due.",
+      "summary": "Builder Cloud run passed all four local Chromium fixture cases and captured both viewports, 390 × 480 and 1440 × 900 CSS px. Both safe-center modes checked the visible label, computed name, original fixture URL, keyboard reachability and focus restoration. The short Full List case checked scroll-to-focus and heading visibility at scroll origin.",
+      "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/48407597410",
+      "summary": "Hosted CI passed on reviewed head 59a9d470, including the Chromium recovery fixtures. Independent verification recorded in the PR confirms link names, destinations, attributes, short-screen scrolling and keyboard focus. The fixtures did not launch external provider apps.",
+      "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/48443332237",
+      "summary": "Post-merge CI passed on main at squash commit 7f3db7b7. The release check still lists #888 as pending.",
       "checkedOn": "2026-12-09"
     }
   ],
