@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-276 tasks. backlog: 54 · ready: 0 · in_progress: 0 · blocked: 3 · review: 10 · done: 204 · cancelled: 5.
+277 tasks. backlog: 54 · ready: 0 · in_progress: 1 · blocked: 3 · review: 10 · done: 204 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-281](tasks/RF-281.json) Music polish: dead likesLoading and Start class again code, TrackSearch test structure, Dashboard mock hygiene and the SourceList tray wrap (RF-249 slice) | P3 / task | parent RF-249 | Ritmo box builder on branch fix/rf-281-music-polish: implement RF-249 lines 48, 49, 51, 52, 53 and 55, run the CI-equivalent gate, set the final state and hand the head to the verifier and reviewers. Steven chose this batch (non-gated RF-249 product and test lines) on 2026-12-09. | checked 2026-12-09 |
 
 ## Blocked / waiting
 

@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-281",
+  "title": "Music polish: dead likesLoading and Start class again code, TrackSearch test structure, Dashboard mock hygiene and the SourceList tray wrap (RF-249 slice)",
+  "kind": "task",
+  "status": "in_progress",
+  "priority": "P3",
+  "parent": "RF-249",
+  "dependsOn": [],
+  "acceptance": [
+    "Dashboard Songs (RF-249 line 48): the unreachable likesLoading[selectedProvider] clauses in the Load more and Songs note loading flags are removed, with existing tests still passing.",
+    "TrackSearch tests (RF-249 line 49): the line 33 test asserts the visible text stays \"Manage connections\"; the line 35 test sits in its own describe block; the two-button test runs labelInNameReport like Dashboard and ClassesHome.",
+    "Dashboard.test.tsx (RF-249 line 51): the Music start-class test resets api.createClass and searchProvider so leaked once-queued mocks cannot reach a later test.",
+    "Dashboard (RF-249 line 52): \"Start class again\" either drops the dead disabled={creating} or a test locks it.",
+    "SourceList (RF-249 line 53): the selection tray wraps at sm only when it shows an error, so the title, template and Start class keep one row without one; a test locks both.",
+    "SourceList / RF-272 wording (RF-249 line 55): the tray error JSDoc and test titles say the error sits above the button, and the SourceList test locks that the tray's other rows keep their layout."
+  ],
+  "nextAction": "Ritmo box builder on branch fix/rf-281-music-polish: implement RF-249 lines 48, 49, 51, 52, 53 and 55, run the CI-equivalent gate, set the final state and hand the head to the verifier and reviewers. Steven chose this batch (non-gated RF-249 product and test lines) on 2026-12-09.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "document",
+      "ref": "ritmofit_dev_plan/tasks/RF-249.json",
+      "summary": "Parent rolling polish record. This slice covers acceptance lines 48, 49, 51, 52, 53 and 55 only; the other lines stay there.",
+      "checkedOn": "2026-12-09"
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}
