@@ -4582,7 +4582,7 @@ export function ProviderShelfCard({
           <button
             type="button"
             onClick={onBrowseLikes}
-            className="flex min-h-11 min-w-0 items-center justify-between gap-3 rounded-control bg-bg-raised px-3 py-2 text-left font-ui text-sm font-semibold text-interactive hover:bg-interactive/10"
+            className="flex min-h-11 w-full min-w-0 items-center justify-between gap-3 rounded-control bg-bg-raised px-3 py-2 text-left font-ui text-sm font-semibold text-interactive hover:bg-interactive/10"
           >
             <span>Browse liked tracks</span>
             <span className="shrink-0 font-data text-xs text-text-tertiary">
@@ -4598,7 +4598,7 @@ export function ProviderShelfCard({
           <button
             type="button"
             onClick={onBrowse}
-            className="flex min-h-11 min-w-0 items-center justify-between gap-3 rounded-control bg-bg-raised px-3 py-2 text-left font-ui text-sm font-semibold text-interactive hover:bg-interactive/10"
+            className="flex min-h-11 w-full min-w-0 items-center justify-between gap-3 rounded-control bg-bg-raised px-3 py-2 text-left font-ui text-sm font-semibold text-interactive hover:bg-interactive/10"
           >
             <span>Browse saved playlists</span>
             <span className="shrink-0 font-data text-xs text-text-tertiary">

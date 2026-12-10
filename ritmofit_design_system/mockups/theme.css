@@ -701,8 +701,9 @@ svg {
    In the light theme a 1px black outline gives the white fill an edge against a
    light page, matching Login.tsx. The dark default has no outline. The outline
    is an inset shadow so it does not change the button's box.
-   #fff and #000 are Apple's required colors, not Ritmo tokens (lint-tokens
-   allowlist, same class of one-off as the phone island's #000). */
+   Its white fill and black title are Apple's required colors, not Ritmo tokens
+   (lint-tokens allows the white only in .button-apple rules; the black is the
+   same class of one-off as the phone island's). */
 .button-apple {
   background: #fff;
   color: #000;
