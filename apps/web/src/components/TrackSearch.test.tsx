@@ -2790,6 +2790,82 @@ describe('TrackSearch Load more follow-ups (RF-242)', () => {
     expect(screen.queryByText(/Session expired/)).toBeNull();
   });
 
+  it('ignores a first-page expiry from before the connection refresh', async () => {
+    const old = deferred<api.LikesPage>();
+    const current = deferred<api.LikesPage>();
+    vi.mocked(api.listLikesPage)
+      .mockReturnValueOnce(old.promise)
+      .mockReturnValueOnce(current.promise);
+    const props = { classId: 'c1', onAdded: () => {}, onOpenConnections: vi.fn() };
+    const view = render(<TrackSearch {...props} />);
+    await screen.findByText('SoundCloud library is available.');
+    fireEvent.click(screen.getByRole('button', { name: 'My likes' }));
+    expect(api.listLikesPage).toHaveBeenCalledExactlyOnceWith('soundcloud');
+
+    const refreshed = deferred<MusicConnectionView[]>();
+    vi.mocked(api.listConnections).mockReturnValueOnce(refreshed.promise);
+    view.rerender(<TrackSearch {...props} connectionRevision={1} />);
+    await act(async () => refreshed.resolve([soundcloudConnection(Date.now() + 60_000)]));
+    expect(api.listConnections).toHaveBeenCalledTimes(2);
+
+    await act(async () => old.reject(reauthError()));
+    expect(screen.queryAllByText(/Session expired|Reconnect SoundCloud/)).toHaveLength(0);
+    expect(browseStatus().textContent).toBe('Loading your SoundCloud likes…');
+    expect(api.listLikesPage).toHaveBeenCalledTimes(2);
+
+    await act(async () =>
+      current.resolve({ items: [liked('a', 'Current Like')], nextCursor: 'current-2' }),
+    );
+    expect(screen.getByRole('button', { name: addButton('Current Like') })).toBeTruthy();
+    vi.mocked(api.listLikesPage).mockResolvedValueOnce({ items: [], nextCursor: null });
+    fireEvent.click(screen.getByRole('button', { name: 'Load more songs' }));
+    expect(api.listLikesPage).toHaveBeenLastCalledWith('soundcloud', { cursor: 'current-2' });
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Loading more/ })).toBeNull());
+  });
+
+  it('ignores a pending Load more expiry after refresh while a newer retry is busy', async () => {
+    const old = deferred<api.LikesPage>();
+    const current = deferred<api.LikesPage>();
+    const kept = liked('a', 'Kept Like');
+    const props = { classId: 'c1', onAdded: () => {}, onOpenConnections: vi.fn() };
+    const view = await openLikes({ items: [kept], nextCursor: 'cursor-2' }, props);
+    vi.mocked(api.listLikesPage)
+      .mockReturnValueOnce(old.promise)
+      .mockReturnValueOnce(current.promise);
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more songs' }));
+    expect(api.listLikesPage).toHaveBeenLastCalledWith('soundcloud', { cursor: 'cursor-2' });
+
+    const refreshed = deferred<MusicConnectionView[]>();
+    vi.mocked(api.listConnections).mockReturnValueOnce(refreshed.promise);
+    view.rerender(<TrackSearch {...props} connectionRevision={1} />);
+    await act(async () => refreshed.resolve([soundcloudConnection(Date.now() + 60_000)]));
+    expect(api.listConnections).toHaveBeenCalledTimes(2);
+
+    // Exercise the old rejection on the baseline even if it still blocks the retry.
+    const retry = screen.queryByRole('button', { name: 'Load more songs' });
+    if (retry) fireEvent.click(retry);
+    await act(async () => old.reject(reauthError()));
+    expect(screen.queryAllByText(/Session expired|Reconnect SoundCloud/)).toHaveLength(0);
+    expect(screen.getByRole('button', { name: addButton('Kept Like') })).toBeTruthy();
+    const busy = screen.getByRole<HTMLButtonElement>('button', { name: 'Loading more songs…' });
+    expect(busy.disabled).toBe(true);
+    fireEvent.click(busy);
+    expect(vi.mocked(api.listLikesPage).mock.calls.slice(1)).toEqual([
+      ['soundcloud', { cursor: 'cursor-2' }],
+      ['soundcloud', { cursor: 'cursor-2' }],
+    ]);
+
+    await act(async () =>
+      current.resolve({ items: [kept, liked('b', 'Current Second')], nextCursor: 'cursor-3' }),
+    );
+    expect(screen.getAllByRole('button', { name: addButton('Kept Like') })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: addButton('Current Second') })).toBeTruthy();
+    vi.mocked(api.listLikesPage).mockResolvedValueOnce({ items: [], nextCursor: null });
+    fireEvent.click(screen.getByRole('button', { name: 'Load more songs' }));
+    expect(api.listLikesPage).toHaveBeenLastCalledWith('soundcloud', { cursor: 'cursor-3' });
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Loading more/ })).toBeNull());
+  });
+
   it('starts the list again when the API rejects the cursor, instead of retrying it', async () => {
     await openLikes({ items: [liked('a', 'Old First')], nextCursor: 'cursor-2' });
     vi.mocked(api.listLikesPage).mockRejectedValueOnce(rejectedCursorError());
