@@ -175,6 +175,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/894",
       "summary": "Records-only PR for the Dec 10 records catch-up, approved by Steven at 9:22 AM MT: copies the P3 review notes from #890 and #891 into acceptance lines 56-72, removes the \"disabled while a start runs\" phrase from RF-272.json:21 (line 70), and updates DEVELOPMENT_PLAN's \"Now\" block and HISTORY for the six Dec 9-10 deploys. RF-249 stays in Backlog; line 1 stays open.",
       "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "observation",
+      "ref": "ritmofit_dev_plan/tasks/RF-282.json",
+      "summary": "Dec 10 polish triage, which Steven approved at 9:54 AM MT on Dec 10 (\"Agree with the triage, drop 16 and 23, and build the PR for lines 68 and 72\"). Dropped, with the owner reason \"Steven agreed to drop at Dec 10 triage\": lines 58, 60, 61, 65, 66, 67 and 69, and the older wording lines 16 and 23. Line 70 (RF-272.json:21, \"disabled while a start runs\") was already resolved by #894, which removed the phrase. Folded into later work and left open, with no PR yet: lines 56, 57 and 62 (button-radius test locks), lines 59, 63 and 64 (design-system doc wording) and line 71 (Dashboard.tsx:2828 and :3630 comments). Lines 68 (file-level afterEach reset in Dashboard.test.tsx) and 72 (focus after Start class again) are fixed by RF-282, this slice's child, in its PR. Lines still open here: 2-13 (owner-gated paths or rules wording), 24-25 (archived RF-106 material, read only) and 56, 57, 59, 62, 63, 64 and 71. Line 1 stays open until those are fixed or dropped.",
+      "checkedOn": "2026-12-10"
     }
   ]
 }
