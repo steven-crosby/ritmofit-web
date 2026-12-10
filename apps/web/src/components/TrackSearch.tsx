@@ -317,6 +317,7 @@ export function TrackSearch({
   const [reloadKey, setReloadKey] = useState(0);
   // Guards against a stale async fetch overwriting a newer one's results.
   const reqId = useRef(0);
+  const pendingLikesFirstPage = useRef<number | null>(null);
   // "My likes" paging (RF-149, reusing RF-132's client): the next page's cursor
   // (null on the last page), a Load more in flight, and a Load more failure that
   // keeps the rows already loaded. A Load more belongs to the generation of the
@@ -384,6 +385,17 @@ export function TrackSearch({
   }, [classId, planBlockId]);
   useEffect(() => {
     const gen = ++connectionFetchGen.current;
+    // A pending read used the previous connection. Restart the first page, or
+    // let Load more retry the cursor that still belongs to the displayed rows.
+    if (pendingLikesFirstPage.current === reqId.current) {
+      reqId.current++;
+      setSearchRetryKey((key) => key + 1);
+    }
+    if (loadingMoreLikesRef.current) {
+      likesPageGeneration.current++;
+      loadingMoreLikesRef.current = false;
+      setLoadingMoreLikes(false);
+    }
     let alive = true;
     setLibraryReauthProvider(null);
     void (async () => {
@@ -507,6 +519,7 @@ export function TrackSearch({
     if (mode === 'search') setResults(null);
     setSearching(true);
     setError(null);
+    const isCurrent = () => mounted.current && id === reqId.current;
     const run = async () => {
       try {
         // Likes arrive in pages (RF-132); the first page carries the next cursor.
@@ -514,7 +527,7 @@ export function TrackSearch({
           mode === 'likes'
             ? await listLikesPage(provider)
             : { items: await searchProvider(provider, q), nextCursor: null };
-        if (id === reqId.current) {
+        if (isCurrent()) {
           setResults(page.items);
           setLikesNext(page.nextCursor);
           setError(null);
@@ -524,7 +537,7 @@ export function TrackSearch({
           }
         }
       } catch (e) {
-        if (id === reqId.current) {
+        if (isCurrent()) {
           const message = (e as Error).message;
           const apiCode = e instanceof ApiError ? e.code : undefined;
           const code = mode === 'likes' ? apiCode : undefined;
@@ -550,13 +563,17 @@ export function TrackSearch({
           }
         }
       } finally {
-        if (id === reqId.current) setSearching(false);
+        if (pendingLikesFirstPage.current === id) pendingLikesFirstPage.current = null;
+        if (isCurrent()) setSearching(false);
       }
     };
     // Likes need no debounce; search waits for typing to settle.
     if (mode === 'likes') {
+      pendingLikesFirstPage.current = id;
       void run();
-      return;
+      return () => {
+        if (pendingLikesFirstPage.current === id) pendingLikesFirstPage.current = null;
+      };
     }
     if (mode === 'search') {
       const t = setTimeout(run, 300);

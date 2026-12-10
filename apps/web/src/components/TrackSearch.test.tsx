@@ -18,6 +18,7 @@ import {
 } from './TrackSearch.js';
 import * as api from '../lib/api.js';
 import { providerTrackKeysFromRun } from '../lib/ordered-import.js';
+import { labelInNameReport } from '../lib/label-in-name.js';
 
 function TrackSearch({
   userId = 'user-a',
@@ -2790,6 +2791,82 @@ describe('TrackSearch Load more follow-ups (RF-242)', () => {
     expect(screen.queryByText(/Session expired/)).toBeNull();
   });
 
+  it('ignores a first-page expiry from before the connection refresh', async () => {
+    const old = deferred<api.LikesPage>();
+    const current = deferred<api.LikesPage>();
+    vi.mocked(api.listLikesPage)
+      .mockReturnValueOnce(old.promise)
+      .mockReturnValueOnce(current.promise);
+    const props = { classId: 'c1', onAdded: () => {}, onOpenConnections: vi.fn() };
+    const view = render(<TrackSearch {...props} />);
+    await screen.findByText('SoundCloud library is available.');
+    fireEvent.click(screen.getByRole('button', { name: 'My likes' }));
+    expect(api.listLikesPage).toHaveBeenCalledExactlyOnceWith('soundcloud');
+
+    const refreshed = deferred<MusicConnectionView[]>();
+    vi.mocked(api.listConnections).mockReturnValueOnce(refreshed.promise);
+    view.rerender(<TrackSearch {...props} connectionRevision={1} />);
+    await act(async () => refreshed.resolve([soundcloudConnection(Date.now() + 60_000)]));
+    expect(api.listConnections).toHaveBeenCalledTimes(2);
+
+    await act(async () => old.reject(reauthError()));
+    expect(screen.queryAllByText(/Session expired|Reconnect SoundCloud/)).toHaveLength(0);
+    expect(browseStatus().textContent).toBe('Loading your SoundCloud likes…');
+    expect(api.listLikesPage).toHaveBeenCalledTimes(2);
+
+    await act(async () =>
+      current.resolve({ items: [liked('a', 'Current Like')], nextCursor: 'current-2' }),
+    );
+    expect(screen.getByRole('button', { name: addButton('Current Like') })).toBeTruthy();
+    vi.mocked(api.listLikesPage).mockResolvedValueOnce({ items: [], nextCursor: null });
+    fireEvent.click(screen.getByRole('button', { name: 'Load more songs' }));
+    expect(api.listLikesPage).toHaveBeenLastCalledWith('soundcloud', { cursor: 'current-2' });
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Loading more/ })).toBeNull());
+  });
+
+  it('ignores a pending Load more expiry after refresh while a newer retry is busy', async () => {
+    const old = deferred<api.LikesPage>();
+    const current = deferred<api.LikesPage>();
+    const kept = liked('a', 'Kept Like');
+    const props = { classId: 'c1', onAdded: () => {}, onOpenConnections: vi.fn() };
+    const view = await openLikes({ items: [kept], nextCursor: 'cursor-2' }, props);
+    vi.mocked(api.listLikesPage)
+      .mockReturnValueOnce(old.promise)
+      .mockReturnValueOnce(current.promise);
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more songs' }));
+    expect(api.listLikesPage).toHaveBeenLastCalledWith('soundcloud', { cursor: 'cursor-2' });
+
+    const refreshed = deferred<MusicConnectionView[]>();
+    vi.mocked(api.listConnections).mockReturnValueOnce(refreshed.promise);
+    view.rerender(<TrackSearch {...props} connectionRevision={1} />);
+    await act(async () => refreshed.resolve([soundcloudConnection(Date.now() + 60_000)]));
+    expect(api.listConnections).toHaveBeenCalledTimes(2);
+
+    // Exercise the old rejection on the baseline even if it still blocks the retry.
+    const retry = screen.queryByRole('button', { name: 'Load more songs' });
+    if (retry) fireEvent.click(retry);
+    await act(async () => old.reject(reauthError()));
+    expect(screen.queryAllByText(/Session expired|Reconnect SoundCloud/)).toHaveLength(0);
+    expect(screen.getByRole('button', { name: addButton('Kept Like') })).toBeTruthy();
+    const busy = screen.getByRole<HTMLButtonElement>('button', { name: 'Loading more songs…' });
+    expect(busy.disabled).toBe(true);
+    fireEvent.click(busy);
+    expect(vi.mocked(api.listLikesPage).mock.calls.slice(1)).toEqual([
+      ['soundcloud', { cursor: 'cursor-2' }],
+      ['soundcloud', { cursor: 'cursor-2' }],
+    ]);
+
+    await act(async () =>
+      current.resolve({ items: [kept, liked('b', 'Current Second')], nextCursor: 'cursor-3' }),
+    );
+    expect(screen.getAllByRole('button', { name: addButton('Kept Like') })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: addButton('Current Second') })).toBeTruthy();
+    vi.mocked(api.listLikesPage).mockResolvedValueOnce({ items: [], nextCursor: null });
+    fireEvent.click(screen.getByRole('button', { name: 'Load more songs' }));
+    expect(api.listLikesPage).toHaveBeenLastCalledWith('soundcloud', { cursor: 'cursor-3' });
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Loading more/ })).toBeNull());
+  });
+
   it('starts the list again when the API rejects the cursor, instead of retrying it', async () => {
     await openLikes({ items: [liked('a', 'Old First')], nextCursor: 'cursor-2' });
     vi.mocked(api.listLikesPage).mockRejectedValueOnce(rejectedCursorError());
@@ -3176,6 +3253,32 @@ describe('TrackSearch RF-249 slice', () => {
       expect(screen.getAllByRole('button', { name: /Manage connections/ })).toHaveLength(2);
       // The bare name would match both on main.
       expect(screen.queryByRole('button', { name: 'Manage connections' })).toBeNull();
+      // Only the accessible names differ: both still read "Manage connections" (RF-281).
+      expect(footer.textContent?.trim()).toBe('Manage connections');
+      expect(row.textContent?.trim()).toBe('Manage connections');
+      // Each contextual name keeps its visible text, as Dashboard and ClassesHome check.
+      for (const button of [footer, row]) {
+        const report = labelInNameReport(button.parentElement as ParentNode);
+        expect(report.compared).toBeGreaterThan(0);
+        expect(report.mismatches).toEqual([]);
+      }
+    });
+  });
+
+  // RF-281: the line 35 proof had sat under line 19's block.
+  describe('line 35: quota-footer focus never lands on a container that wraps the alert', () => {
+    it('does not move focus onto a container that wraps the quota alert', async () => {
+      await openLikes({ items: [liked('a', 'Kept')], nextCursor: 'cursor-2' });
+      vi.mocked(api.listLikesPage).mockRejectedValueOnce(quotaError());
+      await pressLoadMore();
+
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toBe(QUOTA_MESSAGE);
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'My likes' })),
+      );
+      expect(alert.parentElement?.getAttribute('tabindex')).toBeNull();
+      expect(document.activeElement?.contains(alert)).toBe(false);
     });
   });
 
@@ -3194,20 +3297,6 @@ describe('TrackSearch RF-249 slice', () => {
           within(alert).getByRole('button', { name: 'Manage connections (session expired)' }),
         ),
       );
-    });
-
-    it('does not move focus onto a container that wraps the quota alert', async () => {
-      await openLikes({ items: [liked('a', 'Kept')], nextCursor: 'cursor-2' });
-      vi.mocked(api.listLikesPage).mockRejectedValueOnce(quotaError());
-      await pressLoadMore();
-
-      const alert = await screen.findByRole('alert');
-      expect(alert.textContent).toBe(QUOTA_MESSAGE);
-      await waitFor(() =>
-        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'My likes' })),
-      );
-      expect(alert.parentElement?.getAttribute('tabindex')).toBeNull();
-      expect(document.activeElement?.contains(alert)).toBe(false);
     });
 
     it('moves focus to Start again when the API rejects the cursor', async () => {

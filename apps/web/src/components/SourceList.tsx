@@ -36,8 +36,9 @@ type SelectionAction = {
     primaryBusy: boolean;
     onPrimary: () => void;
     /**
-     * Why the primary action failed. It renders inside the tray, beside the button that
-     * retries it, so it cannot sit off-screen above a long list (RF-249 line 34).
+     * Why the primary action failed. It renders inside the tray, on its own row above the
+     * count and the button that retries it, so it cannot sit off-screen above a long list
+     * (RF-249 line 34). Without it the tray keeps one row from the sm breakpoint up.
      */
     error?: string | null;
   };
@@ -205,7 +206,7 @@ export function SourceList({
       {action.kind === 'selection' && (
         <aside
           aria-label="Music selection"
-          className="sticky bottom-2 mt-3 flex min-w-0 flex-col gap-3 rounded-card border border-interactive/20 bg-bg-overlay p-3 shadow-overlay sm:mt-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-between"
+          className={`sticky bottom-2 mt-3 flex min-w-0 flex-col gap-3 rounded-card border border-interactive/20 bg-bg-overlay p-3 shadow-overlay sm:mt-auto sm:flex-row sm:items-center sm:justify-between${action.tray.error ? ' sm:flex-wrap' : ''}`}
         >
           {action.tray.error && (
             <p role="alert" className="font-ui text-sm text-state-danger sm:basis-full">
