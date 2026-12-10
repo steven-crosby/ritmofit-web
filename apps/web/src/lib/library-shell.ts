@@ -43,9 +43,8 @@ export function jumpBackInClasses<T extends OpenedClass>(
 
 /**
  * Short readiness phrase. The caution dot may repeat this; the words are the signal.
- * Each label names what was checked, never a generic verdict (RF-134): plan gaps
- * come from the step's own label ("2 blocks empty"), and missing tempo is not a
- * list label at all (RF-166).
+ * A plan gap can be guidance for a runnable class, so its row uses the
+ * step’s explicit label. Missing tempo stays off the Classes row (RF-166).
  */
 export function readinessLabel(
   step: Pick<ClassNextStep, 'eyebrow' | 'action' | 'teachable' | 'label'>,
@@ -77,7 +76,7 @@ export function readinessMark(
   dot: boolean;
 } {
   const label = readinessLabel(step);
-  return { label, dot: label !== 'Ready' && label !== 'Checking' };
+  return { label, dot: label !== 'Ready' && label !== 'Ready to run' && label !== 'Checking' };
 }
 
 /** Stored cover wins. Otherwise a type gradient — never provider artwork. */

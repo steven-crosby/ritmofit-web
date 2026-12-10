@@ -23,25 +23,36 @@ type ReloadStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
  */
 export async function loadChunkWithReload<T>(
   factory: () => Promise<T>,
-  storage: ReloadStorage = window.sessionStorage,
+  storage?: ReloadStorage,
   reload: () => void = () => window.location.reload(),
 ): Promise<T> {
+  let mod: T;
   try {
-    const mod = await factory();
-    // A clean load means we're on a current shell; re-arm the guard so a future
-    // deploy can reload again.
-    storage.removeItem(RELOAD_FLAG);
-    return mod;
+    mod = await factory();
   } catch (err) {
-    if (storage.getItem(RELOAD_FLAG)) {
-      // Already reloaded once and still failing — this isn't a stale chunk.
-      throw err;
+    // Reload only when a persistent guard can be recorded for the next page.
+    let shouldReload = false;
+    try {
+      const guard = storage ?? window.sessionStorage;
+      if (!guard.getItem(RELOAD_FLAG)) {
+        guard.setItem(RELOAD_FLAG, '1');
+        shouldReload = true;
+      }
+    } catch {
+      // Browser privacy settings can block the getter, reads or writes.
     }
-    storage.setItem(RELOAD_FLAG, '1');
+    if (!shouldReload) throw err;
     reload();
     // Keep the Suspense fallback visible while the reload navigates away.
     return new Promise<T>(() => {});
   }
+
+  try {
+    (storage ?? window.sessionStorage).removeItem(RELOAD_FLAG);
+  } catch {
+    // Re-arming recovery is optional after a successful import.
+  }
+  return mod;
 }
 
 /**
@@ -56,4 +67,37 @@ export function lazyWithReload<T extends ComponentType<any>>(
   factory: () => Promise<{ default: T }>,
 ): LazyExoticComponent<T> {
   return lazy(() => loadChunkWithReload(factory));
+}
+
+/**
+ * A reload-safe lazy component whose chunk can also be warmed speculatively.
+ * Preloading deliberately bypasses `loadChunkWithReload`: a background failure
+ * must not reload a page the viewer is still using. It is swallowed and clears
+ * the cached promise, so an actual render gets a fresh attempt and the normal
+ * one-shot stale-chunk recovery.
+ */
+// Mirrors React.lazy's component inference; see lazyWithReload above.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function lazyWithReloadAndPreload<T extends ComponentType<any>>(
+  factory: () => Promise<{ default: T }>,
+): { Component: LazyExoticComponent<T>; preload: () => Promise<void> } {
+  let pending: Promise<{ default: T }> | null = null;
+  const load = () => {
+    if (!pending) {
+      pending = factory().catch((error: unknown) => {
+        pending = null;
+        throw error;
+      });
+    }
+    return pending;
+  };
+
+  return {
+    Component: lazy(() => loadChunkWithReload(load)),
+    preload: () =>
+      load().then(
+        () => undefined,
+        () => undefined,
+      ),
+  };
 }

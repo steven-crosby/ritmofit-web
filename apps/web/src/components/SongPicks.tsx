@@ -165,7 +165,7 @@ export function SongPickBar({
           <button
             type="button"
             onClick={onClear}
-            className="min-h-11 rounded-control border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
+            className="min-h-11 rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring"
           >
             Clear selection
           </button>
@@ -231,7 +231,7 @@ export function SongPickCreateDialog({
           <button
             type="button"
             onClick={onClose}
-            className="min-h-11 shrink-0 rounded-pill border border-interactive/30 px-3 font-ui text-xs text-text-secondary hover:text-text-primary rf-focus-ring"
+            className="min-h-11 shrink-0 rounded-control sm:rounded-pill border border-interactive/30 px-3 font-ui text-xs text-text-secondary hover:text-text-primary rf-focus-ring"
           >
             Cancel
           </button>
@@ -278,7 +278,7 @@ export function SongPickCreateDialog({
         <button
           type="submit"
           disabled={creating || !title.trim()}
-          className="min-h-11 w-full rounded-pill rf-btn-primary px-4 font-ui text-sm font-semibold text-text-on-accent rf-focus-ring disabled:opacity-50"
+          className="min-h-11 w-full rounded-control sm:rounded-pill rf-btn-primary px-4 font-ui text-sm font-semibold text-text-on-accent rf-focus-ring disabled:opacity-50"
         >
           {creating ? 'Creating…' : 'Create class'}
         </button>

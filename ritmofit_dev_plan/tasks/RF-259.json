@@ -1,0 +1,321 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-259",
+  "title": "Remove duplicate Classes navigation and align accessible names",
+  "kind": "task",
+  "status": "done",
+  "priority": "P2",
+  "parent": "RF-142",
+  "dependsOn": [],
+  "acceptance": [
+    "Jump back in and Recents do not show duplicate rows. Preserve the four-item cap and QA-title filtering for Jump back in.",
+    "Every changed Classes control's accessible name includes its visible label.",
+    "Keyboard checks prove changed Classes navigation at desktop and phone widths.",
+    "A Builder rename stays saved in the Classes list when a page read began before the rename.",
+    "An empty class opens with focus on Add a playlist when Builder retains focus. If the instructor tabs to Music while details load, the Builder leaves focus on Music.",
+    "Builder card aggregates survive a delayed library page after adding a track to a duplicate, including when Builder closes before details refresh.",
+    "A previous account’s delayed Delete or Music class creation leaves the current account’s library request intact.",
+    "A delayed scaffold plan preserves focus moved to Music and ordinary template creation focuses its first Choose music action.",
+    "An earlier rename acknowledgment cannot undo a newer saved title after reopening the same class.",
+    "A direct signed-in account switch remounts Dashboard with the new identity, and same-account Live keeps running through a temporary session loss.",
+    "Acknowledgments for tag, cover and timeline edits preserve a separate saved title.",
+    "A newer accepted Classes page or class read preserves its title and card against older acknowledgments and Builder reads.",
+    "A successful track save recovers authoritative card runtime after a partial detail response, and a delayed tutorial waits for Create to close.",
+    "A cold signup tutorial waits for the current dialog, including Music Connections, Rehearsal and Delete confirmation, and keeps keyboard focus with the instructor’s dialog until it closes.",
+    "A partial Builder reopen does not mask a complete saved runtime, and a class History read and saved rename agree in Builder and Classes in either response order."
+  ],
+  "nextAction": null,
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/851",
+      "summary": "Approved web batch scope and verified draft claim.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/ClassesHome.test.tsx",
+      "summary": "The Neo focused ClassesHome and library-shell unit run passed 32 tests, including mutually exclusive shelves, the four-class cap, QA-title exclusion and accessible names.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "The focused Neo Chromium run passed at 1440 and 390 pixels with 24 classes, covering unique rows, QA-title exclusion, accessible names, template and class activation, and keyboard focus. The 640-pixel regression also passed with a long instructor name that wraps the toolbar, verifying that the focused Recents heading clears both rendered toolbars.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/851",
+      "summary": "Fresh reviews of a58bfddd identified three keyboard issues. The Neo reproduced them in Chromium using the candidate Classes code alongside Account: Rehearsal dismissal focused BODY, reverse Tab placed the menu button at 24px under the 111px phone header, and the Create button at 8px was obscured by the 117px wrapped toolbar at 640px.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "The owner-authorized follow-up passed in Neo Chromium at 1440, 390 and a live resize to wrapped 640 pixels. Escape returned Rehearsal focus to the originating More actions button, backward and forward tab targets cleared the toolbars, and Create remained visible and hit-testable over scrolled Classes content at phone and wrapped widths.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/47187686327",
+      "summary": "Full CI passed on f6641fba. Two fresh reviews found that tabbing away can leave a preceding featured menu open over the next focused button. Neo Chromium at 390 px reproduced the next More actions button receiving focus while the earlier menu's Duplicate action covered its center.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "The menu traversal regression reproduced on the previous build at 390 px. Neo Chromium checked keyboard travel through all three actions into the next featured row, dismissal when focus leaves, and a successful click on the next menu at 390, 640 and 1440 px. Rehearsal still opens by keyboard and restores focus.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "Neo Chromium exercises forward and backward exits from Create, Escape on a menu item, New class activation and focus return, and hit-tests the focused template after closing the popup. The browser test captures the focused control at 390, 640 and 1440 pixels.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "The pinned Create menu obscured the final action before the fix at 390 by 256 CSS pixels. On the Neo, Chromium and Playwright WebKit exercised the corrected short viewport, keyboard-opened actions activated by pointer, dismissal on genuine focus departure and the focus return after retrying a failed featured class detail request. Focused unit checks also cover Duplicate and Retry returning focus to the surviving row trigger.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "Neo Chromium reproduced both the held-pointer click loss at 390 by 844 and the clipped Import action at 390 by 180 before this fix. The revised check holds a real pointer down across animation frames on a partially covered Duplicate, releases it and verifies the copied class. The short-window checks cover 180 and 256 CSS pixels of height, with the 256px case also run in macOS Playwright WebKit.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "Chromium reproduced the successful Delete focus loss on the previous build. A desktop and phone disposable-D1 regression deletes four classes by keyboard, checks the next and previous row targets, the empty filtered and empty library heading, and cancellation after a rejected delete.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "With 33 disposable local classes and a delayed post-delete GET, the earlier implementation lost focus when the first page replaced a filtered later-page neighbor. Chromium tests cover leaving focus on that neighbor and deliberately moving it to Search before releasing the response.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "On the Neo, the previous head lost focus after a delayed first-page response removed a focused row menu button and after a successful last-class delete followed by HTTP 503. Chromium verified the surviving Search control, the fallback after a removed More actions button, the recovery Retry control after 503, and focus on Recents after the retry successfully returned an empty library.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "With 31 disposable classes, Playwright delayed Load more and the ensuing detail read while Rehearsal view held focus. The prior head removed the focused button. The new control retains focus, ignores activation while loading, and returns to Rehearsal on success or offers Retry details on failure. Retrying reads fresh details before opening the summary.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "Both Delete cancellation and Rehearsal dismissal lost the class menu trigger after a delayed Load more moved its class from Jump back in to Recents on d0be3251. Browser regression checks locate the moved row before dismissing the dialog and verify focus returns to its live trigger. Explicitly resetting an empty search returns focus to Search classes.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "Keyboard pagination on an isolated 31-class library retained focus and suppressed repeat Enter and Space during a delayed request. After HTTP 503 the same control supported keyboard retry. Completing the final page focused Recents while a deliberate move to Search classes was preserved. The previous head lost retry focus in phone Chromium.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "A delayed second page displaced the class whose Rehearsal action held focus. The previous menu disappeared. The class now retains its open action through the shelf move, can open Rehearsal with Enter and restores focus on dismissal. Component coverage exercises moves in both directions and a user who leaves the menu. Create → Import a playlist focuses the Music library heading, and entering Music from the main navigation preserves its own focus.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "At 390 × 180 and scrollY 155, importing a playlist on the Neo previously focused a heading hidden at y=4.5–40.5 behind the toolbar ending at y=111. After the fix, the entire focused heading occupied y=143.5–179.5 and a center hit test returned the heading. The test also checks the regular desktop and phone viewports and ordinary Music navigation.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "At 390 × 128 the prior sticky toolbar covered the focused Music heading’s center. Music now measures the toolbar and heading when either changes size. The toolbar scrolls normally at 390 × 128 and wrapped 640 × 128, and remains sticky at 390 × 180 and regular desktop and phone sizes. The browser verifies focus, toolbar clearance, center hit testing, full heading visibility and live resizing.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "The owner approved Builder entry focus and accessible Duplicate failures from both shelves. Against a8a4b567, phone Chromium lost focus on opening Builder, left Duplicate enabled during a delayed copy, and covered a focused Recents action when sticky toolbars returned. Desktop and phone checks now cover loading, focused Retry after HTTP 503, successful Builder entry, deliberate focus or navigation while loading, scoped copy errors, guarded requests, late copy completion on Music, tagged copy success, and resize after keyboard or pointer input.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "With a blocked browser storage getter, the earlier eager Create form saved a class and the first lazy version failed to open. Tests now create and read back a class with storage blocked, cancel a cold Create form before navigating, open Builder with the keyboard from Rehearsal, return to the original class with Back while Builder is loading, and keep a committed copy visible after an older tag response arrives. On macOS WebKit at 390 × 256, history restoration had moved the focused row below the viewport after Back. The browser now verifies its center is reachable after navigation. Loader tests cover denied storage lookup, reads, writes and removal while preserving import results.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "A cold Create download failure stays inside the form with Cancel and explicit Reload app. A rejection arriving after Cancel leaves the current Music document and focus intact. Duplicate opens the saved Builder immediately and clears a tag through the normal library refresh. A held pre-deletion snapshot can no longer repopulate a class deleted after the write.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "With 31 tagged classes, 30 newer untagged classes and a saved copy, the browser holds the old tagged next page through a filter reset, fails the replacement first page, and retries it. Pagination then exposes all 62 distinct classes. A second check holds Builder detail after a successful Duplicate, returns to Classes, and verifies a failed and retried Duplicate on a different row while the abandoned read remains pending.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "On the prior head an older list response put Gamma ahead of a newly opened copy after the API acknowledged its timestamp. Tests now cover an existing class, a copied class, and an unsuccessful open write while a list response is held. A keyboard template save lands on the first block’s Choose music action and empty creation lands on Add a playlist. Both destinations are centered and visible even at a 390 × 256 viewport. Dismissing a form with a save pending preserves the newly chosen Music destination.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "A copy uses server track count and duration when another session changed the source and the instructor moved focus to Search. Keyboard Retry after a partial Builder read carries focus through loading to the recovered class title. Both regressions were reproduced on the preceding head.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/commit/76d731575d7e166b11978d3c0dd42c5d27774c8d",
+      "summary": "Independent Vitest reproductions at 76d73157 showed that a replacement Classes page can overwrite the displayed title after a successful Builder rename and that empty-class creation can move focus to Add a playlist after the instructor tabs to Music during loading.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/851",
+      "summary": "The owner approved both reproduced Dashboard findings for #851 and requested implementation in the successor session.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "Both new browser regressions failed as expected on 128863b3 on the Neo at 1440 and 390 pixels. The confirmed rename was absent and the stale title was visible after releasing the captured second list response. The Add a playlist control took focus from Music after releasing the held tracks request.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "Eight focused Neo Chromium cases passed on 9dbed8b2 at 1440 and 390 pixels. They cover the saved rename after replacing the stale list, a backward keyboard move to Music during detail loading, normal template and empty-class entry, and Builder loading and retry focus. The same build passed the 180 kB gzip entry limit at 179.93 kB.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "The focused Dashboard, ClassesHome, ClassHeaderCard, Dialog and lazy-loader run passed 330 of 331 cases. The Live stamp case timed out while its lazy entry loaded under contention and passed on an isolated retry. The retry also passed the ordinary empty-class focus test. Web and end-to-end typechecks passed.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "At 390 × 256 in macOS Playwright WebKit, the rename and standard Builder landing cases passed. The Music probe stopped before detail release because the Chromium Shift+Tab sequence did not reach navigation buttons under WebKit keyboard settings. Chromium covered that exact keyboard sequence at both widths.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "The previous-account delete reproduction failed on d73fbb28 because the later account’s class was missing. It passed after the fix, along with 100 other focused Dashboard and ClassPlanBlocks cases.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "The track-add and delayed scaffold regressions both failed on d73fbb28 at 1440 and 390 pixels. The Neo build with the fixes passed all 20 focused Chromium cases across both widths, including the earlier rename and empty-class focus cases, regular Builder landing, delayed open timestamps, and replacement-page cursor recovery. The entry used 179,996 of 180,000 gzip bytes. Typechecking, lint and formatting passed.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "On 4bd55226 the copy card displayed zero after an acknowledged track save while its detail read was still pending. A delayed Music playlist class creation from the old account also replaced the receiving account’s pending page. Both focused regressions passed with the fix. Seven related cases passed for card aggregates, account ownership, Music import retries and Builder transitions. The Neo web build and typecheck passed with 179,975 of 180,000 gzip bytes. Targeted lint and formatting passed.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "On Neo 6731f9f2 passed 14 independent Chromium cases at 1440 and 390, including saved rename vs earlier list response, Music focus during empty and scaffold creation, and returning to Classes after a saved track while Builder details are still pending. Four focused Dashboard unit tests and the production build passed. Entry gzip was 179975 of 180000 bytes.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/851",
+      "summary": "Second-round review source-traced four open orderings on 6731f9f2: a delayed earlier rename acknowledgement can overwrite a later saved rename; a stale page published before a track-save response can leave a duplicate card unchanged; Load more cannot correct a stale first-page card when Builder leaves before details finish; retained account switches can leave old rows, tags or builder selection visible. The existing Neo race tests cover different orderings.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "On de7276c6 tests reproduced out-of-order rename acknowledgments at distinct and tied server edit stamps, a stale first page accepted before the save acknowledgment, and an append that skipped a stale existing card after Builder closed. The fixed path also passed newer-rename failure, save acknowledgment after exit, rejection of an earlier read after reopening, and tutorial appearance, focus and dismissal through early navigation.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/App.test.tsx",
+      "summary": "The exact Dashboard identity change failed on de7276c6 and passed with the keyed Dashboard. Same-account Live session-loss checks passed. The Neo focused run passed 24 cases. Build, typecheck and targeted lint passed. Deferring the first-signup tutorial through the existing modal loader kept web startup at 175,847 of 180,000 gzip bytes. Desktop and phone browser results are pending.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "On Neo 22d15000 passed all 66 Chromium Classes navigation and smoke cases across 1440 and 390 pixels. The smoke signs up through the tutorial and skips it before building a class, entering Live and ending the class.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "A real delayed tag callback in the component test restored the old title on 22d15000. It kept the saved title and showed the tag after reopening with field-scoped acknowledgments. The final focused run passed 37 tests, including cover controls, the retained account switch, and onboarding focus. Build, typecheck, formatting and lint passed. The entry used 175,893 of 180,000 gzip bytes. The final desktop and phone browser subset is pending.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "On ea8d70f4 two existing reorder ownership tests and the new abandoned-read regression reproduced stale requests or cards. All 399 Dashboard, App, Classes, header, plan and tutorial tests passed with the ownership fix. Sixteen focused cases passed after narrowing the title fence to full accepted metadata, including partial-payload card recovery, Rehearsal reopening the saved title and the old-account Live link rejecting without changing the new route. Final build and typecheck passed at 176,345 of 180,000 gzip bytes. The established 20-case Chromium subset passed across 1440 and 390 pixels, including first-run tutorial and core loop smoke.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "A deterministic deferred-module probe reproduced both Create and the late onboarding tutorial claiming focus when the deferral guard was removed. With the guard, Create holds focus while the chunk resolves, closing Create opens the tutorial on Skip, and dismissal succeeds. The core browser smoke exercises real signup and tutorial dismissal at desktop and phone widths.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "Independent verification of f70bd11a passed 290 Dashboard and App tests, the static gate, and six positive Chromium cases across 1440 and 390 pixels. The production entry used 176,345 of 180,000 gzip bytes.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/851",
+      "summary": "Independent Chromium verification held the cold tutorial download until Music Connections was open. Both dialogs appeared together and competed for focus at 1440 and 390 pixels.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "Fresh correctness review on f70bd11a passed 328 existing tests. The reviewer independently reproduced four failing response orders or interactions in component probes: closing Rehearsal with the tutorial still up unlocks background controls, a partial Builder reopen masks a saved runtime, an older Forward response can restore a previous title in Builder, and a newer Forward response can leave its Classes card stale. Acceptance review independently identified the runtime gap and the stale Classes card.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "A detached Neo integration checkout composed product heads 9421f66b and f70bd11a. The generated board validated, the production entry measured 171.85 kB gzip, and all 24 focused Chromium cases passed at both widths for saved rename, Builder and Music focus, blocked storage, dismissed imports, reopen and refresh, and guarded retry. The individual findings still apply.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "On the Neo, the new focused tests passed for a partial reopen and for both orders of a rename acknowledgment and History class read. Chromium at 1440 and 390 passed Music Connections and Rehearsal deferral, the stale-list rename, and Music focus through empty and template Builder loading.",
+      "checkedOn": "2026-12-03"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "The focused Neo run passed seven cases, including independent deletion before and after a complete card publishes, a split earlier track and run-payload read, and both History rename orderings.",
+      "checkedOn": "2026-12-03"
+    }
+  ],
+  "resolution": "The signup tutorial waits for foreground dialogs. A relevant partial class response requests an authoritative card instead of treating separate track and payload reads as a shared snapshot. Builder and Classes share the versioned title.",
+  "followUps": []
+}

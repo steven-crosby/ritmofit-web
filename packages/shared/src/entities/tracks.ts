@@ -56,10 +56,18 @@ export type TrackProviderId = z.infer<typeof trackProviderIdSchema>;
 export const updateTrackSchema = createTrackSchema.partial();
 export type UpdateTrack = z.infer<typeof updateTrackSchema>;
 
-/** Attach a provider id to a track. Server sets id / trackId / timestamps. */
+/** The library recording the server searched before returning candidates. */
+const recordingSnapshotSchema = trackSchema.pick({
+  title: true,
+  artist: true,
+  durationMs: true,
+});
+
+/** Attach a provider id, optionally conditioned on the recording that was searched. */
 export const createTrackProviderIdSchema = trackProviderIdSchema
   .pick({ provider: true, providerTrackId: true, providerUri: true })
-  .partial({ providerUri: true });
+  .partial({ providerUri: true })
+  .extend({ recording: recordingSnapshotSchema.optional() });
 export type CreateTrackProviderId = z.infer<typeof createTrackProviderIdSchema>;
 
 /** A track with its provider ids — the `GET /tracks/:id` response shape. */
@@ -94,6 +102,10 @@ export const importProviderTrackSchema = z.object({
 });
 export type ImportProviderTrack = z.infer<typeof importProviderTrackSchema>;
 
+export const guardedImportProviderTrackSchema = importProviderTrackSchema.extend({
+  expectedUserId: z.string().min(1),
+});
+
 /**
  * Resolve a track to an in-app-*playable* provider it lacks (cross-provider
  * resolution): the server searches each requested provider's catalog for the
@@ -102,6 +114,7 @@ export type ImportProviderTrack = z.infer<typeof importProviderTrackSchema>;
  */
 export const resolveProviderRequestSchema = z.object({
   providers: z.array(providerSchema).min(1),
+  recording: recordingSnapshotSchema.pick({ title: true, artist: true }).optional(),
 });
 export type ResolveProviderRequest = z.infer<typeof resolveProviderRequestSchema>;
 
@@ -119,6 +132,11 @@ export const resolveProviderResultSchema = z.discriminatedUnion('resolved', [
   z.object({
     resolved: z.literal(false),
     candidates: z.array(trackSearchResultSchema),
+    recording: recordingSnapshotSchema.optional(),
+    recordingChanged: z
+      .literal(true)
+      .describe('The track metadata changed before or during search. Candidates were discarded.')
+      .optional(),
   }),
 ]);
 export type ResolveProviderResult = z.infer<typeof resolveProviderResultSchema>;

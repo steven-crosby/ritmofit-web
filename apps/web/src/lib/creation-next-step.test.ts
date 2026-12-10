@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ClassPlanBlock, ClassTrack, RunPayload } from '@ritmofit/shared';
 import { classNextStep, type ClassDetailState } from './class-ordering.js';
+import { readinessMark } from './library-shell.js';
 import { creationNextStep } from './creation-next-step.js';
 
 const blockId = '00000000-0000-4000-8000-0000000000b1';
@@ -83,6 +84,7 @@ describe('creationNextStep', () => {
     expect(base.action).toBe('Add cues and moves');
     expect(step.action).toBe('Add music to the plan');
     expect(step.detail).toBe('Can run live · Block 1 still needs music');
+    expect(readinessMark(step)).toEqual({ label: 'Ready to run', dot: false });
     expect(step.teachable).toBe(false);
     expect(step.workRank).toBe(base.workRank);
     expect(step.teachRank).toBe(base.teachRank);
@@ -110,6 +112,7 @@ describe('creationNextStep', () => {
     );
     expect(step.action).toBe('Add music to the plan');
     expect(step.detail).toBe('Block 1 still needs music');
+    expect(readinessMark(step)).toEqual({ label: 'Needs duration', dot: true });
     expect(step.workRank).toBe(1);
     expect(step.teachRank).toBe(3);
   });

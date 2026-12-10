@@ -24,7 +24,7 @@ import { segmentTypeValues, type ClassSection, type SegmentType } from '@ritmofi
 import { listSections, createSection, updateSection, deleteSection } from '../lib/api.js';
 import { formatDuration } from '../lib/class-summary.js';
 import { errMessage } from '../lib/errors.js';
-import { anchorFieldState, formatClockFromMs } from '../lib/duration.js';
+import { anchorFieldState, formatClockFromMs, isStoredClock } from '../lib/duration.js';
 
 /** Presentation for each fixed segment type: label + a reinforcing tint (02-color-system). */
 export const SEGMENT_META: Record<SegmentType, { label: string; tint: string }> = {
@@ -512,13 +512,13 @@ function SegmentEditor({
   const [busy, setBusy] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editType, setEditType] = useState<SegmentType>('warm_up');
-  const [editStartClock, setEditStartClock] = useState('0:00');
-  // The clock the edit row was seeded with; an unchanged start is not re-sent.
-  const [editStartSeed, setEditStartSeed] = useState('0:00');
+  const [startDraft, setStartDraft] = useState<string | null>(null);
+  const storedStart = sections.find((section) => section.id === editingId)?.startOffsetMs ?? 0;
+  const editStartClock = startDraft ?? formatClockFromMs(storedStart);
 
   const maxMs = totalDurationMs > 0 ? totalDurationMs : null;
   const addStart = anchorFieldState(startClock, maxMs);
-  const editStart = anchorFieldState(editStartClock, maxMs);
+  const editStart = anchorFieldState(editStartClock, maxMs, storedStart);
 
   const add = async () => {
     const startOffsetMs = addStart.ms;
@@ -538,8 +538,7 @@ function SegmentEditor({
   const startEdit = (s: ClassSection) => {
     setEditingId(s.id);
     setEditType(s.type);
-    setEditStartClock(formatClockFromMs(s.startOffsetMs));
-    setEditStartSeed(formatClockFromMs(s.startOffsetMs));
+    setStartDraft(null);
   };
 
   const saveEdit = async () => {
@@ -551,7 +550,9 @@ function SegmentEditor({
       // the server keeps the stored millisecond value (RF-90, Codex B-3).
       await updateSection(
         editingId,
-        editStartClock === editStartSeed ? { type: editType } : { type: editType, startOffsetMs },
+        isStoredClock(editStartClock, storedStart)
+          ? { type: editType }
+          : { type: editType, startOffsetMs },
       );
       setEditingId(null);
       await onChanged();
@@ -604,7 +605,11 @@ function SegmentEditor({
                     inputMode="numeric"
                     placeholder="m:ss"
                     value={editStartClock}
-                    onChange={(e) => setEditStartClock(e.target.value)}
+                    onChange={(e) =>
+                      setStartDraft(
+                        isStoredClock(e.target.value, storedStart) ? null : e.target.value,
+                      )
+                    }
                     aria-label="Segment start (m:ss)"
                     aria-invalid={editStart.invalid || undefined}
                     title="Segment start (m:ss)"
@@ -618,14 +623,14 @@ function SegmentEditor({
                     {typeOptions}
                   </select>
                   <button
-                    className="min-h-11 shrink-0 rounded-control px-2 font-ui text-xs text-interactive disabled:opacity-40"
+                    className="min-h-11 shrink-0 rounded-control sm:rounded-pill px-2 font-ui text-xs text-interactive disabled:opacity-40"
                     onClick={saveEdit}
                     disabled={busy || editStart.ms == null}
                   >
                     Save
                   </button>
                   <button
-                    className="min-h-11 shrink-0 rounded-control px-2 font-ui text-xs text-text-tertiary disabled:opacity-40"
+                    className="min-h-11 shrink-0 rounded-control sm:rounded-pill px-2 font-ui text-xs text-text-tertiary disabled:opacity-40"
                     onClick={() => setEditingId(null)}
                     disabled={busy}
                   >
@@ -647,7 +652,7 @@ function SegmentEditor({
                     {SEGMENT_META[s.type].label}
                   </span>
                   <button
-                    className="min-h-11 shrink-0 rounded-control px-2 font-ui text-xs text-interactive disabled:opacity-40"
+                    className="min-h-11 shrink-0 rounded-control sm:rounded-pill px-2 font-ui text-xs text-interactive disabled:opacity-40"
                     onClick={() => startEdit(s)}
                     disabled={busy}
                     aria-label={`Edit ${SEGMENT_META[s.type].label} segment`}
@@ -655,7 +660,7 @@ function SegmentEditor({
                     Edit
                   </button>
                   <button
-                    className="min-h-11 shrink-0 rounded-control px-2 font-ui text-xs text-text-tertiary hover:text-state-danger disabled:opacity-40"
+                    className="min-h-11 shrink-0 rounded-control sm:rounded-pill px-2 font-ui text-xs text-text-tertiary hover:text-state-danger disabled:opacity-40"
                     onClick={() => remove(s.id)}
                     disabled={busy}
                     aria-label={`Delete ${SEGMENT_META[s.type].label} segment`}

@@ -21,7 +21,7 @@ export function SpotifyActivationAction({
         type="button"
         disabled={pending}
         onClick={() => void flow.start()}
-        className="min-h-11 rounded-control border border-interactive/50 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring disabled:opacity-50"
+        className="min-h-11 rounded-control sm:rounded-pill border border-interactive/50 px-3 font-ui text-sm font-semibold text-interactive rf-focus-ring disabled:opacity-50"
       >
         {pending
           ? 'Preparing Spotify…'
@@ -38,7 +38,7 @@ export function SpotifyActivationAction({
         <button
           type="button"
           onClick={flow.cancel}
-          className="min-h-11 self-start rounded-control px-3 font-ui text-sm text-interactive rf-focus-ring"
+          className="min-h-11 self-start rounded-control sm:rounded-pill px-3 font-ui text-sm text-interactive rf-focus-ring"
         >
           Cancel Spotify preparation
         </button>

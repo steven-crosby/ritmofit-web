@@ -2,10 +2,13 @@
 
 Ritmo Studio helps individual rhythm fitness instructors (Cycle, Pilates, HIIT) build, choreograph,
 organize, rehearse, and run their own classes in one continuous creative flow. The current product is
-**solo-first and web-first** (D20): this web app is the product-definition surface, framed as a
-**creator workstation shell over trusted music services** (D21) — Spotify, Apple Music, and SoundCloud
-are the music substrate, and Ritmo adds the instructor layer. A native iOS app follows later from the
-proven backend contract; community surfaces (teams, sharing, publish, explore) are deferred.
+**solo-first and native-first**. The SwiftUI apps for iOS and macOS come first on TestFlight for the
+owner's household, and the web app stays live and maintained
+([D26](ritmofit_dev_plan/decisions.md#d26--native-ios-and-macos-apps-on-testflight-come-first-resolved-2026-11-07)).
+This repository remains the source of truth for the backend, API contract, design tokens, and product
+decisions. Ritmo is a **creator workstation shell over trusted music services** (D21) — Spotify,
+Apple Music, and SoundCloud are the music substrate, and Ritmo adds the instructor layer. Community
+surfaces (teams, sharing, publish, explore) are deferred.
 
 The current release target is an **invite-only, non-monetized private beta** for a small group of
 instructors. Production must set the `BETA_ALLOWED_EMAILS` Worker secret; existing users may sign in,
@@ -109,8 +112,22 @@ E2E_EXECUTABLE_PATH=/abs/path/to/chromium pnpm e2e   # launch this Chromium bina
 ```
 
 It never reads your `apps/api/.dev.vars` or your local D1. Failure screenshots and traces land in
-`e2e/.state/test-results/`, and per-page screenshots in `e2e/.state/shots/`. Port 8798 must be
-free; set `E2E_PORT` to move it.
+`e2e/.state/test-results/`, and per-page screenshots in `e2e/.state/shots/`.
+
+For parallel runs on one machine, use a separate Git worktree and assign a distinct free
+`E2E_PORT` to each run. The smoke rebuilds `apps/web/dist/` and recreates `e2e/.state/`,
+including its local D1 database, so each worktree needs its own copy of those directories.
+Run these commands in separate terminals from the roots of two prepared worktrees, for example:
+
+```bash
+# Worktree A
+E2E_PORT=8798 pnpm e2e
+
+# Worktree B
+E2E_PORT=8799 pnpm e2e
+```
+
+The default port is 8798. Choose another free port if it is already in use.
 
 ## Build
 

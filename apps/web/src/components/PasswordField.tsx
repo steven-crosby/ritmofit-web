@@ -63,7 +63,7 @@ export function PasswordField({
         />
         <button
           type="button"
-          className="rf-focus-ring absolute right-1 min-h-9 rounded-control px-2 font-ui text-xs font-semibold text-interactive hover:text-interactive-hover"
+          className="rf-focus-ring absolute right-1 min-h-11 min-w-11 rounded-control px-2 font-ui text-xs font-semibold text-interactive hover:text-interactive-hover"
           aria-pressed={visible}
           aria-label={visible ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
           onClick={() => setVisible((v) => !v)}

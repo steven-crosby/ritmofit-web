@@ -3,7 +3,7 @@
   "id": "RF-112",
   "title": "A stored row that fails the response schema returns a logged 500, not a silent 422",
   "kind": "task",
-  "status": "backlog",
+  "status": "done",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -13,7 +13,7 @@
     "Output parsing tolerates the dormant Explore/profile values in AUD-015, or input validation rejects them, without hiding real drift.",
     "If durationMs gets a bound in packages/shared, OpenAPI is regenerated and iOS contract parity stays green; the PR names the contract change."
   ],
-  "nextAction": "Await owner Ready. Prefer after RF-109 so it reuses the sanitizer. AUD-012 (unpaginated GET /classes above 100) moved to RF-91. Files: apps/api/src/index.ts, packages/shared schemas. Owner-gated paths: the PR needs owner-approved.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -27,8 +27,26 @@
       "ref": "docs/audits/claude-code-audit-2026-10-28-4c344e2/findings.md",
       "summary": "AUD-011 (P3, confirmed integration repro) plus AUD-015 tolerant output; AUD-012 from this packet is carried by RF-91. Repro and evidence files are listed in the audit package.",
       "checkedOn": null
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/844",
+      "summary": "Worker validation and boundary regression tests.",
+      "checkedOn": "2026-12-01"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/response-validation.integration.test.ts",
+      "summary": "Both mounted Worker regressions failed on the original code and passed with the fix. A corrupt stored track returns a generic 500 with one category-only log. Legacy profile images and unnamed publishers remain readable. All six auth-profile integration tests also passed, including the original invalid-input 422.",
+      "checkedOn": "2026-12-01"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/response-validation.integration.test.ts",
+      "summary": "An unrelated PATCH to a plan block with invalid stored guidance returned 422 before the fix. The regression checks invalid stored guidance and malformed stored JSON return bounded 500s and leave the row untouched, while invalid caller guidance returns 422. Placement PATCH coverage distinguishes a client edit that breaks a valid row (422), unrelated edits to stored drift (sanitized 500), and an explicit repair (200).",
+      "checkedOn": "2026-12-01"
     }
   ],
-  "resolution": null,
+  "resolution": "Output schema failures reach the existing sanitized 500 handler. Read projections tolerate legacy non-URL profile images and empty publisher names. Request validation, shared schemas and storage are unchanged.",
   "followUps": []
 }

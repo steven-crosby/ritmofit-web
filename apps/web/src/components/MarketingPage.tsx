@@ -25,7 +25,7 @@ export function MarketingPage({ onSignIn, onStartBuilding }: MarketingPageProps)
       </a>
 
       {/* ── Top navigation ────────────────────────────────────────────── */}
-      <header className="rf-topbar flex items-center justify-between gap-3 px-4 py-3 sm:gap-6 sm:px-6">
+      <header className="rf-topbar flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-3 max-lg:static sm:gap-x-6 sm:px-6 lg:flex-nowrap">
         {/* Brand */}
         <a
           href="/"
@@ -41,7 +41,7 @@ export function MarketingPage({ onSignIn, onStartBuilding }: MarketingPageProps)
         {/* Anchor nav */}
         <nav
           aria-label="Marketing navigation"
-          className="hidden items-center gap-4 lg:flex xl:gap-6"
+          className="flex flex-wrap items-center gap-x-3 lg:flex-nowrap lg:gap-4 xl:gap-6"
         >
           <a
             href="#product"
@@ -65,7 +65,7 @@ export function MarketingPage({ onSignIn, onStartBuilding }: MarketingPageProps)
             href="#class-shape"
             className="flex min-h-11 min-w-11 items-center justify-center font-ui text-sm text-text-secondary transition-colors hover:text-text-primary focus-visible:text-text-primary"
           >
-            Learn the workflow
+            See class shape
           </a>
         </nav>
 
@@ -101,13 +101,13 @@ export function MarketingPage({ onSignIn, onStartBuilding }: MarketingPageProps)
         >
           {/* Copy */}
           <div className="flex max-w-lg flex-col gap-5">
-            <span className="rf-eyebrow">Built for instructors who create</span>
+            <span className="rf-eyebrow">For Cycle, Pilates, and HIIT instructors</span>
             <h1 className="font-display text-[clamp(2.4rem,5vw,3.25rem)] font-bold leading-[1.08] tracking-tight text-text-primary">
               Find the class inside the <span className="rf-heat-text">music.</span>
             </h1>
             <p className="font-ui text-body text-text-secondary">
-              Source the right tracks. Shape the energy. Score the movement. Walk into Live knowing
-              what comes next.
+              Ritmo Studio helps rhythm fitness instructors build, cue, and perform movement-first
+              classes from the music up.
             </p>
             <div className="flex flex-wrap gap-3">
               <button
@@ -123,7 +123,7 @@ export function MarketingPage({ onSignIn, onStartBuilding }: MarketingPageProps)
                 id="marketing-hero-shape-btn"
                 className="rounded-pill border border-interactive/30 px-6 py-2.5 font-ui font-semibold text-interactive transition-colors hover:border-interactive/60 rf-focus-ring"
               >
-                Learn the workflow
+                See class shape
               </a>
             </div>
             <span className="font-ui text-sm text-text-tertiary">
@@ -150,23 +150,23 @@ export function MarketingPage({ onSignIn, onStartBuilding }: MarketingPageProps)
             <FeatureCard
               eyebrow="01 / Find"
               heading="Start with the right track."
-              body="Browse provider catalogs or your authorized library, then carry the source into class work."
+              body="Find songs on your music service or add favorites from your library."
             />
             <FeatureCard
               eyebrow="02 / Shape"
               heading="Make the energy visible."
-              body="Order tracks and assign intended effort so the class arc is readable before rehearsal."
+              body="Arrange the songs and set the effort for each one before rehearsal."
             />
             <FeatureCard
               eyebrow="03 / Score"
               heading="Write what you will teach."
-              body="Keep cues, movement, BPM, notes, and clip decisions attached to the track that needs them."
+              body="Save cues, moves, tempo, notes, and start and end times with each song."
             />
             <FeatureCard
               id="studios"
               eyebrow="04 / Lead"
               heading="Run the room under pressure."
-              body="Live keeps the current cue, next cue, time, effort, and provider truth in one pressure-safe view."
+              body="See your next cue, the time remaining, and whether the music is playing."
             />
           </div>
         </section>
@@ -194,7 +194,9 @@ export function MarketingPage({ onSignIn, onStartBuilding }: MarketingPageProps)
       {/* ── Footer ────────────────────────────────────────────────────── */}
       <footer className="border-t border-border-subtle px-6 py-8 text-center">
         <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 font-ui text-sm text-text-tertiary">
-          <span>© {new Date().getFullYear()} Ritmo Studio · Built for instructors who create</span>
+          <span>
+            © {new Date().getFullYear()} Ritmo Studio · For Cycle, Pilates, and HIIT instructors
+          </span>
           <a
             href="/privacy"
             className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-control px-2 text-interactive hover:text-interactive-hover rf-focus-ring"

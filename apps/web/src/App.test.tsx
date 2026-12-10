@@ -1,18 +1,22 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { endProviderSession } from './lib/provider-session.js';
+import { getMe } from './lib/api.js';
 import { App } from './App.js';
 import { redirectLegacyAuthIntent } from './lib/app-route.js';
 import { resetSessionGuardForTests, setLiveActive, signOutByUser } from './lib/session-guard.js';
 
 // Signed-out session so the root path resolves to MarketingPage (D15), not Dashboard.
 // The components import the client at module load.
+vi.mock('./lib/provider-session.js');
 const sessionState = vi.hoisted(() => ({
   data: null as null | { user: { id: string; name: string; email: string } },
   isPending: false,
 }));
 
 vi.mock('./lib/auth-client.js', () => ({
+  API_BASE_URL: '',
   authClient: { useSession: () => sessionState, signOut: vi.fn(async () => undefined) },
 }));
 
@@ -35,6 +39,8 @@ vi.mock('./components/Dashboard.js', async () => {
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
   cleanup();
   sessionState.data = null;
   sessionState.isPending = false;
@@ -232,6 +238,7 @@ describe('App deep links', () => {
     window.history.pushState({}, '', '/account');
     const view = render(<App />);
     await signOutByUser();
+    expect(endProviderSession).toHaveBeenCalledExactlyOnceWith();
     sessionState.data = null;
     view.rerender(<App />);
     expect(window.location.pathname).toBe('/');
@@ -240,10 +247,21 @@ describe('App deep links', () => {
 });
 
 describe('App session loss', () => {
-  it('keeps Live mounted when the session ends mid-class, then opens Sign in after End Class', () => {
+  it('remounts Dashboard on a direct signed-in account change', () => {
+    sessionState.data = signedIn;
+    const view = render(<App />);
+    window.history.pushState({}, '', '/music');
+    sessionState.data = { user: { id: 'u2', name: 'Editor', email: 'editor@example.test' } };
+    view.rerender(<App />);
+    expect(dashboardMounts.count).toBe(2);
+  });
+
+  it('keeps Live mounted when the session ends mid-class, then opens Sign in after End Class', async () => {
     sessionState.data = signedIn;
     const view = render(<App />);
     act(() => setLiveActive(true));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })));
+    await expect(getMe()).rejects.toMatchObject({ status: 401 });
 
     sessionState.data = null;
     view.rerender(<App />);
@@ -251,6 +269,7 @@ describe('App session loss', () => {
       'Signed out. Finish the class, then sign in.',
     );
     expect(dashboardMounts.count).toBe(1);
+    expect(endProviderSession).not.toHaveBeenCalled();
 
     act(() => setLiveActive(false));
     expect(screen.queryByTestId('dashboard')).toBeNull();

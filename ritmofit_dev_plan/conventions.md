@@ -59,8 +59,10 @@
 - Production secrets live in Cloudflare (`wrangler secret put`), not in the repo.
 
 ## Git
-- Small, focused commits aligned to the current milestone (solo creator refinement and web-first product
-  definition; iOS parity wrap deferred).
+- Small, focused commits aligned to the current milestone. Under
+  [D26](./decisions.md#d26--native-ios-and-macos-apps-on-testflight-come-first-resolved-2026-11-07),
+  native iOS and macOS come first on TestFlight, and the web app stays maintained. This repo remains
+  authoritative for the backend, API contract, design tokens, and product decisions.
 - Conventional-commit style (`feat:`, `fix:`, `chore:`, `docs:`).
 - Branch per focused change; PR back to main.
 
@@ -76,8 +78,9 @@
   stores the session cookie with no client-side expiry and keeps it alive by calling
   `POST /api/v1/auth/session` at launch and on foreground, which extends the session server-side
   and sets no cookie. It treats a 401 as signed out and discards its own cookie (the API never
-  sends a session cookie), and sends `Origin` (the API base URL's origin) on cookie-bearing `/api/auth/*` POSTs
-  other than sign-out. See `authorization.md` › "Sessions and CSRF" (RF-177, RF-178).
+  sends a session cookie), and sends `Origin` (the API base URL's origin) on cookie-bearing
+  `/api/auth/*` POSTs other than sign-out. See `authorization.md` › "Sessions and CSRF"
+  (RF-177, RF-178).
 
 ## Logging
 - Never log tokens, refresh tokens, `Authorization` headers, cookies, provider secrets, or Apple

@@ -7,9 +7,12 @@ dev work and holds the owner's wrangler login (§1, §2). -->
 <!-- Claude Code (Neo conductor), 2026-11-24, RF-248: owner decision of 2026-11-24: unattended merge
 nights become pre-approved batches, attended or not, over a window of up to seven days; the batch's
 review step is the RF pipeline's verify and review (§7). -->
+<!-- Ritmo (Ritmo box), 2026-12-04, RF-262: owner decision of 2026-12-04: web development of
+ritmofit-web is handed to Ritmo; Codex agents complete the iOS/macOS app; the Ritmo box may hold
+the owner's wrangler login and run web deploys, and the Neo keeps its own login (§1, §2). -->
 
-This file holds the rules for how the owner works with agents on two machines. Since 2026-11-19
-there is one, the MacBook Neo (§1). **It is canonical in ritmofit-web.** ritmofit-ios vendors a
+This file holds the rules for how the owner works with agents on two machines. Since 2026-12-04
+those machines are the MacBook Neo and the Ritmo box (§1). The Air remains retired. **It is canonical in ritmofit-web.** ritmofit-ios vendors a
 read-only copy at `web-contract/two-machine-rules.md`, and its parity check fails when the copy
 drifts (iOS RF-1041 adds both). Change this file in a web PR first, then refresh the iOS copy in an
 iOS PR.
@@ -22,24 +25,27 @@ owner-gated as agent rules.
 ## 1. Machines and their limits
 
 **The MacBook Air is retired** (owner, 2026-11-19,
-[record](https://github.com/steven-crosby/ritmofit-ios/issues/113#issuecomment-7032728249)). The
-MacBook Neo is the only machine, and its conductor session, "Ritmo - Neo", does dev work in both
-repos. The owner runs at most one conductor session on each machine, so there is one conductor. §2
-"Both machines on" and §4 apply again only if the owner adds a machine. §3 and §5 still hold for
-any other session (a subagent, a cloud session): only the owner's GitHub records cross, and a
-message is never permission. A limit below is a machine capability, not a difference in authority.
+[record](https://github.com/steven-crosby/ritmofit-ios/issues/113#issuecomment-7032728249)). On
+2026-12-04 the owner added a second machine, the Ritmo box (Grok Bot assistant "Ritmo" on its own
+cloud Linux machine), and set a temporary split: web development of ritmofit-web is handed to
+Ritmo; Codex agents complete the iOS/macOS app on the Neo (owner, Ritmo chat, 2026-12-04 at 10:50
+and 11:04 MST). The owner runs at most one conductor session on each machine. §2 "Both machines
+on" and §4 apply. §3 and §5 still hold for any other session (a subagent, a generic cloud session):
+only the owner's GitHub records cross, and a message is never permission. A limit below is a
+machine capability, not a difference in authority.
 
-- **Only the Neo holds Cloudflare credentials:** the owner's own `wrangler login`. Deploys and
-  every wrangler step against production (remote D1 migrations, secrets, rollback, tail,
-  `wrangler deployments status`) run there. Which of them need the owner's yes in the session is
-  set by web `AGENTS.md` ("Never granted": deploys, remote D1 migrations, secrets, production data)
-  and the deploy runbook; this file adds nothing to that. A conductor never runs `wrangler login`
-  or signs in to Cloudflare. If the session is missing or expired, it stops and asks the owner to
-  sign the Neo in. No other machine
-  holds Cloudflare credentials of any kind. While the Neo is off, the owner is the production
-  backstop.
+- **The Neo and the Ritmo box may each hold Cloudflare credentials:** the owner's own
+  `wrangler login`. The owner signs in on that machine. Deploys and every wrangler step against
+  production (remote D1 migrations, secrets, rollback, tail, `wrangler deployments status`) may
+  run on either. Which of them need the owner's yes in the session is set by web `AGENTS.md`
+  ("Never granted": deploys, remote D1 migrations, secrets, production data) and the deploy
+  runbook; this file adds nothing to that. Every deploy still requires the owner's confirmation
+  first, as before. A conductor may start `wrangler login` on the Neo or the Ritmo box so the owner can complete the sign-in in that machine's browser; it never enters credentials, never approves the consent screen, and never signs in to Cloudflare itself. If the
+  session is missing or expired, it starts that flow when the owner is present, or stops and asks the owner to sign that machine in. Generic
+  cloud sessions and any other machine hold no Cloudflare credentials of any kind. While both
+  credentialed machines are off, the owner is the production backstop.
   - The owner accepted a trade-off: the ritmofit-ios CI runner runs as the same macOS user, so a
-    CI job could read that wrangler session.
+    CI job could read the Neo's wrangler session.
 - **iOS simulator work runs only on the Neo.** That is building, running or testing the iOS app in a
   simulator for development or verification.
 - **iOS CI runs only on the Neo.** The ritmofit-ios self-hosted runner (label `neo`, simulator
@@ -52,15 +58,16 @@ message is never permission. A limit below is a machine capability, not a differ
 
 There is no standing split by repo. The owner may set a temporary split, recorded as a GitHub
 comment, and it lasts until the owner ends it. The Air's retirement ended the 2026-11-12 split
-(native work on the Neo, web work on the Air).
+(native work on the Neo, web work on the Air). The current split (owner, 2026-12-04): web
+development of ritmofit-web is handed to Ritmo on the Ritmo box; Codex agents complete the
+iOS/macOS app on the Neo.
 
-- **One machine on.** Its conductor works in both repos and may take any task, within §1. Since
-  the Air's retirement this is the standing mode, on the Neo.
-- **Both machines on** (only if the owner adds a machine). The conductors have equal authority,
+- **One machine on.** Its conductor works in both repos and may take any task, within §1.
+- **Both machines on.** The conductors have equal authority,
   and neither machine owns a repo. Whichever conductor the owner is working with plans and decides with the owner, and works in
   either repo. It takes any unclaimed RF task in either repo, and finishes PRs under the usual owner
   permissions, without first asking the other.
-  - **Claiming.** A task is claimed by its draft PR (web `AGENTS.md` › "Task sync"), not by a
+  - **Claiming.** A task is claimed by its open work PR, from draft through review (for web, use the pre- and post-open check in `AGENTS.md` › "Task sync"), not by a
     message. In a pre-approved batch, the pre-approval issue's queue is the claim for its items
     (§7.4), and the other conductor leaves them alone until the issue is closed. If both conductors claim the same task, the later claim closes its draft PR, says so
     to the other, and leaves the record to the first.
@@ -189,7 +196,7 @@ with exactly that text after the owner's yes, before the window opens.
 Check each item while planning, and note the result in the issue. An item is eligible only if it
 passes all five checks:
 
-- **Unclaimed.** No open draft PR, in-progress RF record or other open pre-approval issue (in
+- **Unclaimed.** No open work PR, in-progress RF record or other open pre-approval issue (in
   either repo) claims it.
 - **No plan needed, or a plan the owner confirmed.** It isn't substantial work that `AGENTS.md` says
   needs a confirmed plan, or its plan is confirmed in the owner's own words quoted in the issue.

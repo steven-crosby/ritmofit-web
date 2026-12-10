@@ -3,7 +3,7 @@
   "id": "RF-143",
   "title": "The sign-in brand panel stays within the type scale and quiet, per §3.6 and OD-01",
   "kind": "task",
-  "status": "backlog",
+  "status": "done",
   "priority": "P2",
   "parent": null,
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "No class-shape artwork or campaign display type on sign-in.",
     "The form H1 is the strongest element on the surface, and screen readers reach it before the panel."
   ],
-  "nextAction": "Judgment-heavy: propose two options with screenshots in the PR. Files: apps/web/src/components/Login.tsx. Surface: web.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -26,8 +26,26 @@
       "ref": "docs/audits/ux-audit-2026-10-28/README.md",
       "summary": "2026-10-28 owner UX audit of production: Top priority 13 and the Sign-in brand panel rows. Browser evidence; not re-observed at intake.",
       "checkedOn": "2026-10-29"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Login.test.tsx",
+      "summary": "All 24 focused Login tests passed, including form-first heading order, heading size tokens and removal of class-shape artwork.",
+      "checkedOn": "2026-11-28"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/814",
+      "summary": "Implements the owner-approved compact brand panel in the November 28 review-only queue.",
+      "checkedOn": "2026-11-28"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-11-28T2255Z-dc7b996",
+      "summary": "Production served dc7b996. A read-only Chromium check verified the 30px form heading precedes the 24px brand panel heading at 1440px and 390px. Layout placed the form left of the panel on desktop and above it on mobile.",
+      "checkedOn": "2026-11-28"
     }
   ],
-  "resolution": null,
+  "resolution": "The sign-in form is first in reading order and keeps the largest heading. The smaller brand panel retains its copy and has no class-shape artwork.",
   "followUps": []
 }

@@ -3,7 +3,7 @@
   "id": "RF-113",
   "title": "No API write can create overlapping free-mode tracks",
   "kind": "task",
-  "status": "backlog",
+  "status": "done",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -11,7 +11,7 @@
     "PATCH /tracks/:id refuses a duration change that creates a free-mode overlap with 422, matching PATCH /class-tracks (repro A-07 passes).",
     "Existing track-edit tests stay green."
   ],
-  "nextAction": "Await owner Ready. Files: the track route and its free-mode overlap helper in apps/api. Not owner-gated per the audit; confirm with scripts/owner-gate.mjs.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -25,8 +25,38 @@
       "ref": "docs/audits/claude-code-audit-2026-10-28-4c344e2/findings.md",
       "summary": "AUD-014 (P3, confirmed integration repro): no SPA caller today. Repro and evidence files are listed in the audit package.",
       "checkedOn": null
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/818",
+      "summary": "Reviewed draft PR for the owner-approved RF-113 implementation; kept draft for conductor publication.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "source",
+      "ref": "apps/api/src/routes/tracks.ts",
+      "summary": "The guarded track-duration UPDATE uses a parenthesized SQLite NOT EXISTS predicate and a strict max(start) < min(end) intersection, evaluates inherited placements and affected siblings at post-edit clipped duration, and preserves zero-width unknown semantics.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/track-duration-free-overlap.integration.test.ts",
+      "summary": "Four Worker/D1 route regressions passed on 24046bc, including overlap rejection with unchanged storage, adjacency, overrides, clips, explicit null expansion, coincident inherited growth and an interior zero-width placement in both roles. The existing ten track-duration tests also passed.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/46207191101/job/141172485235",
+      "summary": "GitHub Ubuntu passed the full gate on the reviewed tree, including 281 Worker/D1 tests, 2,601 unit tests and four Playwright tests. Independent correctness and acceptance reviews passed on 24046bcd45ba3d116c6155ff3338c67547262b5a.",
+      "checkedOn": "2026-11-29"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-11-29T0539Z-e5a2410",
+      "summary": "Web #818 shipped at e5a2410. Worker 3426407e-3d71-45f8-a521-9a9bd750c580 served 100%. Database health and authenticated class and Spotify playlist reads passed. The overlap regression was exercised against local D1.",
+      "checkedOn": "2026-11-28"
     }
   ],
-  "resolution": null,
+  "resolution": "Repaired the atomic PATCH /tracks/:id guard with a strict max(start) < min(end) SQLite intersection so zero-width points inside positive placements remain valid, while preserving overlap rejection, explicit-null expansion protection, overrides, clips, and half-open adjacency. Public-route Worker/D1 coverage now persists both a positive-duration edit and explicit-null edit with an interior unknown sibling, and the validation message names overlap while retaining its compatibility substring.",
   "followUps": []
 }

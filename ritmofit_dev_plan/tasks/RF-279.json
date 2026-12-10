@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-279",
+  "title": "Live recovery handoff links include their visible provider label",
+  "kind": "task",
+  "status": "done",
+  "priority": "P3",
+  "parent": null,
+  "dependsOn": [
+    "RF-276"
+  ],
+  "acceptance": [
+    "In the expanded Live recovery handoff, every provider link's accessible name contains its own visible Open in <provider> label and identifies the affected track when its title is available.",
+    "The handoff still uses the original provider destination and link behavior. Preserve recovery actions, playback behavior and existing safe-center overflow handling.",
+    "Using a local provider failure fixture, verify the expanded link name, same destination and keyboard reachability in Chromium at 390 × 480 and 1440 × 900 CSS px. Include a short-screen scroll or focus visibility check and capture both viewports; link focused LiveMode tests and independent exact-head Cloud verification."
+  ],
+  "nextAction": null,
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/883#issuecomment-7527189022",
+      "summary": "Independent RF-276 review observed the expanded recovery handoff label-in-name issue on both main and the layout candidate. The label work was outside that PR's acceptance.",
+      "checkedOn": null
+    },
+    {
+      "kind": "source",
+      "ref": "e2e/live-mode-layout.spec.ts",
+      "summary": "Existing local Chromium fixture opens the Live recovery handoff and checks keyboard reachability at both requested sizes.",
+      "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/888",
+      "summary": "PR #888 completed the scoped implementation. Its body records the independent Cloud verification and both reviews on 59a9d470. The owner approved that head and GitHub recorded squash commit 7f3db7b7 on main.",
+      "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/LiveMode.test.tsx",
+      "summary": "Builder Cloud run passed 182 LiveMode tests across two files. The recovery test checked matching visible and computed link names with track context, literal destinations and link attributes, and omission of an invalid SoundCloud URI.",
+      "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/live-mode-layout.spec.ts",
+      "summary": "Builder Cloud run passed all four local Chromium fixture cases and captured both viewports, 390 × 480 and 1440 × 900 CSS px. Both safe-center modes checked the visible label, computed name, original fixture URL, keyboard reachability and focus restoration. The short Full List case checked scroll-to-focus and heading visibility at scroll origin.",
+      "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/48407597410",
+      "summary": "Hosted CI passed on reviewed head 59a9d470, including the Chromium recovery fixtures. Independent verification recorded in the PR confirms link names, destinations, attributes, short-screen scrolling and keyboard focus. The fixtures did not launch external provider apps.",
+      "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "test",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/actions/runs/48443332237",
+      "summary": "Post-merge CI passed on main at squash commit 7f3db7b7. The release check still lists #888 as pending.",
+      "checkedOn": "2026-12-09"
+    }
+  ],
+  "resolution": "Expanded Live recovery links use their visible provider label verbatim in the accessible name and append the track title when available. Focused LiveMode tests and local Chromium fixtures passed for the original destinations, keyboard reachability and focus restoration at both requested viewports. Independent exact-head verification remains pending on draft #888.",
+  "followUps": []
+}

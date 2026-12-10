@@ -2,7 +2,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { authClient } from '../lib/auth-client.js';
 import { getAuthCapabilities } from '../lib/api.js';
-import { CreatorLoopProof } from './CreatorLoopProof.js';
 import { PasswordField } from './PasswordField.js';
 
 /**
@@ -16,10 +15,13 @@ const APPLE_LOGO_URL = '/sign-in-with-apple/logo-left-aligned-black-medium.svg';
  * a size container, so `100cqi` is its content width (the padding is already out); 31px is the
  * logo. Each divisor is that title's width in em, measured in the UI font (10.6 at rest, 12.5
  * busy) and rounded up so a wider fallback font still fits. The title is 1rem whenever the button
- * is at least about 230px wide (265px busy), and still unclipped at the 140px minimum width.
+ * is at least about 230px wide (265px busy). An 11px floor (the design-system caption size) keeps
+ * the title at or above that size even below the supported 320px viewport, so a browser
+ * minimum-font-size setting is less likely to inflate a sub-11px size and clip the label (RF-249).
+ * `overflow-hidden` plus `justify-safe-center` keeps the logo in view if the title still overflows.
  */
-const APPLE_TITLE_SIZE = 'text-[length:min(1rem,calc((100cqi_-_31px)_/_11.5))]';
-const APPLE_BUSY_TITLE_SIZE = 'text-[length:min(1rem,calc((100cqi_-_31px)_/_13.5))]';
+const APPLE_TITLE_SIZE = 'text-[length:min(1rem,max(11px,calc((100cqi_-_31px)_/_11.5)))]';
+const APPLE_BUSY_TITLE_SIZE = 'text-[length:min(1rem,max(11px,calc((100cqi_-_31px)_/_13.5)))]';
 
 interface LoginProps {
   /** Acquisition intent selected on marketing. Defaults to returning-user sign-in. */
@@ -167,7 +169,7 @@ export function Login({
   const description =
     mode === 'signup'
       ? inviteOnly
-        ? 'Your name and email stay here if the invitation needs attention.'
+        ? 'Use the email your invitation was sent to.'
         : 'Create your personal instructor workspace.'
       : mode === 'forgot'
         ? 'We will send one secure reset link if the account exists.'
@@ -180,33 +182,7 @@ export function Login({
       id="main-content"
       className="grid min-h-screen bg-bg-base lg:grid-cols-[minmax(0,1.1fr)_minmax(380px,0.9fr)]"
     >
-      <section className="order-2 flex min-w-0 flex-col justify-between gap-8 border-t border-border-subtle p-5 sm:p-8 lg:order-1 lg:border-t-0 lg:border-r lg:p-12">
-        <div className="flex items-center gap-3">
-          <span className="rf-brand-mark" aria-hidden="true">
-            R
-          </span>
-          <span className="font-display text-lg font-bold text-text-primary">Ritmo Studio</span>
-        </div>
-        <div className="mx-auto w-full max-w-2xl">
-          <p className="rf-eyebrow">Your creative loop is waiting</p>
-          <h2 className="mt-3 max-w-xl font-display text-[clamp(2rem,5vw,4.5rem)] font-bold leading-[0.96] tracking-tight text-text-primary">
-            The room starts here.
-          </h2>
-          <p className="mt-4 max-w-xl font-ui text-sm leading-6 text-text-secondary sm:text-base">
-            Music, class shape, rehearsal, and Live—one private creator workspace.
-          </p>
-          <div className="mt-8">
-            <CreatorLoopProof compact id="auth-product-proof" />
-          </div>
-        </div>
-        <p className="font-ui text-xs text-text-tertiary">
-          {inviteOnly
-            ? 'Private beta · invited instructors only · provider-authorized playback'
-            : 'Provider-authorized playback'}
-        </p>
-      </section>
-
-      <section className="order-1 flex min-w-0 items-center justify-center p-5 sm:p-8 lg:order-2 lg:p-12">
+      <section className="flex min-w-0 items-center justify-center p-5 sm:p-8 lg:p-12">
         <div className="flex w-full max-w-md flex-col gap-6">
           {onBack && (
             <button
@@ -344,13 +320,14 @@ export function Login({
             {mode === 'signin' && appleAvailability === 'available' && (
               // Apple's white custom button (RF-231): Apple's own left-aligned logo file at the
               // button's full height (never cropped or padded), black title on a white fill.
-              // `safe center` keeps the logo's left edge in view if the content ever overflows.
+              // `justify-safe-center` keeps the logo's left edge in view if the content overflows,
+              // with `center` as a fallback for engines that don't implement `safe` (RF-249).
               <button
                 type="button"
                 disabled={socialBusy || busy}
                 aria-busy={socialBusy}
                 onClick={signInWithApple}
-                className="relative flex h-11 min-w-[140px] items-center overflow-hidden whitespace-nowrap rounded-control bg-white [container-type:inline-size] [justify-content:safe_center] sm:rounded-pill pr-4 font-ui font-semibold text-black disabled:cursor-not-allowed disabled:opacity-50"
+                className="relative flex h-11 min-w-[140px] items-center justify-safe-center overflow-hidden whitespace-nowrap rounded-control bg-white [container-type:inline-size] sm:rounded-pill pr-4 font-ui font-semibold text-black disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <img
                   src={APPLE_LOGO_URL}
@@ -402,7 +379,7 @@ export function Login({
           >
             {mode === 'signin'
               ? inviteOnly
-                ? 'Need an invited account? Sign up'
+                ? 'Invited? Create your account.'
                 : 'Need an account? Sign up'
               : mode === 'forgot'
                 ? 'Back to sign in'
@@ -419,6 +396,26 @@ export function Login({
             </a>
           </div>
         </div>
+      </section>
+
+      <section className="flex min-w-0 flex-col justify-between gap-10 border-t border-border-subtle p-5 sm:p-8 lg:border-l lg:border-t-0 lg:p-12">
+        <div className="flex items-center gap-3">
+          <span className="rf-brand-mark" aria-hidden="true">
+            R
+          </span>
+          <span className="font-display text-lg font-bold text-text-primary">Ritmo Studio</span>
+        </div>
+        <div className="w-full max-w-md">
+          <h2 className="mt-3 font-display text-2xl font-semibold tracking-tight text-text-primary">
+            The room starts here.
+          </h2>
+          <p className="mt-3 font-ui text-sm leading-6 text-text-secondary">
+            Pick your music, write your cues, and rehearse before class.
+          </p>
+        </div>
+        <p className="font-ui text-xs text-text-tertiary">
+          Your music plays through your music service.
+        </p>
       </section>
     </main>
   );

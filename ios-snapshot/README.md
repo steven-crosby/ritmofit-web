@@ -28,7 +28,7 @@ the contract surface above.
 
 ## Provenance
 
-- Synced from `ritmofit-ios` `main` at commit `39a8401` on 2026-11-18 (refreshed `Core/Networking/APIDTOs.swift` for RF-1183, iOS #202: `ClassSummary` decodes the list's `trackCount` and `totalDurationMs` for the library row, and `disciplineLabel(for:)` names disciplines as the web does, HIIT and Pilates; the other files already matched).
+- Synced from `ritmofit-ios` `main` at commit `11dae4c14963be35369d7b2297fb530a034b8e49` on 2026-12-06. The refresh updates `Core/Networking/APIClient.swift` and `Core/Networking/AuthStore.swift` for RF-1198 (iOS #298). All other mirrored files already matched.
 
 ## Refreshing
 

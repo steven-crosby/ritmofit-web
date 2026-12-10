@@ -13,7 +13,7 @@ export function PendingList({ error, onRetry }: { error: string | null; onRetry:
       <button
         type="button"
         onClick={onRetry}
-        className="min-h-11 self-start rounded-input border border-interactive px-3 font-ui text-sm font-semibold text-interactive hover:bg-interactive/10"
+        className="min-h-11 self-start rounded-control sm:rounded-pill border border-interactive px-3 font-ui text-sm font-semibold text-interactive hover:bg-interactive/10"
       >
         Try again
       </button>

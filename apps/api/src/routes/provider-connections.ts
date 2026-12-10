@@ -54,7 +54,7 @@ import type { AppEnv, Env } from '../lib/types.js';
 import { requireSession } from '../middleware/auth.js';
 import { rateLimit } from '../lib/rate-limit.js';
 import { createDb, type Db } from '../lib/db.js';
-import { HttpError } from '../lib/errors.js';
+import { HttpError, parseResponse, safeErrorSummary } from '../lib/errors.js';
 import { boundFetch } from '../lib/fetch.js';
 import { encryptSecret, decryptSecret } from '../lib/crypto.js';
 import {
@@ -137,8 +137,7 @@ function spaUrl(env: Env, path: string): string {
 }
 
 function describeOAuthConnectFailure(provider: Provider, err: unknown): string {
-  if (err instanceof Error) return `[provider-connect:${provider}] ${err.name}: ${err.message}`;
-  return `[provider-connect:${provider}] ${String(err)}`;
+  return `[provider-connect:${provider}] ${safeErrorSummary(err)}`;
 }
 
 /** The encrypted-cookie payload tying a callback to the user who started it. */
@@ -151,7 +150,7 @@ const stateCookieSchema = z.object({
 });
 
 function toConnectionView(row: typeof musicConnections.$inferSelect): MusicConnectionView {
-  return musicConnectionViewSchema.parse({
+  return parseResponse(musicConnectionViewSchema, {
     id: row.id,
     userId: row.userId,
     provider: row.provider,

@@ -37,6 +37,29 @@ export const SPOTIFY_ALLOWLIST_CODE = 'SPOTIFY_DEVELOPMENT_MODE';
 /** API code for a spent provider quota. Waiting fixes it; retrying now does not. */
 export const PROVIDER_QUOTA_CODE = 'PROVIDER_QUOTA_EXCEEDED';
 
+/**
+ * Library reads need reconnection when the API says so. Match the older
+ * message-only errors case-insensitively, including "Connect your …".
+ */
+export function classifyProviderLibraryError(message: string, code?: string): 'reauth' | 'generic' {
+  if (code === 'REAUTH_REQUIRED' || code === 'NOT_CONNECTED') return 'reauth';
+  if (/^(re)?connect your /i.test(message)) return 'reauth';
+  return 'generic';
+}
+
+/**
+ * Saved-playlist reads distinguish provider limits from retryable failures.
+ * Spotify allowlist errors stay retryable once the account is added.
+ */
+export type PlaylistFailure = 'forbidden' | 'limit' | 'reauth' | 'generic';
+
+export function classifyPlaylistDrillInError(message: string, code?: string): PlaylistFailure {
+  if (code === 'PROVIDER_FORBIDDEN') return 'forbidden';
+  if (code === PROVIDER_QUOTA_CODE) return 'limit';
+  if (/own or collaborate on/i.test(message)) return 'forbidden';
+  return classifyProviderLibraryError(message, code);
+}
+
 /** Failures whose API sentence already says why and what to do, so the UI shows it as-is. */
 export function libraryFailureExplainsItself(code: string | undefined): boolean {
   return code === SPOTIFY_ALLOWLIST_CODE || code === PROVIDER_QUOTA_CODE;
@@ -167,6 +190,32 @@ export function songSearchAutoLoadDelay(
   return Math.max(debounceMs, oldest + SONG_SEARCH_AUTOLOAD_WINDOW_MS - now);
 }
 
+/**
+ * The clock the per-minute autoload budget reads (RF-264). `performance.now()` is
+ * monotonic, so a wall-clock change (a time-zone or NTP correction, a manual edit)
+ * can neither push a send time into the future, which would pause autoload for the
+ * whole difference, nor pull it into the past, which would let the budget over-send.
+ */
+export function songSearchAutoLoadClock(): number {
+  return performance.now();
+}
+
+/** True while the last minute already holds the per-minute cap, so the next request waits. */
+export function songSearchAutoLoadPaced(sentAt: readonly number[], now: number): boolean {
+  return (
+    sentAt.filter((at) => now - at < SONG_SEARCH_AUTOLOAD_WINDOW_MS).length >=
+    SONG_SEARCH_AUTOLOAD_PER_MINUTE
+  );
+}
+
+/**
+ * The send times to keep after a request goes out at `now`: those still inside the
+ * window, then this one. Autoload requests and Keep loading taps both record here (RF-264).
+ */
+export function recordSongSearchAutoLoadSend(sentAt: readonly number[], now: number): number[] {
+  return [...sentAt.filter((at) => now - at < SONG_SEARCH_AUTOLOAD_WINDOW_MS), now];
+}
+
 /** Which Songs search a service supports: Apple searches the library server-side. */
 export function songSearchMode(provider: Provider): 'server' | 'loaded' {
   return provider === 'apple_music' ? 'server' : 'loaded';
@@ -237,6 +286,41 @@ export function shouldAutoLoadForSearch(
   );
 }
 
+/** The budget a typed search's autoload keeps while its round runs. */
+export type SongSearchAutoLoadRound = Omit<SongSearchAutoLoad, 'loadedCount'> & { key: string };
+
+/**
+ * What a "Keep loading" tap does to a search's autoload budget (RF-152, RF-264). A tap
+ * that sends a request counts as one of a running round's requests, or starts another
+ * round when the last is spent, and is recorded in the per-minute sends. A tap that sends
+ * nothing (no next-page cursor, or a page already in flight) changes neither, so it
+ * cannot use up budget for a request that never went out.
+ */
+export function songSearchKeepLoadingTap(input: {
+  current: SongSearchAutoLoadRound;
+  key: string;
+  loadedCount: number;
+  sentAt: readonly number[];
+  now: number;
+  /** A request goes out: a next-page cursor exists and none is in flight. */
+  sends: boolean;
+}): { budget: SongSearchAutoLoadRound; sentAt: readonly number[] } {
+  if (!input.sends) return { budget: input.current, sentAt: input.sentAt };
+  const running =
+    input.current.key === input.key &&
+    !songSearchAutoLoadSpent({ ...input.current, loadedCount: input.loadedCount });
+  return {
+    budget: running
+      ? { ...input.current, requests: input.current.requests + 1 }
+      : {
+          key: input.key,
+          bound: input.loadedCount + SONG_SEARCH_AUTOLOAD_BOUND,
+          requests: 1,
+        },
+    sentAt: recordSongSearchAutoLoadSend(input.sentAt, input.now),
+  };
+}
+
 /**
  * The line under a Songs search on a "loaded" service: what was searched, and
  * whether more of the library is left unsearched.
@@ -247,12 +331,17 @@ export function songSearchScopeNote(
     hasMore: boolean;
     loading: boolean;
     failed: boolean;
+    /** The per-minute cap is full: the next request is waiting, not in flight (RF-264). */
+    paced?: boolean;
   },
 ): string | null {
   if (!input.query.trim() || !input.hasMore) return null;
   const count = input.loadedCount.toLocaleString('en-US');
-  if (input.loading || (!input.failed && !songSearchAutoLoadSpent(input))) {
-    return `Searching your liked songs… ${count} loaded so far.`;
+  if (input.loading) return `Searching your liked songs… ${count} loaded so far.`;
+  if (!input.failed && !songSearchAutoLoadSpent(input)) {
+    return input.paced
+      ? `Waiting a moment for the service’s request limit, then the search continues… ${count} loaded so far.`
+      : `Searching your liked songs… ${count} loaded so far.`;
   }
   return `Searched your first ${count} liked songs.`;
 }
@@ -309,7 +398,7 @@ const MUSIC_VIEW_KEY = 'ritmofit:music-view:v1';
 const MUSIC_LIBRARY_KINDS: readonly MusicLibraryKind[] = ['playlists', 'songs', 'catalog'];
 
 /**
- * Which service Music opens on. A remembered service wins while it is connected,
+ * Which service Music opens on. A remembered service wins while its account exists (including expired accounts),
  * or when nothing is connected. Otherwise the first connected service in
  * `PROVIDER_ORDER`, so a first visit or a since-disconnected choice lands
  * somewhere useful instead of on an empty catalog.
@@ -317,8 +406,9 @@ const MUSIC_LIBRARY_KINDS: readonly MusicLibraryKind[] = ['playlists', 'songs', 
 export function resolveMusicProvider(
   remembered: Provider | null,
   connected: readonly Provider[],
+  accounts: readonly Provider[] = connected,
 ): Provider {
-  if (remembered && (connected.length === 0 || connected.includes(remembered))) return remembered;
+  if (remembered && (connected.length === 0 || accounts.includes(remembered))) return remembered;
   return PROVIDER_ORDER.find((provider) => connected.includes(provider)) ?? PROVIDER_ORDER[0]!;
 }
 
@@ -374,12 +464,12 @@ export function playlistMetaLine(
   trackCount: number | null,
   fallbackOwner: string,
 ): string {
-  return `Playlist · ${ownerName ?? fallbackOwner}${playlistCountSuffix(trackCount)}`;
+  return `${ownerName ?? fallbackOwner}${playlistCountSuffix(trackCount)}`;
 }
 
 export function songMetaLine(artist: string, durationMs: number | null): string {
   const duration = durationMs == null ? '' : ` · ${formatDuration(durationMs)}`;
-  return `Song · ${artist}${duration}`;
+  return `${artist}${duration}`;
 }
 
 export function orderLibrary<T>(

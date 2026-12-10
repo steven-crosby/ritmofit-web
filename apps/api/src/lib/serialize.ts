@@ -1,9 +1,10 @@
 /**
  * Boundary serializers: map Better Auth / Drizzle row shapes to the shared contract.
  *
- * Each serializer validates with the shared schema (`.parse`) so a drift between
+ * Each serializer validates with the shared schema so a drift between
  * the DB and the contract fails loudly at the boundary rather than leaking out.
  */
+import { parseResponse } from './errors.js';
 import {
   userSchema,
   classSchema,
@@ -68,32 +69,32 @@ type UserMoveRow = typeof userMoves.$inferSelect;
 
 /** Map a `classes` row to the shared `Class`. Timestamps are plain ms integers. */
 export function serializeClass(row: ClassRow & { tags?: string[] }): Class {
-  return classSchema.parse(row);
+  return parseResponse(classSchema, row);
 }
 
 /** Map a `class_tracks` row to the shared `ClassTrack`. */
 export function serializeClassTrack(row: ClassTrackRow): ClassTrack {
-  return classTrackSchema.parse(row);
+  return parseResponse(classTrackSchema, row);
 }
 
 /** Map a `cues` row to the shared `Cue`. */
 export function serializeCue(row: CueRow): Cue {
-  return cueSchema.parse(row);
+  return parseResponse(cueSchema, row);
 }
 
 /** Map a `class_track_moves` row to the shared `ClassTrackMove`. */
 export function serializeClassTrackMove(row: ClassTrackMoveRow): ClassTrackMove {
-  return classTrackMoveSchema.parse(row);
+  return parseResponse(classTrackMoveSchema, row);
 }
 
 /** Map a `class_sections` row to the shared `ClassSection`. */
 export function serializeClassSection(row: ClassSectionRow): ClassSection {
-  return classSectionSchema.parse(row);
+  return parseResponse(classSectionSchema, row);
 }
 
 /** Parse stored guidance JSON and map a `class_plan_blocks` row to the shared contract. */
 export function serializeClassPlanBlock(row: ClassPlanBlockRow): ClassPlanBlock {
-  return classPlanBlockSchema.parse({
+  return parseResponse(classPlanBlockSchema, {
     ...row,
     guidance: JSON.parse(row.guidanceJson) as unknown,
   });
@@ -101,12 +102,12 @@ export function serializeClassPlanBlock(row: ClassPlanBlockRow): ClassPlanBlock 
 
 /** Map a `moves` row to the shared `Move`. */
 export function serializeMove(row: MoveRow): Move {
-  return moveSchema.parse(row);
+  return parseResponse(moveSchema, row);
 }
 
 /** Map a `user_moves` row to the shared `UserMove`. */
 export function serializeUserMove(row: UserMoveRow): UserMove {
-  return userMoveSchema.parse(row);
+  return parseResponse(userMoveSchema, row);
 }
 
 /**
@@ -117,7 +118,7 @@ export function serializeSongByMove(
   track: TrackRow,
   placements: SongByMovePlacement[],
 ): SongByMove {
-  return songByMoveSchema.parse({ track, placements });
+  return parseResponse(songByMoveSchema, { track, placements });
 }
 
 type TrackRow = typeof tracks.$inferSelect;
@@ -125,12 +126,12 @@ type TrackProviderIdRow = typeof trackProviderIds.$inferSelect;
 
 /** Map a `tracks` row to the shared `Track`. */
 export function serializeTrack(row: TrackRow): Track {
-  return trackSchema.parse(row);
+  return parseResponse(trackSchema, row);
 }
 
 /** Map a `track_provider_ids` row to the shared `TrackProviderId`. */
 export function serializeTrackProviderId(row: TrackProviderIdRow): TrackProviderId {
-  return trackProviderIdSchema.parse(row);
+  return parseResponse(trackProviderIdSchema, row);
 }
 
 type TeamRow = typeof teams.$inferSelect;
@@ -139,22 +140,22 @@ type ShareRow = typeof shares.$inferSelect;
 
 /** Map a `teams` row to the shared `Team`. */
 export function serializeTeam(row: TeamRow): Team {
-  return teamSchema.parse(row);
+  return parseResponse(teamSchema, row);
 }
 
 /** Map a `team_memberships` row to the shared `TeamMembership`. */
 export function serializeTeamMembership(row: TeamMembership): TeamMembership {
-  return teamMembershipSchema.parse(row);
+  return parseResponse(teamMembershipSchema, row);
 }
 
 /** Validate a joined member-with-profile row against the `TeamMemberView` contract. */
 export function serializeTeamMemberView(row: TeamMemberView): TeamMemberView {
-  return teamMemberViewSchema.parse(row);
+  return parseResponse(teamMemberViewSchema, row);
 }
 
 /** Map a `shares` row to the shared `Share`. */
 export function serializeShare(row: ShareRow): Share {
-  return shareSchema.parse(row);
+  return parseResponse(shareSchema, row);
 }
 
 /**
@@ -166,7 +167,7 @@ export function serializeShareView(
   row: ShareRow,
   target: { email: string | null; displayName: string | null; teamName: string | null },
 ): ShareView {
-  return shareViewSchema.parse({
+  return parseResponse(shareViewSchema, {
     ...row,
     targetEmail: target.email,
     targetDisplayName: target.displayName,
@@ -174,13 +175,20 @@ export function serializeShareView(
   });
 }
 
+// Better Auth allows arbitrary image strings, including in profiles already stored.
+function profileImageUrl(image: string | null): string | null {
+  return typeof image === 'string' && !userSchema.shape.imageUrl.safeParse(image).success
+    ? null
+    : image;
+}
+
 /** Map a `users` row to the shared `User`. */
 export function serializeUserRow(row: UserRow): User {
-  return userSchema.parse({
+  return parseResponse(userSchema, {
     id: row.id,
     email: row.email,
     displayName: row.displayName,
-    imageUrl: row.imageUrl,
+    imageUrl: profileImageUrl(row.imageUrl),
     createdAt: toMs(row.createdAt),
     updatedAt: toMs(row.updatedAt),
   });
@@ -206,11 +214,11 @@ interface AuthUser {
 
 /** Map a Better Auth user to the canonical `User`, validated against the contract. */
 export function serializeUser(u: AuthUser): User {
-  return userSchema.parse({
+  return parseResponse(userSchema, {
     id: u.id,
     email: u.email,
     displayName: u.name ?? null,
-    imageUrl: u.image ?? null,
+    imageUrl: profileImageUrl(u.image ?? null),
     createdAt: toMs(u.createdAt),
     updatedAt: toMs(u.updatedAt),
   });

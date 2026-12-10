@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-267",
+  "title": "Label-in-name checker: whole-word match, count assert, comment nodes and form-field note (RF-249 slice)",
+  "kind": "task",
+  "status": "done",
+  "priority": "P3",
+  "parent": "RF-249",
+  "dependsOn": [],
+  "acceptance": [
+    "label-in-name checker (RF-249 line 26): the visible text must appear in the accessible name as a whole run of words, so \"Art\" no longer matches a name of \"Start class\" (nor \"Start\" a name of \"Restart\", nor \"Ride 1\" a name of \"Ride 10\"), while case, punctuation, a word anywhere in the name and non-Latin letters still match.",
+    "label-in-name checker (RF-249 line 26): a new labelInNameReport returns the number of controls matched, the number actually compared and the mismatches, and tests assert that count so a clean result cannot come from checking zero controls; labelInNameMismatches keeps its signature and result for existing callers.",
+    "label-in-name checker (RF-249 line 26): a comment node inside a control is skipped, and a control whose only content is a comment has nothing visible to compare, instead of a comment being read as an Element.",
+    "label-in-name checker (RF-249 line 26): the file header documents that form fields (input, select, textarea) are never flagged and that a field's visible label and an input button's value are not checked, and a test locks it."
+  ],
+  "nextAction": null,
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "source",
+      "ref": "apps/web/src/lib/label-in-name.ts",
+      "summary": "Step 0 audit on main c4abf47f (RF-249 line 26; the other lines are outside this slice). Substring match not met: normalize(name).includes(visible) matched \"art\" inside \"start class\". Count not met: labelInNameMismatches returned only strings, so a toEqual([]) passed with zero controls compared. Comment nodes not met: a comment child was cast to Element and passed to visibleText, which threw \"TypeError: el.getAttribute is not a function\" in jsdom (checked against main's file); now only text and element nodes are read. Form fields: input and select were skipped but a textarea's own text content was read as visible text (a textarea named \"Notes\" holding \"Art\" was flagged, checked on main); all three are now skipped and the header says so. Whole-word match pads both normalized strings with a space.",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/lib/label-in-name.test.ts",
+      "summary": "Rewritten with a report helper. Proving tests: whole words (Art vs Start class, Start vs Restart, Ride 1 vs Ride 10, word order, accents), the compared and controls counts for a clean page, a page with no controls, and a mix; comment nodes beside text and as the only content; form fields never flagged (input, textarea, select, hidden input not counted). Run against main's label-in-name.ts (stashed), 8 of the 9 tests fail (mostly because labelInNameReport does not exist there; on main's file the Art vs Start class case also gives no mismatch, the comment case throws, and the textarea is flagged); the 325 tests of ClassesHome and Dashboard, the two existing callers, still pass with the change.",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "document",
+      "ref": "ritmofit_dev_plan/tasks/RF-249.json",
+      "summary": "Parent record. This slice covers acceptance line 26 only. The other lines stay open there.",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "document",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/issues/865",
+      "summary": "Pre-approved batch item 1: \"RF-249 (slice → child): acceptance line 26 only. The label-in-name checker matches visible text on word boundaries, adds a count assert, handles comment nodes without treating them as Elements, and documents how form fields are treated. (apps/web/src/lib/label-in-name.ts, label-in-name.test.ts)\"",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/issues/865",
+      "summary": "On the Ritmo box at branch head d290d743 (code, tests and this record; the next push adds only this evidence entry and the board), the CI-equivalent gate passed: format, owner-gate (4 changed files against main, none owner-gated), owner-gate, rf-trace, release-status and task tests, tasks:check, typecheck, lint, design-system verify, theme-classes (self-test and check), unit tests (web 2074, api 983), API integration, web build with the SPA entry at 172.92 kB gzip of the 180 kB budget (no change in size; the checker is test-only), e2e (111 passed), openapi with no diff, contract-parity and audit. Not proven here: the full gate on the final head after this evidence push, which CI runs.",
+      "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/866",
+      "summary": "Pre-approved batch issue #865 item 1 (RF-267, child of RF-249). This PR ships the RF-249 slice of acceptance line 26 only. The other RF-249 lines stay on that record.",
+      "checkedOn": "2026-12-05"
+    }
+  ],
+  "resolution": "The label-in-name checker now compares whole words, reports how many controls it compared (labelInNameReport) so tests can prove a clean result is not empty, skips comment nodes, and documents that form fields are not checked. Existing callers of labelInNameMismatches are unchanged. The other RF-249 lines stay on that record.",
+  "followUps": []
+}

@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-264",
+  "title": "Music Songs search autoload: pacing note, monotonic clock, fake-timer tests and the Apple search retry (RF-202 slice)",
+  "kind": "task",
+  "status": "done",
+  "priority": "P3",
+  "parent": "RF-202",
+  "dependsOn": [],
+  "acceptance": [
+    "While Songs search autoload waits for the per-minute budget, the note says it is paused to stay within the request limit (not \"Searching…\" with no request in flight), and a Keep loading tap in that wait counts against the same per-minute budget.",
+    "The per-minute budget uses a monotonic clock (performance.now()), so a backward wall-clock change cannot pause autoload.",
+    "The autoload tests in Dashboard.test.tsx use fake timers instead of multi-second real waits.",
+    "A retry tap after a round stopped on a load error counts as one of that round's requests, as it does today (owner's words, issue #856), and a test locks that in.",
+    "A test proves search autoload resumes once the oldest request leaves the per-minute window, not only that it stays under the cap.",
+    "A test covers an Apple library search result after an account switch on the same service while the query stays typed.",
+    "A failed Apple library search can be retried with Search again without clearing the query (a whitespace edit still re-sends nothing), and a result for the same query is not shown again after switching away and back."
+  ],
+  "nextAction": null,
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "source",
+      "ref": "apps/web/src/lib/music-library.ts",
+      "summary": "Step 0 audit on main 59f18f1d (RF-202 lines 1, 2, 4-8; lines 3 and 9 are outside this slice): line 1 not met (the note said \"Searching your liked songs…\" while the next request waited for the per-minute budget, and a Keep loading tap never entered the budget); line 2 not met (send times came from Date.now()); line 4 not met (the autoload tests waited 1.5 to 2.2 seconds in real time, several with 5 s and 15 s timeouts); line 5 undecided in the record, behavior already as today; line 6 untested; line 7 untested; line 8 half met (a whitespace edit already sends nothing, #735, 12475d5d; no retry existed, and clearing the query already drops the result). Added songSearchAutoLoadClock (performance.now), songSearchAutoLoadPaced and recordSongSearchAutoLoadSend, and a paced note in songSearchScopeNote.",
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/Dashboard.tsx",
+      "summary": "The autoload effect and the Keep loading tap now read songSearchAutoLoadClock() instead of Date.now() and record their sends with recordSongSearchAutoLoadSend; the Songs note passes paced from the same budget; a failed Apple library search shows a Search again button that re-sends the same query without changing it. Also a small fix found while testing the paced note: when the search session key changes, the state copy of the autoload budget is reset with the ref, so a spent round of the last search no longer keeps the next search's note at \"Searched your first N\" while its autoload waits.",
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "Seven autoload tests (Keep loading, 5-request stop, one budget across keystrokes, the per-minute budget across cleared searches, services and leaving Music, and a running round) now run on fake timers; the real waits of 1.5 to 2.2 seconds and the 5 s and 15 s timeouts are gone. New tests, each shown failing when only its fix was reverted: the paced note and the resume after the oldest request leaves the window (without the pacing delay or the note); the monotonic clock with the wall clock set back an hour (with Date.now()); a Keep loading tap using the minute's budget (without recording the tap); a retry tap after a load error counting as request 3 of the round (with a retry that starts a new round); an Apple library result from the previous account hidden after a re-link while the query stays typed (without the connection-key compare); Search again re-sending a failed Apple library search with the query untouched (without the button). One more test locks that the old Apple result for the same query is not shown after switching to Playlists and back; it already passed on main (clearing the query on a switch drops it).",
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/lib/music-library.test.ts",
+      "summary": "Unit tests for songSearchAutoLoadPaced, recordSongSearchAutoLoadSend, the monotonic clock read and the paced note (paced, in flight, spent and failed).",
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "document",
+      "ref": "ritmofit_dev_plan/tasks/RF-202.json",
+      "summary": "Parent record. This slice finished its lines 1, 2, 4, 5, 6, 7 and 8. Line 3 (a server-side protection decision) and line 9 (provider-account keying, which needs API and provider changes) stay open there. Line 5 was decided by the owner in the pre-approval issue #856: a retry tap keeps counting as one of the round's requests.",
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "document",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/issues/856",
+      "summary": "Owner's words on the pre-approved batch: \"Keep counting it, as today\" to the question whether a retry tap after a load error keeps counting as one of that round's requests (2026-12-04 16:55 MST), and \"Yes, create it\" to the batch that lists this RF-202 slice (lines 1, 2 and 4 to 8; not lines 3 and 9).",
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/commit/77f6a26d15c97c0866cb6b024404d15418476cd7",
+      "summary": "On the Ritmo box at branch head 77f6a26d (code and records; later pushes add only this evidence entry and the board), the CI-equivalent gate passed: format, owner-gate (7 changed files, none owner-gated), rf-trace, release-status and task tests, tasks:check, typecheck, lint, design-system verify, theme classes, unit (web 2012, api 983, music 30), D1 integration (351), build, Playwright e2e (111 passed, 3 skipped, at 1440 and 390), OpenAPI with no diff, contract-parity and audit:ci. The SPA entry measured 172.78 kB gzip of the 180 kB budget (7.22 kB headroom). No test timed out, so no re-run was needed. Real provider rate limits, other tabs and production were not exercised.",
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/lib/music-library.test.ts",
+      "summary": "Fix round 1 after review (code commit 0cbb00f3). Search again now moves keyboard focus to the searchbox when the button had focus (the button leaves while the search runs), and leaves focus alone for a tap that never focused it; two Dashboard tests assert where focus ends up. The Songs note's loading flag now also reads the first-page loading state. A Keep loading tap counts against the round and the per-minute budget only when a request goes out (songSearchKeepLoadingTap, with unit tests for a running round, a spent round and a tap that sends nothing). The paused note now says it resumes on its own; the tests use the new wording.",
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/commit/0cbb00f3",
+      "summary": "On the Ritmo box at branch head 0cbb00f3 (code and tests; later pushes add only this evidence entry), the CI-equivalent gate passed again: format, owner-gate (7 changed files against main, none owner-gated), rf-trace, release-status and task tests, tasks:check, typecheck, lint, design-system verify, theme classes, unit (web 2016, api 983), D1 integration (351), build, Playwright e2e (111 passed, 3 skipped, at 1440 and 390), OpenAPI with no diff, contract-parity and audit:ci. The SPA entry measured 172.88 kB gzip of the 180 kB budget (7.12 kB headroom). A scratch Playwright run against the built app with mocked Apple Music responses showed the failed-search state with Search again at 1440 and 390 px: the button is 122 by 44 px, uses rounded-control, min-h-11 and rf-focus-ring, and sits fully inside the viewport at both widths. Real provider rate limits, other tabs and production were not exercised.",
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/858",
+      "summary": "Pre-approved batch issue #856 item 2 (RF-264, child of RF-202). Verifier and both reviewers passed on c6d0aeea8a0ab57242466c55208a29dc94850922. This PR ships the RF-202 slice of lines 1, 2 and 4–8; lines 3 and 9 stay on RF-202.",
+      "checkedOn": "2026-12-05"
+    }
+  ],
+  "resolution": "Search autoload says when it is paced, reads a monotonic clock, counts Keep loading taps in the per-minute budget and keeps counting a retry tap as one of the round's requests, with tests for each. Its tests run on fake timers, and a failed Apple library search can be retried with Search again. Lines 3 and 9 of RF-202 are not done and stay on that record.",
+  "followUps": []
+}

@@ -16,8 +16,8 @@ it; this file only adds what a Claude Code subagent needs.
   report it as blocked. Work in a clean checkout that belongs to this ticket alone: if the tree has
   changes you did not make, stop and report them. Branch `<type>/rf-<n>-<slug>` from current
   `origin/main`, record In progress, push, and open a draft PR as the claim with its URL as `pr`
-  evidence (in a batch, the issue's queue is the claim: push the branch, open no PR yet). Build in
-  small vertical slices with focused tests, run the tests you touched, set the task's final state
+  evidence (in a batch, the issue's queue is the claim: push the branch, open no PR yet). Outside a batch, confirm your new PR wins the PR claim check in
+  `ritmofit_dev_plan/tasks/README.md` before implementation. Build in small vertical slices with focused tests, run the tests you touched, set the task's final state
   on the branch (`ritmofit_dev_plan/two-machine-rules.md` › 6), render and check the board, push.
 - **Fix (stage 5).** Fix every blocking item you are given, exactly as reported. Also fix
   non-significant findings that are small and inside the ticket ("Findings: fix or drop"); leave
@@ -31,10 +31,11 @@ it; this file only adds what a Claude Code subagent needs.
   finding worth a P1/P2 task (using an ID the conductor reserved) and changes nothing but those new
   records, the task's evidence and the re-rendered board; it keeps the review (`AGENTS.md` ›
   "Delegation And Merge Policy"). In a batch, push it before opening the PR. Report every file
-  changed since the reviewed head (`git diff --name-only <reviewed sha>..HEAD`). Any other commit after the review voids
-  it. The Pipeline section disposes of each non-significant finding per "Findings: fix or drop"
-  (fixed in a fix round, filed as a P1/P2 task in this PR, a polish note for the conductor to copy
-  into the polish record at close-out, or dropped with a reason).
+  changed since the reviewed head (`git diff --name-status <reviewed sha>..HEAD`), the actual ticket
+  record diff, and the successful publish-check helper result, exactly as stage 6 requests. Any other
+  commit after the review voids it. The Pipeline section disposes of each non-significant finding per
+  "Findings: fix or drop" (fixed in a fix round, filed as a P1/P2 task in this PR, a polish note for
+  the conductor to copy into the polish record at close-out, or dropped with a reason).
 - **Park.** Set the record to `review` with the open findings as its next action, push, and leave
   the PR a draft (open one as a draft if none exists yet).
 

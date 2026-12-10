@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-255",
+  "title": "Batch plans assign each RF ticket a build and verification environment",
+  "kind": "documentation",
+  "status": "done",
+  "priority": "untriaged",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "Each RF ticket in both review-only and pre-approved batch plans names where build and verification run, the evidence each stage produces and the branch handoff when work is split.",
+    "The planning instructions say how to qualify the named Codex Cloud environment for the ticket and what work requires the MacBook Neo.",
+    "The instructions describe split verification stages and keep owner-only acceptance on the owner-check list. Any owner-authorized preparation appears separately from the ticket queue."
+  ],
+  "nextAction": null,
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "source",
+      "ref": "agent-prompts/rf-pipeline.md",
+      "checkedOn": "2026-11-28",
+      "summary": "Planning a batch names Build, Verify and acceptance evidence per ticket. It distinguishes branch-first pre-approved verification, review-only draft PRs and separately listed owner-check preparation. The iOS workflow refers directly to this shared section."
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/815",
+      "checkedOn": "2026-11-28",
+      "summary": "Owner-requested post-batch documentation update for Codex Cloud, Neo and split execution assignments."
+    }
+  ],
+  "resolution": "The shared batch plan identifies the build and verifier environments per RF ticket, with Codex Cloud capability checks, Neo capacity, and explicit handoffs for split work.",
+  "followUps": []
+}

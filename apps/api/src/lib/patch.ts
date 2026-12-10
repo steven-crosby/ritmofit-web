@@ -1,3 +1,7 @@
+import { STALE_WRITE_CODE } from '@ritmofit/shared';
+import { eq, sql, type Column } from 'drizzle-orm';
+import { HttpError } from './errors.js';
+
 /**
  * Build a Drizzle `.set()` patch from a validated partial-update body.
  *
@@ -9,4 +13,17 @@
  */
 export function buildPatch<T extends object>(body: T): T & { updatedAt: number } {
   return { ...body, updatedAt: Date.now() };
+}
+
+/** Bump the stored value inside the UPDATE, including within one clock tick. */
+export function nextUpdatedAt(column: Column) {
+  return sql`max(${column} + 1, ${Date.now()})`;
+}
+
+export function expectedUpdatedAtWhere(column: Column, expected: number | undefined) {
+  return expected === undefined ? undefined : eq(column, expected);
+}
+
+export function throwStaleWrite(): never {
+  throw new HttpError(412, STALE_WRITE_CODE, 'This edit is stale. Refresh before saving again.');
 }

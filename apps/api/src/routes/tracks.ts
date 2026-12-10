@@ -7,7 +7,7 @@
  * Unknown / not-owned tracks return 404 so a user can't probe another's library.
  */
 import { Hono } from 'hono';
-import { and, eq, gte, isNull, notExists } from 'drizzle-orm';
+import { and, eq, gte, isNull, notExists, sql } from 'drizzle-orm';
 import {
   createTrackSchema,
   updateTrackSchema,
@@ -20,14 +20,14 @@ import {
 import type { AppEnv } from '../lib/types.js';
 import { requireSession } from '../middleware/auth.js';
 import { createDb } from '../lib/db.js';
-import { HttpError, isUniqueViolation } from '../lib/errors.js';
+import { HttpError } from '../lib/errors.js';
 import { serializeTrack, serializeTrackProviderId } from '../lib/serialize.js';
 import { buildPatch } from '../lib/patch.js';
 import { lookupAndApplyBpm } from '../lib/music/bpm-lookup.js';
 import { getMusicProvider } from '../lib/music/registry.js';
-import { makeMatchKey, type MatchableTrack } from '../lib/same-song.js';
+import { makeMatchKey, sameRecordingFields, type MatchableTrack } from '../lib/same-song.js';
 import { resolveTrackProvider } from '../lib/resolve-provider.js';
-import { attachProviderId } from '../lib/track-import.js';
+import { attachProviderId, registerTrackProviderId } from '../lib/track-import.js';
 import { classTrackMoves, classTracks, cues, tracks, trackProviderIds } from '../db/schema.js';
 import type { Db } from '../lib/db.js';
 
@@ -95,7 +95,7 @@ trackRoutes.patch('/tracks/:id', async (c) => {
     patch.matchKey = makeMatchKey(body.title ?? existing.title, body.artist ?? existing.artist);
   }
 
-  if ('durationMs' in body && body.durationMs != null) {
+  if ('durationMs' in body) {
     // Placements without a class-specific duration override inherit this library
     // duration. The new half-open end must remain after every clip start, cue, and
     // placed move; otherwise the run payload either fails validation at zero length
@@ -107,7 +107,7 @@ trackRoutes.patch('/tracks/:id', async (c) => {
         and(
           eq(classTracks.trackId, id),
           isNull(classTracks.durationMsOverride),
-          gte(classTracks.clipStartMs, body.durationMs),
+          gte(classTracks.clipStartMs, body.durationMs!),
         ),
       );
     const unreachableCue = db
@@ -118,7 +118,7 @@ trackRoutes.patch('/tracks/:id', async (c) => {
         and(
           eq(classTracks.trackId, id),
           isNull(classTracks.durationMsOverride),
-          gte(cues.anchorMs, body.durationMs),
+          gte(cues.anchorMs, body.durationMs!),
         ),
       );
     const unreachableMove = db
@@ -129,9 +129,58 @@ trackRoutes.patch('/tracks/:id', async (c) => {
         and(
           eq(classTracks.trackId, id),
           isNull(classTracks.durationMsOverride),
-          gte(classTrackMoves.anchorMs, body.durationMs),
+          gte(classTrackMoves.anchorMs, body.durationMs!),
         ),
       );
+    // A library duration is inherited by every placement without an override.
+    // Reject the write if any such placement in a free timeline would overlap a
+    // sibling after applying both placements' clip windows. Keeping this as a
+    // correlated NOT EXISTS on the UPDATE makes the invariant atomic with the
+    // duration write, just like the choreography bounds below.
+    const resultingDuration = body.durationMs;
+    const overlappingFreePlacement = sql`
+      select 1
+      from class_tracks candidate
+      inner join classes timeline_class on timeline_class.id = candidate.class_id
+      inner join class_tracks sibling
+        on sibling.class_id = candidate.class_id and sibling.id <> candidate.id
+      inner join tracks sibling_track on sibling_track.id = sibling.track_id
+      where candidate.track_id = ${id}
+        and candidate.duration_ms_override is null
+        and timeline_class.timeline_mode = 'free'
+        and max(
+          coalesce(candidate.start_offset_ms, 0),
+          coalesce(sibling.start_offset_ms, 0)
+        ) < min(
+          coalesce(sibling.start_offset_ms, 0) + max(
+            0,
+            case
+              when sibling.clip_end_ms is not null then min(
+                coalesce(
+                  sibling.duration_ms_override,
+                  case when sibling.track_id = ${id} then ${resultingDuration} else sibling_track.duration_ms end,
+                  sibling.clip_end_ms
+                ),
+                sibling.clip_end_ms
+              )
+              else coalesce(
+                sibling.duration_ms_override,
+                case when sibling.track_id = ${id} then ${resultingDuration} else sibling_track.duration_ms end,
+                0
+              )
+            end - sibling.clip_start_ms
+          ),
+          coalesce(candidate.start_offset_ms, 0) + max(
+            0,
+            case
+              when candidate.clip_end_ms is not null then
+                min(coalesce(${resultingDuration}, candidate.clip_end_ms), candidate.clip_end_ms)
+              else coalesce(${resultingDuration}, 0)
+            end - candidate.clip_start_ms
+          )
+        )
+      limit 1
+    `;
 
     // Keep the guard and write in one SQLite statement. A separate preflight read
     // would leave a race where choreography could be inserted before the update.
@@ -141,9 +190,10 @@ trackRoutes.patch('/tracks/:id', async (c) => {
       .where(
         and(
           eq(tracks.id, id),
-          notExists(collapsedPlacement),
-          notExists(unreachableCue),
-          notExists(unreachableMove),
+          body.durationMs == null ? undefined : notExists(collapsedPlacement),
+          body.durationMs == null ? undefined : notExists(unreachableCue),
+          body.durationMs == null ? undefined : notExists(unreachableMove),
+          sql`not exists (${overlappingFreePlacement})`,
         ),
       )
       .returning({ id: tracks.id });
@@ -151,7 +201,7 @@ trackRoutes.patch('/tracks/:id', async (c) => {
       throw new HttpError(
         422,
         'VALIDATION_ERROR',
-        'Track duration must stay after every clip start, cue, or move in each inherited clipped class placement.',
+        'Track duration must stay after every clip start, cue, or move and must not overlap another track in each inherited clipped class placement.',
       );
     }
   } else {
@@ -177,7 +227,17 @@ trackRoutes.post('/tracks/:id/bpm-lookup', async (c) => {
   return c.json({ ...serializeTrack(row!), bpmApplied: result.applied });
 });
 
-/** POST /tracks/:id/provider-ids — attach a provider id (owner only). 409 on duplicate. */
+function recordingChanged() {
+  return new HttpError(409, 'CONFLICT', 'The track changed. Search again to find a match.');
+}
+
+const staleResolveResult = {
+  resolved: false,
+  candidates: [],
+  recordingChanged: true,
+} satisfies ResolveProviderResult;
+
+/** POST /tracks/:id/provider-ids — attach a provider id (owner only). */
 trackRoutes.post('/tracks/:id/provider-ids', async (c) => {
   const db = createDb(c.env);
   const trackId = c.req.param('id');
@@ -185,31 +245,17 @@ trackRoutes.post('/tracks/:id/provider-ids', async (c) => {
   await requireOwnedTrack(db, me, trackId);
   const body = createTrackProviderIdSchema.parse(await c.req.json());
 
-  const now = Date.now();
-  const row = {
-    id: crypto.randomUUID(),
-    trackId,
-    ownerUserId: me, // == the track's owner (requireOwnedTrack enforced it)
-    provider: body.provider,
-    providerTrackId: body.providerTrackId,
-    providerUri: body.providerUri ?? null,
-    createdAt: now,
-    updatedAt: now,
-  };
-  try {
-    await db.insert(trackProviderIds).values(row);
-  } catch (err) {
-    if (isUniqueViolation(err)) {
-      throw new HttpError(409, 'CONFLICT', 'That provider id is already registered.');
-    }
-    throw err;
+  const row = await registerTrackProviderId(db, me, trackId, body, body.recording);
+  if (!row) {
+    await requireOwnedTrack(db, me, trackId);
+    throw recordingChanged();
   }
   return c.json(serializeTrackProviderId(row), 201);
 });
 
 /**
  * POST /tracks/:id/resolve-provider — cross-provider resolution. Search each
- * requested playable provider the track lacks for the same song; attach a strong
+ * requested playable provider the track lacks for the same song; attach a unique strong
  * same-song match (normalized title+artist + duration tolerance) automatically,
  * else return the candidates so the caller can confirm one. Owner only. Lets a
  * track added from a provider Ritmo can't play in-app (e.g. Spotify) gain a
@@ -220,7 +266,10 @@ trackRoutes.post('/tracks/:id/resolve-provider', async (c) => {
   const trackId = c.req.param('id');
   const me = c.get('userId');
   const track = await requireOwnedTrack(db, me, trackId);
-  const { providers } = resolveProviderRequestSchema.parse(await c.req.json());
+  const { providers, recording } = resolveProviderRequestSchema.parse(await c.req.json());
+  if (recording && (track.title !== recording.title || track.artist !== recording.artist)) {
+    return c.json(staleResolveResult);
+  }
 
   const existing = await db
     .select({ provider: trackProviderIds.provider })
@@ -240,7 +289,7 @@ trackRoutes.post('/tracks/:id/resolve-provider', async (c) => {
     getMusicProvider(provider, c.env).then((adapter) => adapter.search(query)),
   );
   if (outcome.kind === 'match') {
-    const attached = await attachProviderId(db, me, track.id, outcome.candidate);
+    const attached = await attachProviderId(db, me, matchable, outcome.candidate);
     if (attached) {
       return c.json({
         resolved: true,
@@ -248,11 +297,19 @@ trackRoutes.post('/tracks/:id/resolve-provider', async (c) => {
         track: attached,
       } satisfies ResolveProviderResult);
     }
-    // The track vanished mid-flight (deleted between match and attach) — fall
-    // through to an empty confirm list rather than a 500.
   }
+
+  // A catalog response belongs to the exact recording sent to the provider.
+  // Return that same snapshot for confirmation, even if the track changes again.
+  const current = await requireOwnedTrack(db, me, trackId);
+  const { title, artist, durationMs } = matchable;
+  if (!sameRecordingFields(current, matchable)) return c.json(staleResolveResult);
   const candidates = outcome.kind === 'candidates' ? outcome.candidates : [];
-  return c.json({ resolved: false, candidates } satisfies ResolveProviderResult);
+  return c.json({
+    resolved: false,
+    candidates,
+    ...(candidates.length > 0 ? { recording: { title, artist, durationMs } } : {}),
+  } satisfies ResolveProviderResult);
 });
 
 /** DELETE /track-provider-ids/:id — remove a provider id (owner of the parent track only). */

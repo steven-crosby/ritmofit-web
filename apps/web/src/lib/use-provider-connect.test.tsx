@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { endProviderSession } from './provider-session.js';
 import { useProviderConnect } from './use-provider-connect.js';
 import { ProviderConnectAction } from '../components/ProviderConnectAction.js';
 import * as api from './api.js';
@@ -37,6 +38,32 @@ afterEach(() => {
 });
 
 describe('provider connection lifecycle', () => {
+  it('offers a page reload when a previous signed-out consent never finished', async () => {
+    const old = pending<string>();
+    const unauthorize = vi.fn(async () => {});
+    vi.mocked(prepareAppleMusic).mockResolvedValue({
+      authorize,
+      unauthorize,
+    } as unknown as MusicKitInstance);
+    authorize.mockReturnValueOnce(old.promise);
+    const first = render(<Harness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Connect Apple Music' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Authorize Apple Music' }));
+    endProviderSession();
+    first.unmount();
+    render(<Harness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Connect Apple Music' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Authorize Apple Music' }));
+    expect(await screen.findByRole('button', { name: 'Reload page' })).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toMatch(/reload this page/i);
+    expect(authorize).toHaveBeenCalledOnce();
+    await act(async () => {
+      old.resolve('stale-consent');
+    });
+    expect(unauthorize).toHaveBeenCalledOnce();
+    expect(api.connectAppleMusic).not.toHaveBeenCalled();
+  });
+
   it('prepares without consent, then opens consent synchronously on a fresh tap', async () => {
     render(<Harness />);
     fireEvent.click(screen.getByRole('button', { name: 'Connect Apple Music' }));

@@ -3,7 +3,7 @@
   "id": "RF-116",
   "title": "A password reset signs out old sessions, and Disconnect drops provider logins",
   "kind": "task",
-  "status": "backlog",
+  "status": "done",
   "priority": "P1",
   "parent": null,
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "Explicit Sign out and Disconnect call the provider SDK disconnect or unauthorize (C-7, those actions only).",
     "A 401 during Live still leaves Live mounted; providers are not torn down on that 401 (owner decision recorded in the audit, 17a91a9)."
   ],
-  "nextAction": "Await owner Ready. Split out of RF-94 at intake. Owner-gated paths: the PR needs owner-approved.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -32,8 +32,32 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/660",
       "summary": "Raised from P2 to P1 on 2026-10-29 because P1 RF-140 depends on it (Phase 4 beta-expansion gate); review finding on #660.",
       "checkedOn": "2026-10-29"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/845",
+      "summary": "RF-116 implementation and review.",
+      "checkedOn": "2026-12-01"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/api/test/password-reset.integration.test.ts",
+      "summary": "All five migrated-D1 reset tests pass, including rejection of the pre-reset session cookie and sign-in with the rotated password.",
+      "checkedOn": "2026-12-01"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/lib/provider-session.test.ts",
+      "summary": "162 focused tests passed across provider teardown, Spotify playback, Apple consent and playback, the connection dialog and Live session loss. The SDK calls use test doubles.",
+      "checkedOn": "2026-12-01"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/lib/use-provider-connect.test.tsx",
+      "summary": "An abandoned consent after explicit sign-out offers Reload page instead of reopening the blocked prompt. A late token is discarded; a fresh page clears a restored grant before authorizing again. In a Chromium browser with a local Worker and SDK fixture, the recovery row kept the provider name on one line at both 390 and 1440 CSS pixels; reloading cleared the restored grant at both widths.",
+      "checkedOn": "2026-12-01"
     }
   ],
-  "resolution": null,
+  "resolution": "Password reset revokes existing sessions. Explicit Sign out tears down both browser provider sessions, and confirmed Disconnect clears the selected service. Involuntary session loss preserves Live and its providers.",
   "followUps": []
 }

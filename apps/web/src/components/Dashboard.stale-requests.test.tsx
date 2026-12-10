@@ -183,7 +183,7 @@ describe('RF-111 saved-playlist dialog ignores a stale playlist reply', () => {
     renderDashboard();
     fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
     fireEvent.click(await screen.findByRole('button', { name: /^Spotify,/ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Open Warmup Ride' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Open Warmup Ride,/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Browse Spotify playlists' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Back to playlists' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Open Cooldown Flow' }));
@@ -227,7 +227,7 @@ describe('RF-111 saved-playlist dialog ignores a stale playlist reply', () => {
     renderDashboard();
     fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
     fireEvent.click(await screen.findByRole('button', { name: /^Spotify,/ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Open Warmup Ride' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Open Warmup Ride,/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Browse Spotify playlists' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Back to playlists' }));
 
@@ -261,7 +261,7 @@ describe('RF-111 closing a create dialog during Creating', () => {
     renderDashboard();
     fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
     fireEvent.click(await screen.findByRole('button', { name: /^Spotify,/ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Open Warmup Ride' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Open Warmup Ride,/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Browse Spotify playlists' });
     await within(dialog).findByText('Warm Song');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Start class from Warmup Ride' }));
@@ -361,7 +361,7 @@ describe('RF-111 closing a create dialog during Creating', () => {
     renderDashboard();
     fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
     fireEvent.click(await screen.findByRole('button', { name: /^Spotify,/ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Open Warmup Ride' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Open Warmup Ride,/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Browse Spotify playlists' });
     await within(dialog).findByText('Warm Song');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Start class from Warmup Ride' }));
@@ -455,7 +455,9 @@ describe('RF-111 closing a create dialog during Creating', () => {
   /** Walked away during Creating, the instructor opens the new class from Recents. */
   async function openFromRecentsMidImport(title: string) {
     fireEvent.click(navButton('Classes'));
-    fireEvent.click(await screen.findByRole('button', { name: title }));
+    // A Recents row is named by its title, then its meta (RF-259).
+    const rows = await screen.findAllByRole('button', { name: new RegExp(`^${title} `) });
+    fireEvent.click(rows[0]!);
     const builder = await screen.findByRole('region', { name: 'Class builder' });
     expect(within(builder).getByRole('heading', { name: title })).toBeTruthy();
     // Let the builder's own read of the still-empty class settle first.
@@ -484,7 +486,7 @@ describe('RF-111 closing a create dialog during Creating', () => {
     renderDashboard();
     fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
     fireEvent.click(await screen.findByRole('button', { name: /^Spotify,/ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Open Warmup Ride' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Open Warmup Ride,/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Browse Spotify playlists' });
     await within(dialog).findByText('Warm Song');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Start class from Warmup Ride' }));
@@ -545,7 +547,7 @@ describe('RF-111 closing a create dialog during Creating', () => {
     renderDashboard();
     fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
     fireEvent.click(await screen.findByRole('button', { name: /^Spotify,/ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Open Warmup Ride' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Open Warmup Ride,/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Browse Spotify playlists' });
     await within(dialog).findByText('Warm Song');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Start class from Warmup Ride' }));
@@ -570,8 +572,13 @@ describe('RF-111 closing a create dialog during Creating', () => {
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
 
-    const builder = await screen.findByRole('region', { name: 'Class builder' });
-    expect((await within(builder).findAllByText('Warm Song')).length).toBeGreaterThan(0);
+    // The restore remounts the builder, so query it afresh until the read lands.
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('region', { name: 'Class builder' })).getAllByText('Warm Song')
+          .length,
+      ).toBeGreaterThan(0),
+    );
     expect(navButton('Classes').getAttribute('aria-current')).toBe('page');
   });
 
@@ -633,7 +640,10 @@ describe('RF-111 Duplicate from the Recents row menu', () => {
     renderDashboard();
 
     await duplicateFromMenu();
-    expect(await screen.findByText('Ritmo could not copy this class.')).toBeTruthy();
+    // Main shows a failed copy on its row (RF-259).
+    expect(
+      await screen.findByText('Could not duplicate Morning ride. Ritmo could not copy this class.'),
+    ).toBeTruthy();
     await act(async () => {
       await new Promise((r) => setTimeout(r, 20));
     });
@@ -641,7 +651,7 @@ describe('RF-111 Duplicate from the Recents row menu', () => {
     expect(unhandled).toHaveLength(0);
   });
 
-  it('shows Duplicating… and makes one copy when Duplicate is chosen again in flight (lane-B repro)', async () => {
+  it('keeps Duplicate disabled and makes one copy when it is chosen again in flight (lane-B repro)', async () => {
     vi.mocked(api.listClasses).mockResolvedValue({ items: [ride], nextCursor: null });
     const copy = deferred<Awaited<ReturnType<typeof api.copyClass>>>();
     vi.mocked(api.copyClass).mockReturnValue(copy.promise);
@@ -649,9 +659,9 @@ describe('RF-111 Duplicate from the Recents row menu', () => {
 
     await duplicateFromMenu();
     fireEvent.click(await screen.findByRole('button', { name: 'More actions — Morning ride' }));
-    const again = screen.getByRole('button', { name: 'Duplicating… — Morning ride' });
-    expect(again.textContent).toBe('Duplicating…');
-    expect((again as HTMLButtonElement).disabled).toBe(true);
+    // Main's list-wide copy guard (RF-259) keeps the item's name and disables it.
+    const again = screen.getByRole('button', { name: 'Duplicate — Morning ride' });
+    expect(again.getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(again);
     expect(api.copyClass).toHaveBeenCalledTimes(1);
 

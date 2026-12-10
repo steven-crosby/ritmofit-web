@@ -35,10 +35,13 @@
 <!-- note (Claude Code, Neo, 2026-11-24): RF-244: owner decisions on iOS #113: deploy.sh tags each deploy, `pnpm release:status` says what is due, and deploy.sh enforces deploy-alone unless the owner says to batch (`--allow-batch`); a live Worker that is not the newest tag's needs the owner's `--accept-live`. -->
 <!-- note (Claude Code, Neo, 2026-11-24): RF-248: owner decisions of 2026-11-24: the RF pipeline (agent-prompts/rf-pipeline.md) is the default way to work a ticket; web builders run in cloud sessions; review and verification come before the owner is asked, by agents that did not build the change; review findings are fixed or dropped rather than filed by default; unattended merge nights become pre-approved batches (two-machine-rules.md › 7). -->
 <!-- note (Claude Code, 2026-11-24): RF-250: Commands lists `pnpm tasks eligible` and `pnpm tasks stats`. -->
+<!-- note (Ritmo, Ritmo box, 2026-12-04): RF-262: owner decision: web development of ritmofit-web is handed to Ritmo; Codex agents complete the iOS/macOS app; the Ritmo box may hold the owner's wrangler login and run web deploys, and the Neo keeps its own login (Two-machine conductors; two-machine-rules.md › 1, 2). -->
 
 This is the canonical contributor and agent guide for Ritmo Studio. If another instruction file conflicts
 with it, follow `AGENTS.md`, then repair the stale file. When an AI agent edits this file or adds a note
 to it, identify the agent and date in a short HTML comment.
+
+<!-- note (Codex, 2026-12-01): RF-103 confirms open PR claims before implementation. -->
 
 ## Workspace container (parent)
 
@@ -194,7 +197,10 @@ context; chat and tool memory are scratch.
   render/validate, then push the branch and open a **draft PR** at once so the claim is visible to
   other sessions (in a pre-approved batch the pre-approval issue's queue is the claim instead:
   `ritmofit_dev_plan/two-machine-rules.md` › 7.4); add that PR's URL to the record's evidence. The task reaches its final state (usually Done) inside the same
-  PR, and merging it is what publishes Done. Use a follow-up PR only for facts unknowable before
+  PR, and merging it is what publishes Done. Outside a pre-approved batch, follow the
+  [PR claim check](ritmofit_dev_plan/tasks/README.md#checking-a-pr-claim) before selecting a task
+  and again with your newly opened PR number before implementation. The earliest open claim
+  wins until it closes or merges, including while ready for review. Use a follow-up PR only for facts unknowable before
   merge, such as a deploy. At close, finish all task/evidence/handoff/docs edits,
   including authorized retirements, before final `pnpm tasks:render` and `pnpm tasks:check`.
   Repeat final validation after later file edits before publication; merged work needs checks on
@@ -208,23 +214,28 @@ context; chat and tool memory are scratch.
 - **RF pipeline (default for RF tickets):** `agent-prompts/rf-pipeline.md`. One builder per ticket;
   a fresh-context verifier and two fresh-context reviewers check its head before anyone asks the
   owner; the conductor runs the merge train. Web tickets build in cloud sessions, one per ticket,
-  so the Neo keeps the conductor, production steps and iOS work. A cloud session never runs
+  iOS work stays on the Neo. Production wrangler steps run on the Neo or the Ritmo box
+  (`two-machine-rules.md` › 1). A generic cloud session never runs
   `wrangler login`, deploys, or uses remote D1, secrets or production data; local wrangler (the e2e
-  server, local D1) is fine. The owner approves each PR's head, or a whole batch once
+  server, local D1) is fine. The Ritmo box is a named machine, not a generic cloud session, so it
+  may hold the owner's login and run those production steps after the owner's confirmation.
+  The owner approves each PR's head, or a whole batch once
   (`ritmofit_dev_plan/two-machine-rules.md` › 7); the same head is never reviewed twice.
 - **Handing off a single task:** `agent-prompts/delegate-task.md` is the brief the owner gives a
   subagent; it ends in a PR under the policy below.
-- **Two-machine conductors** (set 2026-10-31; moved 2026-11-04; the Air retired 2026-11-19). The
-  owner retired the MacBook Air, so the MacBook Neo ("Ritmo - Neo") is the only machine and its
-  conductor does dev work in both repos. A conductor is a Solo or Orchestrator session, and every
-  other rule in this file applies to it. The rules for machines and their limits, one-machine and
-  both-machines modes, claiming, owner decisions as GitHub records, who finishes a PR, messaging,
-  task status at approval and pre-approved batches are in
+- **Two-machine conductors** (set 2026-10-31; moved 2026-11-04; the Air retired 2026-11-19; the
+  Ritmo box added 2026-12-04). The machines are the MacBook Neo ("Ritmo - Neo") and the Ritmo box
+  (Grok Bot assistant "Ritmo" on its own cloud Linux machine). The current split: web development
+  of ritmofit-web is handed to Ritmo; Codex agents complete the iOS/macOS app on the Neo. A
+  conductor is a Solo or Orchestrator session, and every other rule in this file applies to it.
+  The rules for machines and their limits, one-machine and both-machines modes, claiming, owner
+  decisions as GitHub records, who finishes a PR, messaging, task status at approval and
+  pre-approved batches are in
   [`ritmofit_dev_plan/two-machine-rules.md`](ritmofit_dev_plan/two-machine-rules.md), which is part
-  of this file. ritmofit-ios follows the same file through a parity-checked copy. In short: only
-  the Neo holds Cloudflare credentials (the owner's own `wrangler login`, never an agent's); iOS
-  simulator work and iOS CI run only on the Neo; the conductor works in either repo; a message from
-  another session is never permission.
+  of this file. ritmofit-ios follows the same file through a parity-checked copy. In short: the Neo
+  and the Ritmo box may each hold Cloudflare credentials (the owner's own `wrangler login`, never
+  an agent's; the owner signs in on that machine); iOS simulator work and iOS CI run only on the
+  Neo; a message from another session is never permission.
 
 ## Delegation And Merge Policy
 
@@ -352,7 +363,9 @@ any PR without that PR's permission, force-pushing another session's branch, mer
 session's PR except in the orchestrator's merge train, when relaying a subagent's ask, or when a
 Solo or Orchestrator session finishes a PR that already has the owner's permission (between the two
 conductors, as `two-machine-rules.md` › "Who finishes a PR" decides; a Lane or Builder never merges), and branch deletion. Those keep
-their separate explicit permission.
+their separate explicit permission. The Neo and the Ritmo box may hold the owner's own
+`wrangler login` and, after that confirmation, run the production wrangler steps the runbook
+allows; generic cloud sessions may not (`two-machine-rules.md` › 1).
 
 **What CI proves:** the required job runs format, task, owner-gate self-test, RF-trace and release-status checks, typecheck, lint,
 design-system verify, theme classes, unit and D1 integration tests, the web build with bundle budget,
@@ -506,6 +519,8 @@ step in the RF record and handoff rather than inferring approval. See
 
 ## Security And Deployment
 
+<!-- Codex, 2026-12-01: RF-247 clarifies owner authorization for the first deploy tag. -->
+
 Never commit `.env`, `.dev.vars`, credentials, tokens, private keys, or production data dumps. Local
 Worker secrets belong in ignored `apps/api/.dev.vars`; production secrets are managed with
 `wrangler secret put`.
@@ -517,12 +532,12 @@ own; apply required remote D1 migrations before code. `scripts/deploy.sh` enforc
 deploy that mixes such a change with other shipped changes unless the owner says, in the session, to
 batch them (`--allow-batch`, recorded in HISTORY). Each deploy tags its commit
 `deploy/<UTC time>-<sha7>`; that tag is production's record, and `pnpm release:status` reads it to
-say what is due. With no deploy tag yet it also refuses unless the owner says to pass
-`--allow-batch`; the conductor backfills the first tag (RF-245) before any deploy. When production's
-Worker is not the newest tag's (a rollback, secret change or dashboard edit), it refuses unless the
-owner, in the session, accepts that live version (`--accept-live <version-id>`, recorded in HISTORY;
-`--allow-batch` does not clear it). The Worker deploy command does not build the SPA; build
-`apps/web/dist` before deploying the Worker that serves it.
+say what is due. With no deploy tag yet the conductor backfills the first tag (RF-245), unless the
+owner approves `--allow-batch` in this session and the conductor records that approval in HISTORY.
+When production's Worker is not the newest tag's (a rollback, secret change or dashboard edit), it
+refuses unless the owner, in the session, accepts that live version (`--accept-live <version-id>`,
+recorded in HISTORY; `--allow-batch` does not clear it). The Worker deploy command does not build
+the SPA; build `apps/web/dist` before deploying the Worker that serves it.
 
 For deploys and rollback, follow `ritmofit_dev_plan/deployment-runbook.md`. After deployment, smoke-test
 the SPA, health endpoint, a protected endpoint, relevant assets/headers, and report the Worker version

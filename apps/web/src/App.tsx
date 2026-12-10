@@ -94,7 +94,7 @@ export function App() {
   const skipLink = (
     <a
       href="#main-content"
-      className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 z-[100] rounded-pill bg-bg-raised px-4 py-2 font-ui text-text-primary shadow-card rf-focus-ring"
+      className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 z-[100] rounded-control bg-bg-raised px-4 py-2 font-ui text-text-primary shadow-card rf-focus-ring sm:rounded-pill"
     >
       Skip to main content
     </a>
@@ -115,7 +115,12 @@ export function App() {
     return (
       <>
         {skipLink}
-        <Dashboard userId={retained.id} userName={retained.name} sessionLost={!session} />
+        <Dashboard
+          key={retained.id}
+          userId={retained.id}
+          userName={retained.name}
+          sessionLost={!session}
+        />
       </>
     );
   }

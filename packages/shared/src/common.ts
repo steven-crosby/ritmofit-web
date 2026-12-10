@@ -14,6 +14,16 @@ export const uuidSchema = z.uuid();
 /** Epoch milliseconds — a non-negative integer (decision D10). */
 export const timestampMsSchema = z.int().nonnegative();
 
+export const expectedUpdatedAtSchema = timestampMsSchema
+  .optional()
+  .describe('The updatedAt value last read for this resource. Omit for an unconditional update.');
+
+export const STALE_WRITE_CODE = 'STALE_WRITE';
+
+export const staleWriteErrorSchema = z.object({
+  error: z.object({ code: z.literal(STALE_WRITE_CODE), message: z.string() }),
+});
+
 /**
  * Upper bound (ms) for any track-relative duration/anchor or class-timeline offset
  * a client may submit — 24 hours. Generous enough never to reject a real track or
