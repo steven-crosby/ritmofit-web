@@ -12,7 +12,7 @@
     "A refreshed /classes/<id>/live whose detail read could not get the run payload shows that read’s error instead of sending a second run-payload request for it.",
     "App reads a failed Apple sign-in code once per page load (for example a ref captured on the first sign-in render), so showing it no longer depends on Login having captured it before the code is stripped."
   ],
-  "nextAction": "Product code changed on Dec 10 (recovery round, owner-approved), so a fresh verifier and two fresh reviewers (A: correctness, B: acceptance) must check the new head before the owner is asked about merging. The draft stays a draft until then.",
+  "nextAction": "Waiting on owner approval to merge #830. A fresh verifier passed and reviewers A (correctness) and B (acceptance) both approved head 5eeef0e2 on Dec 10; the only changes since then are records, docs and a catch-up merge of main 334b6748.",
   "blocker": null,
   "evidence": [
     {
@@ -60,7 +60,7 @@
     {
       "kind": "pr",
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/830",
-      "summary": "Dec 10 recovery round (owner-approved 2026-12-10, catch-up only): merge commit 9e5cb6c90e50a19f8f30dde26e39feee1e7fc8fc brings main f330e4697a5487aa51e2e053485b9cd9479f6ee3 into the draft. Dashboard.tsx conflicted with main's rewritten class library loading: library errors stay in libraryError on main's loadClassPage, Live restore reuses the detail read's settled run payload with main's openClass(cls, true), and main's onChoreographyChanged unwraps that settled read. Main's 'prior Live preflight fails after unmount' test now holds the detail read's payload, since this change removes the second preflight. The full local CI-equivalent gate passed on the merge commit: web 2127, api 983 and music 30 unit tests, 354 D1 integration tests, 117 Playwright tests with 3 configured skips, startup entry 173.26 kB gzip of the 180 kB budget. The resolution changed product code, so the stale action-notice regression in nextAction is unverified on this head and a fresh verifier and both reviews are owed. The branch does not include #827 (RF-119); the two share only Dashboard files, with no code dependency.",
+      "summary": "Dec 10 recovery round (owner-approved 2026-12-10, catch-up only): merge commit 9e5cb6c90e50a19f8f30dde26e39feee1e7fc8fc brings main f330e4697a5487aa51e2e053485b9cd9479f6ee3 into the draft. Dashboard.tsx conflicted with main's rewritten class library loading: library errors stay in libraryError on main's loadClassPage, Live restore reuses the detail read's settled run payload with main's openClass(cls, true), and main's onChoreographyChanged unwraps that settled read. Main's 'prior Live preflight fails after unmount' test now holds the detail read's payload, since this change removes the second preflight. The full local CI-equivalent gate passed on the merge commit: web 2127, api 983 and music 30 unit tests, 354 D1 integration tests, 117 Playwright tests with 3 configured skips, startup entry 173.26 kB gzip of the 180 kB budget. The resolution changed product code, so the stale action-notice regression from the Nov 30 reviews (a failed Run live error staying over Classes after Back, after a library delete or duplicate, and over another class's Builder) was unverified on that catch-up head, and a fresh verifier and both reviews were owed. The branch does not include #827 (RF-119); the two share only Dashboard files, with no code dependency.",
       "checkedOn": "2026-12-10"
     },
     {
