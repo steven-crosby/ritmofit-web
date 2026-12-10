@@ -122,6 +122,30 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/issues/865",
       "summary": "Close-out of pre-approved batch #865 copied deferred polish from #867 (RF-268), #868 (RF-269), #869 (RF-270), #870 (RF-271) and #871 (RF-272) into acceptance lines 45-55, checked against main 721110a1. RF-267 (#866) had no deferred product notes. Dropped notes that are wording on already-merged child records, not remaining product work: the RF-271 source-evidence phrase \"quota (and generic)\" is slightly loose (the generic path targets the Load more button anyway), and the RF-272 observation does not repeat the SourceList-outside-predicted-files note already present in that child's source evidence. No handoff: a record can hold the restart context. Lines still open on this record: 2-13, 16, 20, 23-25, 41-43 and 45-55. Line 1 stays open until those are fixed or dropped.",
       "checkedOn": "2026-12-05"
+    },
+    {
+      "kind": "observation",
+      "ref": "ritmofit_dev_plan/tasks/RF-273.json",
+      "summary": "Checked on main 4ce48c48: lines 20, 45, 47, 50 and 54 of this record are already met by later records, so they need no slice. Line 20 (a stale in-flight likes failure after connectionRevision) by RF-278 (https://github.com/steven-crosby/ritmofit-web/pull/887): TrackSearch tests 'ignores a first-page expiry from before the connection refresh' and 'ignores a pending Load more expiry after refresh while a newer retry is busy'. Line 45 (LiveMode's bare justify-[safe_center]) by RF-276 (https://github.com/steven-crosby/ritmofit-web/pull/883): LiveMode.tsx no longer uses justify-[safe_center]; preflight, recovery and the cue card center with flex auto margins that fall back to the start on overflow. Line 47 (aria-busy on a className=\"contents\" wrapper) by RF-274 (https://github.com/steven-crosby/ritmofit-web/pull/882): aria-busy={searching} sits on the rendered 'Track results' section, and no contents wrapper remains. Line 50 by RF-274 too: the Import Playlist URL error button is named 'Manage connections for playlist import', and 'returns focus to My likes when Load more expires and the shell provides no action' covers the footer without onOpenConnections. Line 54 (a same-render double Start class) by RF-273 (https://github.com/steven-crosby/ritmofit-web/pull/884): startInFlight in Dashboard.tsx and the test 'starts one class from Music after two same-turn clicks and imports in instructor order (RF-273)'.",
+      "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "source",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/890",
+      "summary": "RF-280 (child) covers lines 41, 42, 43 and 46 of this record in https://github.com/steven-crosby/ritmofit-web/pull/890: the button radius audit's heuristic and coverage gaps, 05 › Buttons chip wording against the exceptions table, and lint-tokens' #fff scoped to .button-apple rules. Its merge commit is recorded when it merges.",
+      "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "source",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/891",
+      "summary": "RF-281 (child) covers lines 48, 49, 51, 52, 53 and 55 of this record in https://github.com/steven-crosby/ritmofit-web/pull/891: the dead likesLoading and disabled={creating} code, the TrackSearch line 33 and 35 tests, the Music start-class mockReset, the SourceList tray wrap and the above-not-beside wording. Its merge commit is recorded when it merges.",
+      "checkedOn": "2026-12-09"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/889",
+      "summary": "Steven chose the non-gated RF-249 product and test lines as the next web batch on 2026-12-09. After it, lines still open here are 2-13 (agent rules, .github, .claude and scripts/tasks.mjs: owner-gated paths or rules wording, left for an owner-approved PR), 16 and 23 (wording on other records) and 24-25 (archived RF-106 material, read only). Line 1 stays open until those are fixed or dropped.",
+      "checkedOn": "2026-12-09"
     }
   ]
 }
