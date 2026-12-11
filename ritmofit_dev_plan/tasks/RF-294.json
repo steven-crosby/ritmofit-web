@@ -3,7 +3,7 @@
   "id": "RF-294",
   "title": "Dashboard follow-ups from RF-119, RF-207 and RF-282: the inspector's Clip end keeps another tab's newer value, and the Start class again focus, Back-from-Account and delete-notice tests are locked (RF-249 slice)",
   "kind": "task",
-  "status": "review",
+  "status": "done",
   "priority": "P3",
   "parent": "RF-249",
   "dependsOn": [],
@@ -15,7 +15,7 @@
     "Dashboard tests (RF-249 line 86): the reshow after Back from Account clears a page message raised while away, so the reshow setError(null) is pinned; the test fails without it.",
     "Dashboard tests (RF-249 line 89): a class deleted without leaving its Builder first drops a notice that Builder reported while the deletion was out, so the test proves the drop on deletion."
   ],
-  "nextAction": "Verifier and both reviewers on the PR's final head, then Steven's merge approval for that head; set this record Done (with its resolution) in the PR before merge.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -27,7 +27,7 @@
     {
       "kind": "pr",
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/901",
-      "summary": "RF-294 (child of RF-249), the Dashboard follow-ups slice: lines 83, 85, 81, 82, 86 and 89. Draft PR as the claim; Dashboard.tsx, two test files and this record only.",
+      "summary": "RF-294 (child of RF-249), the Dashboard follow-ups slice: lines 83, 85, 81, 82, 86 and 89. Draft PR as the claim; Dashboard.tsx, two test files, this record and tasks.md only.",
       "checkedOn": "2026-12-10"
     },
     {
@@ -53,8 +53,14 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/901",
       "summary": "On the Ritmo box at code head f91f3870, on main ce0f7896, E2E_PORT=9071, the CI-equivalent gate passed: format, owner-gate (none owner-gated), rf-trace, release-status and task tests, tasks:check, typecheck, lint, design-system verify, theme-classes (self-test and check), unit tests (web 2208, api 983, music 30), API integration (354), web build with the SPA entry at 174.86 kB gzip of the 180 kB budget, e2e (122 passed, 4 skipped; attempt 1 had one phone-390 smoke failure under box load, attempt 2 passed), openapi with no diff, contract-parity and audit. Not observed: two real browser tabs.",
       "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/901",
+      "summary": "Pipeline on head fa3cfa0f (records only since code head f91f3870): the fresh verifier PASSED, with the full CI-equivalent gate on E2E_PORT=9101 (e2e 122 passed, 4 skipped, first attempt) and the fail-first and mutation proofs confirmed for all six lines; reviewer A (correctness) and reviewer B (acceptance) both APPROVED. No P1 or P2 findings; P3 notes only.",
+      "checkedOn": "2026-12-10"
     }
   ],
-  "resolution": null,
+  "resolution": "Dashboard.tsx plus its tests. The inspector's republish check no longer treats the row's own value at submit as proof of a stale republish, so after a failed reload another tab writing exactly the old row value back is shown as the newer value (RF-249 line 83). A null clipEndMs in the PATCH response is kept as a cleared end, and Clip start and Downbeat read their response the same way, which is consistency only because those fields are NOT NULL (line 85). Tests lock that a tap on Start class again that never focused the button leaves focus alone (line 81) and that focus stays on the searchbox after a second failed retry brings the button back (line 82). A new test pins the reshow setError(null), which clears a page message raised while away when Back from Account shows the open class again (line 86). Deleting a class from its Builder drops a notice that Builder reported while the deletion was out, which needed a one-line drop in handleClassDeleted (line 89). RF-249's other lines stay on that record.",
   "followUps": []
 }
