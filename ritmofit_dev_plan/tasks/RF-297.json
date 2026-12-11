@@ -3,7 +3,7 @@
   "id": "RF-297",
   "title": "Dashboard card-retry timer cleanup on unmount, retry-skip tests, and the stale selection-tray test title (RF-249 lines 96-98)",
   "kind": "task",
-  "status": "ready",
+  "status": "in_progress",
   "priority": "P3",
   "parent": "RF-249",
   "dependsOn": [],
@@ -13,13 +13,37 @@
     "Dashboard.test.tsx:836 (RF-249 line 98): the test title \"shows a failed Start class inside the selection tray, next to the retry (RF-249 line 34)\" says above, not next to.",
     "Target files: apps/web/src/components/Dashboard.tsx, Dashboard.stale-requests.test.tsx and Dashboard.test.tsx."
   ],
-  "nextAction": "Ready from Steven's Dec 11, 2026 batch approval. Start after the records PR merges: set In progress, open a draft PR, and cover RF-249 lines 96-98 in Dashboard.tsx, Dashboard.stale-requests.test.tsx and Dashboard.test.tsx.",
+  "nextAction": "Builder done on draft PR #904 (code head 0972d25d). Next: independent verifier and two reviewers on the final head; then set the final state, resolution and evidence in this PR, and ask Steven for that head's merge.",
   "blocker": null,
   "evidence": [
     {
       "kind": "document",
       "ref": "ritmofit_dev_plan/tasks/RF-249.json",
       "summary": "Parent rolling polish record. This slice covers its acceptance lines 96-98 only; the other lines stay there. Steven approved the Dec 11 web batch in the Ritmo session on Dec 11, 2026: \"1. yes approved 2. yes run deploy 3. yes 4. yes merge approved 5. yes deferred\", which the session read back as running the records PR first, keeping RF-249 lines 76, 79 and 84 open, folding the 1-line \"All 1 tracks\" fix into Web #4 (RF-298) for iOS RF-1185, keeping per-PR head SHA merge approval, and leaving TestFlight deferred. Steven's approval sets this child Ready.",
+      "checkedOn": "2026-12-11"
+    },
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/Dashboard.tsx",
+      "summary": "Line 96: the card lookup retry timers are kept in a ref set, cleared in the account effect cleanup (unmount or account change), and each timer removes itself when it fires. The retry still runs only while the card read can publish.",
+      "checkedOn": "2026-12-11"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.stale-requests.test.tsx",
+      "summary": "Lines 96 and 97, three new tests: unmounting clears the retry timer and no second lookup runs; a newer list load (tag filter) after the failed lookup skips the retry; a second failed lookup is not tried a third time and leaves no timer. With the clearTimeout loop removed the unmount test fails; with the timer's canPublishCard() guard removed the newer-list-load test fails.",
+      "checkedOn": "2026-12-11"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "Line 98: the test title now says the failed Start class is above the retry, not next to it. Title only.",
+      "checkedOn": "2026-12-11"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/904",
+      "summary": "RF-297 (child of RF-249), claimed by this draft PR under Steven's Dec 11, 2026 batch approval; ships lines 96-98 only. The builder stage ran the full local gate on code head 0972d25d. Independent verifier and reviewers have not run yet.",
       "checkedOn": "2026-12-11"
     }
   ],

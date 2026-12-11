@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-288 tasks. backlog: 50 · ready: 4 · in_progress: 0 · blocked: 4 · review: 10 · done: 215 · cancelled: 5.
+288 tasks. backlog: 50 · ready: 3 · in_progress: 1 · blocked: 4 · review: 10 · done: 215 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-297](tasks/RF-297.json) Dashboard card-retry timer cleanup on unmount, retry-skip tests, and the stale selection-tray test title (RF-249 lines 96-98) | P3 / task | parent RF-249 | Builder done on draft PR #904 (code head 0972d25d). Next: independent verifier and two reviewers on the final head; then set the final state, resolution and evidence in this PR, and ask Steven for that head's merge. | checked 2026-12-11 |
 
 ## Blocked / waiting
 
@@ -50,7 +50,6 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | --- | --- | --- | --- | --- |
 | [RF-295](tasks/RF-295.json) Button-radius scanner follow-ups from RF-293: :is()/:where() duplicates, :not(:hover), CSS escapes and a comment-stripping lock (RF-249 lines 90-93) | P3 / task | parent RF-249 | Ready from Steven's Dec 11, 2026 batch approval. Start after the records PR merges: set In progress, open a draft PR, and cover RF-249 lines 90-93 in apps/web/src/button-radius.test.ts. | checked 2026-12-11 |
 | [RF-296](tasks/RF-296.json) Classes Recents row re-read guard when the class set changes, and a Retry details row-menu assertion (RF-249 lines 94-95) | P3 / task | parent RF-249 | Ready from Steven's Dec 11, 2026 batch approval. Start after the records PR merges: set In progress, open a draft PR, and cover RF-249 lines 94-95 in ClassesHome.tsx and ClassesHome.test.tsx. | checked 2026-12-11 |
-| [RF-297](tasks/RF-297.json) Dashboard card-retry timer cleanup on unmount, retry-skip tests, and the stale selection-tray test title (RF-249 lines 96-98) | P3 / task | parent RF-249 | Ready from Steven's Dec 11, 2026 batch approval. Start after the records PR merges: set In progress, open a draft PR, and cover RF-249 lines 96-98 in Dashboard.tsx, Dashboard.stale-requests.test.tsx and Dashboard.test.tsx. | checked 2026-12-11 |
 | [RF-298](tasks/RF-298.json) Dashboard grapheme initials, toast over Live dialogs, inspector doc comment, and the "All 1 tracks" singular count (RF-249 lines 99-101, iOS RF-1185 parity) | P3 / task | parent RF-249 | Ready from Steven's Dec 11, 2026 batch approval. Start after the records PR merges: set In progress, open a draft PR, and cover RF-249 lines 99-101 in Dashboard.tsx and Dashboard.test.tsx. | checked 2026-12-11 |
 
 ## Backlog
