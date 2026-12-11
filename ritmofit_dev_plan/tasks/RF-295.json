@@ -3,7 +3,7 @@
   "id": "RF-295",
   "title": "Button-radius scanner follow-ups from RF-293: :is()/:where() duplicates, :not(:hover), CSS escapes and a comment-stripping lock (RF-249 lines 90-93)",
   "kind": "task",
-  "status": "ready",
+  "status": "in_progress",
   "priority": "P3",
   "parent": "RF-249",
   "dependsOn": [],
@@ -14,7 +14,7 @@
     "button-radius.test.ts (RF-249 line 93): a synthetic case with an apostrophe in a comment before a duplicate locks comment stripping, and it fails if the strip is removed.",
     "Tests only: apps/web/src/button-radius.test.ts. No product behavior changes."
   ],
-  "nextAction": "Ready from Steven's Dec 11, 2026 batch approval. Start after the records PR merges: set In progress, open a draft PR, and cover RF-249 lines 90-93 in apps/web/src/button-radius.test.ts.",
+  "nextAction": "Builder: cover RF-249 lines 90-93 in apps/web/src/button-radius.test.ts, run the CI-equivalent gate, push to the draft PR, then hand the head to the verifier and reviewers.",
   "blocker": null,
   "evidence": [
     {

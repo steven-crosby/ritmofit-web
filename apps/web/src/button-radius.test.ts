@@ -676,12 +676,15 @@ const MUSIC_HEADER_BUTTON = '[data-music-layout] > header > button';
  * prelude, so the first rule inside an @media, @supports or @layer block, and a rule after a
  * comment, are counted too. A selector that extends `selector` on the same element, such as
  * `html <selector>` or `<selector>:not(:disabled)`, counts as another rule for it. A selector whose subject carries `:hover` is a hover state, not the base rule, and is not
- * counted.
+ * counted. RF-249 lines 90-92: CSS identifier escapes are decoded first; :is() and :where()
+ * arguments are matched as if written in the selector's place, so `:is(<selector>)` counts; and
+ * `<selector>:not(:hover)`, which styles the normal state, counts, while a subject that is
+ * hovered, such as `<selector>:hover` or `<selector>:is(:hover)`, does not.
  */
 function selectorRuleCount(css: string, selector: string): number {
-  const source = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const source = decodeCssEscapes(css.replace(/\/\*[\s\S]*?\*\//g, ''));
   const target = selector.replace(/\s+/g, ' ').trim();
-  const targets = (item: string): boolean => {
+  const targetsPlain = (item: string): boolean => {
     const at = item.lastIndexOf(target);
     if (at < 0) return false;
     const before = item.slice(0, at);
@@ -690,8 +693,11 @@ function selectorRuleCount(css: string, selector: string): number {
     if (before !== '' && !/[\s>+~]$/.test(before)) return false;
     // ...and be the subject: nothing may follow it, or only more of the same compound.
     if (after !== '' && !/^[:.#[\w-]/.test(after)) return false;
-    return !/:hover(?![\w-])/i.test(after);
+    // A :not(:hover) on the subject applies in the normal state, so it does not make a hover rule.
+    const state = after.replace(/:not\(\s*:hover\s*\)/gi, '');
+    return !/:hover(?![\w-])/i.test(state);
   };
+  const targets = (item: string): boolean => expandIsWhere(item).some(targetsPlain);
   let count = 0;
   let prelude = '';
   let depth = 0; // depth inside (), [] or quotes, where braces and ; are not structural
@@ -721,6 +727,64 @@ function selectorRuleCount(css: string, selector: string): number {
     prelude += c;
   }
   return count;
+}
+
+/**
+ * CSS identifier escapes decoded (RF-249 line 92): `\6f` or `\6f ` is "o", and `\x` is "x".
+ * An escaped newline is kept as written, and a null or out-of-range code point becomes U+FFFD.
+ */
+function decodeCssEscapes(css: string): string {
+  return css.replace(
+    /\\(?:([\da-f]{1,6})(?:\r\n|[ \t\n\r\f])?|(\r\n|[\n\r\f])|([\s\S]))/gi,
+    (match: string, hex: string | undefined, newline: string | undefined, char: string) => {
+      if (hex !== undefined) {
+        const code = parseInt(hex, 16);
+        const bad = code === 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff);
+        return bad ? '\uFFFD' : String.fromCodePoint(code);
+      }
+      return newline !== undefined ? match : char;
+    },
+  );
+}
+
+/**
+ * A selector rewritten with each :is() or :where() replaced, one result per argument
+ * (RF-249 line 90): `:is(a, b) > c` gives `a > c` and `b > c`. Nested :is()/:where() are
+ * expanded too. :is() and :where() inside another function, such as :not() or :has(), stay
+ * as written, because they do not stand for the selector's subject.
+ */
+function expandIsWhere(item: string): string[] {
+  let depth = 0;
+  let quote: string | null = null;
+  for (let i = 0; i < item.length; i += 1) {
+    const c = item[i] ?? '';
+    if (quote) {
+      if (c === quote) quote = null;
+      continue;
+    }
+    if (c === '"' || c === "'") quote = c;
+    else if (c === '[') depth += 1;
+    else if (c === ']') depth = Math.max(0, depth - 1);
+    else if (c === '(') {
+      const fn = /:([\w-]+)$/.exec(item.slice(0, i))?.[1]?.toLowerCase();
+      if (depth === 0 && (fn === 'is' || fn === 'where')) {
+        let inner = 1;
+        let j = i + 1;
+        for (; j < item.length && inner > 0; j += 1) {
+          if (item[j] === '(') inner += 1;
+          else if (item[j] === ')') inner -= 1;
+        }
+        const close = inner === 0 ? j - 1 : item.length;
+        const before = item.slice(0, i - fn.length - 1);
+        const after = item.slice(close + 1);
+        return splitSelectorList(item.slice(i + 1, close)).flatMap((arg) =>
+          expandIsWhere(`${before}${arg.trim()}${after}`),
+        );
+      }
+      depth += 1;
+    } else if (c === ')') depth = Math.max(0, depth - 1);
+  }
+  return [item];
 }
 
 /** A selector list's items, split on commas outside (), [] and quotes. */
@@ -885,6 +949,94 @@ describe('RF-237: stylesheet buttons and the mockup', () => {
         other,
       ).toBe(1);
     }
+  });
+
+  // RF-249 line 90: a duplicate written through :is() or :where() is the same rule for the button.
+  it.each<[string, string]>([
+    ['an :is() wrapper', ':is(SEL) {\n  border-radius: 9999px;\n}\n'],
+    ['a :where() wrapper', ':where(SEL) {\n  border-radius: 9999px;\n}\n'],
+    ['an :is() list with another selector', ':is(.other, SEL) {\n}\n'],
+    ['an :is() wrapper inside @media', '@media (min-width: 640px) {\n  :is(SEL) {\n  }\n}\n'],
+    ['a nested :is(:where()) wrapper', ':is(:where(SEL)) {\n}\n'],
+    ['an :is() wrapper with an ancestor prefix', 'html :is(SEL) {\n}\n'],
+    ['an :is() wrapper with a :not(:disabled) suffix', ':is(SEL):not(:disabled) {\n}\n'],
+  ])(
+    'counts a duplicate Music header button rule written through :is()/:where(): %s (RF-249 line 90)',
+    (_name: string, extra: string) => {
+      const base = 'SEL {\n  color: red;\n}\n'.replaceAll('SEL', MUSIC_HEADER_BUTTON);
+      expect(selectorRuleCount(base, MUSIC_HEADER_BUTTON)).toBe(1);
+      expect(
+        selectorRuleCount(base + extra.replaceAll('SEL', MUSIC_HEADER_BUTTON), MUSIC_HEADER_BUTTON),
+      ).toBe(2);
+    },
+  );
+
+  it('does not count an :is()/:where() hover rule, or the selector inside :not() or :has() (RF-249 line 90)', () => {
+    const base = 'SEL {\n  color: red;\n}\n'.replaceAll('SEL', MUSIC_HEADER_BUTTON);
+    for (const other of [
+      ':is(SEL):hover {\n}\n',
+      ':where(SEL:hover) {\n}\n',
+      'SEL:is(:hover) {\n}\n',
+      ':not(SEL) {\n}\n',
+      ':not(:is(SEL)) {\n}\n',
+      'div:has(SEL) {\n}\n',
+    ]) {
+      expect(
+        selectorRuleCount(base + other.replaceAll('SEL', MUSIC_HEADER_BUTTON), MUSIC_HEADER_BUTTON),
+        other,
+      ).toBe(1);
+    }
+  });
+
+  // RF-249 line 91: :not(:hover) styles the button in its normal state.
+  it('counts <selector>:not(:hover), but still not a real :hover rule (RF-249 line 91)', () => {
+    const base = 'SEL {\n  color: red;\n}\n'.replaceAll('SEL', MUSIC_HEADER_BUTTON);
+    const count = (extra: string): number =>
+      selectorRuleCount(base + extra.replaceAll('SEL', MUSIC_HEADER_BUTTON), MUSIC_HEADER_BUTTON);
+    expect(count('SEL:not(:hover) {\n  border-radius: 9999px;\n}\n')).toBe(2);
+    expect(count(':is(SEL):not(:hover) {\n}\n')).toBe(2);
+    expect(count('@media (min-width: 640px) {\n  SEL:not(:hover) {\n  }\n}\n')).toBe(2);
+    expect(count('SEL:hover {\n}\n')).toBe(1);
+    expect(count('SEL:not(:hover):hover {\n}\n')).toBe(1);
+    expect(count(':is(SEL):hover {\n}\n')).toBe(1);
+  });
+
+  // RF-249 line 92: CSS identifier escapes are decoded before counting.
+  it.each<[string, string]>([
+    ['a hex escape', '[data-music-layout] > header > butt\\6fn {\n  border-radius: 9999px;\n}\n'],
+    [
+      'a hex escape ended by a space',
+      '[data-music-layout] > header > butt\\6f n {\n  border-radius: 9999px;\n}\n',
+    ],
+    ['an escaped letter', '[data-music-layout] > header > butto\\n {\n}\n'],
+    ['a trailing escaped space', 'SEL\\20 {\n  border-radius: 9999px;\n}\n'],
+  ])(
+    'counts a duplicate Music header button rule with CSS escapes: %s (RF-249 line 92)',
+    (_name: string, extra: string) => {
+      const base = 'SEL {\n  color: red;\n}\n'.replaceAll('SEL', MUSIC_HEADER_BUTTON);
+      expect(
+        selectorRuleCount(base + extra.replaceAll('SEL', MUSIC_HEADER_BUTTON), MUSIC_HEADER_BUTTON),
+      ).toBe(2);
+    },
+  );
+
+  // RF-249 line 93: comment stripping matters when a comment holds an apostrophe, which the
+  // scanner would otherwise read as the start of a string.
+  it('strips a comment with an apostrophe before a duplicate (RF-249 line 93)', () => {
+    const base = 'SEL {\n  color: red;\n}\n'.replaceAll('SEL', MUSIC_HEADER_BUTTON);
+    const dup = 'SEL {\n  border-radius: 9999px;\n}\n'.replaceAll('SEL', MUSIC_HEADER_BUTTON);
+    expect(
+      selectorRuleCount(`${base}/* the header's second rule */\n${dup}`, MUSIC_HEADER_BUTTON),
+    ).toBe(2);
+    expect(
+      selectorRuleCount(
+        `${base}/* don't count on layout */ SEL {\n}\n`.replaceAll('SEL', MUSIC_HEADER_BUTTON),
+        MUSIC_HEADER_BUTTON,
+      ),
+    ).toBe(2);
+    expect(
+      selectorRuleCount(`${base}/* the header's note */\n.other {\n}\n`, MUSIC_HEADER_BUTTON),
+    ).toBe(1);
   });
 
   it('the block and media readers tolerate formatting', () => {
