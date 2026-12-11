@@ -542,6 +542,28 @@ describe('Dashboard class library states', () => {
     expect(within(nav).queryByText('Tester', { exact: true })).toBeNull();
   });
 
+  it('takes the nav chip initial as a whole character, not half an emoji (RF-249 line 80)', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.getMe).mockResolvedValue(null as never);
+    vi.mocked(api.listConnections).mockResolvedValue([]);
+    render(<Dashboard userId="me" userName="😀 Tester" />);
+
+    const chip = await screen.findByTestId('nav-identity-chip');
+    expect(chip.textContent).toBe('😀');
+  });
+
+  it('takes the Account avatar initial as a whole character too (RF-249 line 80)', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.getMe).mockResolvedValue(null as never);
+    vi.mocked(api.listConnections).mockResolvedValue([]);
+    render(<Dashboard userId="me" userName="🎸 Rider" />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Account' }));
+    const name = await screen.findByRole('heading', { name: '🎸 Rider' });
+    const avatar = name.closest('div')!.previousElementSibling as HTMLElement;
+    expect(avatar.textContent).toBe('🎸');
+  });
+
   it('shows a distinct error state when the class list fails to load, and retries', async () => {
     vi.mocked(api.listClasses).mockRejectedValueOnce(new Error('network down'));
 
@@ -7921,6 +7943,122 @@ describe('Dashboard URLs (RF-129)', () => {
       fireEvent.click(await screen.findByRole('button', { name: classRowName('Other ride') }));
       await screen.findByRole('heading', { name: 'Other ride' });
       expect(screen.queryByText('Could not start Live.')).toBeNull();
+    });
+  });
+
+  describe('Builder notices are owned explicitly (RF-292)', () => {
+    async function openTaggedBuilder() {
+      const ride = { ...makeClass('Sunset climb'), tags: ['tempo'] };
+      stubClass(ride);
+      renderDashboard();
+      fireEvent.click(await screen.findByRole('button', { name: classRowName('Sunset climb') }));
+      await screen.findByRole('heading', { name: 'Sunset climb' });
+      fireEvent.click(screen.getByText('Class details'));
+      return ride;
+    }
+
+    it('drops a Builder error that arrives after its Builder closed (RF-249 line 88)', async () => {
+      await openTaggedBuilder();
+      const removal = deferred<void>();
+      vi.mocked(api.removeClassTag).mockReturnValueOnce(removal.promise as never);
+      fireEvent.click(screen.getByRole('button', { name: 'Remove tag tempo' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+      await screen.findByRole('heading', { name: 'Your Classes' });
+
+      await act(async () => removal.reject(new Error('Could not remove the tag.')));
+
+      expect(screen.queryByText('Could not remove the tag.')).toBeNull();
+    });
+
+    it('still shows a Builder error that arrives while its Builder is open (RF-249 line 88)', async () => {
+      await openTaggedBuilder();
+      vi.mocked(api.removeClassTag).mockRejectedValueOnce(new Error('Could not remove the tag.'));
+      fireEvent.click(screen.getByRole('button', { name: 'Remove tag tempo' }));
+
+      expect(await screen.findByText('Could not remove the tag.')).toBeTruthy();
+    });
+
+    it('keeps a Builder error that arrives while Live pauses its Builder, and shows it on Exit (RF-249 line 88)', async () => {
+      const ride = { ...makeClass('Sunset climb'), tags: ['tempo'], trackCount: 1 };
+      stubClass(ride);
+      vi.mocked(api.listClassTracks).mockResolvedValue([makeClassTrack('ct-1', 0)]);
+      vi.mocked(api.getRunPayload).mockResolvedValue(runnable(ride));
+      renderDashboard();
+      fireEvent.click(await screen.findByRole('button', { name: classRowName('Sunset climb') }));
+      await screen.findByRole('heading', { name: 'Sunset climb' });
+      fireEvent.click(screen.getByText('Class details'));
+      const removal = deferred<void>();
+      vi.mocked(api.removeClassTag).mockReturnValueOnce(removal.promise as never);
+      fireEvent.click(screen.getByRole('button', { name: 'Remove tag tempo' }));
+
+      // Live only pauses the Builder; Exit brings it back.
+      const run = await screen.findByRole('button', { name: /Run live/ });
+      await waitFor(() => expect(run).toHaveProperty('disabled', false));
+      fireEvent.click(run);
+      await screen.findByRole('button', { name: 'Exit' });
+      await act(async () => removal.reject(new Error('Could not remove the tag.')));
+      fireEvent.click(screen.getByRole('button', { name: 'Exit' }));
+
+      await screen.findByRole('heading', { name: 'Sunset climb' });
+      expect(await screen.findByText('Could not remove the tag.')).toBeTruthy();
+    });
+
+    it('keeps a notice no class owns when it repeats the words of a Builder error (RF-249 line 87)', async () => {
+      await openTaggedBuilder();
+      // The Builder's own error, owned by the open class.
+      vi.mocked(api.removeClassTag).mockRejectedValueOnce(new Error('Something went wrong.'));
+      fireEvent.click(screen.getByRole('button', { name: 'Remove tag tempo' }));
+      await screen.findByText('Something went wrong.');
+      // The same words again, from opening another class out of Movement pairing:
+      // nothing owns this one, so it must outlast the Builder's own notice.
+      vi.mocked(api.listMoves).mockResolvedValue([
+        {
+          id: '00000000-0000-4000-8000-000000000001',
+          name: 'Climb',
+          description: null,
+          template: null,
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ] as never);
+      vi.mocked(api.listUserMoves).mockResolvedValue([]);
+      vi.mocked(api.songsByMove).mockResolvedValue([
+        {
+          track: {
+            id: '00000000-0000-4000-8000-0000000000f1',
+            ownerUserId: 'me',
+            title: 'Shared Anthem',
+            artist: 'DJ Test',
+            albumArtUrl: null,
+            durationMs: 180000,
+            displayBpm: 128,
+            isrc: null,
+            createdAt: 1,
+            updatedAt: 1,
+          },
+          placements: [
+            {
+              classId: '00000000-0000-4000-8000-0000000000e9',
+              classTitle: 'Monday Power',
+              classTrackId: '00000000-0000-4000-8000-0000000000d1',
+              anchorMs: 60000,
+              intensity: 'hard',
+            },
+          ],
+        },
+      ] as never);
+      fireEvent.click(screen.getByRole('button', { name: 'Movement pairing' }));
+      const dialog = await screen.findByRole('dialog');
+      fireEvent.change(within(dialog).getByRole('combobox'), {
+        target: { value: 'm:00000000-0000-4000-8000-000000000001' },
+      });
+      vi.mocked(api.getClass).mockRejectedValueOnce(new Error('Something went wrong.'));
+      fireEvent.click(await within(dialog).findByRole('button', { name: 'Monday Power' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+      fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+      await screen.findByRole('heading', { name: 'Your Classes' });
+      expect(screen.getByText('Something went wrong.')).toBeTruthy();
     });
   });
 

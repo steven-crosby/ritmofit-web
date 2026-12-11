@@ -21,6 +21,16 @@ vi.mock('virtual:pwa-register/react', () => ({
   }),
 }));
 vi.mock('../lib/auth-client.js', () => ({ authClient: { signOut: vi.fn() } }));
+// Live Mode itself is not under test here, only what Dashboard keeps on screen around it.
+vi.mock('./LiveMode.js', () => ({
+  LiveMode: ({ onExit }: { onExit: () => void }) => (
+    <div data-testid="live-mode-stub">
+      <button type="button" onClick={onExit}>
+        Exit Live
+      </button>
+    </div>
+  ),
+}));
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -778,7 +788,7 @@ describe('RF-111 closing a create dialog during Creating', () => {
     expect(screen.queryByText('Cycle · 0 tracks · 0:00')).toBeNull();
   });
 
-  it('playlist: a walk-away reload that fails in an open builder keeps a Refresh warning on screen', async () => {
+  it('playlist: a walk-away reload that fails in an open builder replaces the stale workbench with Retry (RF-249 line 78)', async () => {
     const id = '00000000-0000-4000-8000-0000000000d6';
     classFillsWhenImportCommits(id, 'Warm Song');
     libraryReportsCommit(id);
@@ -789,12 +799,86 @@ describe('RF-111 closing a create dialog during Creating', () => {
 
     await act(async () => imported.resolve({ id: 't-1', durationMs: 180000 }));
     await screen.findByText('Class created: Warmup Ride');
-    expect(
-      await screen.findByText(/Couldn.t refresh class details after the playlist import/),
-    ).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh class details' }));
+    // No empty pre-import workbench stays under a Refresh warning: the class says it
+    // did not load, and Retry reads it again.
+    expect(await screen.findByText(/This class didn.t load/)).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Class builder' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Class detail refresh' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Refresh class details' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     const builder = await screen.findByRole('region', { name: 'Class builder' });
     expect((await within(builder).findAllByText('Warm Song')).length).toBeGreaterThan(0);
+  });
+
+  it('playlist: a walked-away reload that fails in an open builder also clears an earlier Refresh warning (RF-249 line 78)', async () => {
+    const id = '00000000-0000-4000-8000-0000000000d7';
+    classFillsWhenImportCommits(id, 'Warm Song');
+    libraryReportsCommit(id);
+    // The manual track's refresh fails, then the walked-away reload fails once.
+    const reads = scriptedReads((n) => (n <= 2 ? 'fail' : 'ok'));
+    const imported = await walkAwayFromPlaylistCreate();
+    await openFromRecentsMidImport('Warmup Ride');
+    reads.state.armed = true;
+
+    // A save in the open Builder whose refresh fails leaves a Refresh warning.
+    fireEvent.click(screen.getByRole('button', { name: 'Manual track' }));
+    fireEvent.change(await screen.findByLabelText('Track title'), {
+      target: { value: 'Hand song' },
+    });
+    fireEvent.change(screen.getByLabelText('Track artist'), { target: { value: 'Instructor' } });
+    vi.mocked(api.addTrack).mockResolvedValue({ id: 't-hand' } as never);
+    fireEvent.click(screen.getByRole('button', { name: 'Add track' }));
+    await screen.findByText(/Saved, but.*could not be refreshed/);
+    expect(screen.getByText(/Your current workbench remains open/)).toBeTruthy();
+
+    await act(async () => imported.resolve({ id: 't-1', durationMs: 180000 }));
+    await screen.findByText('Class created: Warmup Ride');
+    expect(await screen.findByText(/This class didn.t load/)).toBeTruthy();
+    // The workbench is gone, so the warning that says it remains open goes too.
+    expect(screen.queryByText(/Your current workbench remains open/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Refresh class details' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    const builder = await screen.findByRole('region', { name: 'Class builder' });
+    expect((await within(builder).findAllByText('Warm Song')).length).toBeGreaterThan(0);
+  });
+
+  it('playlist: the Class created toast shows over Live when the import ends while Live is open (RF-249 line 73)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const id = '00000000-0000-4000-8000-0000000000d7';
+    libraryLearnsOfCreatedClass(id);
+    vi.mocked(api.getClass).mockResolvedValue(listItem(id, 'Warmup Ride'));
+    vi.mocked(api.getRunPayload).mockResolvedValue({
+      schemaVersion: 1,
+      class: { ...listItem(id, 'Warmup Ride'), totalDurationMs: 180000 },
+      tracks: [
+        {
+          classTrackId: 'ct-1',
+          position: 0,
+          track: { id: 't-1', title: 'Warm Song', artist: 'DJ Test', durationMs: 180000 },
+        },
+      ],
+    } as never);
+    const imported = await walkAwayFromPlaylistCreate();
+    act(() => {
+      window.history.replaceState(null, '', '/classes/' + id + '/live');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await screen.findByTestId('live-mode-stub');
+
+    await act(async () => imported.resolve({ id: 't-1', durationMs: 180000 }));
+
+    const toast = await screen.findByText('Class created: Warmup Ride');
+    expect(toast.closest('[role="status"]')).toBeTruthy();
+    expect(screen.getByTestId('live-mode-stub')).toBeTruthy();
+    // It sits above Live's own full-screen layer (z-50) and leaves on its own.
+    expect(toast.closest('[role="status"]')?.className).toContain('z-[60]');
+    await act(async () => {
+      vi.advanceTimersByTime(6_000);
+    });
+    expect(screen.queryByText('Class created: Warmup Ride')).toBeNull();
+    expect(screen.getByTestId('live-mode-stub')).toBeTruthy();
   });
 
   it('likes: with the dialog left open, Create class still opens the new class and shows no toast', async () => {
