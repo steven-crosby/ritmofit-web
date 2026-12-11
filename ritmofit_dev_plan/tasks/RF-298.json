@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-298",
+  "title": "Dashboard grapheme initials, toast over Live dialogs, inspector doc comment, and the \"All 1 tracks\" singular count (RF-249 lines 99-101, iOS RF-1185 parity)",
+  "kind": "task",
+  "status": "ready",
+  "priority": "P3",
+  "parent": "RF-249",
+  "dependsOn": [],
+  "acceptance": [
+    "Nav identity marker (RF-249 line 99): initialOf takes the first whole grapheme cluster, for example with Intl.Segmenter, so ZWJ sequences, flags, skin tones, keycaps and combining marks are not split, for the nav chip and the Account avatar.",
+    "Live toast (RF-249 line 100): the z-[60] \"Class created\" toast does not paint over dialogs opened inside Live, with the change kept strictly inside Dashboard.tsx. LiveMode.tsx must not be touched; if the fix needs it, stop and ask.",
+    "Track inspector (RF-249 line 101): the hook doc comment at Dashboard.tsx:6684-6688 says \"stored\" instead of \"knew\" (wording only).",
+    "Import result notice (Dashboard.tsx:1822, cross-repo parity for iOS RF-1185): a single imported track reads \"All 1 track imported into …\" instead of \"All 1 tracks imported into …\", with a test.",
+    "Target files: apps/web/src/components/Dashboard.tsx and Dashboard.test.tsx."
+  ],
+  "nextAction": "Ready from Steven's Dec 11, 2026 batch approval. Start after the records PR merges: set In progress, open a draft PR, and cover RF-249 lines 99-101 in Dashboard.tsx and Dashboard.test.tsx.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "document",
+      "ref": "ritmofit_dev_plan/tasks/RF-249.json",
+      "summary": "Parent rolling polish record. This slice covers its acceptance lines 99-101 only; the other lines stay there. Steven approved the Dec 11 web batch in the Ritmo session on Dec 11, 2026: \"1. yes approved 2. yes run deploy 3. yes 4. yes merge approved 5. yes deferred\", which the session read back as running the records PR first, keeping RF-249 lines 76, 79 and 84 open, folding the 1-line \"All 1 tracks\" fix into Web #4 (RF-298) for iOS RF-1185, keeping per-PR head SHA merge approval, and leaving TestFlight deferred. Steven's approval sets this child Ready.",
+      "checkedOn": "2026-12-11"
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}

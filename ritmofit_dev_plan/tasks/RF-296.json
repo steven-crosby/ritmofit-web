@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-296",
+  "title": "Classes Recents row re-read guard when the class set changes, and a Retry details row-menu assertion (RF-249 lines 94-95)",
+  "kind": "task",
+  "status": "ready",
+  "priority": "P3",
+  "parent": "RF-249",
+  "dependsOn": [],
+  "acceptance": [
+    "Classes Recents row (RF-249 line 94): an aggregate re-read started before the set of class ids changed no longer applies after the reset, so a row whose new read then fails shows \"Unavailable\" instead of the older label. A test fails without the fix.",
+    "ClassesHome.test.tsx (RF-249 line 95): the failed-first-read test opens the row menu and asserts \"Retry details\".",
+    "Target files: apps/web/src/components/ClassesHome.tsx and ClassesHome.test.tsx."
+  ],
+  "nextAction": "Ready from Steven's Dec 11, 2026 batch approval. Start after the records PR merges: set In progress, open a draft PR, and cover RF-249 lines 94-95 in ClassesHome.tsx and ClassesHome.test.tsx.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "document",
+      "ref": "ritmofit_dev_plan/tasks/RF-249.json",
+      "summary": "Parent rolling polish record. This slice covers its acceptance lines 94-95 only; the other lines stay there. Steven approved the Dec 11 web batch in the Ritmo session on Dec 11, 2026: \"1. yes approved 2. yes run deploy 3. yes 4. yes merge approved 5. yes deferred\", which the session read back as running the records PR first, keeping RF-249 lines 76, 79 and 84 open, folding the 1-line \"All 1 tracks\" fix into Web #4 (RF-298) for iOS RF-1185, keeping per-PR head SHA merge approval, and leaving TestFlight deferred. Steven's approval sets this child Ready.",
+      "checkedOn": "2026-12-11"
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}
