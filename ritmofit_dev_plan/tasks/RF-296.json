@@ -3,7 +3,7 @@
   "id": "RF-296",
   "title": "Classes Recents row re-read guard when the class set changes, and a Retry details row-menu assertion (RF-249 lines 94-95)",
   "kind": "task",
-  "status": "ready",
+  "status": "done",
   "priority": "P3",
   "parent": "RF-249",
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "ClassesHome.test.tsx (RF-249 line 95): the failed-first-read test opens the row menu and asserts \"Retry details\".",
     "Target files: apps/web/src/components/ClassesHome.tsx and ClassesHome.test.tsx."
   ],
-  "nextAction": "Ready from Steven's Dec 11, 2026 batch approval. Start after the records PR merges: set In progress, open a draft PR, and cover RF-249 lines 94-95 in ClassesHome.tsx and ClassesHome.test.tsx.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -20,8 +20,32 @@
       "ref": "ritmofit_dev_plan/tasks/RF-249.json",
       "summary": "Parent rolling polish record. This slice covers its acceptance lines 94-95 only; the other lines stay there. Steven approved the Dec 11 web batch in the Ritmo session on Dec 11, 2026: \"1. yes approved 2. yes run deploy 3. yes 4. yes merge approved 5. yes deferred\", which the session read back as running the records PR first, keeping RF-249 lines 76, 79 and 84 open, folding the 1-line \"All 1 tracks\" fix into Web #4 (RF-298) for iOS RF-1185, keeping per-PR head SHA merge approval, and leaving TestFlight deferred. Steven's approval sets this child Ready.",
       "checkedOn": "2026-12-11"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/903",
+      "summary": "RF-296 (child of RF-249), covering RF-249 lines 94-95 (now at lines 107-108 of RF-249.json). Changes ClassesHome.tsx, ClassesHome.test.tsx, this record and tasks.md only.",
+      "checkedOn": "2026-12-11"
+    },
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/ClassesHome.tsx",
+      "summary": "The in-flight read counter is now kept per run of the initial effect: each run swaps in a new Map, and a read that started under an older Map is treated as superseded, so an aggregate re-read started before the set of class ids changed no longer applies after the reset. A failed read counts only its own run's pending reads, so a dead older read still in flight cannot swallow the new read's failure.",
+      "checkedOn": "2026-12-11"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/ClassesHome.test.tsx",
+      "summary": "New test \"drops a re-read that started before the class set changed, so a failed new read shows unavailable (RF-296)\": an older pending re-read resolves after the class set changes and the row's new read then rejects; the row shows \"Unavailable\". It fails with main's ClassesHome.tsx. The failed-first-read test now opens the row menu, asserts \"Retry details\", and closes it again.",
+      "checkedOn": "2026-12-11"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/903",
+      "summary": "Pipeline at code head 5ddc719e: the fresh verifier PASSED and the independent reviewer APPROVED with 0 P1 and 0 P2 findings and two P3 notes (an optional test for an older pending re-read when the new read fails; a describe block title nit). A second independent reviewer (reviewer B, acceptance) is still required by AGENTS.md before merge.",
+      "checkedOn": "2026-12-11"
     }
   ],
-  "resolution": null,
+  "resolution": "ClassesHome.tsx now keeps each row's in-flight read count per run of the initial effect, so a Classes Recents re-read started before the set of class ids changed is dropped after the reset, and a row whose new read then fails shows \"Unavailable\" instead of the older label (RF-249 line 94). A new test covers that case and fails without the fix; the failed-first-read test now opens the row menu and asserts \"Retry details\" (line 95). The fresh verifier passed and the independent reviewer approved code head 5ddc719e with no P1 or P2 findings.",
   "followUps": []
 }
