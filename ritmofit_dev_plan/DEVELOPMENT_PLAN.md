@@ -44,10 +44,10 @@ them now: M0a iOS on TestFlight, M0b macOS, M1 Spotify in native Live, then nati
 work is tracked as iOS RF records). Web work below continues as maintenance and production checks.
 **Current actionable state:** [RF board](./tasks.md), backed by canonical [task records](./tasks/README.md).
 The order of work is [Phases](#phases) below; each phase lists RF records, not a second backlog.
-**Main vs production (2026-12-10 Mountain Time)** — `main` at `cdeaee22` and [production](https://ritmofit.studio) (`cdeaee22`) are in sync.
-The last deploy put `cdeaee22` live at 11:56 PM MT on December 10 on Worker `7ba06eb4-a8a2-47e3-b0cd-5985eed4cb56` (100%), serving `assets/index-DMrXo1_R.js`. It shipped the Dec 10 evening RF-249 batch: #898 (RF-293), #899 (RF-291), #900 (RF-292) and #901 (RF-294), so nothing is waiting to ship.
-Before it, `f8a19309` went live at 12:48 PM MT on December 10, shipping #811 (RF-111), #830 (RF-207) and #827 (RF-119). Six owner-approved releases went out on December 9 and 10: `9df30aee`, `ac3ed0f5`, `e7836517`, `7f3db7b7` and `7411e9a5` on the evening of December 9, then `f330e469` early on December 10. They shipped #884, #882, #885, #883, #888, #887, #890 (RF-280) and #891 (RF-281), with records from #881, #886, #889 and #892.
-See [HISTORY](./HISTORY.md) for the [latest deploy tag](https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-11T0656Z-cdeaee2) and verification, and the [temporary maintenance assignment](https://github.com/steven-crosby/ritmofit-ios/issues/113#issuecomment-7452818094) for coverage through the Grok usage reset.
+**Main vs production (2026-12-11 Mountain Time)** — `main` at `43bdd58d` and [production](https://ritmofit.studio) (`43bdd58d`) are in sync.
+The last deploy put `43bdd58d` live at 2:53 PM MT on December 11 on Worker `1c4c3405-bc0d-49c6-8ef4-6d69584f726e` (100%), serving `assets/index-Be3j8m7_.js`. It shipped the Dec 11 RF-249 batch: #903 (RF-296), #904 (RF-297) and #906 (RF-298), with records from #902 and tests from #905 (RF-295), so nothing is waiting to ship.
+Before it, `cdeaee22` went live at 11:56 PM MT on December 10, shipping the Dec 10 evening RF-249 batch: #898 (RF-293), #899 (RF-291), #900 (RF-292) and #901 (RF-294). Earlier on December 10, `f8a19309` went live at 12:48 PM MT, shipping #811 (RF-111), #830 (RF-207) and #827 (RF-119).
+See [HISTORY](./HISTORY.md) for the [latest deploy tag](https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-11T2153Z-43bdd58) and verification, and the [temporary maintenance assignment](https://github.com/steven-crosby/ritmofit-ios/issues/113#issuecomment-7452818094) for coverage through the Grok usage reset.
 **In flight:** [RF-183](./tasks/RF-183.json) is Blocked on the owner's checks: sign in again after
 sign-out (the rest of the native check passed on the simulator, #715), and on web two `expiresAt`
 readings from the app's own get-session at least 24 hours apart (first not yet taken). The signed-in
