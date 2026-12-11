@@ -767,8 +767,9 @@ Variants:
 Rules:
 
 - Only one primary per surface.
-- Buttons use the 10px `control` radius below `sm` (640px) and `pill` from `sm` up; chips and tags
-  are pills at every width.
+- Buttons use the 10px `control` radius below `sm` (640px) and `pill` from `sm` up; compact tags
+  are pills at every width, and chips and toggles take the radius
+  [05 › Buttons › Radius exceptions](05-components.md#buttons) gives them.
 - Focus ring always cyan.
 - Disabled state reduces opacity and removes hover.
 - Plasma is never a button.
