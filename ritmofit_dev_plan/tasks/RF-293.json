@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-293",
+  "title": "Button-radius test locks for the shared-constant, paired-link and Music header rules, and design-system chip wording (RF-249 slice)",
+  "kind": "task",
+  "status": "done",
+  "priority": "P3",
+  "parent": "RF-249",
+  "dependsOn": [],
+  "acceptance": [
+    "button-radius.test.ts (RF-249 lines 56, 57 and 62): a synthetic ambiguous case locks the \"no first-wins across files\" shared-constant rule, so reverting it to first-wins fails a test; a test locks the \"unshaped link counts as paired\" rule in isolation, so dropping 'link' from the paired check fails a test; and the Music header selector-occurrence count is anchored to a selector list ending in {, so a later :hover rule that repeats the selector text does not fail it. Each new lock fails on the reverted or unanchored version.",
+    "ritmofit_design_system/05-components.md (RF-249 lines 59 and 63): the Radius exceptions table names TimelineStrip where the timeline handles are named (wording only; the test's CHIP_CONTROL_FILES stays as is), and the chips row says the Live queue's ordering toggles \"follow the button rule RF-236 set\".",
+    "ritmofit_design_system/ritmofit-design-system.md (RF-249 line 64): lines 770-771 no longer say \"chips and tags are pills at every width\"; they agree with 05's Radius exceptions table."
+  ],
+  "nextAction": null,
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "document",
+      "ref": "ritmofit_dev_plan/tasks/RF-249.json",
+      "summary": "Parent rolling polish record. This slice covers its acceptance lines 56, 57, 62, 59, 63 and 64 only; the other lines stay there. RF-249 is not edited by this slice; close-out marks the lines.",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "observation",
+      "ref": "ritmofit_dev_plan/tasks/RF-293.json",
+      "summary": "Steven approved the 4-ticket RF-249 slice plan at 8:46 PM MT on Dec 10, 2026: \"I approve the 4-ticket plan: RF-249 slices for (1) lines 74, 75 and 77; (2) lines 73, 78, 80, 87, 88 and 71; (3) lines 56, 57, 62, 59, 63 and 64; (4) lines 83, 85, 81, 82, 86 and 89. My approval sets the four slice children Ready. I'll approve each PR head to merge.\" This record is slice (3) and started In progress from that Ready.",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/button-radius.test.ts",
+      "summary": "Line 56: audit() now takes optional synthetic sources, and the new test 'leaves a shared constant unresolved when its definitions differ across files (RF-249 line 56)' feeds it three synthetic files where RF293_SHARED is defined in two files with different values and used in a third; the button is unresolved. It also checks the swapped order, identical definitions in two files (resolved) and one other file (resolved). Mutation: reverting the rule to if (one) fails only this test (1 failed, 46 passed). Line 57: the row check moves unchanged into pairedMismatches(items, allow), and the new test 'counts an unshaped text link beside a rule-following button as paired (RF-249 line 57)' builds synthetic Found entries: a rule-following button beside an unshaped link is flagged, as is an inline action; an allowlisted link and a lone link pass. Mutation: changing 'inline' || 'link' to 'inline' in paired fails only this test (1 failed, 46 passed). Line 62: the Music header selector count uses selectorRuleCount(), which counts selector lists ending in { that list the selector exactly; the new test 'counts a selector once per rule that lists it, not in a :hover rule (RF-249 line 62)' covers a following :hover rule, a multi-selector list and a repeated rule. Mutation: with a :hover rule for the same selector added to index.css, the old unanchored count fails and the new count passes (47 passed). button-radius.test.ts: 47 tests pass.",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "source",
+      "ref": "ritmofit_design_system/05-components.md",
+      "summary": "Line 59 (recommended option): the Icon-only and fixed-size row of the Radius exceptions table now names the timeline handles (TimelineStrip.tsx); the test's CHIP_CONTROL_FILES is unchanged. Line 63: the chips row now says the Live queue's ordering toggles (LiveWorkspace.tsx) follow the button rule RF-236 set. Wording only.",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "source",
+      "ref": "ritmofit_design_system/ritmofit-design-system.md",
+      "summary": "Line 64: the Buttons rules no longer say chips and tags are pills at every width; they say compact tags are pills at every width, and chips and toggles take the radius 05 › Buttons › Radius exceptions gives them, matching 05-components.md line 30. Wording only.",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/898",
+      "summary": "On the Ritmo box, on main e0ca3378, with the tests, docs and this record changed, the CI-equivalent gate passed with E2E_PORT=9091: format, owner-gate, rf-trace, release-status and task tests, tasks:check, typecheck, lint, design-system verify, theme-classes (self-test and check), unit tests (web 2178, api 983, music 30), API integration, web build with the SPA entry at 174.61 kB gzip of the 180 kB budget, e2e (122 passed, 4 skipped, first run), openapi with no diff, contract-parity and audit. The changed files are button-radius.test.ts, 05-components.md, ritmofit-design-system.md, this record and the generated tasks.md; owner-gate lists none as owner-gated.",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/898",
+      "summary": "RF-293 (child of RF-249), Steven's Dec 10, 2026 approval (8:46 PM MT) of the 4-ticket RF-249 slice plan, slice (3). This PR covers RF-249 lines 56, 57, 62, 59, 63 and 64 only; the parent's other lines stay there, and RF-249 is not edited.",
+      "checkedOn": "2026-12-10"
+    }
+  ],
+  "resolution": "button-radius.test.ts now locks the no-first-wins shared-constant rule with a synthetic ambiguous case (RF-249 line 56), locks the rule that an unshaped link counts as paired (line 57), and counts the Music header selector by selector lists ending in {, so a later :hover rule does not break it (line 62). 05's Radius exceptions table names TimelineStrip's timeline handles (line 59) and says the Live queue's ordering toggles follow the button rule RF-236 set (line 63). ritmofit-design-system.md no longer says chips and tags are pills at every width and defers chip radius to 05's table (line 64). Tests and docs only; no product behavior changes.",
+  "followUps": []
+}
