@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-293",
+  "title": "Button-radius test locks for the shared-constant, paired-link and Music header rules, and design-system chip wording (RF-249 slice)",
+  "kind": "task",
+  "status": "in_progress",
+  "priority": "P3",
+  "parent": "RF-249",
+  "dependsOn": [],
+  "acceptance": [
+    "button-radius.test.ts (RF-249 lines 56, 57 and 62): a synthetic ambiguous case locks the \"no first-wins across files\" shared-constant rule, so reverting it to first-wins fails a test; a test locks the \"unshaped link counts as paired\" rule in isolation, so dropping 'link' from the paired check fails a test; and the Music header selector-occurrence count is anchored to a selector list ending in {, so a later :hover rule that repeats the selector text does not fail it. Each new lock fails on the reverted or unanchored version.",
+    "ritmofit_design_system/05-components.md (RF-249 lines 59 and 63): the Radius exceptions table names TimelineStrip where the timeline handles are named (wording only; the test's CHIP_CONTROL_FILES stays as is), and the chips row says the Live queue's ordering toggles \"follow the button rule RF-236 set\".",
+    "ritmofit_design_system/ritmofit-design-system.md (RF-249 line 64): lines 770-771 no longer say \"chips and tags are pills at every width\"; they agree with 05's Radius exceptions table."
+  ],
+  "nextAction": "Builder: add the locks and wording, run the CI-equivalent gate, push to the draft PR, then hand the head to the verifier and reviewers.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "document",
+      "ref": "ritmofit_dev_plan/tasks/RF-249.json",
+      "summary": "Parent rolling polish record. This slice covers its acceptance lines 56, 57, 62, 59, 63 and 64 only; the other lines stay there. RF-249 is not edited by this slice; close-out marks the lines.",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "observation",
+      "ref": "ritmofit_dev_plan/tasks/RF-293.json",
+      "summary": "Steven approved the 4-ticket RF-249 slice plan at 8:46 PM MT on Dec 10, 2026: \"I approve the 4-ticket plan: RF-249 slices for (1) lines 74, 75 and 77; (2) lines 73, 78, 80, 87, 88 and 71; (3) lines 56, 57, 62, 59, 63 and 64; (4) lines 83, 85, 81, 82, 86 and 89. My approval sets the four slice children Ready. I'll approve each PR head to merge.\" This record is slice (3) and started In progress from that Ready.",
+      "checkedOn": "2026-12-10"
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}

@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-280 tasks. backlog: 50 · ready: 0 · in_progress: 0 · blocked: 4 · review: 10 · done: 211 · cancelled: 5.
+281 tasks. backlog: 50 · ready: 0 · in_progress: 1 · blocked: 4 · review: 10 · done: 211 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-293](tasks/RF-293.json) Button-radius test locks for the shared-constant, paired-link and Music header rules, and design-system chip wording (RF-249 slice) | P3 / task | parent RF-249 | Builder: add the locks and wording, run the CI-equivalent gate, push to the draft PR, then hand the head to the verifier and reviewers. | checked 2026-12-10 |
 
 ## Blocked / waiting
 
