@@ -3,7 +3,7 @@
   "id": "RF-297",
   "title": "Dashboard card-retry timer cleanup on unmount, retry-skip tests, and the stale selection-tray test title (RF-249 lines 96-98)",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P3",
   "parent": "RF-249",
   "dependsOn": [],
@@ -13,7 +13,7 @@
     "Dashboard.test.tsx:836 (RF-249 line 98): the test title \"shows a failed Start class inside the selection tray, next to the retry (RF-249 line 34)\" says above, not next to.",
     "Target files: apps/web/src/components/Dashboard.tsx, Dashboard.stale-requests.test.tsx and Dashboard.test.tsx."
   ],
-  "nextAction": "Builder done on draft PR #904 (code head 0972d25d). Next: independent verifier and two reviewers on the final head; then set the final state, resolution and evidence in this PR, and ask Steven for that head's merge.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -43,10 +43,10 @@
     {
       "kind": "pr",
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/904",
-      "summary": "RF-297 (child of RF-249), claimed by this draft PR under Steven's Dec 11, 2026 batch approval; ships lines 96-98 only. The builder stage ran the full local gate on code head 0972d25d. Independent verifier and reviewers have not run yet.",
+      "summary": "RF-297 (child of RF-249), claimed by this draft PR under Steven's Dec 11, 2026 batch approval; ships lines 96-98 only. The builder stage ran the full local gate on code head 0972d25d. On head f82df71a (records only since 0972d25d), the fresh verifier passed and the independent reviewer approved with no P1, P2 or P3 findings.",
       "checkedOn": "2026-12-11"
     }
   ],
-  "resolution": null,
+  "resolution": "Dashboard.tsx keeps the card lookup retry timers in a ref set and clears them in the account effect cleanup, so the 1 s retry no longer outlives a Dashboard unmount or account change; each timer removes itself when it fires, and the retry still runs only while the card read can publish (RF-249 line 96). Three new tests in Dashboard.stale-requests.test.tsx cover the retry being skipped after unmount, after a newer list load, and when the second lookup also fails (line 97); the unmount and newer-list-load tests fail with their fixes removed. The test title in Dashboard.test.tsx now says the failed Start class is above the retry (line 98). The builder ran the full local gate on code head 0972d25d; the fresh verifier passed and the independent reviewer approved head f82df71a with no P1, P2 or P3 findings. RF-249's other lines stay on that record.",
   "followUps": []
 }
