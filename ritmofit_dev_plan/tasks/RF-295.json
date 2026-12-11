@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-295",
+  "title": "Button-radius scanner follow-ups from RF-293: :is()/:where() duplicates, :not(:hover), CSS escapes and a comment-stripping lock (RF-249 lines 90-93)",
+  "kind": "task",
+  "status": "ready",
+  "priority": "P3",
+  "parent": "RF-249",
+  "dependsOn": [],
+  "acceptance": [
+    "button-radius.test.ts (RF-249 line 90): a duplicate Music header button rule written through :is() or :where(), such as :is([data-music-layout] > header > button), is counted, and a test fails without the change.",
+    "button-radius.test.ts (RF-249 line 91): <selector>:not(:hover), which styles the button in its normal state, is counted, while real :hover rules are still not counted. A test fails without the change.",
+    "button-radius.test.ts (RF-249 line 92): CSS identifier escapes in a selector, such as butt\\6fn or a trailing \\20, are normalized before counting, and a test covers an escaped duplicate.",
+    "button-radius.test.ts (RF-249 line 93): a synthetic case with an apostrophe in a comment before a duplicate locks comment stripping, and it fails if the strip is removed.",
+    "Tests only: apps/web/src/button-radius.test.ts. No product behavior changes."
+  ],
+  "nextAction": "Ready from Steven's Dec 11, 2026 batch approval. Start after the records PR merges: set In progress, open a draft PR, and cover RF-249 lines 90-93 in apps/web/src/button-radius.test.ts.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "document",
+      "ref": "ritmofit_dev_plan/tasks/RF-249.json",
+      "summary": "Parent rolling polish record. This slice covers its acceptance lines 90-93 only; the other lines stay there. Steven approved the Dec 11 web batch in the Ritmo session on Dec 11, 2026: \"1. yes approved 2. yes run deploy 3. yes 4. yes merge approved 5. yes deferred\", which the session read back as running the records PR first, keeping RF-249 lines 76, 79 and 84 open, folding the 1-line \"All 1 tracks\" fix into Web #4 (RF-298) for iOS RF-1185, keeping per-PR head SHA merge approval, and leaving TestFlight deferred. Steven's approval sets this child Ready.",
+      "checkedOn": "2026-12-11"
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}
