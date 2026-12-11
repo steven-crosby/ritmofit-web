@@ -3,7 +3,7 @@
   "id": "RF-294",
   "title": "Dashboard follow-ups from RF-119, RF-207 and RF-282: the inspector's Clip end keeps another tab's newer value, and the Start class again focus, Back-from-Account and delete-notice tests are locked (RF-249 slice)",
   "kind": "task",
-  "status": "in_progress",
+  "status": "review",
   "priority": "P3",
   "parent": "RF-249",
   "dependsOn": [],
@@ -15,7 +15,7 @@
     "Dashboard tests (RF-249 line 86): the reshow after Back from Account clears a page message raised while away, so the reshow setError(null) is pinned; the test fails without it.",
     "Dashboard tests (RF-249 line 89): a class deleted without leaving its Builder first drops a notice that Builder reported while the deletion was out, so the test proves the drop on deletion."
   ],
-  "nextAction": "Verifier and both reviewers on the PR's final head, then Steven's merge approval for that head; set this record Done in the PR before merge.",
+  "nextAction": "Verifier and both reviewers on the PR's final head, then Steven's merge approval for that head; set this record Done (with its resolution) in the PR before merge.",
   "blocker": null,
   "evidence": [
     {
