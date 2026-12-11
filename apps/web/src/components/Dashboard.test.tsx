@@ -564,6 +564,41 @@ describe('Dashboard class library states', () => {
     expect(avatar.textContent).toBe('🎸');
   });
 
+  it.each([
+    { kind: 'a ZWJ sequence', name: '👩‍💻 Coder', expected: '👩‍💻' },
+    { kind: 'a flag', name: '🇺🇸 Rider', expected: '🇺🇸' },
+    { kind: 'a skin-tone emoji', name: '👍🏽 Fan', expected: '👍🏽' },
+    { kind: 'a keycap', name: '1️⃣ First', expected: '1️⃣' },
+    {
+      kind: 'a base letter with a combining mark, upper-cased',
+      name: 'e\u0301lan',
+      expected: 'E\u0301',
+    },
+  ])(
+    'takes the nav chip initial as a whole grapheme cluster: $kind (RF-249 line 99)',
+    async ({ name, expected }: { name: string; expected: string }) => {
+      vi.mocked(api.listClasses).mockResolvedValue(page([]));
+      vi.mocked(api.getMe).mockResolvedValue(null as never);
+      vi.mocked(api.listConnections).mockResolvedValue([]);
+      render(<Dashboard userId="me" userName={name} />);
+
+      const chip = await screen.findByTestId('nav-identity-chip');
+      expect(chip.textContent).toBe(expected);
+    },
+  );
+
+  it('takes the Account avatar initial as a whole grapheme cluster too (RF-249 line 99)', async () => {
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.getMe).mockResolvedValue(null as never);
+    vi.mocked(api.listConnections).mockResolvedValue([]);
+    render(<Dashboard userId="me" userName="👩‍💻 Coder" />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Account' }));
+    const name = await screen.findByRole('heading', { name: '👩‍💻 Coder' });
+    const avatar = name.closest('div')!.previousElementSibling as HTMLElement;
+    expect(avatar.textContent).toBe('👩‍💻');
+  });
+
   it('shows a distinct error state when the class list fails to load, and retries', async () => {
     vi.mocked(api.listClasses).mockRejectedValueOnce(new Error('network down'));
 
@@ -1548,6 +1583,38 @@ describe('Dashboard class library states', () => {
     expect(await screen.findByText(/All 2 tracks imported/)).toBeTruthy();
     expect(api.createClass).toHaveBeenCalledTimes(1);
     expect(api.importClassTracks).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads "All 1 track imported", singular, when one track imports (RF-298)', async () => {
+    const tracks = [
+      {
+        provider: 'spotify' as const,
+        providerTrackId: 'tr-1',
+        providerUri: null,
+        title: 'Only',
+        artist: 'Artist',
+        albumArtUrl: null,
+        durationMs: 180000,
+      },
+    ];
+    const created = makeClass('Spotify likes') as Awaited<ReturnType<typeof api.createClass>>;
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection()]);
+    vi.mocked(api.listLikes).mockResolvedValue(tracks);
+    vi.mocked(api.createClass).mockResolvedValue(created);
+    vi.mocked(api.importTrack).mockResolvedValue({ id: 'imported-1' } as Awaited<
+      ReturnType<typeof api.importTrack>
+    >);
+    vi.mocked(api.listClassTracks).mockResolvedValue([]);
+    vi.mocked(api.getRunPayload).mockRejectedValue(new Error('no payload'));
+
+    renderDashboard();
+    fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
+    const sheet = await pickLikedSongs();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Create class' }));
+
+    expect(await screen.findByText('All 1 track imported into Spotify likes.')).toBeTruthy();
+    expect(screen.queryByText(/All 1 tracks/)).toBeNull();
   });
 
   it('ignores a previous account’s delayed class creation from a Music playlist', async () => {
