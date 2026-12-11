@@ -23,6 +23,36 @@
       "ref": "ritmofit_dev_plan/tasks/RF-249.json",
       "summary": "Parent rolling polish record. This slice covers acceptance lines 83, 85, 81, 82, 86 and 89 only; the other lines stay there. Steven's approval at 8:46 PM MT on Dec 10, 2026, quoted verbatim in the PR, set this child Ready: \"I approve the 4-ticket plan: RF-249 slices for (1) lines 74, 75 and 77; (2) lines 73, 78, 80, 87, 88 and 71; (3) lines 56, 57, 62, 59, 63 and 64; (4) lines 83, 85, 81, 82, 86 and 89. My approval sets the four slice children Ready. I'll approve each PR head to merge.\"",
       "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/901",
+      "summary": "RF-294 (child of RF-249), the Dashboard follow-ups slice: lines 83, 85, 81, 82, 86 and 89. Draft PR as the claim; Dashboard.tsx, two test files and this record only.",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/Dashboard.tsx",
+      "summary": "Line 83: useInspectorTime's acknowledge no longer counts a newer row whose value equals the row published at submit (publishedNow) as a stale republish; only a value equal to the stored value at submit or to the value sent still is. Line 85: the three acknowledge calls read the PATCH response as updated ? updated.field : sent, so a null clipEndMs is a cleared end (clipStartMs and beatAnchorMs are NOT NULL, so that part is consistency only). Line 89: handleClassDeleted drops a notice owned by the deleted class, which a notice that landed while the deletion was out otherwise survived. Lines 81, 82 and 86 change no production code.",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.builder-save-times.test.tsx",
+      "summary": "Line 83: another tab writing the old row value back after a failed reload shows 1:00 and the next save sends 60000. Line 85: a cleared end in the PATCH response shows a blank Clip end and the next save sends null. Each fails with main's Dashboard.tsx; reverting only its own fix fails only its own test.",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "Line 81: Start class again tapped without focus leaves focus on the page (fails with the activeElement guard removed). Line 82: focus stays on the searchbox after a second failed retry (fails with the retry button autofocusing). Line 86: a message raised by a failed Movement pairing open is cleared when Back from Account reshows the class (fails with the reshow setError(null) removed). Line 89: a Builder notice that lands during a pending delete is gone once the class is deleted (fails with main's Dashboard.tsx).",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/901",
+      "summary": "On the Ritmo box at code head f91f3870, on main ce0f7896, E2E_PORT=9071, the CI-equivalent gate passed: format, owner-gate (none owner-gated), rf-trace, release-status and task tests, tasks:check, typecheck, lint, design-system verify, theme-classes (self-test and check), unit tests (web 2208, api 983, music 30), API integration (354), web build with the SPA entry at 174.86 kB gzip of the 180 kB budget, e2e (122 passed, 4 skipped; attempt 1 had one phone-390 smoke failure under box load, attempt 2 passed), openapi with no diff, contract-parity and audit. Not observed: two real browser tabs.",
+      "checkedOn": "2026-12-10"
     }
   ],
   "resolution": null,
