@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-294",
+  "title": "Dashboard follow-ups from RF-119, RF-207 and RF-282: the inspector's Clip end keeps another tab's newer value, and the Start class again focus, Back-from-Account and delete-notice tests are locked (RF-249 slice)",
+  "kind": "task",
+  "status": "in_progress",
+  "priority": "P3",
+  "parent": "RF-249",
+  "dependsOn": [],
+  "acceptance": [
+    "Track inspector (RF-249 line 83): after an earlier failed reload leaves a receipt that differs from its row, another tab writing back exactly the old row value is shown as the newer value, not mistaken for a stale republish. The republish check no longer treats the row's own value at submit as proof; the committed RF-119 recovery tests still pass. A test fails without the fix.",
+    "Track inspector (RF-249 line 85): a null clipEndMs in the PATCH response is kept as a cleared end instead of being replaced by the end that was sent; Clip start and Downbeat read their response the same way. A test fails without the fix.",
+    "Dashboard tests (RF-249 line 81): a tap on Start class again that never focused the button leaves focus alone.",
+    "Dashboard tests (RF-249 line 82): focus stays on the searchbox after a second failed retry brings the button back.",
+    "Dashboard tests (RF-249 line 86): the reshow after Back from Account clears a page message raised while away, so the reshow setError(null) is pinned; the test fails without it.",
+    "Dashboard tests (RF-249 line 89): a class deleted without leaving its Builder first drops a notice that Builder reported while the deletion was out, so the test proves the drop on deletion."
+  ],
+  "nextAction": "Verifier and both reviewers on the PR's final head, then Steven's merge approval for that head; set this record Done in the PR before merge.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "document",
+      "ref": "ritmofit_dev_plan/tasks/RF-249.json",
+      "summary": "Parent rolling polish record. This slice covers acceptance lines 83, 85, 81, 82, 86 and 89 only; the other lines stay there. Steven's approval at 8:46 PM MT on Dec 10, 2026, quoted verbatim in the PR, set this child Ready: \"I approve the 4-ticket plan: RF-249 slices for (1) lines 74, 75 and 77; (2) lines 73, 78, 80, 87, 88 and 71; (3) lines 56, 57, 62, 59, 63 and 64; (4) lines 83, 85, 81, 82, 86 and 89. My approval sets the four slice children Ready. I'll approve each PR head to merge.\"",
+      "checkedOn": "2026-12-10"
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}

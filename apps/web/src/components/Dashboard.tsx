@@ -1388,6 +1388,9 @@ export function Dashboard({
       if (ownsSuspension) suspendedWorkspace.current = null;
       setSelected((prev) => (prev && prev.id === classId ? null : prev));
       setRefreshWarning((current) => (current?.owner.classId === classId ? null : current));
+      // A notice the deleted class's Builder reported while the deletion was still out has no
+      // class left to belong to (RF-249 line 89).
+      setNotice((current) => (current?.ownerClassId === classId ? null : current));
       if (ownsPresentation || ownsSuspension)
         dispatchDetail({ type: 'reset', requestId: ++detailRequestId.current });
       setClasses((prev) => prev.filter((c) => c.id !== classId));
@@ -6730,12 +6733,11 @@ function useInspectorTime(row: ClassTrack, publishedMs: number | null, mode: 'an
       if (sent) {
         // Bind to the row as submitted, so any newer row replaces the receipt. A newer
         // row that only repeats the value known at submit (or the value sent) is a
-        // refresh that read before the write committed, not another tab's change.
+        // refresh that read before the write committed, not another tab's change. The
+        // row's own value at submit is no proof of that: after a failed reload the known
+        // value is the receipt's, so another tab writing the old row value back is news.
         const republished =
-          now.row !== row &&
-          (now.published === storedMs ||
-            now.published === publishedNow ||
-            now.published === sent.ms);
+          now.row !== row && (now.published === storedMs || now.published === sent.ms);
         setReceipt({ row: republished ? now.row : row, ms: sent.ms });
         // Identity belongs to the edit event, even if the instructor typed away
         // and back to exactly the submitted text while the request was pending.
@@ -7082,11 +7084,15 @@ function TrackInspector({
           : {}),
       };
       clipStart.acknowledge(
-        clipStartMs === undefined ? undefined : { ms: updated?.clipStartMs ?? clipStartMs },
+        clipStartMs === undefined ? undefined : { ms: updated ? updated.clipStartMs : clipStartMs },
       );
-      clipEnd.acknowledge({ ms: updated?.clipEndMs ?? clipEndMs });
+      // The response is the row after the write. A null end there is a cleared end (a newer
+      // write by another tab), not an absent one, so it is not replaced by what was sent.
+      clipEnd.acknowledge({ ms: updated ? updated.clipEndMs : clipEndMs });
       downbeat.acknowledge(
-        beatAnchorMs === undefined ? undefined : { ms: updated?.beatAnchorMs ?? beatAnchorMs },
+        beatAnchorMs === undefined
+          ? undefined
+          : { ms: updated ? updated.beatAnchorMs : beatAnchorMs },
       );
       if (startOffsetMs !== undefined && startAtRef.current === submittedStartAt) {
         const storedText = startAtFieldValue(updated?.startOffsetMs ?? startOffsetMs);

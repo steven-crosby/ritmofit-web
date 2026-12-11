@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-283 tasks. backlog: 50 · ready: 0 · in_progress: 0 · blocked: 4 · review: 10 · done: 214 · cancelled: 5.
+284 tasks. backlog: 50 · ready: 0 · in_progress: 1 · blocked: 4 · review: 10 · done: 214 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-294](tasks/RF-294.json) Dashboard follow-ups from RF-119, RF-207 and RF-282: the inspector's Clip end keeps another tab's newer value, and the Start class again focus, Back-from-Account and delete-notice tests are locked (RF-249 slice) | P3 / task | parent RF-249 | Verifier and both reviewers on the PR's final head, then Steven's merge approval for that head; set this record Done in the PR before merge. | checked 2026-12-10 |
 
 ## Blocked / waiting
 

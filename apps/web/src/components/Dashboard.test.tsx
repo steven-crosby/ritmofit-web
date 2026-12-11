@@ -935,7 +935,11 @@ describe('Dashboard class library states', () => {
     expect(screen.getByRole('button', { name: 'Start class again' })).toBeTruthy();
   });
 
-  it('moves keyboard focus to the searchbox when Start class again is pressed (RF-249 line 72)', async () => {
+  /**
+   * Music with one result selected and the first Start class failed after the results left,
+   * so the tray is gone and the failure line carries its own Start class again button.
+   */
+  async function failMusicStartWithNoTray() {
     const results = [
       {
         provider: 'soundcloud' as const,
@@ -971,6 +975,11 @@ describe('Dashboard class library states', () => {
     await act(async () => {
       firstStart.reject(new Error('Could not create the class.'));
     });
+    return { search, retryStart };
+  }
+
+  it('moves keyboard focus to the searchbox when Start class again is pressed, and keeps it there after a second failure (RF-249 lines 72, 82)', async () => {
+    const { search, retryStart } = await failMusicStartWithNoTray();
 
     // A keyboard user is on the retry when they press it.
     const again = await screen.findByRole('button', { name: 'Start class again' });
@@ -987,7 +996,31 @@ describe('Dashboard class library states', () => {
     await act(async () => {
       retryStart.reject(new Error('Could not create the class.'));
     });
+    // The button comes back after the second failure; focus stays on the searchbox.
     expect(await screen.findByRole('button', { name: 'Start class again' })).toBeTruthy();
+    expect(document.activeElement).toBe(search);
+  });
+
+  it('leaves focus alone when Start class again is tapped without ever focusing it (RF-249 line 81)', async () => {
+    const { search, retryStart } = await failMusicStartWithNoTray();
+
+    // A touch tap does not focus the button, so focus is on the page, not on the retry.
+    const again = await screen.findByRole('button', { name: 'Start class again' });
+    expect(document.activeElement).not.toBe(again);
+    expect(document.activeElement).toBe(document.body);
+    act(() => {
+      fireEvent.click(again);
+    });
+    await waitFor(() => expect(api.createClass).toHaveBeenCalledTimes(2));
+    // The retry started, and focus did not jump to the searchbox.
+    expect(screen.queryByRole('button', { name: 'Start class again' })).toBeNull();
+    expect(document.activeElement).not.toBe(search);
+    expect(document.activeElement).toBe(document.body);
+    await act(async () => {
+      retryStart.reject(new Error('Could not create the class.'));
+    });
+    expect(await screen.findByRole('button', { name: 'Start class again' })).toBeTruthy();
+    expect(document.activeElement).toBe(document.body);
   });
 
   it('starts one class from Music after two same-turn clicks and imports in instructor order (RF-273)', async () => {
@@ -7914,20 +7947,26 @@ describe('Dashboard URLs (RF-129)', () => {
       return { ride, other };
     }
 
-    it('drops it when its class is deleted from the library', async () => {
+    it('drops it when its class is deleted without leaving the Builder first (RF-249 line 89)', async () => {
       await failRunLive();
-      vi.mocked(api.deleteClass).mockResolvedValue(undefined);
-      fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+      const deletion = deferred<void>();
+      vi.mocked(api.deleteClass).mockReturnValueOnce(deletion.promise);
       vi.mocked(api.listClasses).mockResolvedValue(page([]));
-      fireEvent.click(await screen.findByRole('button', { name: 'More actions — Sunset climb' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Delete — Sunset climb' }));
+      fireEvent.click(screen.getByText('Class details'));
+      fireEvent.click(screen.getByRole('button', { name: 'Delete this class' }));
       fireEvent.click(screen.getByRole('button', { name: 'Delete class' }));
-      await waitFor(() => expect(api.deleteClass).toHaveBeenCalled());
-
-      await waitFor(() =>
-        expect(screen.queryByRole('button', { name: classRowName('Sunset climb') })).toBeNull(),
-      );
+      await waitFor(() => expect(api.deleteClass).toHaveBeenCalledTimes(1));
+      // Starting the deletion cleared the first notice; the Builder reports another while
+      // the request is still out.
       expect(screen.queryByText('Could not start Live.')).toBeNull();
+      vi.mocked(api.getRunPayload).mockRejectedValueOnce(new Error('Could not start Live again.'));
+      fireEvent.click(screen.getByRole('button', { name: /Run live/ }));
+      expect(await screen.findByText('Could not start Live again.')).toBeTruthy();
+
+      await act(async () => deletion.resolve());
+
+      await screen.findByRole('heading', { name: 'Your Classes' });
+      expect(screen.queryByText('Could not start Live again.')).toBeNull();
     });
 
     it('does not follow Back to Classes', async () => {
@@ -8166,6 +8205,73 @@ describe('Dashboard URLs (RF-129)', () => {
     expect(vi.mocked(api.getClass).mock.calls.length).toBe(reads.getClass);
     expect(vi.mocked(api.listClassTracks).mock.calls.length).toBe(reads.tracks);
     expect(vi.mocked(api.getRunPayload).mock.calls.length).toBe(reads.payload);
+  });
+
+  it('clears a page message raised while away when Back shows the open class again (RF-195, RF-249 line 86)', async () => {
+    const ride = makeClass('Sunset climb');
+    stubClass(ride);
+    vi.mocked(api.getRunPayload).mockRejectedValue(new Error('no payload'));
+    vi.mocked(api.listMoves).mockResolvedValue([
+      {
+        id: '00000000-0000-4000-8000-000000000001',
+        name: 'Climb',
+        description: null,
+        template: null,
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ] as never);
+    vi.mocked(api.listUserMoves).mockResolvedValue([]);
+    vi.mocked(api.songsByMove).mockResolvedValue([
+      {
+        track: {
+          id: '00000000-0000-4000-8000-0000000000f1',
+          ownerUserId: 'me',
+          title: 'Shared Anthem',
+          artist: 'DJ Test',
+          albumArtUrl: null,
+          durationMs: 180000,
+          displayBpm: 128,
+          isrc: null,
+          createdAt: 1,
+          updatedAt: 1,
+        },
+        placements: [
+          {
+            classId: '00000000-0000-4000-8000-0000000000e9',
+            classTitle: 'Monday Power',
+            classTrackId: '00000000-0000-4000-8000-0000000000d1',
+            anchorMs: 60000,
+            intensity: 'hard',
+          },
+        ],
+      },
+    ] as never);
+    renderDashboard();
+    fireEvent.click(await screen.findByRole('button', { name: classRowName('Sunset climb') }));
+    await screen.findByRole('heading', { name: 'Sunset climb' });
+
+    // Opening another class out of Movement pairing fails. No class owns that message, so it
+    // outlasts leaving the Builder for Account.
+    fireEvent.click(screen.getByRole('button', { name: 'Movement pairing' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByRole('combobox'), {
+      target: { value: 'm:00000000-0000-4000-8000-000000000001' },
+    });
+    vi.mocked(api.getClass).mockRejectedValueOnce(new Error('Could not open Monday Power.'));
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Monday Power' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByText('Could not open Monday Power.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Account' }));
+    expect(window.location.pathname).toBe('/account');
+    expect(screen.getByText('Could not open Monday Power.')).toBeTruthy();
+
+    // Back shows the class again, as it was, without the message from the other page.
+    browserGoesTo(`/classes/${ride.id}`);
+
+    expect(await screen.findByRole('heading', { name: 'Sunset climb' })).toBeTruthy();
+    expect(window.location.pathname).toBe(`/classes/${ride.id}`);
+    expect(screen.queryByText('Could not open Monday Power.')).toBeNull();
   });
 
   it('opens the destination a refreshed path names', async () => {
