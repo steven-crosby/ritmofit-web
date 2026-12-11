@@ -40,6 +40,12 @@
       "ref": "apps/web/src/components/Dashboard.stale-requests.test.tsx",
       "summary": "The Live toast test now asserts z-50 (not z-[60]), that the toast follows Live in the tree, and that a real Dialog opened over it has the same z-index and comes later in the tree. Putting z-[60] back fails it.",
       "checkedOn": "2026-12-11"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/906",
+      "summary": "RF-298 (child of RF-249), claimed by this draft PR under Steven's Dec 11, 2026 batch approval; ships lines 99-101 and the \"All 1 track\" count fix only. Builder stage ran the local gate on code head 4b886b08; verifier and reviewers still to run.",
+      "checkedOn": "2026-12-11"
     }
   ],
   "resolution": null,
