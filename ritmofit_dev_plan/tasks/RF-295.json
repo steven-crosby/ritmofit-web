@@ -3,7 +3,7 @@
   "id": "RF-295",
   "title": "Button-radius scanner follow-ups from RF-293: :is()/:where() duplicates, :not(:hover), CSS escapes and a comment-stripping lock (RF-249 lines 90-93)",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P3",
   "parent": "RF-249",
   "dependsOn": [],
@@ -14,7 +14,7 @@
     "button-radius.test.ts (RF-249 line 93): a synthetic case with an apostrophe in a comment before a duplicate locks comment stripping, and it fails if the strip is removed.",
     "Tests only: apps/web/src/button-radius.test.ts. No product behavior changes."
   ],
-  "nextAction": "Builder: cover RF-249 lines 90-93 in apps/web/src/button-radius.test.ts, run the CI-equivalent gate, push to the draft PR, then hand the head to the verifier and reviewers.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -22,8 +22,26 @@
       "ref": "ritmofit_dev_plan/tasks/RF-249.json",
       "summary": "Parent rolling polish record. This slice covers its acceptance lines 90-93 only; the other lines stay there. Steven approved the Dec 11 web batch in the Ritmo session on Dec 11, 2026: \"1. yes approved 2. yes run deploy 3. yes 4. yes merge approved 5. yes deferred\", which the session read back as running the records PR first, keeping RF-249 lines 76, 79 and 84 open, folding the 1-line \"All 1 tracks\" fix into Web #4 (RF-298) for iOS RF-1185, keeping per-PR head SHA merge approval, and leaving TestFlight deferred. Steven's approval sets this child Ready.",
       "checkedOn": "2026-12-11"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/905",
+      "summary": "RF-295 (child of RF-249), covering RF-249 lines 90-93. Changes apps/web/src/button-radius.test.ts, this record and tasks.md only.",
+      "checkedOn": "2026-12-11"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/button-radius.test.ts",
+      "summary": "The button-radius scanner now decodes CSS identifier escapes, expands top-level :is()/:where() arguments, and treats :not(:hover) as the normal state. New tests cover :is()/:where() duplicates (line 90), <selector>:not(:hover) while real :hover rules stay uncounted (line 91), escaped duplicates such as butt\\6fn and a trailing \\20 (line 92), and a comment with an apostrophe before a duplicate that locks comment stripping (line 93). Each new test fails without its change; the file has 73 tests (59 before).",
+      "checkedOn": "2026-12-11"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/905",
+      "summary": "Pipeline at code head 492d6958: the fresh verifier PASSED; Reviewer A (correctness) APPROVED with 0 P1/P2 and 5 non-blocking P3 notes; Reviewer B (acceptance audit) APPROVED with 0 P1/P2 and 3 informational P3 notes.",
+      "checkedOn": "2026-12-11"
     }
   ],
-  "resolution": null,
+  "resolution": "The button-radius scanner in apps/web/src/button-radius.test.ts now counts a duplicate Music header button rule written through :is() or :where() (RF-249 line 90), counts <selector>:not(:hover) while real :hover rules stay uncounted (line 91), decodes CSS identifier escapes before counting (line 92), and has a synthetic case with an apostrophe in a comment before a duplicate that fails if comment stripping is removed (line 93). Tests only; no product behavior changes. The fresh verifier passed and both independent reviewers approved code head 492d6958 with no P1 or P2 findings.",
   "followUps": []
 }
