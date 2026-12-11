@@ -146,10 +146,21 @@ interface Found {
   row: string;
 }
 
-function audit(): Found[] {
-  const files = Object.entries(sources)
-    .map(([key, src]) => ({ name: key.replace(/^\.\/(components\/)?/, ''), src }))
-    .filter(({ name }) => !name.includes('.test.') && !(name in EXEMPT_FILES));
+/** A component source the audit reads, named by its file name. */
+interface Source {
+  name: string;
+  src: string;
+}
+
+const componentSources: Source[] = Object.entries(sources)
+  .map(([key, src]) => ({ name: key.replace(/^\.\/(components\/)?/, ''), src }))
+  .filter(({ name }) => !name.includes('.test.') && !(name in EXEMPT_FILES));
+
+/**
+ * Audits the app's component sources, or the given ones instead (synthetic sources, for the
+ * locks below).
+ */
+function audit(files: Source[] = componentSources): Found[] {
   const parsed = new Map<string, { sf: ts.SourceFile; consts: Map<string, ts.Expression> }>();
   // Every file's top-level-or-nested constant by name. A name defined in more than one file is
   // only resolved across files when every definition reads the same (no first-wins guess).
@@ -293,6 +304,29 @@ const PAIR_ALLOWLIST: Record<string, string> = {
   'ResetPassword.tsx:183':
     'stacked Back to sign in link below the submit button (flex-col, self-start), not a row',
 };
+
+/**
+ * The paired-control rule (05: "the paired buttons of one dialog, card or row"; RF-237 line 4):
+ * in a row that holds a button following the rule, every cyan inline action or unshaped text
+ * link of that row follows it too, unless the control's `file:line` is in `allow`.
+ */
+function pairedMismatches(items: Found[], allow: Record<string, string>): string[] {
+  const rows = new Map<string, Found[]>();
+  for (const f of items) rows.set(f.row, [...(rows.get(f.row) ?? []), f]);
+  const mismatched: string[] = [];
+  for (const [row, members] of rows) {
+    const follows = members.some((m) => verdictsOf(m).every((v) => v === 'ok'));
+    if (!follows) continue;
+    for (const m of members) {
+      // An unshaped text link in the row is a paired control too (RF-249 line 41).
+      const paired = verdictsOf(m).some((v) => v === 'inline' || v === 'link');
+      if (paired && !(`${m.file}:${m.line}` in allow)) {
+        mismatched.push(`${m.file}:${m.line} in row ${row}`);
+      }
+    }
+  }
+  return mismatched;
+}
 
 /** 05 › Radius exceptions: the only files whose chips keep `control` at every width. */
 const CHIP_CONTROL_FILES = new Set([
@@ -484,21 +518,83 @@ describe('RF-237: buttons follow 05 › Buttons radius rule', () => {
   });
 
   it('keeps the buttons of one row consistent from 640 px up', () => {
-    const rows = new Map<string, Found[]>();
-    for (const f of found) rows.set(f.row, [...(rows.get(f.row) ?? []), f]);
-    const mismatched: string[] = [];
-    for (const [row, members] of rows) {
-      const follows = members.some((m) => verdictsOf(m).every((v) => v === 'ok'));
-      if (!follows) continue;
-      for (const m of members) {
-        // An unshaped text link in the row is a paired control too (RF-249 line 41).
-        const paired = verdictsOf(m).some((v) => v === 'inline' || v === 'link');
-        if (paired && !(`${m.file}:${m.line}` in PAIR_ALLOWLIST)) {
-          mismatched.push(`${m.file}:${m.line} in row ${row}`);
-        }
-      }
-    }
-    expect(mismatched).toEqual([]);
+    expect(pairedMismatches(found, PAIR_ALLOWLIST)).toEqual([]);
+  });
+
+  // RF-249 line 57: lock the "unshaped link counts as paired" rule on its own. The real links
+  // in such rows are in PAIR_ALLOWLIST, so dropping 'link' from the rule passes every other test.
+  it('counts an unshaped text link beside a rule-following button as paired (RF-249 line 57)', () => {
+    const rule = 'min-h-11 rf-btn-secondary rounded-control sm:rounded-pill px-4';
+    const control = (line: number, tag: string, classes: string, row: string): Found => {
+      const none: Attrs = new Map();
+      return {
+        file: 'Synthetic.tsx',
+        line,
+        tag,
+        text: '',
+        variants: [classes],
+        verdicts: [judge(tag, none, classes)],
+        row,
+      };
+    };
+    const button = control(1, 'button', rule, 'Synthetic.tsx:1');
+    const link = control(2, 'a', 'rounded-control px-2 text-text-secondary', 'Synthetic.tsx:1');
+    const inline = control(3, 'button', 'rounded-control px-2 text-interactive', 'Synthetic.tsx:1');
+    expect(link.verdicts).toEqual(['link']);
+    expect(inline.verdicts).toEqual(['inline']);
+    expect(pairedMismatches([button, link], {})).toEqual([
+      'Synthetic.tsx:2 in row Synthetic.tsx:1',
+    ]);
+    expect(pairedMismatches([button, inline], {})).toEqual([
+      'Synthetic.tsx:3 in row Synthetic.tsx:1',
+    ]);
+    // An allowlisted link passes, and a link with no rule-following button in its row is not paired.
+    expect(pairedMismatches([button, link], { 'Synthetic.tsx:2': 'synthetic' })).toEqual([]);
+    const lone = control(4, 'a', 'rounded-control px-2 text-text-secondary', 'Synthetic.tsx:9');
+    expect(pairedMismatches([lone], {})).toEqual([]);
+  });
+
+  // RF-249 line 56: lock the "no first-wins across files" shared-constant rule. No constant is
+  // defined differently in two files today, so reverting the rule to `if (one)` passes every
+  // other test. Synthetic sources define one constant twice, with different values.
+  it('leaves a shared constant unresolved when its definitions differ across files (RF-249 line 56)', () => {
+    const user = (name: string) => ({
+      name,
+      src: 'export const A = () => <button type="button" className={RF293_SHARED}>Go</button>;\n',
+    });
+    const def = (name: string, value: string) => ({
+      name,
+      src: `const RF293_SHARED = '${value}';\n`,
+    });
+    const pill = 'min-h-11 rf-btn-primary rounded-pill px-4';
+    const rule = 'min-h-11 rf-btn-primary rounded-control sm:rounded-pill px-4';
+    const verdicts = (items: Found[], file: string) =>
+      items.filter((f) => f.file === file).map((f) => f.verdicts);
+
+    // Two files define it differently: the user cannot be resolved from either (no first-wins).
+    const ambiguous = audit([
+      def('SyntheticA.tsx', pill),
+      def('SyntheticB.tsx', rule),
+      user('SyntheticC.tsx'),
+    ]);
+    expect(verdicts(ambiguous, 'SyntheticC.tsx')).toEqual([['unresolved']]);
+    // The same, with the definitions in the other order.
+    const swapped = audit([
+      def('SyntheticB.tsx', rule),
+      def('SyntheticA.tsx', pill),
+      user('SyntheticC.tsx'),
+    ]);
+    expect(verdicts(swapped, 'SyntheticC.tsx')).toEqual([['unresolved']]);
+    // Defined in two files with the same value: resolved.
+    const same = audit([
+      def('SyntheticA.tsx', rule),
+      def('SyntheticB.tsx', rule),
+      user('SyntheticC.tsx'),
+    ]);
+    expect(verdicts(same, 'SyntheticC.tsx')).toEqual([['ok']]);
+    // Defined in one other file: resolved.
+    const single = audit([def('SyntheticA.tsx', pill), user('SyntheticC.tsx')]);
+    expect(verdicts(single, 'SyntheticC.tsx')).toEqual([['FAIL']]);
   });
 
   // The rows RF-237 fixed for line 4's "paired controls", named by label and checked pairwise.
@@ -572,6 +668,84 @@ it.each<[string, string]>([
   },
 );
 
+const MUSIC_HEADER_BUTTON = '[data-music-layout] > header > button';
+
+/**
+ * How many style rules have `selector` in a selector list, counted by the list's opening
+ * `{` (RF-249 line 62). Comments are stripped first, and every `{`, `}` and `;` ends a
+ * prelude, so the first rule inside an @media, @supports or @layer block, and a rule after a
+ * comment, are counted too. A selector that extends `selector` on the same element, such as
+ * `html <selector>` or `<selector>:not(:disabled)`, counts as another rule for it. A selector whose subject carries `:hover` is a hover state, not the base rule, and is not
+ * counted.
+ */
+function selectorRuleCount(css: string, selector: string): number {
+  const source = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const target = selector.replace(/\s+/g, ' ').trim();
+  const targets = (item: string): boolean => {
+    const at = item.lastIndexOf(target);
+    if (at < 0) return false;
+    const before = item.slice(0, at);
+    const after = item.slice(at + target.length);
+    // The target must start a compound: at the start, or after a combinator or whitespace.
+    if (before !== '' && !/[\s>+~]$/.test(before)) return false;
+    // ...and be the subject: nothing may follow it, or only more of the same compound.
+    if (after !== '' && !/^[:.#[\w-]/.test(after)) return false;
+    return !/:hover(?![\w-])/i.test(after);
+  };
+  let count = 0;
+  let prelude = '';
+  let depth = 0; // depth inside (), [] or quotes, where braces and ; are not structural
+  let quote: string | null = null;
+  for (let i = 0; i < source.length; i += 1) {
+    const c = source[i] ?? '';
+    if (quote) {
+      prelude += c;
+      if (c === '\\') {
+        prelude += source[i + 1] ?? '';
+        i += 1;
+      } else if (c === quote) quote = null;
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      quote = c;
+    } else if (c === '(' || c === '[') depth += 1;
+    else if (c === ')' || c === ']') depth = Math.max(0, depth - 1);
+    else if (depth === 0 && (c === '{' || c === '}' || c === ';')) {
+      const head = prelude.replace(/\s+/g, ' ').trim();
+      if (c === '{' && head !== '' && !head.startsWith('@')) {
+        if (splitSelectorList(head).some(targets)) count += 1;
+      }
+      prelude = '';
+      continue;
+    }
+    prelude += c;
+  }
+  return count;
+}
+
+/** A selector list's items, split on commas outside (), [] and quotes. */
+function splitSelectorList(list: string): string[] {
+  const items: string[] = [];
+  let item = '';
+  let depth = 0;
+  let quote: string | null = null;
+  for (const c of list) {
+    if (quote) {
+      if (c === quote) quote = null;
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === '(' || c === '[') depth += 1;
+    else if (c === ')' || c === ']') depth = Math.max(0, depth - 1);
+    else if (c === ',' && depth === 0) {
+      items.push(item.trim());
+      item = '';
+      continue;
+    }
+    item += c;
+  }
+  items.push(item.trim());
+  return items;
+}
+
 const escapeRe = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** A selector or media query as a pattern that accepts any whitespace layout. */
@@ -630,7 +804,87 @@ describe('RF-237: stylesheet buttons and the mockup', () => {
   it('index.css [data-music-layout] > header > button is a lone inline action', () => {
     const rule = block(indexCss, '[data-music-layout] > header > button');
     expect(judge('button', new Map(), applied(rule))).toBe('inline');
-    expect(indexCss.match(/\[data-music-layout\]\s*>\s*header\s*>\s*button/g)).toHaveLength(1);
+    // RF-249 line 62: count selector lists that end in `{`, so a later `:hover` rule that
+    // repeats the selector text does not count as a second rule.
+    expect(selectorRuleCount(indexCss, MUSIC_HEADER_BUTTON)).toBe(1);
+  });
+
+  it('counts a selector once per rule that lists it, not in a :hover rule (RF-249 line 62)', () => {
+    const base = '[data-music-layout] > header > button {\n  color: red;\n}\n';
+    expect(selectorRuleCount(base, MUSIC_HEADER_BUTTON)).toBe(1);
+    expect(
+      selectorRuleCount(
+        base + '[data-music-layout] > header > button:hover {\n  color: blue;\n}\n',
+        MUSIC_HEADER_BUTTON,
+      ),
+    ).toBe(1);
+    expect(
+      selectorRuleCount(
+        '.other,\n[data-music-layout]   >  header > button {\n}\n',
+        MUSIC_HEADER_BUTTON,
+      ),
+    ).toBe(1);
+    expect(selectorRuleCount(base + base, MUSIC_HEADER_BUTTON)).toBe(2);
+  });
+
+  // Reviewer A on #898: selectorRuleCount() missed a duplicate that is the first rule inside an
+  // at-rule block, or that follows a comment, and it ignored more specific overrides.
+  it.each<[string, string]>([
+    [
+      'the first rule inside @media',
+      '@media (min-width: 640px) {\n  SEL {\n    border-radius: 9999px;\n  }\n}\n',
+    ],
+    [
+      'the first rule inside @layer',
+      '@layer components {\n  SEL {\n    border-radius: 9999px;\n  }\n}\n',
+    ],
+    [
+      'the first rule inside @supports',
+      '@supports (display: grid) {\n  SEL {\n    border-radius: 9999px;\n  }\n}\n',
+    ],
+    [
+      'the second rule inside @media',
+      '@media (min-width: 640px) {\n  .other {\n  }\n  SEL {\n  }\n}\n',
+    ],
+    [
+      'a rule nested in @media inside @layer',
+      '@layer components {\n  @media (min-width: 640px) {\n    SEL {\n    }\n  }\n}\n',
+    ],
+    [
+      'a rule after a comment on its own line',
+      '/* second */\nSEL {\n  border-radius: 9999px;\n}\n',
+    ],
+    ['a rule after an inline comment', '/* c */ SEL {\n  border-radius: 9999px;\n}\n'],
+    ['a duplicate in a comma selector list', '.other,\nSEL {\n}\n'],
+    ['a more specific ancestor prefix', 'html SEL {\n  border-radius: 9999px;\n}\n'],
+    ['a :not(:disabled) suffix', 'SEL:not(:disabled) {\n  border-radius: 9999px;\n}\n'],
+    ['a ::after pseudo-element', 'SEL::after {\n}\n'],
+  ])(
+    'counts a duplicate Music header button rule: %s (RF-249 line 62)',
+    (_name: string, extra: string) => {
+      const base = 'SEL {\n  color: red;\n}\n'.replaceAll('SEL', MUSIC_HEADER_BUTTON);
+      expect(selectorRuleCount(base, MUSIC_HEADER_BUTTON)).toBe(1);
+      expect(
+        selectorRuleCount(base + extra.replaceAll('SEL', MUSIC_HEADER_BUTTON), MUSIC_HEADER_BUTTON),
+      ).toBe(2);
+    },
+  );
+
+  it('does not count a :hover rule or a rule whose subject is a descendant (RF-249 line 62)', () => {
+    const base = 'SEL {\n  color: red;\n}\n'.replaceAll('SEL', MUSIC_HEADER_BUTTON);
+    for (const other of [
+      'SEL:hover {\n}\n',
+      'SEL:hover:not(:disabled) {\n}\n',
+      '@media (min-width: 640px) {\n  SEL:hover {\n  }\n}\n',
+      'SEL span {\n}\n',
+      'SEL > svg {\n}\n',
+      'xSEL {\n}\n',
+    ]) {
+      expect(
+        selectorRuleCount(base + other.replaceAll('SEL', MUSIC_HEADER_BUTTON), MUSIC_HEADER_BUTTON),
+        other,
+      ).toBe(1);
+    }
   });
 
   it('the block and media readers tolerate formatting', () => {
