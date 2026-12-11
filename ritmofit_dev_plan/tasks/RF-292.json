@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-292",
+  "title": "Dashboard notices: the Class created toast shows over Live, a failed walk-away reload no longer keeps a stale workbench, the nav chip takes a whole-character initial, notices carry their owner and a late Builder error after close is dropped (RF-249 slice)",
+  "kind": "task",
+  "status": "done",
+  "priority": "P3",
+  "parent": "RF-249",
+  "dependsOn": [],
+  "acceptance": [
+    "Live (RF-249 line 73): the \"Class created\" toast shows when an import ends while Live is open, from Dashboard.tsx alone (LiveMode.tsx is untouched), and leaves on its own. A test fails without the fix.",
+    "Builder (RF-249 line 78): when the reload that follows a walked-away import fails in a Builder that is already open, the stale pre-import workbench is replaced by the class load error with Retry, instead of staying under a Refresh warning. Failed refreshes after the instructor's own in-Builder changes keep the workbench and warning as before.",
+    "Nav identity marker (RF-249 line 80): the nav chip and the Account avatar take their initial as a whole character, so an emoji or other non-BMP first character is not split.",
+    "Dashboard notices (RF-249 line 87): a Builder notice's owner is stored with it, so dropOwnedNotice no longer tells owned from unowned notices by comparing message text.",
+    "Dashboard notices (RF-249 line 88): a Builder error that arrives after its Builder closed is dropped, not shown over Classes.",
+    "Dashboard.tsx comments (RF-249 line 71): the tray error is said to sit above Start class, not beside or next to it."
+  ],
+  "nextAction": null,
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "document",
+      "ref": "ritmofit_dev_plan/tasks/RF-249.json",
+      "summary": "Parent rolling polish record. This slice covers acceptance lines 73, 78, 80, 87, 88 and 71 only; the other lines stay there. Steven's approval at 8:46 PM MT on Dec 10, 2026, quoted verbatim in the PR, set this child Ready: \"I approve the 4-ticket plan: RF-249 slices for (1) lines 74, 75 and 77; (2) lines 73, 78, 80, 87, 88 and 71; (3) lines 56, 57, 62, 59, 63 and 64; (4) lines 83, 85, 81, 82, 86 and 89. My approval sets the four slice children Ready. I'll approve each PR head to merge.\"",
+      "checkedOn": "2026-12-10"
+    }
+  ],
+  "resolution": "Dashboard.tsx only, plus its tests. The Class created toast is a small CreatedNotice component rendered in the page tree and, above Live's z-50 shell, in the Live tree (line 73). A walked-away import's reload that fails in an already open Builder now dispatches the class load error and its Retry, because that workbench predates the import (line 78); a failed refresh after the instructor's own changes still keeps the workbench with its warning. The nav chip and Account avatar take the first whole character (line 80). A Builder notice is stored as { message, ownerClassId }, so dropOwnedNotice no longer compares message text (line 87), and a Builder reports through the class it was opened for, so a report after that Builder closed is dropped (line 88). The two tray-error comments say above (line 71).",
+  "followUps": []
+}

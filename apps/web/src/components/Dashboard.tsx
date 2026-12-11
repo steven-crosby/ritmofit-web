@@ -309,6 +309,15 @@ interface RouteProblem {
   message: string;
 }
 
+/**
+ * The first character of a name for an avatar chip, upper-cased. It takes a whole
+ * character, not a UTF-16 unit, so an emoji or other non-BMP first character is not
+ * split into half a surrogate pair (RF-292, RF-249 line 80).
+ */
+function initialOf(name: string): string {
+  return (Array.from(name)[0] ?? '').toUpperCase();
+}
+
 /** How long the "Class created" notice stays up (RF-111). */
 const CREATED_NOTICE_MS = 6_000;
 
@@ -519,24 +528,36 @@ export function Dashboard({
   const [oauthResult, setOauthResult] = useState<{ connected?: string; error?: string } | null>(
     null,
   );
-  const [error, setError] = useState<string | null>(null);
   // A Builder action notice (a failed Run live, a failed track save) belongs to the
   // class it came from. It leaves with that class: Back to Classes, another
   // destination or another Builder. Notices nothing owns (the import handoff, a
-  // library action) stay until something replaces them.
-  const ownedNotice = useRef<{ classId: string; message: string } | null>(null);
+  // library action) stay until something replaces them. The owner travels with the
+  // message (RF-292, RF-249 line 87), so a later notice with the same words but no
+  // owner is never mistaken for it.
+  const [notice, setNotice] = useState<{ message: string; ownerClassId: string | null } | null>(
+    null,
+  );
+  const error = notice?.message ?? null;
+  const setError = useCallback(
+    (message: string | null) => setNotice(message ? { message, ownerClassId: null } : null),
+    [],
+  );
   const reportOwnedNotice = useCallback((classId: string, message: string | null) => {
-    ownedNotice.current = message ? { classId, message } : null;
-    setError(message);
+    setNotice(message ? { message, ownerClassId: classId } : null);
   }, []);
   const dropOwnedNotice = useCallback((keepClassId?: string) => {
-    const owned = ownedNotice.current;
-    if (!owned || owned.classId === keepClassId) return;
-    ownedNotice.current = null;
-    setError((current) => (current === owned.message ? null : current));
+    setNotice((current) =>
+      current?.ownerClassId != null && current.ownerClassId !== keepClassId ? null : current,
+    );
   }, []);
+  // A Builder reports through the class it was opened for. Once that Builder has
+  // closed, whatever it reports late (a failed save, a clear) is dropped: no class
+  // owns it, so it would only sit over Classes (RF-292, RF-249 line 88).
   const reportBuilderNotice = useCallback(
-    (message: string | null) => reportOwnedNotice(detailWorkspace.current?.classId ?? '', message),
+    (classId: string, message: string | null) => {
+      if (detailWorkspace.current?.classId !== classId) return;
+      reportOwnedNotice(classId, message);
+    },
     [reportOwnedNotice],
   );
   const [liveRestoreError, setLiveRestoreError] = useState<string | null>(null);
@@ -675,6 +696,13 @@ export function Dashboard({
         owner?: DetailWorkspaceOwner | null;
         origin?: DetailRefreshOrigin;
         refreshCard?: boolean;
+        /**
+         * The open workbench predates a change this read was meant to show (an import
+         * that finished while the Builder was open), so if the read fails the
+         * workbench is replaced by the load error and its Retry, not kept (RF-292,
+         * RF-249 line 78).
+         */
+        supersedesWorkbench?: boolean;
       },
     ): Promise<PromiseSettledResult<RunPayload> | undefined> => {
       const requestedOwner = opts?.silent ? opts.owner : detailWorkspace.current;
@@ -789,7 +817,7 @@ export function Dashboard({
         // current workbench and any local inspector draft mounted if that refresh
         // fails; a scoped status reports the stale read without pretending the
         // class disappeared or clearing the selected track.
-        if (opts?.silent) {
+        if (opts?.silent && !opts.supersedesWorkbench) {
           setRefreshWarning({
             owner,
             origin: opts.origin ?? 'mutation',
@@ -831,7 +859,7 @@ export function Dashboard({
   );
 
   const reconcilePlaylistImport = useCallback(
-    (classId: string) => {
+    (classId: string, walkedAway = false) => {
       if (!isAccountCurrent()) return;
       account.revision++;
       const current = detailWorkspace.current;
@@ -842,6 +870,9 @@ export function Dashboard({
         owner,
         origin: 'playlist-import',
         refreshCard: true,
+        // The import ended after the instructor left its dialog, so a Builder opened
+        // meanwhile still shows the class as it was before the import.
+        supersedesWorkbench: walkedAway,
       });
     },
     [account, isAccountCurrent, loadDetail],
@@ -1415,7 +1446,7 @@ export function Dashboard({
       // RF-111: closed during Creating, so the instructor has moved on.
       if (!dialogOpen()) {
         setCreatedNotice({ title: cls.title });
-        reconcilePlaylistImport(cls.id);
+        reconcilePlaylistImport(cls.id, true);
         return;
       }
       setPlaylistBrowse(null);
@@ -1463,7 +1494,7 @@ export function Dashboard({
       // RF-111: closed during Creating, so the instructor has moved on.
       if (dialogOpen && !dialogOpen()) {
         setCreatedNotice({ title: cls.title });
-        reconcilePlaylistImport(cls.id);
+        reconcilePlaylistImport(cls.id, true);
         return;
       }
       setDestination('classes');
@@ -1546,6 +1577,9 @@ export function Dashboard({
             </Suspense>
           </ErrorBoundary>
         </div>
+        {/* Live is a full-tree swap, so the toast of a class that finished creating
+            meanwhile (RF-111) rides over it, above Live's own z-50 shell. */}
+        <CreatedNotice title={createdNotice?.title ?? null} layer="z-[60]" />
       </div>
     );
 
@@ -1596,7 +1630,7 @@ export function Dashboard({
                 data-testid="nav-identity-chip"
                 className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border-subtle bg-bg-base font-display text-xs font-semibold text-text-primary"
               >
-                {profileName.slice(0, 1).toUpperCase()}
+                {initialOf(profileName)}
               </span>
               <span className="max-w-[12rem] truncate">{profileName}</span>
             </p>
@@ -1867,7 +1901,7 @@ export function Dashboard({
                     cls={selected}
                     tracks={detail.tracks}
                     payload={detail.payload}
-                    onError={reportBuilderNotice}
+                    onError={(message) => reportBuilderNotice(selected.id, message)}
                     onTrackChanged={refreshAfterTrackChange}
                     onPlaylistImportRefresh={() => refreshAfterPlaylistImport(selected.id)}
                     onChoreographyChanged={async () => {
@@ -1991,18 +2025,28 @@ export function Dashboard({
           )}
         </ErrorBoundary>
       </div>
-      {/* RF-111: the live region stays mounted so the notice is announced. */}
-      <div
-        role="status"
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
-      >
-        {createdNotice && (
-          <p className="max-w-md break-words rounded-card border border-border-subtle bg-bg-raised px-4 py-3 font-ui text-sm text-text-primary shadow-lifted">
-            Class created: {createdNotice.title}
-          </p>
-        )}
-      </div>
+      <CreatedNotice title={createdNotice?.title ?? null} layer="z-40" />
     </main>
+  );
+}
+
+/**
+ * RF-111: the "Class created" toast. Its live region stays mounted so the notice is
+ * announced. Dashboard renders it in both trees, the page and Live (RF-292, RF-249
+ * line 73), because Live replaces the page and the timer keeps running underneath.
+ */
+function CreatedNotice({ title, layer }: { title: string | null; layer: 'z-40' | 'z-[60]' }) {
+  return (
+    <div
+      role="status"
+      className={`pointer-events-none fixed inset-x-0 bottom-0 ${layer} flex justify-center px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]`}
+    >
+      {title !== null && (
+        <p className="max-w-md break-words rounded-card border border-border-subtle bg-bg-raised px-4 py-3 font-ui text-sm text-text-primary shadow-lifted">
+          Class created: {title}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -2929,7 +2973,7 @@ function MusicWorkspace({
   /**
    * Why Start class failed (RF-249). Its own line, not the search error line: a search
    * Try again beside it would repeat the search, clear the results and drop the tray
-   * the failed start came from. The tray shows it beside Start class, the retry; with
+   * the failed start came from. The tray shows it above Start class, the retry; with
    * the tray gone it keeps a Start class again button (line 34).
    */
   const [startError, setStartError] = useState<string | null>(null);
@@ -3743,7 +3787,7 @@ function MusicWorkspace({
             </div>
           )}
 
-          {/* With the tray up the failure shows inside it, next to Start class, the retry.
+          {/* With the tray up the failure shows inside it, above Start class, the retry.
               With no results the tray is gone, so the line carries its own retry
               (RF-249 line 34). */}
           {startError && !(results && results.length > 0) && (
@@ -4338,7 +4382,7 @@ function AccountWorkspace({
                     referrerPolicy="no-referrer"
                   />
                 ) : (
-                  accountName.slice(0, 1).toUpperCase()
+                  initialOf(accountName)
                 )}
               </div>
               <div className="min-w-0">
