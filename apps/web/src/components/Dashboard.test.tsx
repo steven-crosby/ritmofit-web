@@ -7978,6 +7978,31 @@ describe('Dashboard URLs (RF-129)', () => {
       expect(await screen.findByText('Could not remove the tag.')).toBeTruthy();
     });
 
+    it('keeps a Builder error that arrives while Live pauses its Builder, and shows it on Exit (RF-249 line 88)', async () => {
+      const ride = { ...makeClass('Sunset climb'), tags: ['tempo'], trackCount: 1 };
+      stubClass(ride);
+      vi.mocked(api.listClassTracks).mockResolvedValue([makeClassTrack('ct-1', 0)]);
+      vi.mocked(api.getRunPayload).mockResolvedValue(runnable(ride));
+      renderDashboard();
+      fireEvent.click(await screen.findByRole('button', { name: classRowName('Sunset climb') }));
+      await screen.findByRole('heading', { name: 'Sunset climb' });
+      fireEvent.click(screen.getByText('Class details'));
+      const removal = deferred<void>();
+      vi.mocked(api.removeClassTag).mockReturnValueOnce(removal.promise as never);
+      fireEvent.click(screen.getByRole('button', { name: 'Remove tag tempo' }));
+
+      // Live only pauses the Builder; Exit brings it back.
+      const run = await screen.findByRole('button', { name: /Run live/ });
+      await waitFor(() => expect(run).toHaveProperty('disabled', false));
+      fireEvent.click(run);
+      await screen.findByRole('button', { name: 'Exit' });
+      await act(async () => removal.reject(new Error('Could not remove the tag.')));
+      fireEvent.click(screen.getByRole('button', { name: 'Exit' }));
+
+      await screen.findByRole('heading', { name: 'Sunset climb' });
+      expect(await screen.findByText('Could not remove the tag.')).toBeTruthy();
+    });
+
     it('keeps a notice no class owns when it repeats the words of a Builder error (RF-249 line 87)', async () => {
       await openTaggedBuilder();
       // The Builder's own error, owned by the open class.

@@ -778,6 +778,39 @@ describe('RF-111 closing a create dialog during Creating', () => {
     expect((await within(builder).findAllByText('Warm Song')).length).toBeGreaterThan(0);
   });
 
+  it('playlist: a walked-away reload that fails in an open builder also clears an earlier Refresh warning (RF-249 line 78)', async () => {
+    const id = '00000000-0000-4000-8000-0000000000d7';
+    classFillsWhenImportCommits(id, 'Warm Song');
+    libraryReportsCommit(id);
+    // The manual track's refresh fails, then the walked-away reload fails once.
+    const reads = scriptedReads((n) => (n <= 2 ? 'fail' : 'ok'));
+    const imported = await walkAwayFromPlaylistCreate();
+    await openFromRecentsMidImport('Warmup Ride');
+    reads.state.armed = true;
+
+    // A save in the open Builder whose refresh fails leaves a Refresh warning.
+    fireEvent.click(screen.getByRole('button', { name: 'Manual track' }));
+    fireEvent.change(await screen.findByLabelText('Track title'), {
+      target: { value: 'Hand song' },
+    });
+    fireEvent.change(screen.getByLabelText('Track artist'), { target: { value: 'Instructor' } });
+    vi.mocked(api.addTrack).mockResolvedValue({ id: 't-hand' } as never);
+    fireEvent.click(screen.getByRole('button', { name: 'Add track' }));
+    await screen.findByText(/Saved, but.*could not be refreshed/);
+    expect(screen.getByText(/Your current workbench remains open/)).toBeTruthy();
+
+    await act(async () => imported.resolve({ id: 't-1', durationMs: 180000 }));
+    await screen.findByText('Class created: Warmup Ride');
+    expect(await screen.findByText(/This class didn.t load/)).toBeTruthy();
+    // The workbench is gone, so the warning that says it remains open goes too.
+    expect(screen.queryByText(/Your current workbench remains open/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Refresh class details' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    const builder = await screen.findByRole('region', { name: 'Class builder' });
+    expect((await within(builder).findAllByText('Warm Song')).length).toBeGreaterThan(0);
+  });
+
   it('playlist: the Class created toast shows over Live when the import ends while Live is open (RF-249 line 73)', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const id = '00000000-0000-4000-8000-0000000000d7';

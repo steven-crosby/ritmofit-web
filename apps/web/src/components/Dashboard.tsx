@@ -552,10 +552,17 @@ export function Dashboard({
   }, []);
   // A Builder reports through the class it was opened for. Once that Builder has
   // closed, whatever it reports late (a failed save, a clear) is dropped: no class
-  // owns it, so it would only sit over Classes (RF-292, RF-249 line 88).
+  // owns it, so it would only sit over Classes (RF-292, RF-249 line 88). Live only
+  // pauses the Builder: suspendedWorkspace keeps it until Exit restores it, so a
+  // report that settles while Live is open is kept, owned by its class, and shows
+  // on return.
   const reportBuilderNotice = useCallback(
     (classId: string, message: string | null) => {
-      if (detailWorkspace.current?.classId !== classId) return;
+      if (
+        detailWorkspace.current?.classId !== classId &&
+        suspendedWorkspace.current?.classId !== classId
+      )
+        return;
       reportOwnedNotice(classId, message);
     },
     [reportOwnedNotice],
@@ -828,6 +835,12 @@ export function Dashboard({
             retrying: false,
           });
           return;
+        }
+        // The workbench this read replaces goes away with the load error, so an
+        // earlier Refresh warning ("… Your current workbench remains open.") must
+        // not stay above "This class didn't load" (RF-292, RF-249 line 78).
+        if (opts?.supersedesWorkbench) {
+          setRefreshWarning((current) => (current?.owner === owner ? null : current));
         }
         dispatchDetail({
           type: 'failure',
