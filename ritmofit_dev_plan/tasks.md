@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-288 tasks. backlog: 50 · ready: 2 · in_progress: 0 · blocked: 4 · review: 10 · done: 217 · cancelled: 5.
+288 tasks. backlog: 50 · ready: 1 · in_progress: 1 · blocked: 4 · review: 10 · done: 217 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-298](tasks/RF-298.json) Dashboard grapheme initials, toast over Live dialogs, inspector doc comment, and the "All 1 tracks" singular count (RF-249 lines 99-101, iOS RF-1185 parity) | P3 / task | parent RF-249 | Builder stage complete on branch fix/rf-298-dashboard-grapheme-toast-plural (draft PR is the claim). Next: fresh verifier, then Reviewer A and Reviewer B on the exact head; then set Done with resolution and the verdicts in this PR, mark ready, and ask Steven for per-head squash-merge permission. No deploy, no merge without that PR's permission. | checked 2026-12-11 |
 
 ## Blocked / waiting
 
@@ -49,7 +49,6 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
 | [RF-295](tasks/RF-295.json) Button-radius scanner follow-ups from RF-293: :is()/:where() duplicates, :not(:hover), CSS escapes and a comment-stripping lock (RF-249 lines 90-93) | P3 / task | parent RF-249 | Ready from Steven's Dec 11, 2026 batch approval. Start after the records PR merges: set In progress, open a draft PR, and cover RF-249 lines 90-93 in apps/web/src/button-radius.test.ts. | checked 2026-12-11 |
-| [RF-298](tasks/RF-298.json) Dashboard grapheme initials, toast over Live dialogs, inspector doc comment, and the "All 1 tracks" singular count (RF-249 lines 99-101, iOS RF-1185 parity) | P3 / task | parent RF-249 | Ready from Steven's Dec 11, 2026 batch approval. Start after the records PR merges: set In progress, open a draft PR, and cover RF-249 lines 99-101 in Dashboard.tsx and Dashboard.test.tsx. | checked 2026-12-11 |
 
 ## Backlog
 

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ClassListItem, MusicConnectionView, TrackSearchResult } from '@ritmofit/shared';
 import { Dashboard } from './Dashboard.js';
+import { Dialog } from './Dialog.js';
 import * as api from '../lib/api.js';
 import { rememberConnectionReturn } from '../lib/connection-return.js';
 import { settleAppRouteForTests } from '../lib/app-route.js';
@@ -962,8 +963,27 @@ describe('RF-111 closing a create dialog during Creating', () => {
     const toast = await screen.findByText('Class created: Warmup Ride');
     expect(toast.closest('[role="status"]')).toBeTruthy();
     expect(screen.getByTestId('live-mode-stub')).toBeTruthy();
-    // It sits above Live's own full-screen layer (z-50) and leaves on its own.
-    expect(toast.closest('[role="status"]')?.className).toContain('z-[60]');
+    // It sits over Live's own full-screen layer (z-50) by coming later in the tree, and
+    // leaves on its own. It must not outrank a dialog opened inside Live (RF-298,
+    // RF-249 line 100).
+    const region = toast.closest('[role="status"]') as HTMLElement;
+    expect(region.className).toContain('z-50');
+    expect(region.className).not.toContain('z-[60]');
+    expect(
+      screen.getByTestId('live-mode-stub').compareDocumentPosition(region) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // A dialog opened inside Live portals to the end of body at z-50 too, so it paints
+    // over the toast: the same z-index, and later in the tree.
+    const dialogView = render(
+      <Dialog label="Live dialog" onClose={() => {}} panelClassName="rounded-card bg-bg-raised p-4">
+        <p>Inside Live</p>
+      </Dialog>,
+    );
+    const overlay = screen.getByRole('dialog', { name: 'Live dialog' });
+    expect(overlay.className).toContain('z-50');
+    expect(region.compareDocumentPosition(overlay) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    dialogView.unmount();
     await act(async () => {
       vi.advanceTimersByTime(6_000);
     });

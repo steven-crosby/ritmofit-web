@@ -3,7 +3,7 @@
   "id": "RF-298",
   "title": "Dashboard grapheme initials, toast over Live dialogs, inspector doc comment, and the \"All 1 tracks\" singular count (RF-249 lines 99-101, iOS RF-1185 parity)",
   "kind": "task",
-  "status": "ready",
+  "status": "in_progress",
   "priority": "P3",
   "parent": "RF-249",
   "dependsOn": [],
@@ -14,13 +14,31 @@
     "Import result notice (Dashboard.tsx:1822, cross-repo parity for iOS RF-1185): a single imported track reads \"All 1 track imported into …\" instead of \"All 1 tracks imported into …\", with a test.",
     "Target files: apps/web/src/components/Dashboard.tsx and Dashboard.test.tsx."
   ],
-  "nextAction": "Ready from Steven's Dec 11, 2026 batch approval. Start after the records PR merges: set In progress, open a draft PR, and cover RF-249 lines 99-101 in Dashboard.tsx and Dashboard.test.tsx.",
+  "nextAction": "Builder stage complete on branch fix/rf-298-dashboard-grapheme-toast-plural (draft PR is the claim). Next: fresh verifier, then Reviewer A and Reviewer B on the exact head; then set Done with resolution and the verdicts in this PR, mark ready, and ask Steven for per-head squash-merge permission. No deploy, no merge without that PR's permission.",
   "blocker": null,
   "evidence": [
     {
       "kind": "document",
       "ref": "ritmofit_dev_plan/tasks/RF-249.json",
       "summary": "Parent rolling polish record. This slice covers its acceptance lines 99-101 only; the other lines stay there. Steven approved the Dec 11 web batch in the Ritmo session on Dec 11, 2026: \"1. yes approved 2. yes run deploy 3. yes 4. yes merge approved 5. yes deferred\", which the session read back as running the records PR first, keeping RF-249 lines 76, 79 and 84 open, folding the 1-line \"All 1 tracks\" fix into Web #4 (RF-298) for iOS RF-1185, keeping per-PR head SHA merge approval, and leaving TestFlight deferred. Steven's approval sets this child Ready.",
+      "checkedOn": "2026-12-11"
+    },
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/Dashboard.tsx",
+      "summary": "Builder stage: initialOf takes the first grapheme cluster through a module-level Intl.Segmenter (line 99); the Live-tree Class created toast drops from z-[60] to z-50, which paints over Live's z-50 shell by coming later in the tree and under a Dialog portaled to the end of body at z-50, with no LiveMode.tsx change (line 100); the track inspector doc comment says \"stored\" not \"knew\" (line 101); the import result notice reads \"All 1 track imported\" for one track.",
+      "checkedOn": "2026-12-11"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "Six grapheme tests (ZWJ sequence, flag, skin tone, keycap, combining mark with upper-casing, Account avatar) and one \"All 1 track imported\" singular test. Reverting initialOf to Array.from fails all six; reverting the singular fix fails the singular test.",
+      "checkedOn": "2026-12-11"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.stale-requests.test.tsx",
+      "summary": "The Live toast test now asserts z-50 (not z-[60]), that the toast follows Live in the tree, and that a real Dialog opened over it has the same z-index and comes later in the tree. Putting z-[60] back fails it.",
       "checkedOn": "2026-12-11"
     }
   ],

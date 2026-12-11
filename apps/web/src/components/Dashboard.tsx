@@ -309,13 +309,18 @@ interface RouteProblem {
   message: string;
 }
 
+const GRAPHEME_SEGMENTER = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+
 /**
  * The first character of a name for an avatar chip, upper-cased. It takes a whole
- * character, not a UTF-16 unit, so an emoji or other non-BMP first character is not
- * split into half a surrogate pair (RF-292, RF-249 line 80).
+ * grapheme cluster, not a UTF-16 unit or a code point, so an emoji or other non-BMP first
+ * character is not split into half a surrogate pair (RF-292, RF-249 line 80) and ZWJ
+ * sequences, flags, skin tones, keycaps and combining marks stay whole (RF-298, RF-249
+ * line 99).
  */
 function initialOf(name: string): string {
-  return (Array.from(name)[0] ?? '').toUpperCase();
+  const first = GRAPHEME_SEGMENTER.segment(name)[Symbol.iterator]().next();
+  return first.done ? '' : first.value.segment.toUpperCase();
 }
 
 /** How long the "Class created" notice stays up (RF-111). */
@@ -1609,8 +1614,11 @@ export function Dashboard({
           </ErrorBoundary>
         </div>
         {/* Live is a full-tree swap, so the toast of a class that finished creating
-            meanwhile (RF-111) rides over it, above Live's own z-50 shell. */}
-        <CreatedNotice title={createdNotice?.title ?? null} layer="z-[60]" />
+            meanwhile (RF-111) rides over it. It is z-50 like Live's own shell and comes
+            later in the tree, so it paints over the shell; Dialog portals to the end of
+            body at z-50 as well, so a dialog opened inside Live paints over the toast
+            (RF-298, RF-249 line 100). */}
+        <CreatedNotice title={createdNotice?.title ?? null} layer="z-50" />
       </div>
     );
 
@@ -1827,7 +1835,7 @@ export function Dashboard({
                   ? 'Your class order changed. Keep your arrangement and add the remaining songs at the end.'
                   : importResult.failed.length > 0
                     ? `${importResult.imported} of ${importResult.total} tracks imported into ${importResult.classTitle}. ${importResult.failed.length} still need attention.`
-                    : `All ${importResult.total} tracks imported into ${importResult.classTitle}.`}
+                    : `All ${importResult.total} ${importResult.total === 1 ? 'track' : 'tracks'} imported into ${importResult.classTitle}.`}
             </p>
             {importResult.failed.length > 0 && (
               <button
@@ -2066,7 +2074,7 @@ export function Dashboard({
  * announced. Dashboard renders it in both trees, the page and Live (RF-292, RF-249
  * line 73), because Live replaces the page and the timer keeps running underneath.
  */
-function CreatedNotice({ title, layer }: { title: string | null; layer: 'z-40' | 'z-[60]' }) {
+function CreatedNotice({ title, layer }: { title: string | null; layer: 'z-40' | 'z-50' }) {
   return (
     <div
       role="status"
@@ -6692,7 +6700,7 @@ function parseInspectorAnchor(value: string, storedMs: number | null): number | 
  * until a newer row is published. The receipt is tied to the row as it was when the save
  * was submitted, so a failed follow-up reload keeps the acknowledged value, and a newer
  * row published while the write was pending (another tab's newer value) wins over it.
- * The one exception is a row that only republished a value this save already knew or
+ * The one exception is a row that only republished a value this save already stored or
  * sent (a refresh that read before the write committed): it carries no newer
  * information, so the receipt moves to it and the acknowledged value is not lost.
  * Edit: an untouched field follows every refresh and is never sent. A typed edit is the
