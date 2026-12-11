@@ -308,7 +308,7 @@ const PAIR_ALLOWLIST: Record<string, string> = {
 /**
  * The paired-control rule (05: "the paired buttons of one dialog, card or row"; RF-237 line 4):
  * in a row that holds a button following the rule, every cyan inline action or unshaped text
- * link of that row follows it too, unless the row is in `allow`.
+ * link of that row follows it too, unless the control's `file:line` is in `allow`.
  */
 function pairedMismatches(items: Found[], allow: Record<string, string>): string[] {
   const rows = new Map<string, Found[]>();
@@ -671,18 +671,79 @@ it.each<[string, string]>([
 const MUSIC_HEADER_BUTTON = '[data-music-layout] > header > button';
 
 /**
- * How many rules have `selector` in a selector list, counted by the list's opening `{`
- * (RF-249 line 62). A longer selector that starts with it, such as `selector:hover`, is another
- * selector and is not counted.
+ * How many style rules have `selector` in a selector list, counted by the list's opening
+ * `{` (RF-249 line 62). Comments are stripped first, and every `{`, `}` and `;` ends a
+ * prelude, so the first rule inside an @media, @supports or @layer block, and a rule after a
+ * comment, are counted too. A selector that extends `selector` on the same element, such as
+ * `html <selector>` or `<selector>:not(:disabled)`, counts as another rule for it. A selector whose subject carries `:hover` is a hover state, not the base rule, and is not
+ * counted.
  */
 function selectorRuleCount(css: string, selector: string): number {
-  const rules = /(?:^|[;{}]|\*\/)\s*([^{}]+?)\s*\{/g;
+  const source = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const target = selector.replace(/\s+/g, ' ').trim();
+  const targets = (item: string): boolean => {
+    const at = item.lastIndexOf(target);
+    if (at < 0) return false;
+    const before = item.slice(0, at);
+    const after = item.slice(at + target.length);
+    // The target must start a compound: at the start, or after a combinator or whitespace.
+    if (before !== '' && !/[\s>+~]$/.test(before)) return false;
+    // ...and be the subject: nothing may follow it, or only more of the same compound.
+    if (after !== '' && !/^[:.#[\w-]/.test(after)) return false;
+    return !/:hover(?![\w-])/i.test(after);
+  };
   let count = 0;
-  for (const match of css.matchAll(rules)) {
-    const list = (match[1] ?? '').split(',').map((s) => s.replace(/\s+/g, ' ').trim());
-    if (list.includes(selector)) count += 1;
+  let prelude = '';
+  let depth = 0; // depth inside (), [] or quotes, where braces and ; are not structural
+  let quote: string | null = null;
+  for (let i = 0; i < source.length; i += 1) {
+    const c = source[i] ?? '';
+    if (quote) {
+      prelude += c;
+      if (c === '\\') {
+        prelude += source[i + 1] ?? '';
+        i += 1;
+      } else if (c === quote) quote = null;
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      quote = c;
+    } else if (c === '(' || c === '[') depth += 1;
+    else if (c === ')' || c === ']') depth = Math.max(0, depth - 1);
+    else if (depth === 0 && (c === '{' || c === '}' || c === ';')) {
+      const head = prelude.replace(/\s+/g, ' ').trim();
+      if (c === '{' && head !== '' && !head.startsWith('@')) {
+        if (splitSelectorList(head).some(targets)) count += 1;
+      }
+      prelude = '';
+      continue;
+    }
+    prelude += c;
   }
   return count;
+}
+
+/** A selector list's items, split on commas outside (), [] and quotes. */
+function splitSelectorList(list: string): string[] {
+  const items: string[] = [];
+  let item = '';
+  let depth = 0;
+  let quote: string | null = null;
+  for (const c of list) {
+    if (quote) {
+      if (c === quote) quote = null;
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === '(' || c === '[') depth += 1;
+    else if (c === ')' || c === ']') depth = Math.max(0, depth - 1);
+    else if (c === ',' && depth === 0) {
+      items.push(item.trim());
+      item = '';
+      continue;
+    }
+    item += c;
+  }
+  items.push(item.trim());
+  return items;
 }
 
 const escapeRe = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -764,6 +825,66 @@ describe('RF-237: stylesheet buttons and the mockup', () => {
       ),
     ).toBe(1);
     expect(selectorRuleCount(base + base, MUSIC_HEADER_BUTTON)).toBe(2);
+  });
+
+  // Reviewer A on #898: selectorRuleCount() missed a duplicate that is the first rule inside an
+  // at-rule block, or that follows a comment, and it ignored more specific overrides.
+  it.each<[string, string]>([
+    [
+      'the first rule inside @media',
+      '@media (min-width: 640px) {\n  SEL {\n    border-radius: 9999px;\n  }\n}\n',
+    ],
+    [
+      'the first rule inside @layer',
+      '@layer components {\n  SEL {\n    border-radius: 9999px;\n  }\n}\n',
+    ],
+    [
+      'the first rule inside @supports',
+      '@supports (display: grid) {\n  SEL {\n    border-radius: 9999px;\n  }\n}\n',
+    ],
+    [
+      'the second rule inside @media',
+      '@media (min-width: 640px) {\n  .other {\n  }\n  SEL {\n  }\n}\n',
+    ],
+    [
+      'a rule nested in @media inside @layer',
+      '@layer components {\n  @media (min-width: 640px) {\n    SEL {\n    }\n  }\n}\n',
+    ],
+    [
+      'a rule after a comment on its own line',
+      '/* second */\nSEL {\n  border-radius: 9999px;\n}\n',
+    ],
+    ['a rule after an inline comment', '/* c */ SEL {\n  border-radius: 9999px;\n}\n'],
+    ['a duplicate in a comma selector list', '.other,\nSEL {\n}\n'],
+    ['a more specific ancestor prefix', 'html SEL {\n  border-radius: 9999px;\n}\n'],
+    ['a :not(:disabled) suffix', 'SEL:not(:disabled) {\n  border-radius: 9999px;\n}\n'],
+    ['a ::after pseudo-element', 'SEL::after {\n}\n'],
+  ])(
+    'counts a duplicate Music header button rule: %s (RF-249 line 62)',
+    (_name: string, extra: string) => {
+      const base = 'SEL {\n  color: red;\n}\n'.replaceAll('SEL', MUSIC_HEADER_BUTTON);
+      expect(selectorRuleCount(base, MUSIC_HEADER_BUTTON)).toBe(1);
+      expect(
+        selectorRuleCount(base + extra.replaceAll('SEL', MUSIC_HEADER_BUTTON), MUSIC_HEADER_BUTTON),
+      ).toBe(2);
+    },
+  );
+
+  it('does not count a :hover rule or a rule whose subject is a descendant (RF-249 line 62)', () => {
+    const base = 'SEL {\n  color: red;\n}\n'.replaceAll('SEL', MUSIC_HEADER_BUTTON);
+    for (const other of [
+      'SEL:hover {\n}\n',
+      'SEL:hover:not(:disabled) {\n}\n',
+      '@media (min-width: 640px) {\n  SEL:hover {\n  }\n}\n',
+      'SEL span {\n}\n',
+      'SEL > svg {\n}\n',
+      'xSEL {\n}\n',
+    ]) {
+      expect(
+        selectorRuleCount(base + other.replaceAll('SEL', MUSIC_HEADER_BUTTON), MUSIC_HEADER_BUTTON),
+        other,
+      ).toBe(1);
+    }
   });
 
   it('the block and media readers tolerate formatting', () => {
