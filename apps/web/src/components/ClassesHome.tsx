@@ -225,6 +225,9 @@ function LibraryShell({
   const mounted = useRef(true);
   const rowReads = useRef(new Map<string, number>());
   const appliedReads = useRef(new Map<string, number>());
+  // The count of each row's reads still pending, kept per run of the initial effect: a
+  // run swaps in a new Map, and a read that started under an older Map is dropped, so
+  // the reset never inherits an older run's reads (RF-296, RF-249 line 107).
   const readsInFlight = useRef(new Map<string, number>());
   const loadedAggregates = useRef(new Map<string, string>());
 
@@ -238,12 +241,18 @@ function LibraryShell({
   // Read one row's details. Reads of one row are numbered. A successful read applies
   // only if no newer successful read has applied, so a late older answer never
   // overwrites newer details, and a newer read that fails never throws away an older
-  // read that succeeds (RF-291, RF-249 line 74).
+  // read that succeeds (RF-291, RF-249 line 74). A read that started before the initial
+  // effect last reset the rows never applies afterwards, so a row whose new read then
+  // fails shows "Unavailable" instead of the older label (RF-296).
   const readRow = useCallback(async (cls: ClassListItem, live: () => boolean) => {
     const read = (rowReads.current.get(cls.id) ?? 0) + 1;
     rowReads.current.set(cls.id, read);
-    readsInFlight.current.set(cls.id, (readsInFlight.current.get(cls.id) ?? 0) + 1);
-    const superseded = () => !live() || (appliedReads.current.get(cls.id) ?? 0) > read;
+    const inFlight = readsInFlight.current;
+    inFlight.set(cls.id, (inFlight.get(cls.id) ?? 0) + 1);
+    const superseded = () =>
+      !live() ||
+      inFlight !== readsInFlight.current ||
+      (appliedReads.current.get(cls.id) ?? 0) > read;
     try {
       const payload = await getClassShelfPayload(cls.id);
       if (!payload || !Array.isArray(payload.tracks)) {
@@ -270,19 +279,20 @@ function LibraryShell({
       // says "Unavailable" beside a card whose totals the list just reported. A row
       // with no details yet shows the failure once no other read of it is pending,
       // because an older read may still succeed.
-      const pending = (readsInFlight.current.get(cls.id) ?? 1) - 1;
+      const pending = (inFlight.get(cls.id) ?? 1) - 1;
       setDetails((detailsNow) =>
         detailsNow[cls.id]?.status === 'ready' || pending > 0
           ? detailsNow
           : { ...detailsNow, [cls.id]: { status: 'error' } },
       );
     } finally {
-      readsInFlight.current.set(cls.id, (readsInFlight.current.get(cls.id) ?? 1) - 1);
+      inFlight.set(cls.id, (inFlight.get(cls.id) ?? 1) - 1);
     }
   }, []);
 
   useEffect(() => {
     let active = true;
+    readsInFlight.current = new Map();
     setDetails(Object.fromEntries(classes.map((cls) => [cls.id, { status: 'loading' }])));
     setPlans({});
     loadedAggregates.current = new Map(

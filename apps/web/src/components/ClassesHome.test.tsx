@@ -462,11 +462,41 @@ describe('ClassesHome library shell', () => {
       vi.mocked(api.getClassShelfPayload).mockRejectedValueOnce(new Error('offline'));
       const { updateRows } = renderHome([cls(1)]);
       expect(await screen.findByText('Unavailable')).toBeTruthy();
+      const menu = screen.getByRole('button', { name: 'More actions — Class 1' });
+      fireEvent.click(menu);
+      expect(screen.getByRole('button', { name: 'Retry details — Class 1' })).toBeTruthy();
+      fireEvent.click(menu);
+      expect(screen.queryByRole('button', { name: 'Retry details — Class 1' })).toBeNull();
 
       vi.mocked(api.getClassShelfPayload).mockResolvedValueOnce(payload('Class 1'));
       updateRows([changed()]);
       expect(await screen.findByText('Needs cues')).toBeTruthy();
       expect(screen.queryByText('Unavailable')).toBeNull();
+    });
+
+    it('drops a re-read that started before the class set changed, so a failed new read shows unavailable (RF-296)', async () => {
+      vi.mocked(api.getClassShelfPayload).mockResolvedValueOnce(payload('Class 1'));
+      const { updateRows } = renderHome([cls(1)]);
+      expect(await screen.findByText('Needs cues')).toBeTruthy();
+
+      const older = deferred<RunPayload>();
+      vi.mocked(api.getClassShelfPayload).mockReturnValueOnce(older.promise);
+      updateRows([changed()]);
+      await waitFor(() => expect(api.getClassShelfPayload).toHaveBeenCalledTimes(2));
+
+      // The set of class ids changes while that aggregate re-read is still pending.
+      const newer = deferred<RunPayload>();
+      vi.mocked(api.getClassShelfPayload).mockReturnValueOnce(newer.promise);
+      vi.mocked(api.getClassShelfPayload).mockResolvedValue(payload('Class 2'));
+      updateRows([changed(), cls(2)]);
+      await waitFor(() => expect(api.getClassShelfPayload).toHaveBeenCalledTimes(4));
+
+      await act(async () => older.resolve(payload('Class 1')));
+      await act(async () => newer.reject(new Error('offline')));
+
+      expect(await screen.findByText('Unavailable')).toBeTruthy();
+      expect(screen.getAllByText('Unavailable')).toHaveLength(1);
+      expect(screen.getAllByText('Needs cues')).toHaveLength(1);
     });
 
     it('keeps an older read that succeeds when a newer read of the row fails', async () => {
