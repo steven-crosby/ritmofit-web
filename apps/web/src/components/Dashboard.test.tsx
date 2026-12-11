@@ -833,7 +833,7 @@ describe('Dashboard class library states', () => {
     await waitFor(() => expect(screen.queryByText('Could not create the class.')).toBeNull());
   });
 
-  it('shows a failed Start class inside the selection tray, next to the retry (RF-249 line 34)', async () => {
+  it('shows a failed Start class inside the selection tray, above the retry (RF-249 line 34)', async () => {
     const results = ['tr-1', 'tr-2'].map((id, index) => ({
       provider: 'soundcloud' as const,
       providerTrackId: id,

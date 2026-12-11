@@ -788,6 +788,96 @@ describe('RF-111 closing a create dialog during Creating', () => {
     expect(screen.queryByText('Cycle · 0 tracks · 0:00')).toBeNull();
   });
 
+  /**
+   * RF-297 (RF-249 lines 96 and 97): the walk-away import's track read fails and the
+   * library lookup for the card fails `failures` times, so the card waits on the
+   * 1 s retry. The library also holds a tagged seed class, so Classes has a tag chip.
+   */
+  async function walkAwayWithFailingLookups(id: string, failures: number) {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    classFillsWhenImportCommits(id, 'Warm Song');
+    libraryReportsCommit(id);
+    const list = vi.mocked(api.listClasses).getMockImplementation()!;
+    const state = { armed: false, lookups: 0 };
+    vi.mocked(api.listClasses).mockImplementation(
+      async (...args: Parameters<typeof api.listClasses>) => {
+        const page = await list(...args);
+        const seed = { ...listItem('seed-class', 'Seed ride'), tags: ['cardio'] };
+        const items = [seed, ...page.items];
+        // Only a lookup for the card (no tag filter) counts and can fail.
+        if (!state.armed || args[2] !== undefined) return { ...page, items };
+        state.lookups += 1;
+        if (state.lookups <= failures) throw new Error('library offline');
+        return { ...page, items };
+      },
+    );
+    const reads = scriptedReads((n) => (n === 1 ? 'fail' : 'ok'));
+    const imported = await walkAwayFromPlaylistCreate();
+    reads.state.armed = true;
+    state.armed = true;
+    await act(async () => imported.resolve({ id: 't-1', durationMs: 180000 }));
+    await screen.findByText('Class created: Warmup Ride');
+    await waitFor(() => expect(state.lookups).toBe(1));
+    return state;
+  }
+
+  it('playlist: unmounting the Dashboard clears the card lookup retry, which then never runs (RF-249 lines 96 and 97)', async () => {
+    const id = '00000000-0000-4000-8000-0000000000d8';
+    const state = await walkAwayWithFailingLookups(id, 1);
+    const pending = vi.getTimerCount();
+
+    cleanup();
+    // The retry's timer left with the Dashboard instead of waiting out its second.
+    expect(vi.getTimerCount()).toBeLessThan(pending);
+    expect(vi.getTimerCount()).toBe(0);
+    await act(async () => {
+      vi.advanceTimersByTime(5_000);
+    });
+    expect(state.lookups).toBe(1);
+    expect(unhandled).toEqual([]);
+  });
+
+  it('playlist: a newer list load after the failed card lookup skips its retry (RF-249 line 97)', async () => {
+    const id = '00000000-0000-4000-8000-0000000000d9';
+    const state = await walkAwayWithFailingLookups(id, 1);
+
+    fireEvent.click(navButton('Classes'));
+    expect((await screen.findAllByText('Cycle · 0 tracks · 0:00')).length).toBeGreaterThan(0);
+    // A tag filter loads the list again, and the answer settles the card.
+    fireEvent.click(await screen.findByRole('button', { name: '#cardio' }));
+    expect((await screen.findAllByText('Cycle · 1 track · 3:00')).length).toBeGreaterThan(0);
+    const listCalls = vi.mocked(api.listClasses).mock.calls.length;
+
+    await act(async () => {
+      vi.advanceTimersByTime(5_000);
+    });
+    // The retry timer fired, saw the newer read and made no second lookup.
+    expect(state.lookups).toBe(1);
+    expect(vi.mocked(api.listClasses).mock.calls.length).toBe(listCalls);
+    expect(unhandled).toEqual([]);
+  });
+
+  it('playlist: a retried card lookup that fails again is not tried a third time (RF-249 line 97)', async () => {
+    const id = '00000000-0000-4000-8000-0000000000da';
+    const state = await walkAwayWithFailingLookups(id, 2);
+
+    fireEvent.click(navButton('Classes'));
+    expect((await screen.findAllByText('Cycle · 0 tracks · 0:00')).length).toBeGreaterThan(0);
+
+    await act(async () => {
+      vi.advanceTimersByTime(1_000);
+    });
+    await waitFor(() => expect(state.lookups).toBe(2));
+    await act(async () => {
+      vi.advanceTimersByTime(10_000);
+    });
+    // Two lookups in all, no timer left, and the card keeps what it had.
+    expect(state.lookups).toBe(2);
+    expect(vi.getTimerCount()).toBe(0);
+    expect((await screen.findAllByText('Cycle · 0 tracks · 0:00')).length).toBeGreaterThan(0);
+    expect(unhandled).toEqual([]);
+  });
+
   it('playlist: a walk-away reload that fails in an open builder replaces the stale workbench with Retry (RF-249 line 78)', async () => {
     const id = '00000000-0000-4000-8000-0000000000d6';
     classFillsWhenImportCommits(id, 'Warm Song');

@@ -461,6 +461,9 @@ export function Dashboard({
     [userId],
   );
   const isAccountCurrent = useCallback(() => account.active, [account]);
+  // The pending 1 s retry timers of the card lookup (RF-297, RF-249 line 96). They are
+  // cleared when the Dashboard unmounts or the account changes, so none outlives it.
+  const cardRetryTimers = useRef(new Set<number>());
   const [knownTags, setKnownTags] = useState<string[]>([]);
   const [selected, setSelected] = useState<ClassWithAccess | null>(null);
   const [detail, dispatchDetail] = useReducer(classDetailReducer, initialClassDetailState);
@@ -518,9 +521,12 @@ export function Dashboard({
     account.active = true;
     setCopyBusy(false);
     setPlaylistBrowse(null);
+    const retryTimers = cardRetryTimers.current;
     return () => {
       copyRequest.current = null;
       account.active = false;
+      for (const timer of retryTimers) window.clearTimeout(timer);
+      retryTimers.clear();
       listRequest.current = { cursor: null };
     };
   }, [account]);
@@ -789,9 +795,11 @@ export function Dashboard({
           } while (cursor && canPublishCard());
         })().catch(() => {
           if (!retry || !canPublishCard()) return;
-          window.setTimeout(() => {
+          const timer = window.setTimeout(() => {
+            cardRetryTimers.current.delete(timer);
             if (canPublishCard()) refreshCardFromLibrary(false);
           }, 1_000);
+          cardRetryTimers.current.add(timer);
         });
       };
       // Only known aggregate changes can update the card after Builder leaves.
