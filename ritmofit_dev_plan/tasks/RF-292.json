@@ -23,6 +23,36 @@
       "ref": "ritmofit_dev_plan/tasks/RF-249.json",
       "summary": "Parent rolling polish record. This slice covers acceptance lines 73, 78, 80, 87, 88 and 71 only; the other lines stay there. Steven's approval at 8:46 PM MT on Dec 10, 2026, quoted verbatim in the PR, set this child Ready: \"I approve the 4-ticket plan: RF-249 slices for (1) lines 74, 75 and 77; (2) lines 73, 78, 80, 87, 88 and 71; (3) lines 56, 57, 62, 59, 63 and 64; (4) lines 83, 85, 81, 82, 86 and 89. My approval sets the four slice children Ready. I'll approve each PR head to merge.\"",
       "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/900",
+      "summary": "RF-292 (child of RF-249), the Dashboard notices slice: lines 73, 78, 80, 87, 88 and 71. Draft PR as the claim; Dashboard.tsx, its two test files and this record only.",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/Dashboard.tsx",
+      "summary": "Line 73: CreatedNotice (the role=status toast) renders in the page tree and in the Live tree with z-[60], above LiveMode's z-50 shell; LiveMode.tsx is untouched. Line 78: loadDetail takes supersedesWorkbench; reconcilePlaylistImport(classId, true) from the two walk-away paths sets it, so a failed silent reload dispatches the class load error instead of the Refresh warning. Line 80: initialOf takes Array.from(name)[0] for the nav chip and the Account avatar. Lines 87 and 88: the notice state is { message, ownerClassId }, dropOwnedNotice clears only a notice with another owner, and reportBuilderNotice(classId, message) ignores a report once detailWorkspace no longer holds that class. Line 71: the two tray-error comments say above.",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "Four new tests (nav chip initial, Account avatar initial, late Builder error after Back to Classes, an unowned notice that repeats an owned notice's words surviving Back) plus a control that a Builder error while the Builder is open still shows. With main's Dashboard.tsx restored the four fail and the control passes; with the fix all pass.",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.stale-requests.test.tsx",
+      "summary": "Line 78: the walk-away reload test for an open Builder now expects This class didn't load and Retry, with no Builder region and no Refresh warning, then the songs after Retry (it failed against main's Dashboard.tsx, which kept the warning). Line 73: a new test deep-links into Live (LiveMode stubbed), ends the import, and expects the toast over Live, with the z-[60] layer, gone after 6 seconds (it failed against main's Dashboard.tsx).",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/900",
+      "summary": "On the Ritmo box at code head c4e88f54 (later pushes add only this record and the re-rendered board), on main e0ca3378, E2E_PORT=9081, the CI-equivalent gate passed: format, owner-gate (none owner-gated), rf-trace, release-status and task tests, tasks:check, typecheck, lint, design-system verify, theme-classes (self-test and check), unit tests (web 2181, api 983, music 30), API integration (354), web build with the SPA entry at 174.73 kB gzip of the 180 kB budget, e2e (122 passed, 4 skipped, first run), openapi with no diff, contract-parity and audit. Not observed: the toast over the real Live screen in a browser.",
+      "checkedOn": "2026-12-10"
     }
   ],
   "resolution": "Dashboard.tsx only, plus its tests. The Class created toast is a small CreatedNotice component rendered in the page tree and, above Live's z-50 shell, in the Live tree (line 73). A walked-away import's reload that fails in an already open Builder now dispatches the class load error and its Retry, because that workbench predates the import (line 78); a failed refresh after the instructor's own changes still keeps the workbench with its warning. The nav chip and Account avatar take the first whole character (line 80). A Builder notice is stored as { message, ownerClassId }, so dropOwnedNotice no longer compares message text (line 87), and a Builder reports through the class it was opened for, so a report after that Builder closed is dropped (line 88). The two tray-error comments say above (line 71).",
