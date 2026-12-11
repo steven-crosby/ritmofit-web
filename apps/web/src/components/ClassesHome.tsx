@@ -224,6 +224,8 @@ function LibraryShell({
     .join('|');
   const mounted = useRef(true);
   const rowReads = useRef(new Map<string, number>());
+  const appliedReads = useRef(new Map<string, number>());
+  const readsInFlight = useRef(new Map<string, number>());
   const loadedAggregates = useRef(new Map<string, string>());
 
   useEffect(() => {
@@ -233,32 +235,49 @@ function LibraryShell({
     };
   }, []);
 
-  // Read one row's details. A newer read of the same row supersedes an older one.
+  // Read one row's details. Reads of one row are numbered. A successful read applies
+  // only if no newer successful read has applied, so a late older answer never
+  // overwrites newer details, and a newer read that fails never throws away an older
+  // read that succeeds (RF-291, RF-249 line 74).
   const readRow = useCallback(async (cls: ClassListItem, live: () => boolean) => {
     const read = (rowReads.current.get(cls.id) ?? 0) + 1;
     rowReads.current.set(cls.id, read);
-    const current = () => live() && rowReads.current.get(cls.id) === read;
+    readsInFlight.current.set(cls.id, (readsInFlight.current.get(cls.id) ?? 0) + 1);
+    const superseded = () => !live() || (appliedReads.current.get(cls.id) ?? 0) > read;
     try {
       const payload = await getClassShelfPayload(cls.id);
       if (!payload || !Array.isArray(payload.tracks)) {
         throw new Error('Class details unavailable');
       }
-      if (!current()) return;
+      if (superseded()) return;
+      let plan: CreationPlanContext | null = null;
       try {
         // A plan can also start with a manual block or a playlist import.
         const blocks = await listClassPlanBlocks(cls.id);
-        if (!current()) return;
+        if (superseded()) return;
         const tracks = blocks.length ? await listClassTracks(cls.id) : [];
-        if (!current()) return;
-        setPlans((plansNow) => ({ ...plansNow, [cls.id]: { blocks, tracks } }));
+        if (superseded()) return;
+        plan = { blocks, tracks };
       } catch {
-        if (!current()) return;
-        setPlans((plansNow) => ({ ...plansNow, [cls.id]: null }));
+        if (superseded()) return;
       }
+      appliedReads.current.set(cls.id, read);
+      setPlans((plansNow) => ({ ...plansNow, [cls.id]: plan }));
       setDetails((detailsNow) => ({ ...detailsNow, [cls.id]: { status: 'ready', payload } }));
     } catch {
-      if (!current()) return;
-      setDetails((detailsNow) => ({ ...detailsNow, [cls.id]: { status: 'error' } }));
+      if (superseded()) return;
+      // A failed re-read keeps the label the row already has, so the row never
+      // says "Unavailable" beside a card whose totals the list just reported. A row
+      // with no details yet shows the failure once no other read of it is pending,
+      // because an older read may still succeed.
+      const pending = (readsInFlight.current.get(cls.id) ?? 1) - 1;
+      setDetails((detailsNow) =>
+        detailsNow[cls.id]?.status === 'ready' || pending > 0
+          ? detailsNow
+          : { ...detailsNow, [cls.id]: { status: 'error' } },
+      );
+    } finally {
+      readsInFlight.current.set(cls.id, (readsInFlight.current.get(cls.id) ?? 1) - 1);
     }
   }, []);
 
