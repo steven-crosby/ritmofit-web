@@ -3,7 +3,7 @@
   "id": "RF-298",
   "title": "Dashboard grapheme initials, toast over Live dialogs, inspector doc comment, and the \"All 1 tracks\" singular count (RF-249 lines 99-101, iOS RF-1185 parity)",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P3",
   "parent": "RF-249",
   "dependsOn": [],
@@ -14,7 +14,7 @@
     "Import result notice (Dashboard.tsx:1822, cross-repo parity for iOS RF-1185): a single imported track reads \"All 1 track imported into …\" instead of \"All 1 tracks imported into …\", with a test.",
     "Target files: apps/web/src/components/Dashboard.tsx and Dashboard.test.tsx."
   ],
-  "nextAction": "Builder stage complete on branch fix/rf-298-dashboard-grapheme-toast-plural (draft PR is the claim). Next: fresh verifier, then Reviewer A and Reviewer B on the exact head; then set Done with resolution and the verdicts in this PR, mark ready, and ask Steven for per-head squash-merge permission. No deploy, no merge without that PR's permission.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -46,8 +46,14 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/906",
       "summary": "RF-298 (child of RF-249), claimed by this draft PR under Steven's Dec 11, 2026 batch approval; ships lines 99-101 and the \"All 1 track\" count fix only. Builder stage ran the local gate on code head 4b886b08; verifier and reviewers still to run.",
       "checkedOn": "2026-12-11"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/906",
+      "summary": "Pipeline at code head c87cec5398d94d28522e80e5685e0e7273a11678: the fresh verifier PASSED (full unit suite and Playwright e2e, 122 passed / 4 skipped); Reviewer A (correctness) APPROVED with 0 findings, including a headless Chromium pixel probe; Reviewer B (acceptance audit) APPROVED with 0 P1/P2.",
+      "checkedOn": "2026-12-11"
     }
   ],
-  "resolution": null,
+  "resolution": "Shipped in PR #906, all 4 acceptance items: (1) initialOf takes the first whole grapheme cluster through a module-level Intl.Segmenter, so ZWJ sequences, flags, skin tones, keycaps and combining marks are not split, for the nav chip and the Account avatar; (2) the Live-tree \"Class created\" CreatedNotice toast drops from z-[60] to z-50, so Dialogs portaled to the end of body at z-50 paint over it, with no LiveMode.tsx change; (3) the track inspector hook doc comment says \"stored\" instead of \"knew\" (wording only); (4) a single imported track reads \"All 1 track imported into ...\" instead of \"All 1 tracks imported into ...\", with a test (iOS RF-1185 parity). Changes stay in Dashboard.tsx, Dashboard.test.tsx and Dashboard.stale-requests.test.tsx. Fresh verifier PASS, Reviewer A APPROVE and Reviewer B APPROVE at c87cec5398d94d28522e80e5685e0e7273a11678. Merged by squash under Steven’s Dec 11, 2026 approval for reviewed, green-CI PRs. No deploy.",
   "followUps": []
 }
