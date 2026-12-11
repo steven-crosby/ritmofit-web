@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-291",
+  "title": "Classes Recents row and Classes card read follow-ups from RF-111: a failed or superseded row re-read keeps its label, the walk-away card lookup retries once, and the row re-read has ordering, unmount and failure tests (RF-249 lines 74, 75 and 77)",
+  "kind": "task",
+  "status": "done",
+  "priority": "P3",
+  "parent": "RF-249",
+  "dependsOn": [],
+  "acceptance": [
+    "Classes Recents row (RF-249 line 74): when a row's re-read after a card-totals change fails, the row keeps the label it already had instead of showing \"Unavailable\" beside the card's real totals, and a newer failed read does not throw away an older in-flight read of that row that succeeds. A row with no details yet still shows \"Unavailable\" with Retry details, and an older read that lands after a newer successful read is still dropped. Tests fail without the fix.",
+    "Classes card (RF-249 line 75): when the walk-away reload's track read and the library lookup both fail, the lookup is tried once more after a short wait, so the card takes the class's real totals instead of staying at \"0 tracks · 0:00\" until the next list load. A test fails without the fix.",
+    "Classes Recents row tests (RF-249 line 77): ClassesHome.test.tsx covers older-vs-newer ordering of row reads, a re-read that lands after unmount, and a failed re-read."
+  ],
+  "nextAction": null,
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "document",
+      "ref": "ritmofit_dev_plan/tasks/RF-249.json",
+      "summary": "Parent rolling polish record. This slice covers acceptance lines 74, 75 and 77 only; the other lines stay there, and line 76 (informational: the row re-read triggers on any change to a card's totals, bounded to one read per row per change) is left open for triage. Steven approved the slice on 2026-12-10 at 8:46 PM MT: \"I approve the 4-ticket plan: RF-249 slices for (1) lines 74, 75 and 77; ... My approval sets the four slice children Ready. I'll approve each PR head to merge.\"",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/ClassesHome.tsx",
+      "summary": "Line 74: readRow numbers each read of a row and records the newest read that applied. A read applies only if no newer successful read has applied, so a late older answer never overwrites newer details (as before) and a newer read that fails no longer discards an older read that succeeds. A failed read sets the row to error only when the row has no ready details yet and no other read of it is still pending, so a failed re-read keeps the row's label and a failed first read still shows Unavailable with Retry details. The plan context is now set together with the details it belongs to.",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/Dashboard.tsx",
+      "summary": "Line 75: refreshCardFromLibrary (the walk-away reload's library lookup) retries once after 1 s when the lookup throws, if its card read can still publish. This is the only change in Dashboard.tsx (about 8 lines inside loadDetail). LibraryShell cannot fix it: no row re-read runs when the card's totals did not change.",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/ClassesHome.test.tsx",
+      "summary": "Lines 74 and 77, five new tests in 'a row re-read after its card totals change': a failed re-read keeps the row label (fails without the fix: the row shows Unavailable); a failed first read still shows Unavailable and a later re-read fixes it; an older read that succeeds survives a newer failed read (fails without the fix); an older read that lands after a newer successful read is dropped; a re-read that lands after unmount sets no state and reads no plan. ClassesHome.test.tsx: 34 tests pass.",
+      "checkedOn": "2026-12-10"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.stale-requests.test.tsx",
+      "summary": "Line 75: 'playlist: a walk-away reload whose track read and library lookup both fail retries the lookup (RF-249 line 75)' fails the first track read and the first library lookup, shows \"Cycle · 0 tracks · 0:00\" until the 1 s retry, then shows \"Cycle · 1 track · 3:00\". With main's Dashboard.tsx restored it fails (the lookup is never retried); it passes with the fix.",
+      "checkedOn": "2026-12-10"
+    }
+  ],
+  "resolution": "A Classes Recents row keeps its label when a re-read fails and when a newer read fails while an older one succeeds, and a first read that fails still shows Unavailable with Retry details (RF-249 line 74). The walk-away reload's library lookup retries once after a short wait, so a double failure no longer leaves the Classes card at 0 tracks (line 75). New ClassesHome and Dashboard tests cover ordering, unmount and failed re-reads (line 77), and the two behavior fixes fail without their changes. RF-249's other lines stay on that record.",
+  "followUps": []
+}

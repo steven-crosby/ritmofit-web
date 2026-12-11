@@ -730,7 +730,9 @@ export function Dashboard({
       };
       // A track-only result cannot establish the class runtime. Read the
       // authoritative card without changing the instructor's page or tag.
-      const refreshCardFromLibrary = () => {
+      // A failed lookup is tried once more after a short wait (RF-291, RF-249 line 75),
+      // so a rare double failure with the track read does not leave "0 tracks · 0:00".
+      const refreshCardFromLibrary = (retry = true) => {
         void (async () => {
           let cursor: string | undefined;
           do {
@@ -750,7 +752,12 @@ export function Dashboard({
             if (page.nextCursor === cursor) return;
             cursor = page.nextCursor ?? undefined;
           } while (cursor && canPublishCard());
-        })().catch(() => undefined);
+        })().catch(() => {
+          if (!retry || !canPublishCard()) return;
+          window.setTimeout(() => {
+            if (canPublishCard()) refreshCardFromLibrary(false);
+          }, 1_000);
+        });
       };
       // Only known aggregate changes can update the card after Builder leaves.
       if (

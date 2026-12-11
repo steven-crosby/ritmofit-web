@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ClassListItem, ClassPlanBlock, RunPayload } from '@ritmofit/shared';
 import { ClassesHome } from './ClassesHome.js';
 import * as api from '../lib/api.js';
@@ -422,6 +422,108 @@ describe('ClassesHome library shell', () => {
     expect(document.activeElement).toBe(menu);
     fireEvent.click(screen.getByRole('button', { name: 'More actions — Class 1' }));
     expect(screen.getByRole('button', { name: 'Rehearsal view — Class 1' })).toBeTruthy();
+  });
+
+  describe('a row re-read after its card totals change (RF-111, RF-249 lines 74 and 77)', () => {
+    const changed = (over: Partial<ClassListItem> = {}) =>
+      cls(1, { trackCount: 2, totalDurationMs: 120_000, ...over });
+
+    function deferred<T>() {
+      let resolve!: (value: T) => void;
+      let reject!: (reason: unknown) => void;
+      const promise = new Promise<T>((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      return { promise, resolve, reject };
+    }
+
+    /** A payload whose row label is "No tracks", to tell it from payload()'s "Needs cues". */
+    const emptyPayload = () =>
+      ({ class: { title: 'Class 1', totalDurationMs: 0 }, tracks: [] }) as unknown as RunPayload;
+
+    it('keeps the row label when a re-read fails, instead of "Unavailable" beside real totals', async () => {
+      vi.mocked(api.getClassShelfPayload).mockResolvedValueOnce(payload('Class 1'));
+      const { updateRows } = renderHome([cls(1)]);
+      expect(await screen.findByText('Needs cues')).toBeTruthy();
+
+      const reread = deferred<RunPayload>();
+      vi.mocked(api.getClassShelfPayload).mockReturnValueOnce(reread.promise);
+      updateRows([changed()]);
+      await waitFor(() => expect(api.getClassShelfPayload).toHaveBeenCalledTimes(2));
+      await act(async () => reread.reject(new Error('offline')));
+
+      expect(screen.getByRole('button', { name: 'Class 1 Cycle · 2 tracks · 2:00' })).toBeTruthy();
+      expect(screen.getByText('Needs cues')).toBeTruthy();
+      expect(screen.queryByText('Unavailable')).toBeNull();
+    });
+
+    it('still shows a failed first read as unavailable, and a later re-read can fix it', async () => {
+      vi.mocked(api.getClassShelfPayload).mockRejectedValueOnce(new Error('offline'));
+      const { updateRows } = renderHome([cls(1)]);
+      expect(await screen.findByText('Unavailable')).toBeTruthy();
+
+      vi.mocked(api.getClassShelfPayload).mockResolvedValueOnce(payload('Class 1'));
+      updateRows([changed()]);
+      expect(await screen.findByText('Needs cues')).toBeTruthy();
+      expect(screen.queryByText('Unavailable')).toBeNull();
+    });
+
+    it('keeps an older read that succeeds when a newer read of the row fails', async () => {
+      const first = deferred<RunPayload>();
+      const second = deferred<RunPayload>();
+      vi.mocked(api.getClassShelfPayload)
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(second.promise);
+      const { updateRows } = renderHome([cls(1)]);
+      await waitFor(() => expect(api.getClassShelfPayload).toHaveBeenCalledTimes(1));
+      updateRows([changed()]);
+      await waitFor(() => expect(api.getClassShelfPayload).toHaveBeenCalledTimes(2));
+
+      await act(async () => second.reject(new Error('offline')));
+      expect(screen.queryByText('Unavailable')).toBeNull();
+      await act(async () => first.resolve(payload('Class 1')));
+
+      expect(await screen.findByText('Needs cues')).toBeTruthy();
+      expect(screen.queryByText('Unavailable')).toBeNull();
+    });
+
+    it('drops an older read that lands after a newer read of the row succeeded', async () => {
+      const first = deferred<RunPayload>();
+      const second = deferred<RunPayload>();
+      vi.mocked(api.getClassShelfPayload)
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(second.promise);
+      const { updateRows } = renderHome([cls(1)]);
+      await waitFor(() => expect(api.getClassShelfPayload).toHaveBeenCalledTimes(1));
+      updateRows([changed()]);
+      await waitFor(() => expect(api.getClassShelfPayload).toHaveBeenCalledTimes(2));
+
+      await act(async () => second.resolve(emptyPayload()));
+      expect(await screen.findByText('No tracks')).toBeTruthy();
+      await act(async () => first.resolve(payload('Class 1')));
+
+      expect(screen.getByText('No tracks')).toBeTruthy();
+      expect(screen.queryByText('Needs cues')).toBeNull();
+    });
+
+    it('ignores a re-read that lands after the library unmounts', async () => {
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+      vi.mocked(api.getClassShelfPayload).mockResolvedValueOnce(payload('Class 1'));
+      const { updateRows, unmount } = renderHome([cls(1)]);
+      expect(await screen.findByText('Needs cues')).toBeTruthy();
+
+      const reread = deferred<RunPayload>();
+      vi.mocked(api.getClassShelfPayload).mockReturnValueOnce(reread.promise);
+      updateRows([changed()]);
+      await waitFor(() => expect(api.getClassShelfPayload).toHaveBeenCalledTimes(2));
+      unmount();
+      await act(async () => reread.resolve(payload('Class 1')));
+
+      expect(api.listClassPlanBlocks).toHaveBeenCalledTimes(1);
+      expect(errors).not.toHaveBeenCalled();
+      errors.mockRestore();
+    });
   });
 
   it('names the exact plan gap on the row (RF-134)', async () => {

@@ -745,6 +745,39 @@ describe('RF-111 closing a create dialog during Creating', () => {
     expect(screen.queryByText('Cycle · 0 tracks · 0:00')).toBeNull();
   });
 
+  it('playlist: a walk-away reload whose track read and library lookup both fail retries the lookup (RF-249 line 75)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const id = '00000000-0000-4000-8000-0000000000d7';
+    classFillsWhenImportCommits(id, 'Warm Song');
+    libraryReportsCommit(id);
+    const reads = scriptedReads((n) => (n === 1 ? 'fail' : 'ok'));
+    const imported = await walkAwayFromPlaylistCreate();
+    // The library answers normally except for the first lookup after the import.
+    const lookup = vi.mocked(api.listClasses).getMockImplementation()!;
+    let lookups = 0;
+    vi.mocked(api.listClasses).mockImplementation(
+      async (...args: Parameters<typeof api.listClasses>) => {
+        lookups += 1;
+        if (lookups === 1) throw new Error('library offline');
+        return lookup(...args);
+      },
+    );
+    reads.state.armed = true;
+    await act(async () => imported.resolve({ id: 't-1', durationMs: 180000 }));
+    await screen.findByText('Class created: Warmup Ride');
+    await waitFor(() => expect(lookups).toBe(1));
+
+    fireEvent.click(navButton('Classes'));
+    expect((await screen.findAllByText('Cycle · 0 tracks · 0:00')).length).toBeGreaterThan(0);
+
+    await act(async () => {
+      vi.advanceTimersByTime(1_000);
+    });
+    await waitFor(() => expect(lookups).toBe(2));
+    expect((await screen.findAllByText('Cycle · 1 track · 3:00')).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Cycle · 0 tracks · 0:00')).toBeNull();
+  });
+
   it('playlist: a walk-away reload that fails in an open builder keeps a Refresh warning on screen', async () => {
     const id = '00000000-0000-4000-8000-0000000000d6';
     classFillsWhenImportCommits(id, 'Warm Song');
