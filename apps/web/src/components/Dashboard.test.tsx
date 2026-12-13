@@ -15,6 +15,7 @@ import { Dashboard } from './Dashboard.js';
 import { LiveWorkspace } from './LiveWorkspace.js';
 import { UpdatePrompt } from './UpdatePrompt.js';
 import * as api from '../lib/api.js';
+import * as asyncAction from '../lib/use-async-action.js';
 import { rememberConnectionReturn } from '../lib/connection-return.js';
 import { isLiveActive } from '../lib/session-guard.js';
 import { settleAppRouteForTests } from '../lib/app-route.js';
@@ -8053,14 +8054,34 @@ describe('Dashboard URLs (RF-129)', () => {
   });
 
   describe('Builder notices are owned explicitly (RF-292)', () => {
-    async function openTaggedBuilder() {
-      const ride = { ...makeClass('Sunset climb'), tags: ['tempo'] };
+    afterEach(() => vi.restoreAllMocks());
+
+    async function openTaggedBuilder(readyForLive = false) {
+      const ride = {
+        ...makeClass('Sunset climb'),
+        tags: ['tempo'],
+        trackCount: readyForLive ? 1 : 0,
+      };
       stubClass(ride);
+      if (readyForLive) {
+        vi.mocked(api.listClassTracks).mockResolvedValue([makeClassTrack('ct-1', 0)]);
+        vi.mocked(api.getRunPayload).mockResolvedValue(runnable(ride));
+      }
       renderDashboard();
+      await enterTaggedBuilder();
+    }
+
+    async function enterTaggedBuilder() {
       fireEvent.click(await screen.findByRole('button', { name: classRowName('Sunset climb') }));
       await screen.findByRole('heading', { name: 'Sunset climb' });
       fireEvent.click(screen.getByText('Class details'));
-      return ride;
+    }
+
+    async function enterLiveFromBuilder() {
+      const run = screen.getByRole('button', { name: /Run live/ });
+      await waitFor(() => expect(run).toHaveProperty('disabled', false));
+      fireEvent.click(run);
+      return screen.findByRole('button', { name: 'Exit' });
     }
 
     it('drops a Builder error that arrives after its Builder closed (RF-249 line 88)', async () => {
@@ -8084,30 +8105,83 @@ describe('Dashboard URLs (RF-129)', () => {
       expect(await screen.findByText('Could not remove the tag.')).toBeTruthy();
     });
 
-    it('keeps a Builder error that arrives while Live pauses its Builder, and shows it on Exit (RF-249 line 88)', async () => {
-      const ride = { ...makeClass('Sunset climb'), tags: ['tempo'], trackCount: 1 };
-      stubClass(ride);
-      vi.mocked(api.listClassTracks).mockResolvedValue([makeClassTrack('ct-1', 0)]);
-      vi.mocked(api.getRunPayload).mockResolvedValue(runnable(ride));
-      renderDashboard();
-      fireEvent.click(await screen.findByRole('button', { name: classRowName('Sunset climb') }));
-      await screen.findByRole('heading', { name: 'Sunset climb' });
-      fireEvent.click(screen.getByText('Class details'));
+    it('drops an earlier tag error after reopening Builder for the same class (RF-299)', async () => {
+      await openTaggedBuilder();
       const removal = deferred<void>();
       vi.mocked(api.removeClassTag).mockReturnValueOnce(removal.promise as never);
       fireEvent.click(screen.getByRole('button', { name: 'Remove tag tempo' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+      await enterTaggedBuilder();
 
-      // Live only pauses the Builder; Exit brings it back.
-      const run = await screen.findByRole('button', { name: /Run live/ });
-      await waitFor(() => expect(run).toHaveProperty('disabled', false));
-      fireEvent.click(run);
-      await screen.findByRole('button', { name: 'Exit' });
-      await act(async () => removal.reject(new Error('Could not remove the tag.')));
-      fireEvent.click(screen.getByRole('button', { name: 'Exit' }));
+      vi.mocked(api.removeClassTag).mockRejectedValueOnce(new Error('Current visit failed.'));
+      fireEvent.click(screen.getByRole('button', { name: 'Remove tag tempo' }));
+      await screen.findByText('Current visit failed.');
+      await act(async () => removal.reject(new Error('Earlier visit failed.')));
 
-      await screen.findByRole('heading', { name: 'Sunset climb' });
-      expect(await screen.findByText('Could not remove the tag.')).toBeTruthy();
+      expect(screen.queryByText('Earlier visit failed.')).toBeNull();
+      expect(screen.getByText('Current visit failed.')).toBeTruthy();
     });
+
+    it.each(['open', 'paused by Live'])(
+      'drops an earlier clear when the reopened Builder is %s (RF-299)',
+      async (presentation) => {
+        // Actions clear at start. Retain the reporter to exercise a clear arriving after unmount.
+        const action = vi.spyOn(asyncAction, 'useAsyncAction');
+        const entersLive = presentation === 'paused by Live';
+        await openTaggedBuilder(entersLive);
+        const earlierReport = action.mock.lastCall![0];
+        fireEvent.click(screen.getByRole('button', { name: 'Back to Classes' }));
+        await enterTaggedBuilder();
+
+        const removal = deferred<void>();
+        vi.mocked(api.removeClassTag).mockReturnValueOnce(removal.promise as never);
+        fireEvent.click(screen.getByRole('button', { name: 'Remove tag tempo' }));
+        const exit = entersLive ? await enterLiveFromBuilder() : null;
+        await act(async () => removal.reject(new Error('Current visit failed.')));
+        act(() => earlierReport(null));
+
+        if (exit) {
+          fireEvent.click(exit);
+          await screen.findByRole('heading', { name: 'Sunset climb' });
+        }
+        expect(screen.getByText('Current visit failed.')).toBeTruthy();
+      },
+    );
+
+    it('accepts a clear for the Builder visit paused by Live (RF-299)', async () => {
+      const action = vi.spyOn(asyncAction, 'useAsyncAction');
+      await openTaggedBuilder(true);
+      const report = action.mock.lastCall![0];
+      const exit = await enterLiveFromBuilder();
+
+      act(() => report('Suspended visit failed.'));
+      act(() => report(null));
+      fireEvent.click(exit);
+      await screen.findByRole('heading', { name: 'Sunset climb' });
+
+      expect(screen.queryByText('Suspended visit failed.')).toBeNull();
+    });
+
+    it.each(['during Live', 'after Exit'])(
+      'keeps a Builder error that arrives %s for the same visit (RF-249 lines 88 and 102)',
+      async (settles) => {
+        await openTaggedBuilder(true);
+        const removal = deferred<void>();
+        vi.mocked(api.removeClassTag).mockReturnValueOnce(removal.promise as never);
+        fireEvent.click(screen.getByRole('button', { name: 'Remove tag tempo' }));
+
+        const exit = await enterLiveFromBuilder();
+        const failure = 'Could not remove the tag.';
+        if (settles === 'during Live') {
+          await act(async () => removal.reject(new Error(failure)));
+          expect(screen.queryByText(failure)).toBeNull();
+        }
+        fireEvent.click(exit);
+        await screen.findByRole('heading', { name: 'Sunset climb' });
+        if (settles === 'after Exit') await act(async () => removal.reject(new Error(failure)));
+        expect(await screen.findByText(failure)).toBeTruthy();
+      },
+    );
 
     it('keeps a notice no class owns when it repeats the words of a Builder error (RF-249 line 87)', async () => {
       await openTaggedBuilder();
