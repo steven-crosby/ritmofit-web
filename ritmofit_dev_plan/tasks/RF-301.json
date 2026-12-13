@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-301",
+  "title": "Distinguish Live preflight connection buttons by accessible name",
+  "kind": "task",
+  "status": "done",
+  "priority": "P3",
+  "parent": "RF-223",
+  "dependsOn": [],
+  "acceptance": [
+    "When multiple connection groups appear in Live preflight, each Manage connections button has a distinct accessible name that starts with its visible label and identifies its group.",
+    "Each button still opens the existing connections dialog, and the single and standalone recovery paths remain reachable.",
+    "Focused regression coverage exercises separate providers and separate connection reasons for the same provider."
+  ],
+  "nextAction": null,
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/910",
+      "summary": "Draft work PR confirmed as the open RF-301 claim.",
+      "checkedOn": "2026-12-13"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/LivePreflight.test.tsx",
+      "summary": "The multi-group regression checks distinct names by provider and reason, visible labels, track counts and shared action callback. The focused Live Preflight, Live Mode, preflight header and grouping suites passed all 205 tests.",
+      "checkedOn": "2026-12-13"
+    }
+  ],
+  "resolution": "Each button starts with Manage connections and adds its group label when several connection groups offer the action. The accessible description retains the track count. The lone-group and standalone actions keep their names and all buttons use the existing dialog handler.",
+  "followUps": []
+}
