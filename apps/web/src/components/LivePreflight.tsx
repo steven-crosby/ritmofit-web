@@ -18,6 +18,8 @@ export const DISABLED_CONTROL_CLASS = 'disabled:pointer-events-none disabled:opa
  */
 const FOCUS_FALLBACK = { [DIALOG_FOCUS_FALLBACK_ATTR]: '' };
 
+const MANAGE_CONNECTIONS_LABEL = 'Manage connections';
+
 const SECONDARY_ACTION_CLASS =
   'min-h-11 rounded-control border border-interactive px-4 py-2 font-ui text-sm font-semibold text-interactive transition-colors hover:bg-interactive/10 rf-focus-ring sm:rounded-pill';
 
@@ -255,7 +257,7 @@ export function LivePreflight({
             onClick={onManageConnections}
             {...FOCUS_FALLBACK}
           >
-            Manage connections
+            {MANAGE_CONNECTIONS_LABEL}
           </button>
         </div>
       )}
@@ -275,6 +277,9 @@ function FailureGroups({
   groups: PreflightFailureGroup[];
   onManageConnections: () => void;
 }) {
+  const hasMultipleConnectionGroups =
+    groups.filter((group) => group.fix === 'connections').length > 1;
+
   return (
     <section
       role="listitem"
@@ -289,6 +294,7 @@ function FailureGroups({
       <ul className="divide-y divide-border-subtle">
         {groups.map((group) => {
           const headingId = `preflight-group-${group.key}`;
+          const countId = `${headingId}-count`;
           return (
             <li key={group.key} className="flex flex-col gap-3 px-1 py-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -303,7 +309,10 @@ function FailureGroups({
                       </span>
                       {group.label}
                     </span>
-                    <span className="font-data text-xs font-normal text-text-secondary">
+                    <span
+                      id={countId}
+                      className="font-data text-xs font-normal text-text-secondary"
+                    >
                       {group.tracks.length} {trackWord(group.tracks.length)}
                     </span>
                   </h3>
@@ -312,11 +321,16 @@ function FailureGroups({
                 {group.fix === 'connections' && (
                   <button
                     className={`${SECONDARY_ACTION_CLASS} shrink-0 self-start`}
-                    aria-describedby={headingId}
+                    aria-label={
+                      hasMultipleConnectionGroups
+                        ? `${MANAGE_CONNECTIONS_LABEL} (${group.label})`
+                        : undefined
+                    }
+                    aria-describedby={hasMultipleConnectionGroups ? countId : headingId}
                     onClick={onManageConnections}
                     {...FOCUS_FALLBACK}
                   >
-                    Manage connections
+                    {MANAGE_CONNECTIONS_LABEL}
                   </button>
                 )}
               </div>
