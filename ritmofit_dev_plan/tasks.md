@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-288 tasks. backlog: 50 · ready: 0 · in_progress: 0 · blocked: 4 · review: 10 · done: 219 · cancelled: 5.
+289 tasks. backlog: 50 · ready: 0 · in_progress: 1 · blocked: 4 · review: 10 · done: 219 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-299](tasks/RF-299.json) Keep Dashboard Builder notices scoped to the current Builder visit | P3 / task | parent RF-249 | Dec 13 Neo Builder lane, fix/rf-299-builder-visit: claim the ticket in a draft PR, then scope Builder notices to a single visit and add focused Dashboard regression coverage. | checked 2026-12-13 |
 
 ## Blocked / waiting
 

@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-299",
+  "title": "Keep Dashboard Builder notices scoped to the current Builder visit",
+  "kind": "task",
+  "status": "in_progress",
+  "priority": "P3",
+  "parent": "RF-249",
+  "dependsOn": [],
+  "acceptance": [
+    "Closing and reopening Builder for the same class prevents an earlier visit’s late error and late clear from altering the current visit’s notice.",
+    "The current Builder visit can still report and clear its notice while Live is showing with that Builder suspended, and those updates are respected when Builder is restored.",
+    "The change covers RF-249 item 102 in Dashboard.tsx and Dashboard.test.tsx."
+  ],
+  "nextAction": "Dec 13 Neo Builder lane, fix/rf-299-builder-visit: claim the ticket in a draft PR, then scope Builder notices to a single visit and add focused Dashboard regression coverage.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "document",
+      "ref": "ritmofit_dev_plan/tasks/RF-249.json",
+      "summary": "RF-249 item 102 records the same-class reopening race and the suspended-Builder check. This child covers item 102.",
+      "checkedOn": "2026-12-13"
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}
