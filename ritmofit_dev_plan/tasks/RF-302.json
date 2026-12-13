@@ -3,7 +3,7 @@
   "id": "RF-302",
   "title": "Explain arrow-key seeking on the Live timeline",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P3",
   "parent": "RF-206",
   "dependsOn": [],
@@ -11,7 +11,7 @@
     "The Live timeline visibly explains that the arrow keys seek and preserves the existing drag and tap instructions.",
     "The timeline slider's accessible description includes the arrow-key hint."
   ],
-  "nextAction": "The Neo Builder on fix/rf-302-seek-hint will confirm the draft PR claim, update the Live timeline hint and its focused test, and verify the existing drag and tap copy.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -19,8 +19,32 @@
       "ref": "ritmofit_dev_plan/tasks/RF-206.json",
       "summary": "Implements item 3 from the parent record.",
       "checkedOn": null
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/912",
+      "summary": "Draft work PR and verified RF-302 claim.",
+      "checkedOn": "2026-12-13"
+    },
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/LiveTimeline.tsx",
+      "summary": "Visible arrow-key guidance is part of the existing slider description.",
+      "checkedOn": "2026-12-13"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/LiveTimeline.test.tsx",
+      "summary": "The accessible slider assertion checks the complete description. It failed before the hint was added. All 44 timeline tests passed after the change.",
+      "checkedOn": "2026-12-13"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/LiveMode.test.tsx",
+      "summary": "All 181 Live Mode tests passed, including the existing drag and tap text lookup.",
+      "checkedOn": "2026-12-13"
     }
   ],
-  "resolution": null,
+  "resolution": "The Live timeline hint includes “Arrow keys to seek” alongside the existing drag and tap instructions. The slider exposes the complete hint as its accessible description.",
   "followUps": []
 }
