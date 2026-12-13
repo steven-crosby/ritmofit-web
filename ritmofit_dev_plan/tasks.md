@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-288 tasks. backlog: 50 · ready: 0 · in_progress: 0 · blocked: 4 · review: 10 · done: 219 · cancelled: 5.
+289 tasks. backlog: 50 · ready: 0 · in_progress: 1 · blocked: 4 · review: 10 · done: 219 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-300](tasks/RF-300.json) Cover stale Classes Recents replies after a failed refresh (RF-249 item 104) | P3 / task | parent RF-249; needs RF-296 | December 13 Neo Builder session, test/rf-300-recents-order. Open and confirm the draft claim, then add the cross-class-set failure-first test beside the existing ordering cases and run ClassesHome.test.tsx. | checked 2026-12-13 |
 
 ## Blocked / waiting
 

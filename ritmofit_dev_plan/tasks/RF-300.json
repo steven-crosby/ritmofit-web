@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-300",
+  "title": "Cover stale Classes Recents replies after a failed refresh (RF-249 item 104)",
+  "kind": "task",
+  "status": "in_progress",
+  "priority": "P3",
+  "parent": "RF-249",
+  "dependsOn": [
+    "RF-296"
+  ],
+  "acceptance": [
+    "A deterministic ClassesHome.test.tsx regression test starts an aggregate re-read, changes the class IDs while that read is pending, and rejects the new read for the same row first.",
+    "The row shows Unavailable and offers Retry details both before and after the older response succeeds. A separate test still proves that an older success can recover from a newer failure within the same class set."
+  ],
+  "nextAction": "December 13 Neo Builder session, test/rf-300-recents-order. Open and confirm the draft claim, then add the cross-class-set failure-first test beside the existing ordering cases and run ClassesHome.test.tsx.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "document",
+      "ref": "ritmofit_dev_plan/tasks/RF-249.json",
+      "summary": "The rolling polish record tracks the missing response order as acceptance item 104, carried from the RF-296 review.",
+      "checkedOn": "2026-12-13"
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}
