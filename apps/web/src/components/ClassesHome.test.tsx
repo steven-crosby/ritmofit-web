@@ -499,6 +499,41 @@ describe('ClassesHome library shell', () => {
       expect(screen.getAllByText('Needs cues')).toHaveLength(1);
     });
 
+    it('keeps Recents unavailable when the new class-set read fails before an old re-read succeeds (RF-300)', async () => {
+      const older = deferred<RunPayload>();
+      const newer = deferred<RunPayload>();
+      const read = vi.mocked(api.getClassShelfPayload);
+      read
+        .mockResolvedValueOnce(payload('Class 1'))
+        .mockReturnValueOnce(older.promise)
+        .mockReturnValueOnce(newer.promise)
+        .mockResolvedValue(payload('Class 2'));
+      const { updateRows } = renderHome([cls(1)]);
+      fireEvent.change(screen.getByRole('searchbox', { name: 'Search classes' }), {
+        target: { value: 'Class 1' },
+      });
+      const recents = within(screen.getByRole('region', { name: 'Recents' }));
+      expect(await recents.findByText('Needs cues')).toBeTruthy();
+
+      updateRows([changed()]);
+      await waitFor(() => expect(read).toHaveBeenNthCalledWith(2, cls(1).id));
+
+      updateRows([changed(), cls(2)]);
+      await waitFor(() => expect(read).toHaveBeenNthCalledWith(3, cls(1).id));
+      expect(recents.getByText('Checking')).toBeTruthy();
+      await act(async () => newer.reject(new Error('offline')));
+
+      expect(recents.getByText('Unavailable')).toBeTruthy();
+      fireEvent.click(recents.getByRole('button', { name: 'More actions — Class 1' }));
+      expect(recents.getByRole('button', { name: 'Retry details — Class 1' })).toBeTruthy();
+
+      await act(async () => older.resolve(emptyPayload()));
+
+      expect(recents.getByText('Unavailable')).toBeTruthy();
+      expect(recents.getByRole('button', { name: 'Retry details — Class 1' })).toBeTruthy();
+      expect(recents.queryByText('No tracks')).toBeNull();
+    });
+
     it('keeps an older read that succeeds when a newer read of the row fails', async () => {
       const first = deferred<RunPayload>();
       const second = deferred<RunPayload>();
