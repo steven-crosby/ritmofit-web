@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-288 tasks. backlog: 50 · ready: 0 · in_progress: 0 · blocked: 4 · review: 10 · done: 219 · cancelled: 5.
+289 tasks. backlog: 50 · ready: 0 · in_progress: 1 · blocked: 4 · review: 10 · done: 219 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-302](tasks/RF-302.json) Explain arrow-key seeking on the Live timeline | P3 / task | parent RF-206 | The Neo Builder on fix/rf-302-seek-hint will confirm the draft PR claim, update the Live timeline hint and its focused test, and verify the existing drag and tap copy. | recorded |
 
 ## Blocked / waiting
 

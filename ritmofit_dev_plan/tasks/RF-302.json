@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-302",
+  "title": "Explain arrow-key seeking on the Live timeline",
+  "kind": "task",
+  "status": "in_progress",
+  "priority": "P3",
+  "parent": "RF-206",
+  "dependsOn": [],
+  "acceptance": [
+    "The Live timeline visibly explains that the arrow keys seek and preserves the existing drag and tap instructions.",
+    "The timeline slider's accessible description includes the arrow-key hint."
+  ],
+  "nextAction": "The Neo Builder on fix/rf-302-seek-hint will confirm the draft PR claim, update the Live timeline hint and its focused test, and verify the existing drag and tap copy.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "document",
+      "ref": "ritmofit_dev_plan/tasks/RF-206.json",
+      "summary": "Implements item 3 from the parent record.",
+      "checkedOn": null
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}
