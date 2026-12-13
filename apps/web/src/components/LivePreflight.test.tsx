@@ -334,7 +334,7 @@ describe('grouped failures with the fix beside them (RF-136)', () => {
     expect(onManageConnections).toHaveBeenCalledTimes(1);
   });
 
-  it('gives each provider and reason its own group and its own fix', () => {
+  it('distinguishes connection actions by provider and reason when several groups need them', () => {
     const { onManageConnections } = renderPreflight(
       blockedBy([
         failingTrack(0, 'no_connected_provider', ['apple_music']),
@@ -342,6 +342,7 @@ describe('grouped failures with the fix beside them (RF-136)', () => {
         failingTrack(2, 'no_connected_provider', ['apple_music']),
         failingTrack(3, 'missing_duration'),
         failingTrack(4, 'playback_reauth_required', ['spotify']),
+        failingTrack(5, 'no_connected_provider', ['spotify']),
       ]),
     );
 
@@ -350,16 +351,38 @@ describe('grouped failures with the fix beside them (RF-136)', () => {
       expect.stringMatching(/Apple Music is not connected.*2 tracks/),
       expect.stringMatching(/Spotify needs reconnecting.*2 tracks/),
       expect.stringMatching(/No duration set.*1 track$/),
+      expect.stringMatching(/Spotify is not connected.*1 track$/),
     ]);
-    // Connection fixes carry the action; a builder fix carries its instruction only.
-    const manage = screen.getAllByRole('button', { name: 'Manage connections' });
-    expect(manage).toHaveLength(2);
-    expect(headings[0]!.closest('li')?.contains(manage[0]!)).toBe(true);
-    expect(headings[1]!.closest('li')?.contains(manage[1]!)).toBe(true);
+
+    const connectionActions = [
+      {
+        group: headings[0]!,
+        name: 'Manage connections (Apple Music is not connected)',
+        description: '2 tracks',
+      },
+      {
+        group: headings[1]!,
+        name: 'Manage connections (Spotify needs reconnecting)',
+        description: '2 tracks',
+      },
+      {
+        group: headings[3]!,
+        name: 'Manage connections (Spotify is not connected)',
+        description: '1 track',
+      },
+    ];
+    expect(screen.getAllByRole('button', { name: /^Manage connections/ })).toHaveLength(
+      connectionActions.length,
+    );
+    for (const { group, name, description } of connectionActions) {
+      const button = screen.getByRole('button', { name, description });
+      expect(group.closest('li')?.contains(button)).toBe(true);
+      expect(button.textContent).toBe('Manage connections');
+      fireEvent.click(button);
+    }
+    expect(onManageConnections).toHaveBeenCalledTimes(connectionActions.length);
     expect(within(headings[2]!.closest('li')!).queryByRole('button')).toBeNull();
     expect(screen.getByText('Enter the track duration in the builder.')).toBeTruthy();
-    fireEvent.click(manage[1]!);
-    expect(onManageConnections).toHaveBeenCalledTimes(1);
   });
 
   it('keeps Manage connections after the list when no group is fixed by a connection', () => {
