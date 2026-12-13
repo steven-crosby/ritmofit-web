@@ -451,7 +451,7 @@ export function LiveTimeline({
     <div className="min-w-0">
       <div className="mb-1 flex min-w-0 items-center justify-between gap-2">
         <p id={hintId} className="min-w-0 font-ui text-xs text-text-secondary">
-          Drag to move · tap to jump
+          Drag to move · tap to jump <span>· Arrow keys to seek</span>
         </p>
         {onShowAllTracks && (
           <button

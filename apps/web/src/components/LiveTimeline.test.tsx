@@ -169,7 +169,10 @@ describe('LiveTimeline', () => {
         onSeekCommit={() => {}}
       />,
     );
-    const slider = screen.getByRole('slider', { name: 'Seek class timeline' });
+    const slider = screen.getByRole('slider', {
+      name: 'Seek class timeline',
+      description: 'Drag to move · tap to jump · Arrow keys to seek',
+    });
     expect(slider.getAttribute('aria-valuemin')).toBe('0');
     expect(slider.getAttribute('aria-valuemax')).toBe('240000');
     expect(slider.getAttribute('aria-valuenow')).toBe('60000');
