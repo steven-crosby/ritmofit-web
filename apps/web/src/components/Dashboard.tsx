@@ -481,7 +481,9 @@ export function Dashboard({
   const detailWorkspace = useRef<DetailWorkspaceOwner | null>(null);
   const readyWorkspace = useRef<DetailWorkspaceOwner | null>(null);
   const detailCacheIsFresh = useRef(false);
-  const suspendedWorkspace = useRef<DetailWorkspaceOwner | null>(null);
+  // Enter and Exit update ownership synchronously so pending reports can settle
+  // during the transition before React commits the next screen.
+  const liveSession = useRef<{ suspendedBuilder: DetailWorkspaceOwner | null } | null>(null);
   const workspaceOwner = detailWorkspace.current;
   const [refreshWarning, setRefreshWarning] = useState<{
     owner: DetailWorkspaceOwner;
@@ -561,20 +563,16 @@ export function Dashboard({
       current?.ownerClassId != null && current.ownerClassId !== keepClassId ? null : current,
     );
   }, []);
-  // A Builder reports through the class it was opened for. Once that Builder has
-  // closed, whatever it reports late (a failed save, a clear) is dropped: no class
-  // owns it, so it would only sit over Classes (RF-292, RF-249 line 88). Live only
-  // pauses the Builder: suspendedWorkspace keeps it until Exit restores it, so a
-  // report that settles while Live is open is kept, owned by its class, and shows
-  // on return.
+  // An error or clear belongs to the visit that started it, even if the same
+  // class has reopened. Live pauses the visit, and Exit restores its session.
   const reportBuilderNotice = useCallback(
-    (classId: string, message: string | null) => {
-      if (
-        detailWorkspace.current?.classId !== classId &&
-        suspendedWorkspace.current?.classId !== classId
-      )
-        return;
-      reportOwnedNotice(classId, message);
+    (owner: DetailWorkspaceOwner | null, message: string | null) => {
+      const activeLiveSession = liveSession.current;
+      const current = activeLiveSession
+        ? activeLiveSession.suspendedBuilder
+        : detailWorkspace.current;
+      if (!owner || owner.session !== current?.session) return;
+      reportOwnedNotice(owner.classId, message);
     },
     [reportOwnedNotice],
   );
@@ -928,8 +926,8 @@ export function Dashboard({
   const exitLive = useCallback(() => {
     liveRequestId.current += 1;
     restoreFocusOnExitRef.current = true;
-    const suspended = suspendedWorkspace.current;
-    suspendedWorkspace.current = null;
+    const suspended = liveSession.current?.suspendedBuilder ?? null;
+    liveSession.current = null;
     const owner =
       suspended?.classId === selected?.id && suspended
         ? { classId: suspended.classId, session: suspended.session }
@@ -961,7 +959,7 @@ export function Dashboard({
   const enterLive = useCallback(
     (payload: RunPayload, resumeBuilder = true) => {
       noteClassOpened(payload.class.id);
-      suspendedWorkspace.current = resumeBuilder ? detailWorkspace.current : null;
+      liveSession.current = { suspendedBuilder: resumeBuilder ? detailWorkspace.current : null };
       detailWorkspace.current = null;
       setRefreshWarning(null);
       pendingLiveRequest.current = null;
@@ -1389,7 +1387,8 @@ export function Dashboard({
       if (!account.active) return;
       account.cardReads.delete(classId);
       const ownsPresentation = detailWorkspace.current?.classId === classId;
-      const ownsSuspension = suspendedWorkspace.current?.classId === classId;
+      const activeLiveSession = liveSession.current;
+      const ownsSuspension = activeLiveSession?.suspendedBuilder?.classId === classId;
       const ownsLiveRequest =
         pendingLiveRequest.current?.classId === classId &&
         pendingLiveRequest.current.requestId === liveRequestId.current;
@@ -1398,7 +1397,7 @@ export function Dashboard({
       if (ownsPresentation || ownsSuspension || ownsLiveRequest) liveRequestId.current += 1;
       if (ownsLiveRequest) pendingLiveRequest.current = null;
       if (ownsPresentation) detailWorkspace.current = null;
-      if (ownsSuspension) suspendedWorkspace.current = null;
+      if (ownsSuspension) activeLiveSession.suspendedBuilder = null;
       setSelected((prev) => (prev && prev.id === classId ? null : prev));
       setRefreshWarning((current) => (current?.owner.classId === classId ? null : current));
       // A notice the deleted class's Builder reported while the deletion was still out has no
@@ -1940,7 +1939,7 @@ export function Dashboard({
                     cls={selected}
                     tracks={detail.tracks}
                     payload={detail.payload}
-                    onError={(message) => reportBuilderNotice(selected.id, message)}
+                    onError={(message) => reportBuilderNotice(workspaceOwner, message)}
                     onTrackChanged={refreshAfterTrackChange}
                     onPlaylistImportRefresh={() => refreshAfterPlaylistImport(selected.id)}
                     onChoreographyChanged={async () => {
