@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-301",
+  "title": "Distinguish Live preflight connection buttons by accessible name",
+  "kind": "task",
+  "status": "in_progress",
+  "priority": "P3",
+  "parent": "RF-223",
+  "dependsOn": [],
+  "acceptance": [
+    "When multiple connection groups appear in Live preflight, each Manage connections button has a distinct accessible name that starts with its visible label and identifies its group.",
+    "Each button still opens the existing connections dialog, and the single and standalone recovery paths remain reachable.",
+    "Focused regression coverage exercises separate providers and separate connection reasons for the same provider."
+  ],
+  "nextAction": "2026-12-13 Neo builder, fix/rf-301-connection-names. Add group-specific accessible names to Live preflight and verify the existing actions with focused tests.",
+  "blocker": null,
+  "evidence": [],
+  "resolution": null,
+  "followUps": []
+}
