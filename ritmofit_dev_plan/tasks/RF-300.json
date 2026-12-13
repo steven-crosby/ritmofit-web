@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-300",
+  "title": "Cover stale Classes Recents replies after a failed refresh (RF-249 item 104)",
+  "kind": "task",
+  "status": "done",
+  "priority": "P3",
+  "parent": "RF-249",
+  "dependsOn": [
+    "RF-296"
+  ],
+  "acceptance": [
+    "A deterministic ClassesHome.test.tsx regression test starts an aggregate re-read, changes the class IDs while that read is pending, and rejects the new read for the same row first.",
+    "The row shows Unavailable and offers Retry details both before and after the older response succeeds. A separate test still proves that an older success can recover from a newer failure within the same class set."
+  ],
+  "nextAction": null,
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "document",
+      "ref": "ritmofit_dev_plan/tasks/RF-249.json",
+      "summary": "The rolling polish record tracks the missing response order as acceptance item 104, carried from the RF-296 review.",
+      "checkedOn": "2026-12-13"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/911",
+      "summary": "Draft claim and work PR for RF-249 item 104. The claim was confirmed before implementation.",
+      "checkedOn": "2026-12-13"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/ClassesHome.test.tsx",
+      "summary": "All 36 ClassesHome tests passed on Neo. The new test asserts Unavailable and Retry details with the old read still pending and after it succeeds. The existing same-class-set test asserts that an older success still applies after a newer failure.",
+      "checkedOn": "2026-12-13"
+    }
+  ],
+  "resolution": "A deterministic ClassesHome test rejects the current row read while the older aggregate re-read is pending across a class-set reset. The Recents row shows Unavailable and offers Retry details both before and after the stale success. The existing same-class-set test still passes. This change adds test coverage only.",
+  "followUps": []
+}
