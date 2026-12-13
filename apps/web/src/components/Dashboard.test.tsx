@@ -8124,7 +8124,7 @@ describe('Dashboard URLs (RF-129)', () => {
 
     it.each(['open', 'paused by Live'])(
       'drops an earlier clear when the reopened Builder is %s (RF-299)',
-      async (presentation) => {
+      async (presentation: 'open' | 'paused by Live') => {
         // Actions clear at start. Retain the reporter to exercise a clear arriving after unmount.
         const action = vi.spyOn(asyncAction, 'useAsyncAction');
         const entersLive = presentation === 'paused by Live';
@@ -8164,7 +8164,7 @@ describe('Dashboard URLs (RF-129)', () => {
 
     it.each(['during Live', 'after Exit'])(
       'keeps a Builder error that arrives %s for the same visit (RF-249 lines 88 and 102)',
-      async (settles) => {
+      async (settles: 'during Live' | 'after Exit') => {
         await openTaggedBuilder(true);
         const removal = deferred<void>();
         vi.mocked(api.removeClassTag).mockReturnValueOnce(removal.promise as never);
