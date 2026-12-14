@@ -44,6 +44,12 @@
       "ref": "e2e/serve.mjs",
       "summary": "Chrome with isolated local Worker and D1 fixtures. Before the fix at 1440 px, a pointer double-click sent one create request on each path, while two clicks in the same browser turn sent two on each path. Reopening after rejection reset the picks to the first 15. After the fix at 1440 and 390 px, same-turn clicks sent one request per path. Reopening restored positions 1, 16 and 17, and a single retry saved one class through one create and one ordered import with three distinct placements in source order, including two occurrences of the same track.",
       "checkedOn": "2026-12-14"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/916",
+      "summary": "RF-304 implementation and verification in the December 14 batch.",
+      "checkedOn": null
     }
   ],
   "resolution": "Restore the submitted playlist occurrence IDs when reopening the picker after a rejected create. Cancel and playlist navigation clear the selection. Synchronously block duplicate playlist creates while the first submission is in flight.",
