@@ -57,8 +57,14 @@
       "ref": "e2e/narrow-width.spec.ts",
       "summary": "PASS on Neo (macOS arm64, Node 22.23.1, pnpm 11.4.0, Playwright Chromium 1.64.1). Built with pnpm --filter @ritmofit/web build, then ran playwright test --workers=2 from e2e in a scratch runtime against a fresh mock Worker and local D1 on port 8813. Full suite: 130 passed, 10 project skips. RF-303 passed at 320×568, 390×844, 640×400 (200% CSS layout equivalent), 680×800, 953×800 and 1280×800. All six passed the overflow, Builder cover and readiness, Run live hit-test, intensity sizing and labels, Advanced disclosure, and modal focus entry, wrapping, inertness and restoration checks.",
       "checkedOn": "2026-12-14"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/narrow-width.spec.ts",
+      "summary": "Fix round 2 passed on Neo with Playwright 1.64.1 Chromium. Ran playwright test --workers=2 from the isolated e2e runtime with a fresh mock Worker and local D1 on port 8844. Full suite: 130 passed and 10 expected project skips. At 320×568, 390×844, 640×400 (200% CSS layout equivalent), 680×800, 953×800 and 1280×800, the spec counted exactly one picker across all visible track inspectors and verified at most 1 CSS pixel of horizontal overflow on the document and the Music connections and Live at-rest scroll containers. The legacy coverage mapped in the smoke README passed across the matrix.",
+      "checkedOn": "2026-12-14"
     }
   ],
-  "resolution": "Migrated the narrow-width smoke to the maintained Playwright suite and retired the old live-stack harness. The six-width matrix covers the current create-to-Builder and Music flows, manual-track layout and readiness, inspector and Advanced controls, modal keyboard behavior, and Live at rest.",
+  "resolution": "Migrated the narrow-width smoke to the maintained Playwright suite and retired the old live-stack harness. The six-width matrix covers the current create-to-Builder and Music flows, manual-track layout and readiness, the picker count across visible inspectors, inspector layout and Advanced controls, modal keyboard behavior, and document and scroll-container overflow for Music connections and Live at rest.",
   "followUps": []
 }
