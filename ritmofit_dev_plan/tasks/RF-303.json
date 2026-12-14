@@ -3,7 +3,7 @@
   "id": "RF-303",
   "title": "Restore or replace the standalone narrow-width browser smoke",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P2",
   "parent": null,
   "dependsOn": [],
@@ -13,7 +13,7 @@
     "Map each standalone check to maintained coverage or repair it. Check current Builder entry and Music navigation beyond the initial timeout.",
     "Complete the full width matrix including the 640 CSS-pixel equivalent of 200% zoom, inspector intensity layout, Advanced disclosure, dialog focus containment, inert background and focus restoration. Preserve unique coverage before retiring any script."
   ],
-  "nextAction": "December 14 batch #914 Builder on test/rf-303-narrow-smoke: migrate the legacy checks to an isolated Playwright spec, verify the six widths and full e2e suite, and push the branch to the Neo conductor.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -24,7 +24,7 @@
     },
     {
       "kind": "source",
-      "ref": "apps/web/smoke/narrow-width.smoke.mjs",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/blob/640d05d0fb3a4a5a649e542c23290233034a11f3/apps/web/smoke/narrow-width.smoke.mjs",
       "summary": "The standalone script waits for and clicks a class-row button before looking for the Builder heading.",
       "checkedOn": "2026-12-13"
     },
@@ -36,7 +36,7 @@
     },
     {
       "kind": "source",
-      "ref": "apps/web/smoke/narrow-width.smoke.mjs",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/blob/640d05d0fb3a4a5a649e542c23290233034a11f3/apps/web/smoke/narrow-width.smoke.mjs",
       "summary": "The standalone flow also waits for a Music heading that needs rechecking against the current UI.",
       "checkedOn": "2026-12-14"
     },
@@ -45,8 +45,20 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/915",
       "summary": "Queue preparation for the approved December 14 batch. Implementation remains separate.",
       "checkedOn": null
+    },
+    {
+      "kind": "document",
+      "ref": "apps/web/smoke/README.md",
+      "summary": "Maps legacy checks to maintained coverage and documents the local mock command, viewport dimensions, and retired entry point.",
+      "checkedOn": "2026-12-14"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/narrow-width.spec.ts",
+      "summary": "PASS on Neo (macOS arm64, Node 22.23.1, pnpm 11.4.0, Playwright Chromium 1.64.1). Built with pnpm --filter @ritmofit/web build, then ran playwright test --workers=2 from e2e in a scratch runtime against a fresh mock Worker and local D1 on port 8813. Full suite: 130 passed, 10 project skips. RF-303 passed at 320×568, 390×844, 640×400 (200% CSS layout equivalent), 680×800, 953×800 and 1280×800. All six passed the overflow, Builder cover and readiness, Run live hit-test, intensity sizing and labels, Advanced disclosure, and modal focus entry, wrapping, inertness and restoration checks.",
+      "checkedOn": "2026-12-14"
     }
   ],
-  "resolution": null,
+  "resolution": "Migrated the narrow-width smoke to the maintained Playwright suite and retired the old live-stack harness. The six-width matrix covers the current create-to-Builder and Music flows, manual-track layout and readiness, inspector and Advanced controls, modal keyboard behavior, and Live at rest.",
   "followUps": []
 }
