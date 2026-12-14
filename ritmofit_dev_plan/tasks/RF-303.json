@@ -3,7 +3,7 @@
   "id": "RF-303",
   "title": "Restore or replace the standalone narrow-width browser smoke",
   "kind": "task",
-  "status": "ready",
+  "status": "in_progress",
   "priority": "P2",
   "parent": null,
   "dependsOn": [],
@@ -13,7 +13,7 @@
     "Map each standalone check to maintained coverage or repair it. Check current Builder entry and Music navigation beyond the initial timeout.",
     "Complete the full width matrix including the 640 CSS-pixel equivalent of 200% zoom, inspector intensity layout, Advanced disclosure, dialog focus containment, inert background and focus restoration. Preserve unique coverage before retiring any script."
   ],
-  "nextAction": "Compare apps/web/smoke/narrow-width.smoke.mjs with e2e/smoke.spec.ts and run the full resulting matrix. Keep the separate choreography spec independent. Build and independently verify with local fixtures in steven-crosby/ritmofit-web on Codex Cloud if qualified, otherwise on Neo.",
+  "nextAction": "December 14 batch #914 Builder on test/rf-303-narrow-smoke: migrate the legacy checks to an isolated Playwright spec, verify the six widths and full e2e suite, and push the branch to the Neo conductor.",
   "blocker": null,
   "evidence": [
     {

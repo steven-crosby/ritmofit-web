@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-296 tasks. backlog: 50 · ready: 2 · in_progress: 0 · blocked: 4 · review: 10 · done: 225 · cancelled: 5.
+296 tasks. backlog: 50 · ready: 1 · in_progress: 1 · blocked: 4 · review: 10 · done: 225 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-303](tasks/RF-303.json) Restore or replace the standalone narrow-width browser smoke | P2 / task | — | December 14 batch #914 Builder on test/rf-303-narrow-smoke: migrate the legacy checks to an isolated Playwright spec, verify the six widths and full e2e suite, and push the branch to the Neo conductor. | checked 2026-12-13; recorded; checked 2026-12-14 |
 
 ## Blocked / waiting
 
@@ -48,7 +48,6 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| [RF-303](tasks/RF-303.json) Restore or replace the standalone narrow-width browser smoke | P2 / task | — | Compare apps/web/smoke/narrow-width.smoke.mjs with e2e/smoke.spec.ts and run the full resulting matrix. Keep the separate choreography spec independent. Build and independently verify with local fixtures in steven-crosby/ritmofit-web on Codex Cloud if qualified, otherwise on Neo. | checked 2026-12-13; recorded; checked 2026-12-14 |
 | [RF-306](tasks/RF-306.json) Restore the correct browser title after class rehearsal | P3 / task | — | Reproduce title ownership in ClassSummaryView tests, scope cleanup to that view and check navigation in a browser. Build and independently verify with local fixtures in steven-crosby/ritmofit-web on Codex Cloud if qualified, otherwise on Neo. | checked 2026-12-14; recorded |
 
 ## Backlog
