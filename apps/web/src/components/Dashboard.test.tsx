@@ -1538,6 +1538,154 @@ describe('Dashboard class library states', () => {
     expect(api.createClass).toHaveBeenCalledWith({ title: 'Warmup Ride', template: 'cycle' });
   });
 
+  describe('playlist class creation (RF-304)', () => {
+    const tracks = Array.from({ length: 17 }, (_, index) => ({
+      provider: 'spotify' as const,
+      providerTrackId: index === 16 ? 'track-0' : `track-${index}`,
+      providerUri: null,
+      title: index === 0 || index === 16 ? 'Repeat' : `Song ${index + 1}`,
+      artist: 'Fixture',
+      durationMs: 180_000,
+      albumArtUrl: null,
+    }));
+
+    async function openPlaylist(name = 'Long ride') {
+      vi.mocked(api.listClasses).mockResolvedValue(page([]));
+      vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection()]);
+      vi.mocked(api.listPlaylists).mockResolvedValue(
+        [
+          { playlistId: 'long', name: 'Long ride', trackCount: 17 },
+          { playlistId: 'other', name: 'Other ride', trackCount: 17 },
+          { playlistId: 'short', name: 'Short ride', trackCount: 1 },
+        ].map((row) => ({
+          ...row,
+          provider: 'spotify',
+          ownerName: 'Fixture',
+          coverImageUrl: null,
+        })),
+      );
+      vi.mocked(api.listPlaylistTracks).mockImplementation(
+        async (_provider: Provider, id: string) => (id === 'short' ? tracks.slice(0, 1) : tracks),
+      );
+      vi.mocked(api.importTrack).mockImplementation(
+        async (_provider: Provider, id: string) =>
+          ({ id }) as Awaited<ReturnType<typeof api.importTrack>>,
+      );
+      vi.mocked(api.getRunPayload).mockRejectedValue(new Error('no payload'));
+      renderDashboard();
+      fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
+      await openSavedPlaylist('Spotify', name);
+    }
+
+    function openPicker(name = 'Long ride') {
+      fireEvent.click(screen.getByRole('button', { name: `Start class from ${name}` }));
+      return within(screen.getByRole('dialog', { name: 'Choose songs' }));
+    }
+
+    function rapidClick(button: HTMLElement) {
+      act(() => {
+        button.click();
+        button.click();
+      });
+    }
+
+    it('restores repeated occurrences and imports the exact ordered selection after rejection', async () => {
+      const pending = deferred<Awaited<ReturnType<typeof api.createClass>>>();
+      const created = makeClass('Long ride');
+      vi.mocked(api.createClass).mockReturnValueOnce(pending.promise).mockResolvedValue(created);
+      await openPlaylist();
+
+      const picker = openPicker();
+      const boxes = picker.getAllByRole('checkbox');
+      for (const box of boxes.slice(1, 15)) fireEvent.click(box);
+      fireEvent.click(boxes[16]!);
+      fireEvent.click(boxes[15]!);
+      const confirm = picker.getByRole('button', { name: 'Create class from 3 songs' });
+      rapidClick(confirm);
+      expect(api.createClass).toHaveBeenCalledTimes(1);
+      await act(async () => pending.reject(new Error('Rejected create')));
+      expect(screen.getByRole('alert').textContent).toContain('Rejected create');
+      expect(api.importClassTracks).not.toHaveBeenCalled();
+
+      const restored = openPicker();
+      expect(
+        restored
+          .getAllByRole('checkbox', { checked: true })
+          .map((box) => box.getAttribute('aria-label')),
+      ).toEqual(['1. Repeat', '16. Song 16', '17. Repeat']);
+      fireEvent.click(restored.getByRole('button', { name: 'Create class from 3 songs' }));
+
+      const builder = await screen.findByRole('region', { name: 'Class builder' });
+      expect(within(builder).getByRole('heading', { name: 'Long ride' })).toBeTruthy();
+      expect(api.createClass).toHaveBeenCalledTimes(2);
+      expect(api.listPlaylistTracks).toHaveBeenCalledTimes(1);
+      expect(api.importClassTracks).toHaveBeenCalledTimes(1);
+      const [classId, body]: Parameters<typeof api.importClassTracks> = vi.mocked(
+        api.importClassTracks,
+      ).mock.calls[0]!;
+      expect(classId).toBe(created.id);
+      expect(
+        body.orderedIds.map(
+          (id) => body.placements.find((placement) => placement.id === id)?.trackId,
+        ),
+      ).toEqual(['track-0', 'track-15', 'track-0']);
+      expect(new Set(body.orderedIds).size).toBe(3);
+    });
+
+    it.each(['cancel', 'switch playlists'] as const)(
+      'clears a rejected selection when you %s',
+      async (action: 'cancel' | 'switch playlists') => {
+        vi.mocked(api.createClass).mockRejectedValueOnce(new Error('Rejected create'));
+        await openPlaylist();
+        const picker = openPicker();
+        fireEvent.click(picker.getByRole('checkbox', { name: '1. Repeat' }));
+        fireEvent.click(picker.getByRole('checkbox', { name: '17. Repeat' }));
+        fireEvent.click(picker.getByRole('button', { name: 'Create class from 15 songs' }));
+        await screen.findByText('Rejected create');
+
+        if (action === 'cancel') {
+          fireEvent.click(openPicker().getByRole('button', { name: 'Cancel' }));
+        } else {
+          fireEvent.click(screen.getByRole('button', { name: 'Back to playlists' }));
+          const browser = () =>
+            within(screen.getByRole('dialog', { name: 'Browse Spotify playlists' }));
+          fireEvent.click(browser().getByRole('button', { name: 'Open Other ride' }));
+          await browser().findByText('Song 2');
+          const other = openPicker('Other ride');
+          expect(other.queryByRole('checkbox', { name: '17. Repeat', checked: true })).toBeNull();
+          fireEvent.click(other.getByRole('button', { name: 'Cancel' }));
+          fireEvent.click(browser().getByRole('button', { name: 'Back to playlists' }));
+          fireEvent.click(browser().getByRole('button', { name: 'Open Long ride' }));
+          await browser().findByText('Song 2');
+        }
+
+        const fresh = openPicker();
+        expect(fresh.getByRole('checkbox', { name: '1. Repeat', checked: true })).toBeTruthy();
+        expect(fresh.getByRole('checkbox', { name: '17. Repeat', checked: false })).toBeTruthy();
+        expect(fresh.getAllByRole('checkbox', { checked: true })).toHaveLength(15);
+        expect(api.createClass).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it('submits direct Start once and leaves Music open if the instructor closes the browser', async () => {
+      const pending = deferred<Awaited<ReturnType<typeof api.createClass>>>();
+      vi.mocked(api.createClass).mockReturnValueOnce(pending.promise);
+      await openPlaylist('Short ride');
+
+      rapidClick(screen.getByRole('button', { name: 'Start class from Short ride' }));
+      expect(api.createClass).toHaveBeenCalledTimes(1);
+      fireEvent.click(screen.getByRole('button', { name: 'Close playlist browser' }));
+      await act(async () => pending.resolve(makeClass('Short ride')));
+
+      expect(await screen.findByText('Class created: Short ride')).toBeTruthy();
+      expect(api.importClassTracks).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('button', { name: 'Music' }).getAttribute('aria-current')).toBe(
+        'page',
+      );
+      expect(screen.queryByRole('region', { name: 'Class builder' })).toBeNull();
+    });
+  });
+
   it('reports partial imports and retries failures against the same class', async () => {
     const tracks = [
       {

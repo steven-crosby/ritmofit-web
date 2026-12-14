@@ -92,6 +92,28 @@ describe('PlaylistSongPicker', () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
+  it('restores occurrence ids in playlist order and enforces the cap after reopening', () => {
+    const rows = items(20);
+    const expected = rows.slice(1, 16).map((item) => item.id);
+    const onConfirm = vi.fn();
+    render(
+      <PlaylistSongPicker
+        mode="create"
+        items={rows}
+        initialSelectedIds={[...expected].reverse()}
+        onConfirm={onConfirm}
+        onCancel={() => {}}
+      />,
+    );
+
+    const boxes = screen.getAllByRole('checkbox');
+    fireEvent.click(boxes[0]!);
+    expect(screen.getByRole('alert').textContent).toBe('Choose at most 15 songs.');
+    expect((boxes[0] as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Create class from 15 songs' }));
+    expect(onConfirm).toHaveBeenCalledWith(expected);
+  });
+
   it('mounts 100 plain rows without windowing in under 2 seconds', () => {
     const started = performance.now();
     render(
