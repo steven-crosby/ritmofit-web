@@ -31,6 +31,12 @@
       "ref": "e2e/builder-live-persistence.spec.ts",
       "summary": "WRANGLER_SEND_METRICS=false E2E_PORT=18705 pnpm --filter @ritmofit/e2e e2e builder-live-persistence.spec.ts --workers=2 passed on desktop-1440 and phone-390 with fresh local D1. After reload, Builder showed the move at 0:17 and cue at 0:41. Live received both saved IDs and showed the move at 4:17 followed by the cue at 4:41.",
       "checkedOn": "2026-12-14"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/917",
+      "summary": "RF-305 implementation and verification in the December 14 batch.",
+      "checkedOn": null
     }
   ],
   "resolution": "Added a local D1 Playwright regression covering a two-track class. Builder reload restores the cue and move with their saved offsets. Live without music preserves both IDs in its payload and displays the earlier move before the cue at class-relative times.",
