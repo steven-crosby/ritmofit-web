@@ -20,6 +20,12 @@
       "ref": "apps/web/src/components/Dashboard.tsx",
       "summary": "Submitting unmounts PlaylistSongPicker, which initializes its own default selection on mount.",
       "checkedOn": "2026-12-14"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/915",
+      "summary": "Queue preparation for the approved December 14 batch. Implementation remains separate.",
+      "checkedOn": null
     }
   ],
   "resolution": null,

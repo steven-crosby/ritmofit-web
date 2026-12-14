@@ -19,6 +19,12 @@
       "ref": "apps/web/src/components/ClassSummaryView.tsx",
       "summary": "Preview writes document.title while Dashboard title updates depend on selection and destination.",
       "checkedOn": "2026-12-14"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/915",
+      "summary": "Queue preparation for the approved December 14 batch. Implementation remains separate.",
+      "checkedOn": null
     }
   ],
   "resolution": null,
