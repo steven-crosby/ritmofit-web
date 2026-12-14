@@ -13,6 +13,33 @@ detail). Current focus and `main` vs production live in the "Now" block of
 
 ## Deploy and session log (newest first)
 
+**2026-12-13 · Web production release, `11778b90`.** The Neo session squash-merged
+[#909](https://github.com/steven-crosby/ritmofit-web/pull/909) (RF-299, Builder notices scoped to
+one visit), [#911](https://github.com/steven-crosby/ritmofit-web/pull/911) (RF-300, Classes Recents
+regression coverage), [#910](https://github.com/steven-crosby/ritmofit-web/pull/910) (RF-301,
+distinct Live preflight connection button names), and
+[#912](https://github.com/steven-crosby/ritmofit-web/pull/912) (RF-302, Live timeline arrow-key hint).
+Post-merge CI passed for all four. Steven said “Yes approved web deploy.” The Neo ran
+`scripts/deploy.sh 11778b9`.
+
+- At 2026-12-13T19:38:50Z (12:38 PM MT), [deploy/2026-12-13T1938Z-11778b9](https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-13T1938Z-11778b9)
+  shipped the three web fixes and carried RF-300's test change. Worker
+  `b40bac5d-e575-469d-922a-fc24965bcd6e` served 100% of traffic and replaced rollback target
+  `1c4c3405-bc0d-49c6-8ef4-6d69584f726e`. Remote D1 had no pending migrations.
+- The served SPA entry `assets/index-C_6LYilC.js` matched the build. Public SPA and health probes,
+  protected-route 401s, mounted-route checks, and security headers passed. The signed-in Classes
+  and Spotify playlists API probes returned 200. A 305-second Worker tail showed no exceptions
+  or 5xx responses. Close-session rechecked the Worker at 100%, the served asset and public
+  health. `pnpm release:status` reported nothing to ship at `origin/main` `11778b90`.
+- The standalone [narrow-width smoke](../apps/web/smoke/narrow-width.smoke.mjs) timed out after
+  class creation waiting for a class-row button. The current flow opens Builder directly.
+  The maintained [Playwright smoke](../e2e/smoke.spec.ts) passed 12 of 12 checks across 320, 390,
+  680, 953, 1280 and 1440 px against a local mock environment. The broader standalone run remains
+  incomplete. [RF-303](./tasks/RF-303.json) tracks the stale test. Real provider playback in a
+  browser remained unverified in this release check.
+- The native release record for internal TestFlight iPhone 1.0 (16) and Mac 1.0 (17) is
+  [iOS #317](https://github.com/steven-crosby/ritmofit-ios/pull/317).
+
 **2026-12-11 · Web production release, `43bdd58d`.** Steven's standing merge approval in the Ritmo session at 11:16 AM MT on December 11 ("Yes squash merge is approved for all PR's that are reviewed and green CI") covered the Dec 11 RF-249 batch. Ritmo squash-merged the records-only [#902](https://github.com/steven-crosby/ritmofit-web/pull/902) as `5aa04a29`, [#903](https://github.com/steven-crosby/ritmofit-web/pull/903) (RF-296) as `c3ffdc02`, [#904](https://github.com/steven-crosby/ritmofit-web/pull/904) (RF-297) as `6e1b6bad`, [#905](https://github.com/steven-crosby/ritmofit-web/pull/905) (RF-295, tests only) as `2aefe4c0` and [#906](https://github.com/steven-crosby/ritmofit-web/pull/906) (RF-298) as `43bdd58d`. After the merges, Steven asked in the session to publish TestFlight for iOS and deploy; Ritmo ran `scripts/deploy.sh 43bdd58d` on the Ritmo box.
 
 - At 2026-12-11T21:53:17Z (2:53 PM MT), [deploy/2026-12-11T2153Z-43bdd58](https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-11T2153Z-43bdd58) shipped #903 (RF-296), #904 (RF-297) and #906 (RF-298), and carried the records-only #902 and the tests-only #905 (RF-295). The deploy guard allowed the 3 shipped changes since [deploy/2026-12-11T0656Z-cdeaee2](https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-11T0656Z-cdeaee2), so no `--allow-batch` was needed. Worker `1c4c3405-bc0d-49c6-8ef4-6d69584f726e` replaced `7ba06eb4-a8a2-47e3-b0cd-5985eed4cb56` (100%) and served 100% of traffic; the replaced version is the rollback target. The SPA entry was `assets/index-Be3j8m7_.js`.

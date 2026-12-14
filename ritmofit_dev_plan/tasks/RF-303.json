@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-303",
+  "title": "Restore or replace the standalone narrow-width browser smoke",
+  "kind": "task",
+  "status": "backlog",
+  "priority": "untriaged",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "The documented narrow-width smoke follows the current create-to-Builder flow and completes with its intended responsive checks, or those checks are mapped to a maintained replacement and the obsolete entry point is retired.",
+    "Record the command, environment, tested viewports and the outcome of the responsive checks."
+  ],
+  "nextAction": "When selected, compare the standalone checks with the maintained Playwright smoke. Start with the post-create wait for the class-row button, which timed out in the December 13 run after class creation opened Builder directly.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "observation",
+      "ref": "ritmofit_dev_plan/HISTORY.md",
+      "summary": "The December 13 release close recorded a timeout waiting for the Narrow Width Smoke class-row button after creation. The maintained local mock Playwright smoke passed 12 of 12 at six widths.",
+      "checkedOn": "2026-12-13"
+    },
+    {
+      "kind": "source",
+      "ref": "apps/web/smoke/narrow-width.smoke.mjs",
+      "summary": "The standalone script waits for and clicks a class-row button before looking for the Builder heading.",
+      "checkedOn": "2026-12-13"
+    },
+    {
+      "kind": "document",
+      "ref": "docs/audits/studio-pulse-check-2026-09-13/run-decisions.md",
+      "summary": "SPC-20 recorded stale narrow-width smoke coverage alongside a separate layout issue. This task tracks the smoke path.",
+      "checkedOn": null
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}

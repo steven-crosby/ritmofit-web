@@ -44,10 +44,12 @@ them now: M0a iOS on TestFlight, M0b macOS, M1 Spotify in native Live, then nati
 work is tracked as iOS RF records). Web work below continues as maintenance and production checks.
 **Current actionable state:** [RF board](./tasks.md), backed by canonical [task records](./tasks/README.md).
 The order of work is [Phases](#phases) below; each phase lists RF records, not a second backlog.
-**Main vs production (2026-12-11 Mountain Time)** — `main` at `43bdd58d` and [production](https://ritmofit.studio) (`43bdd58d`) are in sync.
-The last deploy put `43bdd58d` live at 2:53 PM MT on December 11 on Worker `1c4c3405-bc0d-49c6-8ef4-6d69584f726e` (100%), serving `assets/index-Be3j8m7_.js`. It shipped the Dec 11 RF-249 batch: #903 (RF-296), #904 (RF-297) and #906 (RF-298), with records from #902 and tests from #905 (RF-295), so nothing is waiting to ship.
-Before it, `cdeaee22` went live at 11:56 PM MT on December 10, shipping the Dec 10 evening RF-249 batch: #898 (RF-293), #899 (RF-291), #900 (RF-292) and #901 (RF-294). Earlier on December 10, `f8a19309` went live at 12:48 PM MT, shipping #811 (RF-111), #830 (RF-207) and #827 (RF-119).
-See [HISTORY](./HISTORY.md) for the [latest deploy tag](https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-11T2153Z-43bdd58) and verification, and the [temporary maintenance assignment](https://github.com/steven-crosby/ritmofit-ios/issues/113#issuecomment-7452818094) for coverage through the Grok usage reset.
+**Main vs production (2026-12-13 Mountain Time)** — the latest runtime on `main` and
+[production](https://ritmofit.studio) is `11778b90`. The Neo deployed it at 12:38 PM MT on
+Worker `b40bac5d-e575-469d-922a-fc24965bcd6e` (100%), serving `assets/index-C_6LYilC.js`.
+The release shipped RF-299, RF-301 and RF-302 and included RF-300's regression test.
+`pnpm release:status` reported nothing to ship at close. See [HISTORY](./HISTORY.md) for the deploy
+tag and verification and [RF-303](./tasks/RF-303.json) for the standalone smoke follow-up.
 **In flight:** [RF-183](./tasks/RF-183.json) is Blocked on the owner's checks: sign in again after
 sign-out (the rest of the native check passed on the simulator, #715), and on web two `expiresAt`
 readings from the app's own get-session at least 24 hours apart (first not yet taken). The signed-in
