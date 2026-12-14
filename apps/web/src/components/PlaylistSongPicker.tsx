@@ -1,7 +1,7 @@
 /**
  * Choose up to 15 songs from a playlist that is longer than one import,
  * or from a shorter playlist that already contains songs on the class.
- * The first 15 songs that are not already in the class start checked.
+ * Unless restoring a selection, the first 15 songs not already in the class start checked.
  * Songs already on the class stay unchecked until she opts in. The 16th
  * check is refused, and only that refusal shows the cap sentence. Fifteen
  * selected is allowed. Confirm returns the chosen occurrence ids in source order.
@@ -46,15 +46,24 @@ function formatSongDuration(durationMs: number | null): string {
 export function PlaylistSongPicker({
   items,
   mode,
+  initialSelectedIds,
   onConfirm,
   onCancel,
 }: {
   items: PlaylistSongPickerItem[];
   mode: 'create' | 'import';
+  initialSelectedIds?: readonly string[];
   onConfirm: (ids: string[]) => void;
   onCancel: () => void;
 }) {
-  const [selected, setSelected] = useState<string[]>(() => defaultCheckedPlaylistIds(items));
+  const [selected, setSelected] = useState(() =>
+    initialSelectedIds
+      ? items
+          .filter((item) => initialSelectedIds.includes(item.id))
+          .slice(0, PLAYLIST_SONG_BLOCK_CAP)
+          .map((item) => item.id)
+      : defaultCheckedPlaylistIds(items),
+  );
   const [refused, setRefused] = useState(false);
   const capId = useId();
   const orderedIds = items.filter((item) => selected.includes(item.id)).map((item) => item.id);

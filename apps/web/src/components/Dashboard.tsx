@@ -4904,10 +4904,13 @@ function PlaylistBrowserDialog({
   const [tracks, setTracks] = useState<TrackSearchResult[] | null>(null);
   const [loadingTracks, setLoadingTracks] = useState(false);
   const [creatingId, setCreatingId] = useState<string | null>(null);
+  const submitting = useRef(false);
   const [rowError, setRowError] = useState<string | null>(null);
   /** API code of a failed playlist open; decides whether Try again can help (RF-74). */
   const [openErrorCode, setOpenErrorCode] = useState<string | undefined>();
   const [picking, setPicking] = useState(false);
+  // Occurrence ids are positions in the tracks loaded for this playlist.
+  const [pickedIds, setPickedIds] = useState<string[]>();
   const label = providerLabel(provider);
   // RF-111: bumped when the dialog unmounts (Close, Escape, backdrop), so a class
   // still being created knows the instructor walked away from it.
@@ -4927,6 +4930,7 @@ function PlaylistBrowserDialog({
       const request = ++playlistRequest.current;
       setSelectedPlaylist(playlist);
       setTracks(null);
+      setPickedIds(undefined);
       setLoadingTracks(true);
       setRowError(null);
       setOpenErrorCode(undefined);
@@ -4953,8 +4957,15 @@ function PlaylistBrowserDialog({
     void openPlaylist(playlist);
   }, [initialPlaylistId, openPlaylist, playlists]);
 
-  const submitTracks = async (playlist: ProviderPlaylistSummary, chosen: TrackSearchResult[]) => {
+  const submitTracks = async (
+    playlist: ProviderPlaylistSummary,
+    chosen: TrackSearchResult[],
+    ids?: string[],
+  ) => {
+    if (submitting.current) return;
+    submitting.current = true;
     setCreatingId(playlist.playlistId);
+    setPickedIds(ids);
     setPicking(false);
     setRowError(null);
     try {
@@ -4970,6 +4981,8 @@ function PlaylistBrowserDialog({
     } catch (e) {
       setRowError(errMessage(e));
       setCreatingId(null);
+    } finally {
+      submitting.current = false;
     }
   };
 
@@ -4995,6 +5008,7 @@ function PlaylistBrowserDialog({
     return (
       <PlaylistSongPicker
         mode="create"
+        initialSelectedIds={pickedIds}
         items={tracks.map((track, index) => ({
           id: String(index),
           position: index + 1,
@@ -5002,12 +5016,15 @@ function PlaylistBrowserDialog({
           artist: track.artist,
           durationMs: track.durationMs,
         }))}
-        onCancel={() => setPicking(false)}
+        onCancel={() => {
+          setPicking(false);
+          setPickedIds(undefined);
+        }}
         onConfirm={(ids) => {
           const chosen = ids
             .map((id) => tracks[Number(id)])
             .filter((track): track is TrackSearchResult => track != null);
-          void submitTracks(selectedPlaylist, chosen);
+          void submitTracks(selectedPlaylist, chosen, ids);
         }}
       />
     );
@@ -5113,6 +5130,7 @@ function PlaylistBrowserDialog({
                 setRowError(null);
                 setOpenErrorCode(undefined);
                 setPicking(false);
+                setPickedIds(undefined);
               }}
               className="min-h-11 rounded-control sm:rounded-pill border border-interactive/30 px-3 font-ui text-xs text-text-secondary hover:text-text-primary"
             >
@@ -5135,7 +5153,7 @@ function PlaylistBrowserDialog({
               <ol className="flex flex-col gap-1.5">
                 {tracks.map((track, index) => (
                   <li
-                    key={`${track.provider}:${track.providerTrackId}`}
+                    key={`${index}:${track.provider}:${track.providerTrackId}`}
                     className="flex items-center gap-3 rounded-card bg-bg-raised px-2 py-1.5"
                   >
                     <span className="w-5 shrink-0 text-right font-data text-xs text-text-tertiary">
