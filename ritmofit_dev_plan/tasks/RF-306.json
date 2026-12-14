@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-306",
+  "title": "Restore the correct browser title after class rehearsal",
+  "kind": "task",
+  "status": "ready",
+  "priority": "P3",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "Close and Escape restore the Classes title after preview. Open in Builder leaves the selected class title in place.",
+    "Closing before a delayed response or navigating to another destination cannot overwrite the newer title. Cover each transition with focused tests."
+  ],
+  "nextAction": "Reproduce title ownership in ClassSummaryView tests, scope cleanup to that view and check navigation in a browser. Build and independently verify with local fixtures in steven-crosby/ritmofit-web on Codex Cloud if qualified, otherwise on Neo.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/ClassSummaryView.tsx",
+      "summary": "Preview writes document.title while Dashboard title updates depend on selection and destination.",
+      "checkedOn": "2026-12-14"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/915",
+      "summary": "Queue preparation for the approved December 14 batch. Implementation remains separate.",
+      "checkedOn": null
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}
