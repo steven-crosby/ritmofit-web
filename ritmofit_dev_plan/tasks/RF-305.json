@@ -3,7 +3,7 @@
   "id": "RF-305",
   "title": "Verify saved cues and moves from Builder through Live",
   "kind": "task",
-  "status": "ready",
+  "status": "done",
   "priority": "P1",
   "parent": null,
   "dependsOn": [],
@@ -11,7 +11,7 @@
     "Use deterministic fixtures to create a multi-track class, place a cue and a move at distinct times, save, leave Builder, reload and reopen. Verify both entries and their saved offsets.",
     "Enter Live without music. Assert event identity, chronological order and class-relative timing including a nonzero track offset. Record the Playwright command and outcome."
   ],
-  "nextAction": "Add e2e/builder-live-persistence.spec.ts. Keep this verification-only and report any substantial product failure separately. Build and independently verify with local fixtures in steven-crosby/ritmofit-web on Codex Cloud if qualified, otherwise on Neo.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -25,8 +25,20 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/915",
       "summary": "Queue preparation for the approved December 14 batch. Implementation remains separate.",
       "checkedOn": null
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/builder-live-persistence.spec.ts",
+      "summary": "WRANGLER_SEND_METRICS=false E2E_PORT=18705 pnpm --filter @ritmofit/e2e e2e builder-live-persistence.spec.ts --workers=2 passed on desktop-1440 and phone-390 with fresh local D1. After reload, Builder showed the move at 0:17 and cue at 0:41. Live received both saved IDs and showed the move at 4:17 followed by the cue at 4:41.",
+      "checkedOn": "2026-12-14"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/917",
+      "summary": "RF-305 implementation and verification in the December 14 batch.",
+      "checkedOn": null
     }
   ],
-  "resolution": null,
+  "resolution": "Added a local D1 Playwright regression covering a two-track class. Builder reload restores the cue and move with their saved offsets. Live without music preserves both IDs in its payload and displays the earlier move before the cue at class-relative times.",
   "followUps": []
 }
