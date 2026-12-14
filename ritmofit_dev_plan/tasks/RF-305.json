@@ -3,7 +3,7 @@
   "id": "RF-305",
   "title": "Verify saved cues and moves from Builder through Live",
   "kind": "task",
-  "status": "ready",
+  "status": "in_progress",
   "priority": "P1",
   "parent": null,
   "dependsOn": [],
@@ -11,7 +11,7 @@
     "Use deterministic fixtures to create a multi-track class, place a cue and a move at distinct times, save, leave Builder, reload and reopen. Verify both entries and their saved offsets.",
     "Enter Live without music. Assert event identity, chronological order and class-relative timing including a nonzero track offset. Record the Playwright command and outcome."
   ],
-  "nextAction": "Add e2e/builder-live-persistence.spec.ts. Keep this verification-only and report any substantial product failure separately. Build and independently verify with local fixtures in steven-crosby/ritmofit-web on Codex Cloud if qualified, otherwise on Neo.",
+  "nextAction": "Neo batch #914 builder on test/rf-305-builder-live-persistence: add and run the two-viewport local D1 Playwright regression for saved cues, moves and Live chronology.",
   "blocker": null,
   "evidence": [
     {
