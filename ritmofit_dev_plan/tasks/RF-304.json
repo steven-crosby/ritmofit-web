@@ -3,7 +3,7 @@
   "id": "RF-304",
   "title": "Keep playlist picks after class creation is rejected",
   "kind": "task",
-  "status": "ready",
+  "status": "in_progress",
   "priority": "P1",
   "parent": null,
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "Respect the 15-song cap, clear picks on deliberate cancellation or a different playlist and preserve existing walk-away behavior.",
     "Exercise rapid submission on direct playlist Start and picker confirmation. Add duplicate protection only if reproduced and record request counts."
   ],
-  "nextAction": "Cover Dashboard and PlaylistSongPicker with rejected-create and retry tests and a browser check. Keep Songs and Catalog outside this change. Build and independently verify with local fixtures in steven-crosby/ritmofit-web on Codex Cloud if qualified, otherwise on Neo.",
+  "nextAction": "Neo batch #914 Builder on fix/rf-304-keep-playlist-selection: reproduce rapid submissions on both playlist entry paths, then implement exact selection recovery and verify retry, cancellation, playlist changes and walk-away with local fixtures.",
   "blocker": null,
   "evidence": [
     {

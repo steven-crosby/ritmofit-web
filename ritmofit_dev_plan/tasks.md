@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-296 tasks. backlog: 50 · ready: 4 · in_progress: 0 · blocked: 4 · review: 10 · done: 223 · cancelled: 5.
+296 tasks. backlog: 50 · ready: 3 · in_progress: 1 · blocked: 4 · review: 10 · done: 223 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-304](tasks/RF-304.json) Keep playlist picks after class creation is rejected | P1 / task | — | Neo batch #914 Builder on fix/rf-304-keep-playlist-selection: reproduce rapid submissions on both playlist entry paths, then implement exact selection recovery and verify retry, cancellation, playlist changes and walk-away with local fixtures. | checked 2026-12-14; recorded |
 
 ## Blocked / waiting
 
@@ -48,7 +48,6 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| [RF-304](tasks/RF-304.json) Keep playlist picks after class creation is rejected | P1 / task | — | Cover Dashboard and PlaylistSongPicker with rejected-create and retry tests and a browser check. Keep Songs and Catalog outside this change. Build and independently verify with local fixtures in steven-crosby/ritmofit-web on Codex Cloud if qualified, otherwise on Neo. | checked 2026-12-14; recorded |
 | [RF-305](tasks/RF-305.json) Verify saved cues and moves from Builder through Live | P1 / task | — | Add e2e/builder-live-persistence.spec.ts. Keep this verification-only and report any substantial product failure separately. Build and independently verify with local fixtures in steven-crosby/ritmofit-web on Codex Cloud if qualified, otherwise on Neo. | checked 2026-12-14; recorded |
 | [RF-303](tasks/RF-303.json) Restore or replace the standalone narrow-width browser smoke | P2 / task | — | Compare apps/web/smoke/narrow-width.smoke.mjs with e2e/smoke.spec.ts and run the full resulting matrix. Keep the separate choreography spec independent. Build and independently verify with local fixtures in steven-crosby/ritmofit-web on Codex Cloud if qualified, otherwise on Neo. | checked 2026-12-13; recorded; checked 2026-12-14 |
 | [RF-306](tasks/RF-306.json) Restore the correct browser title after class rehearsal | P3 / task | — | Reproduce title ownership in ClassSummaryView tests, scope cleanup to that view and check navigation in a browser. Build and independently verify with local fixtures in steven-crosby/ritmofit-web on Codex Cloud if qualified, otherwise on Neo. | checked 2026-12-14; recorded |
