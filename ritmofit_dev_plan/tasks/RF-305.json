@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-305",
+  "title": "Verify saved cues and moves from Builder through Live",
+  "kind": "task",
+  "status": "ready",
+  "priority": "P1",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "Use deterministic fixtures to create a multi-track class, place a cue and a move at distinct times, save, leave Builder, reload and reopen. Verify both entries and their saved offsets.",
+    "Enter Live without music. Assert event identity, chronological order and class-relative timing including a nonzero track offset. Record the Playwright command and outcome."
+  ],
+  "nextAction": "Add e2e/builder-live-persistence.spec.ts. Keep this verification-only and report any substantial product failure separately. Build and independently verify with local fixtures in steven-crosby/ritmofit-web on Codex Cloud if qualified, otherwise on Neo.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "source",
+      "ref": "e2e/smoke.spec.ts",
+      "summary": "The maintained smoke adds cues but does not establish saved move timing across a reload.",
+      "checkedOn": "2026-12-14"
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}

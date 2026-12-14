@@ -12,7 +12,7 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-293 tasks. backlog: 51 · ready: 0 · in_progress: 0 · blocked: 4 · review: 10 · done: 223 · cancelled: 5.
+296 tasks. backlog: 50 · ready: 4 · in_progress: 0 · blocked: 4 · review: 10 · done: 223 · cancelled: 5.
 
 ## In progress
 
@@ -48,7 +48,10 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-304](tasks/RF-304.json) Keep playlist picks after class creation is rejected | P1 / task | — | Cover Dashboard and PlaylistSongPicker with rejected-create and retry tests and a browser check. Keep Songs and Catalog outside this change. Build and independently verify with local fixtures in steven-crosby/ritmofit-web on Codex Cloud if qualified, otherwise on Neo. | checked 2026-12-14 |
+| [RF-305](tasks/RF-305.json) Verify saved cues and moves from Builder through Live | P1 / task | — | Add e2e/builder-live-persistence.spec.ts. Keep this verification-only and report any substantial product failure separately. Build and independently verify with local fixtures in steven-crosby/ritmofit-web on Codex Cloud if qualified, otherwise on Neo. | checked 2026-12-14 |
+| [RF-303](tasks/RF-303.json) Restore or replace the standalone narrow-width browser smoke | P2 / task | — | Compare apps/web/smoke/narrow-width.smoke.mjs with e2e/smoke.spec.ts and run the full resulting matrix. Keep the separate choreography spec independent. Build and independently verify with local fixtures in steven-crosby/ritmofit-web on Codex Cloud if qualified, otherwise on Neo. | checked 2026-12-13; recorded; checked 2026-12-14 |
+| [RF-306](tasks/RF-306.json) Restore the correct browser title after class rehearsal | P3 / task | — | Reproduce title ownership in ClassSummaryView tests, scope cleanup to that view and check navigation in a browser. Build and independently verify with local fixtures in steven-crosby/ritmofit-web on Codex Cloud if qualified, otherwise on Neo. | checked 2026-12-14 |
 
 ## Backlog
 
@@ -104,7 +107,6 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-277](tasks/RF-277.json) Verify audible SoundCloud playback and recovery from Live preflight | P3 / verification | needs RF-276 | The owner runs the signed-in browser exercise on a build containing #883. If testing in production, confirm the release containing #883 is live first. | checked 2026-12-08 |
 | [RF-224](tasks/RF-224.json) Owner browser check: Live preflight groups with a provider disconnected (RF-136) | untriaged / verification | — | Owed by the owner on production: RF-136 is deployed (Worker 1fa79a87, main 35b5e73, 2026-11-21). CI uses mock providers, and the PR's screenshots are the component alone with fixture tracks, so the signed-in screen with a real connection has not been seen. Agent-created: Backlog until the owner sets Ready. | checked 2026-11-13; checked 2026-11-21 |
 | [RF-226](tasks/RF-226.json) Class Pulse card is revisited and refined | untriaged / plan | — | Owner note (2026-11-15): revisit and refine the Class Pulse card/feature; no specifics given yet. Next: owner says what bothers them about Class Pulse today, then turn that into concrete acceptance or child tasks. Related: RF-141 already covers Class Pulse accessible-label copy (D17 effort words, summary instead of a track list). This record authorizes no implementation. Surface: web (ClassPulse.tsx); check iOS impact if it changes. | none |
-| [RF-303](tasks/RF-303.json) Restore or replace the standalone narrow-width browser smoke | untriaged / task | — | When selected, compare the standalone checks with the maintained Playwright smoke. Start with the post-create wait for the class-row button, which timed out in the December 13 run after class creation opened Builder directly. | checked 2026-12-13; recorded |
 
 ## Done
 

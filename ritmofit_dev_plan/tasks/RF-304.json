@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-304",
+  "title": "Keep playlist picks after class creation is rejected",
+  "kind": "task",
+  "status": "ready",
+  "priority": "P1",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "After a rejected create from a playlist over 15 songs, reopening the picker preserves the exact chosen occurrences, including repeated tracks, in playlist order. Retrying once creates one class and imports the intended selection.",
+    "Respect the 15-song cap, clear picks on deliberate cancellation or a different playlist and preserve existing walk-away behavior.",
+    "Exercise rapid submission on direct playlist Start and picker confirmation. Add duplicate protection only if reproduced and record request counts."
+  ],
+  "nextAction": "Cover Dashboard and PlaylistSongPicker with rejected-create and retry tests and a browser check. Keep Songs and Catalog outside this change. Build and independently verify with local fixtures in steven-crosby/ritmofit-web on Codex Cloud if qualified, otherwise on Neo.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/Dashboard.tsx",
+      "summary": "Submitting unmounts PlaylistSongPicker, which initializes its own default selection on mount.",
+      "checkedOn": "2026-12-14"
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}
