@@ -26,16 +26,15 @@ const trackRow = (page: Page, title: string) =>
     .getByRole('button', { name: new RegExp(`${title}.*${artist}`) })
     .and(page.locator('[data-track-select-id]'));
 
-async function expectNoOverflow(page: Page, surface: string) {
+async function expectNoOverflow(
+  page: Page,
+  surface: string,
+  scrollContainer = page.locator('html'),
+) {
   await expect
-    .poll(
-      () =>
-        page.evaluate(() => {
-          const root = document.documentElement;
-          return root.scrollWidth - root.clientWidth;
-        }),
-      { message: `${surface} horizontal overflow in CSS pixels` },
-    )
+    .poll(() => scrollContainer.evaluate((element) => element.scrollWidth - element.clientWidth), {
+      message: `${surface} horizontal overflow in CSS pixels`,
+    })
     .toBeLessThanOrEqual(1);
 }
 
@@ -99,7 +98,11 @@ async function checkBuilderCover(page: Page, width: number) {
   else expect(title.x).toBeGreaterThanOrEqual(art.x + art.width);
 }
 
-async function checkIntensity(inspector: Locator) {
+async function checkIntensity(page: Page, inspector: Locator) {
+  await expect(
+    page.locator('section[aria-label^="Track inspector for"]:visible .rf-zone-control'),
+    'Intensity picker count across visible track inspectors',
+  ).toHaveCount(1);
   const control = inspector.locator('.rf-zone-control');
   await expect(control).toHaveCount(1);
   const zones = control.getByRole('button');
@@ -166,7 +169,12 @@ async function checkConnectionsDialog(page: Page) {
   await expect(root).toHaveAttribute('aria-hidden', 'true');
   // Wait for the local provider rows before exercising the multi-control tab order.
   await expect(button(dialog, 'Connect Spotify')).toBeEnabled();
-  await expectNoOverflow(page, 'Music connections dialog');
+  await expectNoOverflow(page, 'Document with Music connections open');
+  await expectNoOverflow(
+    page,
+    'Music connections scroll container',
+    dialog.locator('.overflow-y-auto'),
+  );
 
   const last = dialog.getByRole('button').last();
   await page.keyboard.press('Shift+Tab');
@@ -228,7 +236,7 @@ for (const viewport of viewports) {
       await trackRow(page, anthem).click();
       const inspector = page.getByRole('region', { name: `Track inspector for ${anthem}` });
       await expect(button(inspector, 'Add cue')).toBeVisible();
-      await checkIntensity(inspector);
+      await checkIntensity(page, inspector);
       await expectNoOverflow(page, 'Builder with inspector');
       await checkRunAction(page);
       const advanced = inspector.locator('summary').getByText('Advanced timing and placement');
@@ -263,7 +271,11 @@ for (const viewport of viewports) {
       await button(page, 'Run without music').click();
       await expect(page.getByText('Press play to start', { exact: true })).toBeVisible();
       await expect(page.getByText('No cue set', { exact: true })).toBeHidden();
-      await expectNoOverflow(page, 'Live at rest');
+      const liveScrollContainer = page.locator('.overflow-y-auto').filter({
+        has: page.locator('[data-live-region="teaching"]'),
+      });
+      await expectNoOverflow(page, 'Document with Live at rest');
+      await expectNoOverflow(page, 'Live at rest scroll container', liveScrollContainer);
       await button(page, 'End Class').click();
       await expect(heading).toBeVisible();
     });
