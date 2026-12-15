@@ -3,7 +3,7 @@
   "id": "RF-306",
   "title": "Restore the correct browser title after class rehearsal",
   "kind": "task",
-  "status": "done",
+  "status": "in_progress",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -11,7 +11,7 @@
     "Close and Escape restore the Classes title after preview. Open in Builder leaves the selected class title in place.",
     "Closing before a delayed response or navigating to another destination cannot overwrite the newer title. Cover each transition with focused tests."
   ],
-  "nextAction": null,
+  "nextAction": "On fix/rf-306-rehearsal-title, dismiss obsolete rehearsal in Dashboard before the lazy view mounts and verify cold Back and Forward at both widths.",
   "blocker": null,
   "evidence": [
     {
@@ -51,6 +51,6 @@
       "checkedOn": "2026-12-14"
     }
   ],
-  "resolution": "ClassSummaryView gives up its opening title claim on Back or Forward. It tracks actual title writes even when their text matches and restores the opening title on dismissal only while it still owns the normalized preview title.",
+  "resolution": null,
   "followUps": []
 }
