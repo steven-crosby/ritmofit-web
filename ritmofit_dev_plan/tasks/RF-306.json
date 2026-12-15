@@ -3,7 +3,7 @@
   "id": "RF-306",
   "title": "Restore the correct browser title after class rehearsal",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -11,7 +11,7 @@
     "Close and Escape restore the Classes title after preview. Open in Builder leaves the selected class title in place.",
     "Closing before a delayed response or navigating to another destination cannot overwrite the newer title. Cover each transition with focused tests."
   ],
-  "nextAction": "Batch #914 Builder on fix/rf-306-rehearsal-title: reproduce the title regression, restore only the preview-owned title on dismiss, and verify Close, Escape, delayed responses and destination navigation.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -25,8 +25,20 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/915",
       "summary": "Queue preparation for the approved December 14 batch. Implementation remains separate.",
       "checkedOn": null
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/ClassSummaryView.test.tsx",
+      "summary": "All 12 ClassSummaryView tests passed, including Close, Escape, delayed responses before and after Close, destination title ownership and Open in Builder. Three title assertions failed before the fix.",
+      "checkedOn": "2026-12-14"
+    },
+    {
+      "kind": "observation",
+      "ref": "apps/web/src/components/ClassSummaryView.tsx",
+      "summary": "Builder Playwright check with local fixtures in Chrome at 1440px and 390px verified Close, Escape, a response after Close, browser Back before and after the preview response, and the selected class title after Open in Builder.",
+      "checkedOn": "2026-12-14"
     }
   ],
-  "resolution": null,
+  "resolution": "ClassSummaryView restores the opening title only while it still owns the preview title, and a delayed response cannot replace a title already set by navigation.",
   "followUps": []
 }
