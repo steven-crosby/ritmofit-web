@@ -116,7 +116,8 @@
     "Track inspector (Dashboard.tsx:7087-7096): for Clip start and Downbeat the updated ? updated.x : x form would pass undefined if a response ever lacked the field; unreachable, because the server validates with classTrackSchema and these fields are NOT NULL, and the change has no dedicated test (from https://github.com/steven-crosby/ritmofit-web/pull/901 review, reviewer A P3-2 and verifier P3).",
     "Classes Recents row tests: an optional test for an older pending re-read when the new read fails (from https://github.com/steven-crosby/ritmofit-web/pull/903 Pipeline section, P3 notes).",
     "Classes Recents row tests: a describe block title nit (from https://github.com/steven-crosby/ritmofit-web/pull/903 Pipeline section, P3 notes).",
-    "ClassesHome.tsx:230: the comment cites RF-249 as \"line 107\", which is the file line of the item in RF-249.json, not its acceptance item 94 (comment wording only) (from https://github.com/steven-crosby/ritmofit-web/pull/903 review, reviewer B P3)."
+    "ClassesHome.tsx:230: the comment cites RF-249 as \"line 107\", which is the file line of the item in RF-249.json, not its acceptance item 94 (comment wording only) (from https://github.com/steven-crosby/ritmofit-web/pull/903 review, reviewer B P3).",
+    "RF-303 review of #918 (batch #914): agent-prompts/instructor-ux/00-frame.md and agent-prompts/live-ux-deep-dive.md still cite the retired standalone narrow-width script. In a separate owner-gated rules change, point both to e2e/narrow-width.spec.ts and apps/web/smoke/README.md."
   ],
   "nextAction": "Collects P3 review notes under agent-prompts/rf-pipeline.md › Findings: fix or drop (RF-248). Triage proposes it for a batch once its notes are worth a PR. Backlog until the owner sets Ready.",
   "evidence": [
