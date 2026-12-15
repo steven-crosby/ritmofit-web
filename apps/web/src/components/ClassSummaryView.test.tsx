@@ -34,13 +34,18 @@ const classesTitle = 'Classes - Ritmo Studio';
 const previewTitle = 'Preview: Climb Night - Ritmo Studio';
 const musicTitle = 'Music - Ritmo Studio';
 
-function holdPayload() {
+function holdPayload(classTitle = 'Climb Night') {
   let resolve!: (value: RunPayload) => void;
   const response = new Promise<RunPayload>((complete) => {
     resolve = complete;
   });
   vi.mocked(api.getRunPayload).mockReturnValueOnce(response);
-  return () => act(async () => resolve(payload()));
+  return () =>
+    act(async () => {
+      const responsePayload = payload();
+      responsePayload.class.title = classTitle;
+      resolve(responsePayload);
+    });
 }
 
 function renderPreview(onOpenInBuilder?: () => void) {
@@ -79,9 +84,9 @@ describe('ClassSummaryView', () => {
     ['Close', closePreview],
     ['Escape', () => fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })],
   ])(
-    'restores the Classes title on %s after a delayed response',
+    'restores the Classes title on %s after a delayed response with repeated spaces',
     async (_action: string, dismiss: () => void) => {
-      const deliver = holdPayload();
+      const deliver = holdPayload('Climb  Night');
       renderPreview();
       expect(document.title).toBe(classesTitle);
 
@@ -116,6 +121,39 @@ describe('ClassSummaryView', () => {
     expect(document.title).toBe(musicTitle);
   });
 
+  it('leaves the Classes title in place after Back to Music and Forward to Classes during load', async () => {
+    const deliver = holdPayload();
+    renderPreview();
+    fireEvent.popState(window);
+    document.title = musicTitle;
+    fireEvent.popState(window);
+    document.title = classesTitle;
+
+    await deliver();
+    expect(screen.getByRole('heading', { name: 'Climb Night' })).toBeTruthy();
+    expect(document.title).toBe(classesTitle);
+  });
+
+  it('leaves an identically titled Builder in place after Forward during load', async () => {
+    const deliver = holdPayload();
+    renderPreview();
+    fireEvent.popState(window);
+
+    await deliver();
+    expect(screen.getByRole('heading', { name: 'Climb Night' })).toBeTruthy();
+    expect(document.title).toBe(classesTitle);
+  });
+
+  it('leaves a newer title with the same text as the opening title in place during load', async () => {
+    const deliver = holdPayload();
+    renderPreview();
+    document.title = classesTitle;
+
+    await deliver();
+    expect(screen.getByRole('heading', { name: 'Climb Night' })).toBeTruthy();
+    expect(document.title).toBe(classesTitle);
+  });
+
   it('leaves the destination title in place on Close after navigation takes ownership', async () => {
     const deliver = holdPayload();
     renderPreview();
@@ -125,6 +163,33 @@ describe('ClassSummaryView', () => {
     document.title = musicTitle;
     closePreview();
     expect(document.title).toBe(musicTitle);
+  });
+
+  it('preserves a newer title with the same text as the preview on Close', async () => {
+    const deliver = holdPayload();
+    renderPreview();
+    await deliver();
+    expect(document.title).toBe(previewTitle);
+
+    document.title = previewTitle;
+    closePreview();
+    expect(document.title).toBe(previewTitle);
+  });
+
+  it('updates the title if the mounted preview receives a different class', async () => {
+    document.title = classesTitle;
+    const initialResponse = holdPayload();
+    const onClose = vi.fn();
+    const { rerender, unmount } = render(<ClassSummaryView classId="c1" onClose={onClose} />);
+    await initialResponse();
+    expect(document.title).toBe(previewTitle);
+
+    const nextResponse = holdPayload('Tempo Ride');
+    rerender(<ClassSummaryView classId="c2" onClose={onClose} />);
+    await nextResponse();
+    expect(document.title).toBe('Preview: Tempo Ride - Ritmo Studio');
+    unmount();
+    expect(document.title).toBe(classesTitle);
   });
 
   it('keeps load failure distinct and recovers through an actual retry', async () => {
