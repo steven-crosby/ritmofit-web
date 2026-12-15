@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { useState } from 'react';
+import { Dialog } from './Dialog.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { Provider } from '@ritmofit/shared';
@@ -425,4 +427,67 @@ describe('grouped failures with the fix beside them (RF-136)', () => {
     renderPreflight(null, 'network down');
     expect(screen.getAllByRole('button', { name: 'Manage connections' })).toHaveLength(1);
   });
+});
+
+describe('Manage connections focus on Escape (RF-309)', () => {
+  const apple = failingTrack(0, 'no_connected_provider', ['apple_music']);
+  const spotify = failingTrack(1, 'no_connected_provider', ['spotify']);
+  const soundcloud = failingTrack(2, 'no_connected_provider', ['soundcloud']);
+  const all = blockedBy([apple, spotify, soundcloud]);
+  const reconnect = failingTrack(3, 'playback_reauth_required', ['spotify']);
+
+  function Surface({ result }: { result: PreflightResult }) {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <LivePreflight
+          preflight={result}
+          connectionsError={null}
+          onRetryConnections={vi.fn()}
+          onManageConnections={() => setOpen(true)}
+          onStart={vi.fn()}
+          onRunWithoutMusic={vi.fn()}
+        />
+        {open && (
+          <Dialog label="Connections" panelClassName="panel" onClose={() => setOpen(false)}>
+            <button>Connect</button>
+          </Dialog>
+        )}
+      </>
+    );
+  }
+
+  for (const [name, before, index, after, expected] of [
+    ['first to following', all, 0, blockedBy([spotify, soundcloud]), 0],
+    [
+      'two removals to closer previous',
+      blockedBy([apple, spotify, soundcloud, reconnect]),
+      1,
+      blockedBy([apple, reconnect]),
+      0,
+    ],
+    ['middle to following', all, 1, blockedBy([apple, soundcloud]), 1],
+    ['last to previous', all, 2, blockedBy([apple, spotify]), 1],
+    ['surviving opener', all, 2, blockedBy([soundcloud]), 0],
+    ['single to standalone', blockedBy([apple]), 0, ready, 0],
+    ['standalone to group', ready, 0, blockedBy([apple]), 0],
+    ['unchanged standalone', ready, 0, ready, 0],
+  ] as const) {
+    it(name, () => {
+      // Another preflight earlier in document order must never receive focus.
+      renderPreflight(ready);
+      const view = render(<Surface result={before} />);
+      const actions = () =>
+        within(view.container).getAllByRole('button', { name: /^Manage connections/ });
+      const opener = actions()[index]!;
+      opener.focus();
+      fireEvent.click(opener);
+      view.rerender(<Surface result={after} />);
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Connect' }));
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.activeElement).toBe(actions()[expected]);
+      if (opener.isConnected) expect(document.activeElement).toBe(opener);
+    });
+  }
 });

@@ -109,6 +109,26 @@ describe('Dialog', () => {
     expect(document.activeElement).toBe(fallback);
   });
 
+  it('does not redirect to another surface when the trigger scope unmounts', () => {
+    const other = document.createElement('button');
+    other.setAttribute(DIALOG_FOCUS_FALLBACK_ATTR, '');
+    const view = render(
+      <div data-dialog-focus-scope="">
+        <button data-dialog-focus-fallback="">Manage</button>
+      </div>,
+    );
+    view.container.prepend(other);
+    screen.getByRole('button', { name: 'Manage' }).focus();
+    const dialog = render(
+      <Dialog label="Connections" panelClassName="panel" onClose={vi.fn()}>
+        Connect
+      </Dialog>,
+    );
+    view.rerender(<></>);
+    dialog.unmount();
+    expect(document.activeElement).not.toBe(other);
+  });
+
   it('preserves focus deliberately moved to a surviving control during close', () => {
     const { unmount } = renderDialog();
     const destination = document.createElement('button');
