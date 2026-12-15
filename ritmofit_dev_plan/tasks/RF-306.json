@@ -3,7 +3,7 @@
   "id": "RF-306",
   "title": "Restore the correct browser title after class rehearsal",
   "kind": "task",
-  "status": "done",
+  "status": "in_progress",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -11,7 +11,7 @@
     "Close and Escape restore the Classes title after preview. Open in Builder leaves the selected class title in place.",
     "Closing before a delayed response or navigating to another destination cannot overwrite the newer title. Cover each transition with focused tests."
   ],
-  "nextAction": null,
+  "nextAction": "Round 1 on fix/rf-306-rehearsal-title: fix normalized preview title cleanup and title ownership after Back or Forward during a delayed response, then verify with focused tests and local Chromium.",
   "blocker": null,
   "evidence": [
     {
@@ -39,6 +39,6 @@
       "checkedOn": "2026-12-14"
     }
   ],
-  "resolution": "ClassSummaryView restores the opening title only while it still owns the preview title, and a delayed response cannot replace a title already set by navigation.",
+  "resolution": null,
   "followUps": []
 }
