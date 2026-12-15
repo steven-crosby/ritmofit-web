@@ -44,6 +44,12 @@
       "ref": "e2e/builder-live-persistence.spec.ts",
       "summary": "On e338dc40 the RF-305 baseline passed both viewports but covered only creation, Builder reload and Live. With RF-310, WRANGLER_SEND_METRICS=false E2E_PORT=18310 E2E_EXECUTABLE_PATH=/usr/bin/chromium pnpm --filter @ritmofit/e2e e2e builder-live-persistence.spec.ts --workers=2 --trace on passed desktop-1440 and phone-390 against fresh local D1. Both traces showed cue and move PATCH 200 and DELETE 204. Builder and Rehearsal showed Standing climb at 0:17 and Release the shoulders at 0:41. With a 4:00 song offset, paused Live showed 4:17 and 4:41. Deleted and superseded names were absent in all three views.",
       "checkedOn": "2026-12-15"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/builder-live-persistence.spec.ts",
+      "summary": "Round 1 correction to b2f2bcd. A temporary 1.5-second delay on the Builder run-payload GET showed the original listener selected that request on desktop-1440 and phone-390. The test now waits for Run live to be enabled and checks the response of the new GET captured with the click. Both viewports passed the request identity check with the delay (2/2) and the clean local Worker/D1 regression after removing the probe (2/2).",
+      "checkedOn": "2026-12-15"
     }
   ],
   "resolution": "Extended the local Worker/D1 regression to edit and delete both kinds of choreography on the second song. Builder and Rehearsal retain song times after reload. Live without music preserves the edited IDs and orders the remaining entries by class time.",

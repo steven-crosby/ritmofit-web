@@ -135,13 +135,19 @@ test('cue and move edits and deletions persist in Builder, Rehearsal and Live (R
   await page.getByRole('button', { name: new RegExp(`^${classTitle}`) }).click();
   await expect(page).toHaveURL(`${baseURL}${classPath}`);
 
-  const runPayloadReady = page.waitForResponse(
-    (response) =>
-      response.url() === `${baseURL}/api/v1${classPath}/run-payload` &&
-      response.request().method() === 'GET',
-  );
-  await page.getByRole('button', { name: /Run live/ }).click();
-  const runPayload = await runPayloadReady;
+  // Builder fetches the same URL on reopen. Wait for readiness, then follow the new
+  // request from Run live so a late Builder response cannot satisfy the ID checks.
+  const runLive = page.getByRole('button', { name: /Run live/ });
+  await expect(runLive).toBeEnabled();
+  const [liveRequest] = await Promise.all([
+    page.waitForRequest(
+      (request) =>
+        request.url() === `${baseURL}/api/v1${classPath}/run-payload` && request.method() === 'GET',
+    ),
+    runLive.click(),
+  ]);
+  const runPayload = await liveRequest.response();
+  if (!runPayload) throw new Error('Run live request failed before receiving a response');
   expect(runPayload.status()).toBe(200);
   expect(await runPayload.json()).toMatchObject({
     tracks: [
