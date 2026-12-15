@@ -3,7 +3,7 @@
   "id": "RF-306",
   "title": "Restore the correct browser title after class rehearsal",
   "kind": "task",
-  "status": "ready",
+  "status": "in_progress",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -11,7 +11,7 @@
     "Close and Escape restore the Classes title after preview. Open in Builder leaves the selected class title in place.",
     "Closing before a delayed response or navigating to another destination cannot overwrite the newer title. Cover each transition with focused tests."
   ],
-  "nextAction": "Reproduce title ownership in ClassSummaryView tests, scope cleanup to that view and check navigation in a browser. Build and independently verify with local fixtures in steven-crosby/ritmofit-web on Codex Cloud if qualified, otherwise on Neo.",
+  "nextAction": "Batch #914 Builder on fix/rf-306-rehearsal-title: reproduce the title regression, restore only the preview-owned title on dismiss, and verify Close, Escape, delayed responses and destination navigation.",
   "blocker": null,
   "evidence": [
     {

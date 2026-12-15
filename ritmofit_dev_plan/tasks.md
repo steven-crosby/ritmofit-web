@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-296 tasks. backlog: 50 · ready: 1 · in_progress: 0 · blocked: 4 · review: 10 · done: 226 · cancelled: 5.
+296 tasks. backlog: 50 · ready: 0 · in_progress: 1 · blocked: 4 · review: 10 · done: 226 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-306](tasks/RF-306.json) Restore the correct browser title after class rehearsal | P3 / task | — | Batch #914 Builder on fix/rf-306-rehearsal-title: reproduce the title regression, restore only the preview-owned title on dismiss, and verify Close, Escape, delayed responses and destination navigation. | checked 2026-12-14; recorded |
 
 ## Blocked / waiting
 
@@ -48,7 +48,7 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| [RF-306](tasks/RF-306.json) Restore the correct browser title after class rehearsal | P3 / task | — | Reproduce title ownership in ClassSummaryView tests, scope cleanup to that view and check navigation in a browser. Build and independently verify with local fixtures in steven-crosby/ritmofit-web on Codex Cloud if qualified, otherwise on Neo. | checked 2026-12-14; recorded |
+| — | — | — | — | — |
 
 ## Backlog
 
