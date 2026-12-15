@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-296 tasks. backlog: 50 · ready: 0 · in_progress: 0 · blocked: 4 · review: 10 · done: 227 · cancelled: 5.
+297 tasks. backlog: 50 · ready: 0 · in_progress: 1 · blocked: 4 · review: 10 · done: 227 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-312](tasks/RF-312.json) Preserve the December 14 cross-repo reliability batch planning review | P2 / task | — | Write and verify the dated cross-repo planning review. | none |
 
 ## Blocked / waiting
 

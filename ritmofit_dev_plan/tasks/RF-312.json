@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-312",
+  "title": "Preserve the December 14 cross-repo reliability batch planning review",
+  "kind": "task",
+  "status": "in_progress",
+  "priority": "P2",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "Record owner decisions, the eight candidate outcomes, the recovery reproduction and its limits, deferred work and corrections from the planning reviews.",
+    "Link the workflow changes and identify what future conductors must recheck before dispatch and measure afterward. Keep this record separate from execution authority."
+  ],
+  "nextAction": "Write and verify the dated cross-repo planning review.",
+  "blocker": null,
+  "evidence": [],
+  "resolution": null,
+  "followUps": []
+}
