@@ -67,9 +67,9 @@ The iOS parity matrix measures it. D26's TestFlight order and the web priorities
 by it.
 **Machines (owner, 2026-12-04):** the Air is retired. The Neo and the Ritmo box (Grok Bot assistant
 "Ritmo" on its own cloud Linux machine) may each hold the owner's own `wrangler login`; the owner
-signs in on that machine, and every deploy still needs the owner's confirmation first. The current
-split: web development of ritmofit-web is handed to Ritmo; Codex agents complete the iOS/macOS app
-on the Neo ([RF-262](./tasks/RF-262.json)). The 2026-11-19 record that retired the Air and first put
+signs in on that machine, and every deploy still needs the owner's confirmation first. Development follows the owner's current assignment under
+[two-machine rules §2](./two-machine-rules.md#2-modes). [RF-311](./tasks/RF-311.json)
+supersedes the temporary split in [RF-262](./tasks/RF-262.json). The 2026-11-19 record that retired the Air and first put
 the login on the Neo is [RF-229](./tasks/RF-229.json)
 ([record](https://github.com/steven-crosby/ritmofit-ios/issues/113#issuecomment-7032728249)). The
 web priorities set under the 2026-11-12 split (owner approved in the Air session, 2026-11-13) still stand: Spotify working end

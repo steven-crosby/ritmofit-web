@@ -5,6 +5,11 @@ Cursor), local or cloud, solo or in parallel lanes. `AGENTS.md` is canonical; on
 The sibling `ritmofit-ios` repo keeps its own copy of the session and orchestration prompts — the
 method is shared, the partitions and gates are not.
 
+## Batches
+
+Use [start-batch](daily/start-batch.md) for attended, unattended or hybrid work in one
+or both repositories. It includes orientation and keeps merge authority separate.
+
 ## The workflow
 
 Every session — whatever the tool — runs the same loop, and its durable output is `main` plus a
