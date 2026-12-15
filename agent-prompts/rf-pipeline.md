@@ -36,7 +36,7 @@ runs stages 2–6 for one ticket; `CLAUDE.md` says how to run them. Other tools 
 ## Where work runs
 
 - **Web tickets run in generic cloud sessions,** one per ticket, so each has its own container,
-  browser and ports. All iOS work stays on the Neo. Production wrangler steps run on the Neo or
+  browser and ports. Native builders and verifiers run on the Neo. Production wrangler steps run on the Neo or
   the Ritmo box (`two-machine-rules.md` › 1). Generic cloud sessions can run local Wrangler and
   local D1 for fixtures such as the e2e Worker. A generic cloud session never runs `wrangler login`,
   deploys, or touches remote D1, secrets or production data. The Ritmo box is a named machine, not
@@ -112,6 +112,9 @@ The polish record is an ordinary Backlog task; triage proposes it for a batch on
 worth a PR, and the next polish record starts when it closes.
 
 ## Batches — the owner's loop
+
+Begin with [start-batch](daily/start-batch.md). The loop below describes pre-approved merges.
+Review-only and per-head queues follow the ordinary claim and merge rules in stages 1–7.
 
 1. **Triage,** weekly or when Ready runs dry. The conductor proposes up to 20 tasks that pass
    `two-machine-rules.md` › 7.3, each with its expected files and the owner-gate result, plus the
@@ -222,7 +225,7 @@ PRs with individual merge approval.
    - Tickets that touch the same files build and merge one after another.
    - The conductor may build a later ticket first when the next one overlaps a ticket that hasn't
      merged yet. The issue's order is priority, not a schedule.
-5. **Create the issue right.**
+5. **For pre-approved merges, create the issue.**
    - Set its start a few minutes after the moment it is created, so the issue exists before its
      window opens.
    - List "close-out PR, if needed" as the last queue item, in words the owner approves.
@@ -238,7 +241,7 @@ PRs with individual merge approval.
    - Update a branch from `main` by merging, never by force-pushing. Then prove the PR's own diff
      is unchanged, file by file, with `git patch-id --verbatim`.
    - Each agent writes only under its own scratch folder.
-7. **Close out** under § 7.8, with the measures above. Copy the PRs' polish notes into the polish
+7. **For pre-approved merges, close out** under § 7.8, with the measures below. Copy the PRs' polish notes into the polish
    record and close the issue. In the close-out comment, list the release status and the open owner
    checks for the next close-session.
 
@@ -254,5 +257,7 @@ task, what to do, where, and what result counts, so the owner can clear them in 
 Each batch close-out reports: tasks done and created in the window (`pnpm tasks stats` counts RF
 records created and finished per ISO week from git history, with current totals by status),
 product PRs vs records-only PRs merged, how long each ticket took from Ready to merged, tickets
-parked and why, and any revert. The pipeline is working when done ≥ created, most merges are
-product PRs, and nothing is reverted.
+parked and why, and any revert. Use available timestamps and review records to identify first-pass outcomes, correction rounds,
+defects caught, waiting for agents, CI or conductor action, missed reports and avoidable interruptions.
+Compare planned and merged work, explain delays and propose improvements. Mark unknowns explicitly.
+Do not set ticket quotas or interrupt agents to collect metrics.

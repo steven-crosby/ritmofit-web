@@ -213,8 +213,8 @@ context; chat and tool memory are scratch.
   surfaces merged PRs that no RF record, HISTORY entry or handoff cites.
 - **RF pipeline (default for RF tickets):** `agent-prompts/rf-pipeline.md`. One builder per ticket;
   a fresh-context verifier and two fresh-context reviewers check its head before anyone asks the
-  owner; the conductor runs the merge train. Web tickets build in cloud sessions, one per ticket,
-  iOS work stays on the Neo. Production wrangler steps run on the Neo or the Ritmo box
+  owner; the conductor runs the merge train. Web tickets build in cloud sessions, one per ticket.
+  Native builds and verification stay on the Neo. Production wrangler steps run on the Neo or the Ritmo box
   (`two-machine-rules.md` › 1). A generic cloud session never runs
   `wrangler login`, deploys, or uses remote D1, secrets or production data; local wrangler (the e2e
   server, local D1) is fine. The Ritmo box is a named machine, not a generic cloud session, so it
@@ -225,9 +225,10 @@ context; chat and tool memory are scratch.
   subagent; it ends in a PR under the policy below.
 - **Two-machine conductors** (set 2026-10-31; moved 2026-11-04; the Air retired 2026-11-19; the
   Ritmo box added 2026-12-04). The machines are the MacBook Neo ("Ritmo - Neo") and the Ritmo box
-  (Grok Bot assistant "Ritmo" on its own cloud Linux machine). The current split: web development
-  of ritmofit-web is handed to Ritmo; Codex agents complete the iOS/macOS app on the Neo. A
-  conductor is a Solo or Orchestrator session, and every other rule in this file applies to it.
+  (a cloud Linux machine). The owner may assign either or both repos to any capable agent on
+  either conductor machine. Existing claims and machine constraints still apply. A conductor
+  is a Solo or Orchestrator session. For batches use [start-batch](agent-prompts/daily/start-batch.md).
+  <!-- Codex, 2026-12-14, RF-311: flexible development assignments. -->
   The rules for machines and their limits, one-machine and both-machines modes, claiming, owner
   decisions as GitHub records, who finishes a PR, messaging, task status at approval and
   pre-approved batches are in
