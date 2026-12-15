@@ -76,6 +76,18 @@
       "ref": "apps/web/src/components/TrackSearch.recovery.test.tsx",
       "summary": "Reproduced the obsolete bulk recovery instruction for unselected, removed and plan-block row adds after a reorder. Each Add now submits one occurrence and preserves the current order and destination. All 325 focused tests passed, including 74 button-radius checks covering Retry and Edit selection.",
       "checkedOn": "2026-12-15"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/TrackSearch.recovery.test.tsx",
+      "summary": "Correction round 2. Reproduced silent duplicate approval on direct Edit, stale recovery during provider resolution and missing legacy selection IDs. All 329 focused tests passed. New foreign placements require a fresh choice, prior opt-ins survive, and legacy review reserves known batch placements without guessing unresolved picks.",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/rf-308-recovery.spec.ts",
+      "summary": "Correction round 2. All 12 saved recovery and 30 URL retry cases passed against local Worker/D1 at 1440 and 390 px. Covered direct Edit after a separate placement and reopening during resolution of 15 songs. Browsing remained available and a lost receipt required confirmation before further writes.",
+      "checkedOn": "2026-12-15"
     }
   ],
   "resolution": "Save the chosen occurrence IDs and retry only unresolved picks as song blocks. Edit selection keeps successful placements within the 15-song cap. Additions append in playlist order without restoring removals. Confirm uncertain receipts separately and require review when intent or placement is unclear.",

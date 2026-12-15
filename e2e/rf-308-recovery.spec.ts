@@ -40,13 +40,16 @@ for (const [scenario, title] of [
   ['reorder', 'Reordering two successful picks never adds the other sixteen'],
   ['retry', 'Retry after reload places only the failed occurrence in a song block'],
   ['edit', 'Edit rechecks new duplicates and keeps the last of fifteen slots after conflict'],
+  ['direct-edit', 'Edit without Retry requires opting into a newly placed duplicate'],
+  ['reopen', 'Reopening during resolution waits for confirmation of a lost fifteen-song receipt'],
   ['receipt', 'Confirm a lost receipt before retrying without restoring a removed song'],
 ] as const) {
   test(title, async ({ page }, info) => {
-    const partial = scenario !== 'reorder';
+    const partial = scenario !== 'reorder' && scenario !== 'reopen';
+    const editing = scenario === 'edit' || scenario === 'direct-edit';
     await openEmptyClass(page, `rf308-${scenario}-${info.project.name}@example.test`);
     const songs = Array.from({ length: 18 }, (_, i) => ({
-      ...((scenario === 'edit' ? i === 14 : i % 2) ? secondSong : firstSong),
+      ...((editing ? i === 14 : i % 2) ? secondSong : firstSong),
       provider: 'apple_music',
       providerUri: null,
       albumArtUrl: null,
@@ -92,7 +95,7 @@ for (const [scenario, title] of [
             })
           : route.continue(),
       );
-    if (scenario === 'receipt') {
+    if (scenario === 'receipt' || scenario === 'reopen') {
       // Drop the response only after D1 has committed the selected placement.
       await page.route(
         '**/classes/*/tracks/import',
@@ -107,16 +110,52 @@ for (const [scenario, title] of [
     await open();
     await button(/Import all 18/).click();
     const boxes = page.getByRole('checkbox');
-    if (scenario === 'edit') {
+    if (scenario === 'reopen') {
+      let release!: () => void;
+      const hold = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route('**/providers/track-import', async (route) => {
+        await hold;
+        await route.continue();
+      });
+      const resolving = page.waitForRequest('**/providers/track-import');
+      await button('Import 15 songs').click();
+      await resolving;
+      try {
+        await button('Back to playlists').click();
+        await button('Open').click();
+        await expect(button('Add Wake Me Up by Avicii').first()).toBeDisabled();
+        await expect(button(/Retry .* remaining|Edit selection|Import all/)).toHaveCount(0);
+      } finally {
+        release();
+      }
+      const confirm = button('Confirm previous import');
+      await expect(confirm).toBeEnabled();
+      await expect(button(/Retry .* remaining|Edit selection/)).toHaveCount(0);
+      const committed = await classTracks(page);
+      expect(committed).toHaveLength(15);
+      await confirm.click();
+      await expect(confirm).toHaveCount(0);
+      await expect(button('All 15 tracks from Alpha added')).toBeDisabled();
+      await expect(button('Edit selection')).toHaveCount(0);
+      expect(writes).toHaveLength(2);
+      expect(writes[1]).toEqual(writes[0]);
+      expect(await classTracks(page)).toEqual(committed);
+      return;
+    }
+    if (editing) {
       await button('Import 15 songs').click();
       await expect(button('Retry 1 remaining track from Alpha')).toBeEnabled();
       const original = await classTracks(page);
       expect(original).toHaveLength(14);
       await page.unroute('**/providers/track-import');
       const edit = button('Edit selection');
-      await edit.click();
-      await expect(boxes.nth(14)).toBeChecked();
-      // A different editor adds the failed song while the picker is open.
+      if (scenario === 'edit') {
+        await edit.click();
+        await expect(boxes.nth(14)).toBeChecked();
+      }
+      // A different editor adds the failed song either before or during review.
       const song = await page.request.post('/api/v1/providers/track-import', {
         data: { provider: 'apple_music', providerTrackId: secondSong.providerTrackId },
       });
@@ -126,13 +165,15 @@ for (const [scenario, title] of [
         data: { trackId: (await song.json()).id },
       });
       expect(addition.ok()).toBe(true);
-      await button('Import 1 songs').click();
-      await expect(
-        page.getByText('Review your selection before adding more songs.', { exact: true }),
-      ).toBeVisible();
-      expect(writes).toHaveLength(1);
-      await page.reload();
-      await open();
+      if (scenario === 'edit') {
+        await button('Import 1 songs').click();
+        await expect(
+          page.getByText('Review your selection before adding more songs.', { exact: true }),
+        ).toBeVisible();
+        expect(writes).toHaveLength(1);
+        await page.reload();
+        await open();
+      }
       await edit.click();
       await expect(boxes.nth(14)).toHaveAccessibleName(/Clarity, already in class/);
       await expect(boxes.nth(14)).not.toBeChecked();

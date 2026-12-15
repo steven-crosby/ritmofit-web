@@ -448,3 +448,114 @@ it.each(['unselected', 'removed', 'plan block'])(
     expect(rows.map((r) => r.id)).toEqual(['row-1', 'row-0', 'row-2']);
   },
 );
+
+it('leaves a newly placed duplicate unchecked when editing directly, preserving earlier opt-ins', async () => {
+  vi.mocked(api.importTrack)
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockRejectedValueOnce(new Error('offline'));
+  await openAlpha();
+  fireEvent.click(screen.getByRole('button', { name: /Import all 3/ }));
+  await screen.findByText(/Added 1 of 3 tracks/);
+  rows.push({ id: 'new-one', trackId: 'lib-One', position: 1, updatedAt: 1 } as ClassTrack);
+  const edit = () => fireEvent.click(screen.getByRole('button', { name: 'Edit selection' }));
+  edit();
+  const boxes = await screen.findAllByRole<HTMLInputElement>('checkbox');
+  expect(boxes[0]!.checked).toBe(false);
+  expect(boxes[1]!.checked).toBe(true);
+  fireEvent.click(boxes[0]!);
+  vi.mocked(api.importTrack).mockRejectedValueOnce(new Error('still offline'));
+  fireEvent.click(screen.getByRole('button', { name: 'Import 2 songs' }));
+  await screen.findByText(/Added 2 of 3 tracks/);
+  expect(rows.map((r) => r.trackId)).toEqual(['lib-Three', 'lib-One', 'lib-Two']);
+  edit();
+  expect((await screen.findAllByRole<HTMLInputElement>('checkbox'))[0]!.checked).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  rows.push({ id: 'another-one', trackId: 'lib-One', position: 3, updatedAt: 1 } as ClassTrack);
+  edit();
+  expect((await screen.findAllByRole<HTMLInputElement>('checkbox'))[0]!.checked).toBe(false);
+  expect(api.importClassTracks).toHaveBeenCalledTimes(2);
+});
+
+it.each(['success', 'lost receipt'])(
+  'reopens the same playlist during resolution without losing the %s',
+  async (result: string) => {
+    const playlist = Array.from({ length: 18 }, (_, i) => ({
+      ...songs[0]!,
+      providerTrackId: String(i),
+    }));
+    vi.mocked(api.listPlaylistTracks).mockResolvedValue(playlist);
+    let release!: () => void;
+    const hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.mocked(api.importTrack).mockImplementationOnce(async () => {
+      await hold;
+      return { id: 'lib-0' } as Awaited<ReturnType<typeof api.importTrack>>;
+    });
+    if (result === 'lost receipt') {
+      const commit = vi.mocked(api.importClassTracks).getMockImplementation()!;
+      vi.mocked(api.importClassTracks).mockImplementationOnce(
+        async (id: string, body: ImportClassTracks) => {
+          await commit(id, body);
+          throw new TypeError('lost receipt');
+        },
+      );
+    }
+    await openAlpha();
+    fireEvent.click(screen.getByRole('button', { name: /Import all 18/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Import 15 songs' }));
+    await waitFor(() => expect(api.importTrack).toHaveBeenCalledTimes(4));
+    await reopenAlpha();
+    await act(async () => {
+      release();
+      await hold;
+    });
+    await waitFor(() => expect(api.importClassTracks).toHaveBeenCalledTimes(1));
+    if (result === 'lost receipt') {
+      const confirm = await screen.findByRole('button', { name: 'Confirm previous import' });
+      expect(
+        screen.queryByRole('button', { name: /Retry .* remaining|Edit selection/ }),
+      ).toBeNull();
+      fireEvent.click(confirm);
+      await waitFor(() => expect(api.importClassTracks).toHaveBeenCalledTimes(2));
+      const calls = vi.mocked(api.importClassTracks).mock.calls;
+      expect(calls[1]![1]).toEqual(calls[0]![1]);
+    }
+    await screen.findByRole('button', { name: 'All 15 tracks from Alpha added' });
+    expect(screen.queryByRole('button', { name: 'Edit selection' })).toBeNull();
+    expect(rows).toHaveLength(15);
+    expect(api.importTrack).toHaveBeenCalledTimes(15);
+  },
+);
+
+it('reserves known placements but guesses no unresolved picks for a legacy import', async () => {
+  const playlist = Array.from({ length: 18 }, (_, i) => ({
+    ...songs[0]!,
+    providerTrackId: String(i),
+  }));
+  vi.mocked(api.listPlaylistTracks).mockResolvedValue(playlist);
+  const entries = playlist.map((candidate, i) => ({
+    id: String(i),
+    candidate,
+    trackId: 'lib-' + i,
+    added: i < 14,
+  }));
+  rows = entries
+    .slice(0, 14)
+    .map(({ id, trackId }, position) => ({ id, trackId, position, updatedAt: 1 }) as ClassTrack);
+  sessionStorage.setItem(
+    'ritmo-import:c1:class:apple_music:Alpha',
+    JSON.stringify({ started: true, entries }),
+  );
+  await openAlpha();
+  expect(screen.queryByRole('button', { name: /Retry .* remaining|Import all/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit selection' }));
+  const boxes = await screen.findAllByRole<HTMLInputElement>('checkbox');
+  expect(boxes.every((box) => !box.checked)).toBe(true);
+  fireEvent.click(boxes[17]!);
+  fireEvent.click(boxes[15]!);
+  expect(boxes[15]!.checked).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: 'Import 1 songs' }));
+  await screen.findByText('Added all 15 tracks.');
+  expect(rows.map((row) => row.id)).toEqual([...entries.slice(0, 14).map((e) => e.id), '17']);
+});

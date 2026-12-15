@@ -65,6 +65,8 @@ export interface ImportOccurrence {
   trackId?: string;
   added: boolean;
   removed?: boolean;
+  /** A standalone row Add does not consume a slot in a later batch. */
+  addedIndividually?: boolean;
   /** Existing placements shown as duplicates when the instructor chose this occurrence. */
   confirmedPlacementIds?: string[];
   /** Last observed reassignment of this occurrence, separate from its resolved source. */
@@ -101,6 +103,15 @@ export function savedSelection(session: OrderedImportSession) {
   )
     return null;
   return entries.filter((e) => !e.removed);
+}
+
+/** Legacy sessions lack pick IDs. Reserve known placements without inferring
+ * any unresolved choices, excluding only rows known to be standalone adds. */
+export function savedBatchPlacements(session: OrderedImportSession) {
+  const selection = savedSelection(session);
+  return selection
+    ? selection.filter((e) => e.added)
+    : session.entries.filter((e) => e.added && !e.addedIndividually);
 }
 
 export const URL_IMPORT_PREFIX = 'ritmo-url-import:';
@@ -187,8 +198,14 @@ function persist(session: OrderedImportSession) {
 }
 
 /** Saved receipts describe past commits. The class remains the membership truth. */
-export async function reconcileOrderedImport(classId: string, session: OrderedImportSession) {
+export async function reconcileOrderedImport(
+  classId: string,
+  session: OrderedImportSession,
+  isCurrent?: () => boolean,
+) {
   const current = await listClassTracks(classId);
+  // A retired playlist read must not overwrite a newer selection or receipt.
+  if (isCurrent?.() === false) return current;
   const trackByPlacement = new Map(current.map((row) => [row.id, row.trackId]));
   for (const entry of session.entries) {
     if (entry.added && !trackByPlacement.has(entry.id)) entry.removed = true;
@@ -318,7 +335,7 @@ export async function runOrderedImport(
       // Persist before the first await, including when every resolution fails.
       // Edits replace unresolved picks, never the successful part of this batch.
       const ids = new Set(selectedIds ?? session.entries.map((e) => e.id));
-      for (const entry of savedSelection(session) ?? []) if (entry.added) ids.add(entry.id);
+      for (const entry of savedBatchPlacements(session)) ids.add(entry.id);
       const picks = session.entries.filter((e) => ids.has(e.id));
       if (!picks.length || picks.length > PLAYLIST_SONG_BLOCK_CAP || picks.length !== ids.size)
         return { error: 'Review your song selection before importing.' };
@@ -327,6 +344,7 @@ export async function runOrderedImport(
       for (const entry of picks) {
         entry.removed = false;
         if (entry.added) continue;
+        entry.addedIndividually = false;
         entry.observedTrackId = undefined;
         // Only the occurrences shown with a duplicate badge can authorize repeats.
         const { provider, providerTrackId } = entry.candidate;
@@ -335,6 +353,9 @@ export async function runOrderedImport(
             ? (options.reviewedMembership?.get(providerTrackKey(provider, providerTrackId)) ?? [])
             : [];
       }
+    } else if (!songBlocks && selectedIds) {
+      for (const entry of session.entries)
+        if (!entry.added && selectedIds.has(entry.id)) entry.addedIndividually = true;
     }
   }
   session.started = true;

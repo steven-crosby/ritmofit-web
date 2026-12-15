@@ -16,6 +16,7 @@ import {
   restoreOrderedImport,
   reconcileOrderedImport,
   savedSelection,
+  savedBatchPlacements,
   providerTrackKey,
   providerPlacements,
   pendingOrderedImports,
@@ -77,6 +78,15 @@ const candidateKey = sourceCandidateKey;
 type Mode = 'search' | 'likes' | 'saved_playlists' | 'playlist';
 
 const EMPTY_PROVIDER_TRACK_KEYS: ReadonlySet<string> = new Set();
+// A playlist can be reopened (even by a remounted picker) before resolution
+// has produced a receipt. Only that write owns the session until it settles.
+const savedImportAttempts = new Map<
+  string,
+  {
+    session: OrderedImportSession;
+    done: ReturnType<typeof runOrderedImport>;
+  }
+>();
 const urlImportAttempts = new Map<string, Promise<boolean>>();
 
 /**
@@ -304,6 +314,7 @@ export function TrackSearch({
   } | null>(null);
   const [savedSongPicker, setSavedSongPicker] = useState<{
     session: OrderedImportSession;
+    initialIds: string[];
     membership: Map<string, string[]>;
   } | null>(null);
   const [savedPlaylists, setSavedPlaylists] = useState<ProviderPlaylistSummary[] | null>(null);
@@ -705,11 +716,19 @@ export function TrackSearch({
     setAddedKeys(new Set());
     setBulkImportAttempted(false);
     try {
-      const saved = restoreOrderedImport(storageKey);
-      if (saved?.pending) {
+      const active = savedImportAttempts.get(storageKey);
+      if (active) {
+        // Browse the source immediately. Do not attach an actionable session
+        // or reconcile a stale storage copy while the original write is running.
+        setResults(active.session.entries.map((e) => e.candidate));
+        await active.done;
+        if (!isCurrent()) return;
+      }
+      const saved = active?.session ?? restoreOrderedImport(storageKey);
+      if (saved && (active || saved.pending)) {
         // Confirm the original operation from its saved intent, independently of
         // provider availability. Never silently resolve additional songs here.
-        await reconcileOrderedImport(classId, saved);
+        await reconcileOrderedImport(classId, saved, isCurrent);
         if (!isCurrent()) return;
         playlistImport.current = saved;
         setAddedKeys(new Set(saved.entries.filter((e) => e.added).map((e) => e.id)));
@@ -717,9 +736,10 @@ export function TrackSearch({
         return;
       }
       const candidates = await listPlaylistTracks(provider, playlist.playlistId);
+      if (!isCurrent()) return;
       const session = createOrderedImport(candidates, storageKey);
       session.sourcePlaylist = playlist;
-      if (session.started) await reconcileOrderedImport(classId, session);
+      if (session.started) await reconcileOrderedImport(classId, session, isCurrent);
       if (!isCurrent()) return;
       playlistImport.current = session;
       setAddedKeys(new Set(playlistImport.current.entries.filter((e) => e.added).map((e) => e.id)));
@@ -750,21 +770,24 @@ export function TrackSearch({
     songBlocks = false,
     reviewedMembership?: Map<string, string[]>,
   ) => {
-    if (importBusy.current || !playlistImport.current) return;
+    const session = playlistImport.current;
+    const key = session?.storageKey;
+    if (importBusy.current || !session || !key || savedImportAttempts.has(key)) return;
     importBusy.current = true;
     setImportingAllFromPlaylist(true);
     if (songBlocks || confirmOnly) setBulkImportAttempted(true);
     setError(null);
-    const session = playlistImport.current;
     const generation = playlistGeneration.current;
     const before = new Set(session.entries.filter((e) => e.added).map((e) => e.id));
     try {
-      const outcome = await runOrderedImport(classId, session, selectedIds, planBlockId, {
+      const done = runOrderedImport(classId, session, selectedIds, planBlockId, {
         source: 'saved',
         reviewedMembership,
         confirmOnly,
         songBlocks,
       });
+      savedImportAttempts.set(key, { session, done });
+      const outcome = await done;
       if (mounted.current && generation === playlistGeneration.current) {
         // null clears a successful import. errMessage(null) is the fallback sentence.
         setError(outcome.error === null ? null : errMessage(outcome.error));
@@ -776,6 +799,7 @@ export function TrackSearch({
       if (added.length > 0 && mounted.current && activePlaylistContext.current === playlistContext)
         onAdded(selectedIds ? added.find((e) => selectedIds.has(e.id))?.id : undefined);
     } finally {
+      savedImportAttempts.delete(key);
       importBusy.current = false;
       if (mounted.current) setImportingAllFromPlaylist(false);
     }
@@ -794,7 +818,20 @@ export function TrackSearch({
       const { tracks } = await getRunPayload(classId);
       if (mounted.current && generation === playlistGeneration.current) {
         setError(null);
-        setSavedSongPicker({ session, membership: providerPlacements(tracks, session.entries) });
+        const membership = providerPlacements(tracks, session.entries);
+        const owned = new Set(session.entries.map((entry) => entry.id));
+        // An unresolved choice only opted into the foreign placements shown
+        // when it was picked. A newly matching placement needs a fresh check.
+        const initialIds = unresolved
+          .filter((entry) => {
+            const { provider, providerTrackId } = entry.candidate;
+            const matches = membership.get(providerTrackKey(provider, providerTrackId)) ?? [];
+            return matches.every(
+              (id) => owned.has(id) || entry.confirmedPlacementIds?.includes(id),
+            );
+          })
+          .map((entry) => entry.id);
+        setSavedSongPicker({ session, membership, initialIds });
       }
     } catch (error) {
       if (mounted.current && generation === playlistGeneration.current) setError(errMessage(error));
@@ -824,6 +861,7 @@ export function TrackSearch({
 
   const add = async (candidate: TrackSearchResult, index: number) => {
     if (importBusy.current || importingAllFromPlaylist) return;
+    if (selectedPlaylist && !playlistImport.current) return;
     if (selectedPlaylist && playlistImport.current?.entries[index]) {
       await importPlaylistOccurrences(new Set([playlistImport.current.entries[index].id]));
       return;
@@ -1100,12 +1138,18 @@ export function TrackSearch({
   const unresolved = selection?.filter((e) => !e.added) ?? [];
 
   const playlistTrackCount = selection?.length ?? results?.length ?? 0;
-  const addedPlaylistTrackCount = selection ? selection.length - unresolved.length : 0;
+  const addedPlaylistTrackCount =
+    session && !planBlockId ? savedBatchPlacements(session).length : 0;
   const remainingPlaylistTrackCount = playlistTrackCount - addedPlaylistTrackCount;
   const review =
     session?.started && (!selection || session.selectionNeedsReview) && !importingAllFromPlaylist;
   const showBulkAction =
-    results?.length && !planBlockId && !session?.pending && !review && playlistTrackCount > 0;
+    results?.length &&
+    session &&
+    !planBlockId &&
+    !session.pending &&
+    !review &&
+    playlistTrackCount > 0;
   const canEdit =
     session?.started &&
     !session.pending &&
@@ -1138,7 +1182,11 @@ export function TrackSearch({
               playlistImport.current?.entries[index]?.id ?? candidateKey(candidate)
           : undefined,
         busyKey: importingKey,
-        bulkBusy: importingAllFromPlaylist || !!session?.pending || !!session?.selectionNeedsReview,
+        bulkBusy:
+          importingAllFromPlaylist ||
+          (!!selectedPlaylist && !session) ||
+          !!session?.pending ||
+          !!session?.selectionNeedsReview,
         addedLabel: 'Added',
         onAdd: (candidate, index) => void add(candidate, index),
       }}
@@ -1779,19 +1827,7 @@ export function TrackSearch({
         !planBlockId && (
           <PlaylistSongPicker
             mode="import"
-            initialSelectedIds={
-              session?.started
-                ? unresolved
-                    .filter(
-                      (e) =>
-                        !review ||
-                        !savedSongPicker.membership.has(
-                          providerTrackKey(e.candidate.provider, e.candidate.providerTrackId),
-                        ),
-                    )
-                    .map((e) => e.id)
-                : undefined
-            }
+            initialSelectedIds={session?.started ? savedSongPicker.initialIds : undefined}
             placedCount={addedPlaylistTrackCount}
             items={playlistImport.current.entries.map((entry, index) => ({
               placed: entry.added,
