@@ -7,7 +7,7 @@ const moveName = 'Standing climb';
 
 test.use({ serviceWorkers: 'block' });
 
-test('saved cues and moves reopen in Builder and keep their class timing in Live (RF-305)', async ({
+test('cue and move edits and deletions persist in Builder, Rehearsal and Live (RF-305, RF-310)', async ({
   page,
   baseURL,
 }) => {
@@ -55,41 +55,53 @@ test('saved cues and moves reopen in Builder and keep their class timing in Live
   const classTrackId = await secondTrack.getAttribute('data-track-select-id');
   expect(classTrackId).toMatch(/^[0-9a-f-]{36}$/);
 
-  const cueRow = page.getByRole('listitem').filter({
-    has: page.getByRole('button', { name: `Edit cue ${cueText}`, exact: true }),
-  });
-  const moveRow = page.getByRole('listitem').filter({
-    has: page.getByRole('button', { name: `Edit move ${moveName}`, exact: true }),
-  });
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const row = (kind: 'cue' | 'move', text: string) =>
+    page.getByRole('listitem').filter({ has: button(`Edit ${kind} ${text}`) });
+  async function add(kind: 'cue' | 'move', text: string, time: string) {
+    const cue = kind === 'cue';
+    await page
+      .getByRole('textbox', { name: cue ? 'Move name' : 'Custom move name', exact: true })
+      .fill(text);
+    await page.getByLabel(cue ? 'Cue time (m:ss)' : 'Move time (m:ss)').fill(time);
+    const saved = page.waitForResponse(
+      (response) =>
+        response.url() === `${baseURL}/api/v1/class-tracks/${classTrackId}/${kind}s` &&
+        response.request().method() === 'POST',
+    );
+    await button(`Add ${kind}`).click();
+    const response = await saved;
+    expect(response.status()).toBe(201);
+    const { id } = (await response.json()) as { id: string };
+    expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    await expect(row(kind, text).getByText(time, { exact: true })).toBeVisible();
+    return id;
+  }
 
-  // Add the later event first so creation order (or cues-first grouping) fails Live chronology.
-  await page.getByRole('textbox', { name: 'Move name', exact: true }).fill(cueText);
-  await page.getByLabel('Cue time (m:ss)').fill('0:41');
-  const cueSaved = page.waitForResponse(
-    (response) =>
-      response.url() === `${baseURL}/api/v1/class-tracks/${classTrackId}/cues` &&
-      response.request().method() === 'POST',
-  );
-  await page.getByRole('button', { name: 'Add cue', exact: true }).click();
-  const cueResponse = await cueSaved;
-  expect(cueResponse.status()).toBe(201);
-  const { id: cueId } = (await cueResponse.json()) as { id: string };
-  expect(cueId).toMatch(/^[0-9a-f-]{36}$/);
-  await expect(cueRow).toBeVisible();
+  // Create the cue first, then edit it past the move so Live must use the new times.
+  const cueId = await add('cue', 'Relax your grip', '0:11');
+  const moveId = await add('move', 'Seated climb', '0:32');
+  await add('cue', 'Breathe deeply', '0:23');
+  await add('move', 'Easy spin', '0:08');
 
-  await page.getByLabel('Custom move name', { exact: true }).fill(moveName);
-  await page.getByLabel('Move time (m:ss)').fill('0:17');
-  const moveSaved = page.waitForResponse(
-    (response) =>
-      response.url() === `${baseURL}/api/v1/class-tracks/${classTrackId}/moves` &&
-      response.request().method() === 'POST',
-  );
-  await page.getByRole('button', { name: 'Add move', exact: true }).click();
-  const moveResponse = await moveSaved;
-  expect(moveResponse.status()).toBe(201);
-  const { id: moveId } = (await moveResponse.json()) as { id: string };
-  expect(moveId).toMatch(/^[0-9a-f-]{36}$/);
-  await expect(moveRow).toBeVisible();
+  const save = button('Save');
+  const editor = page.getByRole('listitem').filter({ has: save });
+  await button('Edit cue Relax your grip').click();
+  await editor.getByRole('textbox', { name: 'Move name', exact: true }).fill(cueText);
+  await editor.getByLabel('Cue time (m:ss)').fill('0:41');
+  await editor.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(row('cue', cueText).getByText('0:41', { exact: true })).toBeVisible();
+
+  await button('Edit move Seated climb').click();
+  await editor.getByLabel('Custom move name', { exact: true }).fill(moveName);
+  await editor.getByLabel('Move time (m:ss)').fill('0:17');
+  await editor.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(row('move', moveName).getByText('0:17', { exact: true })).toBeVisible();
+
+  await button('Delete cue Breathe deeply').click();
+  await expect(row('cue', 'Breathe deeply')).toHaveCount(0);
+  await button('Delete move Easy spin').click();
+  await expect(row('move', 'Easy spin')).toHaveCount(0);
 
   const classesHeading = page.getByRole('heading', { name: 'Your classes' });
   await page.getByRole('button', { name: 'Classes', exact: true }).click();
@@ -99,16 +111,43 @@ test('saved cues and moves reopen in Builder and keep their class timing in Live
   await page.getByRole('button', { name: new RegExp(`^${classTitle}`) }).click();
   await expect(page).toHaveURL(`${baseURL}${classPath}`);
   await secondTrack.click();
-  await expect(cueRow.getByText('0:41', { exact: true })).toBeVisible();
-  await expect(moveRow.getByText('0:17', { exact: true })).toBeVisible();
+  await expect(row('cue', cueText).getByText('0:41', { exact: true })).toBeVisible();
+  await expect(row('move', moveName).getByText('0:17', { exact: true })).toBeVisible();
 
-  const runPayloadReady = page.waitForResponse(
-    (response) =>
-      response.url() === `${baseURL}/api/v1${classPath}/run-payload` &&
-      response.request().method() === 'GET',
-  );
-  await page.getByRole('button', { name: /Run live/ }).click();
-  const runPayload = await runPayloadReady;
+  const stale = /Relax your grip|Seated climb|Breathe deeply|Easy spin/;
+  await expect(page.getByText(stale)).toHaveCount(0);
+
+  await button('Classes').click();
+  await button(`More actions — ${classTitle}`).click();
+  await button(`Rehearsal view — ${classTitle}`).click();
+  const summary = page.getByRole('dialog', { name: 'Class Summary' });
+  const score = summary.getByRole('region', { name: 'Track score' });
+  const song = score
+    .getByRole('listitem')
+    .filter({ has: page.getByText('Baianá', { exact: true }) });
+  // Rehearsal groups moves before cues, both relative to the song.
+  await expect(song.getByRole('listitem')).toHaveText([
+    /^Standing climb\s*0:17$/,
+    /^Release the shoulders\s*0:41$/,
+  ]);
+  await expect(summary.getByText(stale)).toHaveCount(0);
+  await button('Close summary dialog').click();
+  await page.getByRole('button', { name: new RegExp(`^${classTitle}`) }).click();
+  await expect(page).toHaveURL(`${baseURL}${classPath}`);
+
+  // Builder fetches the same URL on reopen. Wait for readiness, then follow the new
+  // request from Run live so a late Builder response cannot satisfy the ID checks.
+  const runLive = page.getByRole('button', { name: /Run live/ });
+  await expect(runLive).toBeEnabled();
+  const [liveRequest] = await Promise.all([
+    page.waitForRequest(
+      (request) =>
+        request.url() === `${baseURL}/api/v1${classPath}/run-payload` && request.method() === 'GET',
+    ),
+    runLive.click(),
+  ]);
+  const runPayload = await liveRequest.response();
+  if (!runPayload) throw new Error('Run live request failed before receiving a response');
   expect(runPayload.status()).toBe(200);
   expect(await runPayload.json()).toMatchObject({
     tracks: [
@@ -131,4 +170,5 @@ test('saved cues and moves reopen in Builder and keep their class timing in Live
     /Standing climb\s*move · Track 2\s*in 4:17/i,
     /Release the shoulders\s*cue · Track 2\s*in 4:41/i,
   ]);
+  await expect(page.getByText(stale)).toHaveCount(0);
 });
