@@ -100,6 +100,12 @@
       "ref": "apps/web/src/lib/ordered-import.ts",
       "summary": "Significant static finding on 539097bc, lines 105–114, 211–215, 356–359 and 383–386. Standalone Add restores a deleted pick and sets added while leaving removed true. Saved selection excludes it until reopen reconciles membership and clears removed. The available slots can therefore change across reopen. No runtime reproduction claimed.",
       "checkedOn": "2026-12-15"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/929",
+      "summary": "Draft for individual review only. Parked under RF pipeline stage 5 after two correction rounds with both significant findings open. No batch merge or approval.",
+      "checkedOn": "2026-12-15"
     }
   ],
   "resolution": null,
