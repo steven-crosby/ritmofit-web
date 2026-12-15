@@ -3,7 +3,7 @@
   "id": "RF-312",
   "title": "Preserve the December 14 cross-repo reliability batch planning review",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P2",
   "parent": null,
   "dependsOn": [],
@@ -11,9 +11,22 @@
     "Record owner decisions, the eight candidate outcomes, the recovery reproduction and its limits, deferred work and corrections from the planning reviews.",
     "Link the workflow changes and identify what future conductors must recheck before dispatch and measure afterward. Keep this record separate from execution authority."
   ],
-  "nextAction": "Write and verify the dated cross-repo planning review.",
+  "nextAction": null,
   "blocker": null,
-  "evidence": [],
-  "resolution": null,
+  "evidence": [
+    {
+      "kind": "source",
+      "ref": "ritmofit_dev_plan/2026-12-14-reliability-batch-planning.md",
+      "summary": "Indexed the December 14 planning review with the playlist recovery reproduction, eight proposals, workflow corrections and outstanding preflight checks.",
+      "checkedOn": "2026-12-14"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/923",
+      "summary": "Cross-repository planning history only.",
+      "checkedOn": null
+    }
+  ],
+  "resolution": "Indexed the December 14 planning review with the playlist recovery reproduction, eight proposals, workflow corrections and outstanding preflight checks.",
   "followUps": []
 }

@@ -280,6 +280,7 @@ music-led Phase 1 (D24). Community surfaces are dormant scaffolding, not active 
 |---|---|
 | [`tasks.md`](./tasks.md) / [`tasks/`](./tasks/README.md) | Generated RF board / canonical actionable task records |
 | [`handoffs/`](./handoffs/README.md) | Session restart context and dated observations; link RF records for current actionable work |
+| [December 14 reliability batch planning review](./2026-12-14-reliability-batch-planning.md) | Cross-repo evidence, owner decisions and assumptions to revisit after execution |
 | [`HISTORY.md`](./HISTORY.md) | Dated build/deploy/verification log (PRs, Worker versions, migrations), newest first |
 | [`decisions.md`](./decisions.md) | Every locked decision with rationale + tradeoffs |
 | [`music-led-instructor-workflow-plan.md`](./music-led-instructor-workflow-plan.md) | D24 phased plan: connection/playback reliability → mobile teaching clarity → Builder speed/rehearsal |

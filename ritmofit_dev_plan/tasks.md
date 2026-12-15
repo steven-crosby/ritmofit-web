@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-297 tasks. backlog: 50 · ready: 0 · in_progress: 1 · blocked: 4 · review: 10 · done: 227 · cancelled: 5.
+297 tasks. backlog: 50 · ready: 0 · in_progress: 0 · blocked: 4 · review: 10 · done: 228 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| [RF-312](tasks/RF-312.json) Preserve the December 14 cross-repo reliability batch planning review | P2 / task | — | Write and verify the dated cross-repo planning review. | none |
+| — | — | — | — | — |
 
 ## Blocked / waiting
 
@@ -175,6 +175,7 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-263](tasks/RF-263.json) Music rows drop their type prefixes, the Classes tab sets its own title and Classes control names include their visible text (RF-142 slice) | P2 / task | parent RF-142 | The Music row prefixes are gone, the Classes tab titles itself, and a label-in-name check now covers the Classes home and the class builder. The Classes controls already met Label in Name on main after RF-259 (#851), so no name changed. The playlist dialog's one-exit line and the optional preflight-focus line were left out of this slice as the pre-approved batch (issue #856) requires; both stay on RF-142. | checked 2026-12-04; checked 2026-12-05 |
 | [RF-290](tasks/RF-290.json) The nav name is an identity marker, Classes control names are keyboard-checked, and the Music chips and Live order switch are legible (RF-142 slice) | P2 / task | parent RF-142 | The signed-in name in the nav is now an identity marker with an initial chip and a spoken "Signed in as" prefix. A keyboard walk test locks Label in Name for the text controls reachable by Tab on the default Classes home at desktop and phone widths (it skips sr-only elements such as the skip link, icon-only buttons and the search input). The Music service chips no longer clip their names at tablet width and their status text is 11px, and the Live queue's order buttons are labelled "Order by". The 10px text elsewhere (Class Summary, Library organize, Class Pulse) and the Apple button logo check are left to RF-142 and the owner. | checked 2026-12-10 |
 | [RF-303](tasks/RF-303.json) Restore or replace the standalone narrow-width browser smoke | P2 / task | — | Migrated the narrow-width smoke to the maintained Playwright suite and retired the old live-stack harness. The six-width matrix covers the current create-to-Builder and Music flows, manual-track layout and readiness, the picker count across visible inspectors, inspector layout and Advanced controls, modal keyboard behavior, and document and scroll-container overflow for Music connections and Live at rest. | checked 2026-12-13; recorded; checked 2026-12-14 |
+| [RF-312](tasks/RF-312.json) Preserve the December 14 cross-repo reliability batch planning review | P2 / task | — | Indexed the December 14 planning review with the playlist recovery reproduction, eight proposals, workflow corrections and outstanding preflight checks. | checked 2026-12-14; recorded |
 | [RF-100](tasks/RF-100.json) Label changes rerun only the PR gates, not the full CI job | P3 / task | needs RF-98; follow-ups RF-175, RF-176 | Label events run only owner-gate.yml, which writes the required `owner-gate` commit status; ci.yml writes no status and keys concurrency per PR, so a label edit no longer reruns or cancels CI and the required CI check fails only on real checks. The fail-closed issues #700 merged with under a one-time waiver were fixed in RF-176; remaining edge cases are in RF-175. | checked 2026-10-27; checked 2026-10-28; checked 2026-11-01; checked 2026-11-02 |
 | [RF-103](tasks/RF-103.json) Task claims stay visible from claim to merge | P3 / task | needs RF-98 | A work PR holds its primary RF claim until it closes or merges. Builders check the complete open-PR inventory before selection and after posting a claim-only draft. Only the lowest-numbered visible claimant can start implementation. Pre-approved batch queues retain their separate reservation. | checked 2026-10-27; checked 2026-12-01 |
 | [RF-104](tasks/RF-104.json) Parallel delegated agents run the e2e smoke without port collisions | P3 / task | needs RF-98 | The README documents concurrent pnpm e2e runs in separate worktrees, each with a distinct free E2E_PORT and its own build and local D1 state. Both overlapping Linux Cloud smoke suites passed. | checked 2026-10-27; checked 2026-10-28; checked 2026-11-29 |
