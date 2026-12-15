@@ -49,11 +49,10 @@ matches the runtime on `main` at `cbb303eb`. The 8:09 PM MT deployment shipped R
 Worker `8702d0ca-7729-4e57-86b8-3e1d4f845332` serves 100% of traffic with `assets/index-CsNGVohV.js`.
 The saved QA session needs owner renewal before signed-in checks can be repeated.
 See [HISTORY](./HISTORY.md) for verification and rollback details.
-**In flight:** [RF-183](./tasks/RF-183.json) is Blocked on the owner's checks: sign in again after
-sign-out (the rest of the native check passed on the simulator, #715), and on web two `expiresAt`
-readings from the app's own get-session at least 24 hours apart (first not yet taken). The signed-in
-`/auth/session` checks need their own session, not the smoke token, which since 2026-11-23 is the owner's own
-browser session ([RF-155](./tasks/RF-155.json)).
+**In flight:** [RF-183](./tasks/RF-183.json) records a successful simulator sign-in after
+sign-out. The owner still needs two web `expiresAt` readings at least 24 hours apart from
+the app's own get-session response. The signed-in API checks require a separate session
+because signing out would invalidate the owner's smoke token ([RF-155](./tasks/RF-155.json)).
 **Spotify first (D27, 2026-11-12):** Spotify working and optimized is the music priority; Apple
 Music work is parked and Apple Music stays in the app
 ([decision](./decisions.md#d27--spotify-first-apple-music-work-is-parked-resolved-2026-11-12)). The

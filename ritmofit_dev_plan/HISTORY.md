@@ -13,8 +13,8 @@ detail). Current focus and `main` vs production live in the "Now" block of
 
 ## Deploy and session log (newest first)
 
-**2026-12-14 · Production release from `cbb303eb` (Neo).** The owner selected “A” for all three
-releases, including the web deploy. [#916](https://github.com/steven-crosby/ritmofit-web/pull/916)
+**2026-12-14 · Production release from `cbb303eb` (Neo).** At close, the owner approved
+the web deployment and both TestFlight uploads by choosing “A. All three”. [#916](https://github.com/steven-crosby/ritmofit-web/pull/916)
 preserves playlist selections after a rejected create (RF-304).
 [#919](https://github.com/steven-crosby/ritmofit-web/pull/919) restores the browser title after
 rehearsal (RF-306). #917 (RF-305) and #918 (RF-303) added test coverage only.
