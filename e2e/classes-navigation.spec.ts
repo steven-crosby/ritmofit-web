@@ -973,6 +973,57 @@ async function seedActionLibrary(page: Page) {
   return ids;
 }
 
+for (const traversal of ['Back', 'Back and Forward', 'Back to the same title']) {
+  test(`${traversal} dismisses rehearsal while its module is loading (RF-306)`, async ({
+    page,
+  }) => {
+    await seedActionLibrary(page);
+    const classesTitle = 'Classes - Ritmo Studio';
+    const musicTitle = 'Music - Ritmo Studio';
+    if (traversal === 'Back to the same title') {
+      await page.evaluate(() => history.pushState(null, '', '/?same-title'));
+    } else {
+      await page.goto('/music');
+      await expect(page).toHaveTitle(musicTitle);
+      await page.getByRole('button', { name: 'Classes', exact: true }).click();
+    }
+    await expect(page).toHaveTitle(classesTitle);
+
+    const chunk = '**/assets/ClassSummaryView-*.js';
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(chunk, async (route) => {
+      await held;
+      await route.continue();
+    });
+    const requested = page.waitForRequest(chunk);
+    const delivered = page.waitForResponse(chunk);
+    try {
+      await page.getByRole('button', { name: 'More actions — Alpha' }).click();
+      await page.getByRole('button', { name: 'Rehearsal view — Alpha' }).click();
+      await requested;
+      await page.goBack();
+      const returnsToClasses = traversal === 'Back to the same title';
+      await expect(page).toHaveURL(returnsToClasses ? '/' : '/music');
+      const backTitle = returnsToClasses ? classesTitle : musicTitle;
+      await expect(page).toHaveTitle(backTitle);
+      if (traversal === 'Back and Forward') await page.goForward();
+
+      release();
+      const response = await delivered;
+      expect(response.ok()).toBe(true);
+      // Let the lazy import and any rehearsal payload request finish before checking.
+      await page.waitForLoadState('networkidle');
+      await expect(page.getByRole('dialog', { name: 'Class Summary' })).toHaveCount(0);
+      await expect(page).toHaveTitle(traversal === 'Back and Forward' ? classesTitle : backTitle);
+    } finally {
+      release();
+    }
+  });
+}
+
 test('opening classes from either shelf owns Builder focus through loading and retry', async ({
   page,
   browserName,
