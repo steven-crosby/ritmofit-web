@@ -1,42 +1,40 @@
 # Browser smokes
 
-Real-browser checks that jsdom component tests can't cover (no layout engine):
-horizontal overflow across launch viewports and live modal focus management.
+The [responsive Playwright smoke](../../../e2e/narrow-width.spec.ts) runs in the
+standard e2e suite. It uses the e2e Worker, a fresh local D1 database and mock
+providers. The browser blocks service workers and external HTTP requests for
+this spec.
 
-These are **not** part of `pnpm test` — they need the app running and a Playwright
-browser, so they're run on demand (e.g. before a UI-affecting deploy).
+With the workspace dependencies and Playwright Chromium already available,
+run from the repository root:
 
-## narrow-width.smoke.mjs
-
-Signs up a throwaway mock-seam user, creates a class, adds tracks, and walks the
-primary destinations (Classes, Music, Account, Live). Asserts:
-
-- no horizontal overflow on marketing, login, the empty dashboard, the dashboard
-  with a track, the inspector, Music, Account, Live at rest, and the connections
-  dialog;
-- each checked dialog moves focus inside on open, marks `#root` `inert` +
-  `aria-hidden`, traps Tab, and returns focus to its trigger on Escape;
-- the same signed-in surfaces stay overflow-free at **1280 / 953 / 680 / 390 /
-  320** and at **200% zoom**.
-
-Exits non-zero on any failure. Screenshots (gitignored) land in `./shots/`. Set
-`SMOKE_DIAG=1` to print the elements responsible for any overflow.
-
-### Run
-
-```bash
-# 1. Local stack (two terminals), mock providers, no email key (dev fallback):
-MOCK_PROVIDERS=true pnpm dev:api     # :8787; mock mode permits throwaway sign-ups
-pnpm dev:web                          # :5173
-
-# 2. Playwright is intentionally NOT a repo dependency. Install it once anywhere,
-#    then point the smoke at it via PLAYWRIGHT_BASE (a dir whose node_modules has
-#    playwright). Example using a scratch install:
-mkdir -p /tmp/rf-smoke && (cd /tmp/rf-smoke && npm i playwright && npx playwright install chromium)
-
-# 3. Run:
-PLAYWRIGHT_BASE=/tmp/rf-smoke/package.json node apps/web/smoke/narrow-width.smoke.mjs
+```sh
+pnpm --filter @ritmofit/web build
+pnpm --filter @ritmofit/e2e e2e narrow-width.spec.ts --workers=2
 ```
 
-If Playwright is ever added to the workspace, the script resolves it directly and
-`PLAYWRIGHT_BASE` becomes unnecessary. Override the target with `SMOKE_WEB_URL`.
+The matrix runs at **320×568, 390×844, 640×400, 680×800, 953×800, and 1280×800**
+CSS pixels. The 640×400 case represents the layout space of a 1280×800 viewport
+at 200% zoom. The two phone widths use mobile emulation. Set `E2E_PORT` if the
+default local port (8798) is occupied. Run only one e2e command per checkout so
+each run owns its local fixture database and artifacts.
+
+## Legacy narrow-width coverage
+
+The standalone entry point is retired. Each row below maps its checks to the
+replacement spec, which runs every row at all six widths.
+
+| Legacy check                                                  | Maintained coverage                                                                                                                                                                                                                     |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Marketing, login and the empty dashboard                      | Follow Sign in and sign up, dismiss onboarding, confirm empty Classes and measure overflow on each surface.                                                                                                                             |
+| Create and open a class, add two manual tracks                | Create an empty Cycle class, assert direct navigation to Builder, add two three-minute tracks and later reopen the same class from Classes.                                                                                             |
+| Default cover, populated Builder and reachable primary action | Measure the 120px cover and its placement relative to the title, check document overflow, and hit-test Run live with the inspector open. If Run live is below the fold, Playwright also checks that it can scroll to and click it.      |
+| Provisional pulse, missing BPM and auto-banding               | Assert the auto-shaped Class Pulse state, two row BPM labels and the missing-BPM summary, then open the timeline and assert the provisional band and its auto mark.                                                                     |
+| Inspector sizing and overflow                                 | Count one picker across all visible track inspectors and check its full-row layout with nonzero group and summary widths. The current two-column picker keeps all five zone labels visible and within their buttons at each width.      |
+| Advanced disclosure                                           | Confirm Downbeat starts hidden, appears on expansion and the expanded inspector fits the viewport.                                                                                                                                      |
+| Music and Account                                             | Follow the Music button to Your library, confirm the services group, then open the fixture instructor's Account. Both pages are checked for overflow.                                                                                   |
+| Music connections dialog                                      | Check the document and dialog scroll container for horizontal overflow. Verify the dialog receives focus, makes the background inert and aria-hidden, wraps focus in both directions and restores the trigger and background on Escape. |
+| Live at rest                                                  | Reopen the class, enter Live without music, check the ready prompt and absence of the empty cue prompt, check the document and Live scroll container for horizontal overflow, and confirm End Class returns to Builder.                 |
+
+Playwright retains screenshots and traces on failure. The spec saves an
+additional Advanced inspector screenshot per viewport under `e2e/.state/shots/`.

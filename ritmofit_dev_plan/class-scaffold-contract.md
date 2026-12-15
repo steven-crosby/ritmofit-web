@@ -126,5 +126,6 @@ scaffold states the requirement; the instructor still finds the song by ear.
 
 Accessibility applies to all three: placeholder text is never a label (`07-accessibility.md`), ghost
 markers need a text equivalent rather than existing only as faint marks, drag needs a keyboard path and
-cannot be the precise one, and the 390px and 320px gates in `apps/web/smoke/narrow-width.smoke.mjs` are
-P0.
+cannot be the precise one, and the 390px and 320px gates in the
+[responsive Playwright spec](../e2e/narrow-width.spec.ts) are P0. See the
+[browser smoke guide](../apps/web/smoke/README.md) for the command and viewport matrix.

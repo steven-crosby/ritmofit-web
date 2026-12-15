@@ -37,7 +37,9 @@ state is affirmative: **Class shape ready · take it live**.
 **Mobile recomposes; it does not compress.** At phone widths the three regions stack into one legible
 column (header → readiness → class-shape workbench → track list → inspector) — never the desktop
 three-pane squeezed sideways. No horizontal overflow and no overlapping controls at 390px (and 320px) is
-a **P0 acceptance gate**, verified by `apps/web/smoke/narrow-width.smoke.mjs`; touch targets stay ≥44px.
+a **P0 acceptance gate**, verified by the [responsive Playwright spec](../e2e/narrow-width.spec.ts).
+See the [browser smoke guide](../apps/web/smoke/README.md) for the command and viewport matrix.
+Touch targets stay ≥44px.
 
 ## Class creation — pick a template first (D21)
 
