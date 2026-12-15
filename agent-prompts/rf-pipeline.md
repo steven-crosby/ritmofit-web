@@ -124,6 +124,42 @@ worth a PR, and the next polish record starts when it closes.
    concurrency above, and starts each ticket's verifier and reviewers as its builder hands over.
 4. **Merge train** under 7.4, then **close-out** under 7.8.
 
+## Conductor checkpoints
+
+<!-- Codex, 2026-12-14, RF-311: owner-requested guidance for both batch modes. -->
+
+For attended and unattended batches, **advance work on handoffs and CI results**. A scheduled
+update is a chance to catch missed events. Nobody waits for it to start an authorized next step.
+Agree on the reporting interval with the owner before dispatch. Use the same approach for a
+review-only queue, stopping at the agreed review boundary. A schedule grants no permissions.
+
+1. **Keep work moving.** Check actual agent capacity and file ownership before dispatch. Leave
+   room for verification and both independent reviews. When slots are scarce, finish work already
+   handed over before opening more lanes. Keep fresh reviewers isolated from builder reasoning.
+   Let builders choose implementation details within the approved plan.
+2. **Check what changed.** Use existing branch, PR, CI and agent evidence since the last check.
+   For completed work, match the handoff to the commit, scope, acceptance evidence, verifier,
+   reviewer findings and checks due at that stage. Resolve gaps or conflicting evidence with a
+   focused inspection. Reuse valid results under stages 3–7 and §7.4. A checkpoint adds no extra
+   review, build or sign-off. Keep every required check and repeat it when the rules require it.
+3. **Intervene on evidence.** Silence or a long build alone says little. Check job state, resource
+   waits and ownership before contacting an agent. Ask one targeted question if needed. Never
+   duplicate a live assignment. Consolidate required fixes for the builder by head. Track review
+   rounds and CI attempts separately. Escalate urgent risks and owner decisions promptly. Isolate
+   blocked work and continue independent tasks wherever the applicable stop rules allow.
+4. **Triage findings once.** Apply “Findings: fix or drop” above. Check both boards, open work and
+   earlier decisions before reserving a follow-up ID. A distinct P1/P2 needs evidence, impact and
+   a testable outcome. Have the builder file it in Backlog before publication. If discovered too
+   late for an allowed push, record it as pending for authorized close-out or handoff. Keep minor
+   notes for the rolling record or drop with a reason. Never add work to the approved queue.
+5. **Report and resume.** At each agreed interval, even if unchanged, report time remaining where
+   applicable, progress by repo, verified outcomes, blockers, filed versus pending follow-ups and
+   next actions. Use existing records to resume after a gap. Reconcile live claims, heads, jobs,
+   prior actions and authority before dispatching or merging. Send one catch-up update. For
+   pre-approved batches, preserve the original window, revocations, last-hour PR cutoff and
+   hard stops (§7). Plan close-out inside the window. Report unfinished work and retire any
+   scheduled check at completion, cancellation or expiry.
+
 ## Planning a batch
 
 The method that ran iOS batches #233 and #241. The conductor follows it before it asks the owner to
