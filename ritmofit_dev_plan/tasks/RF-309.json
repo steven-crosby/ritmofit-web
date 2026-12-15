@@ -3,7 +3,7 @@
   "id": "RF-309",
   "title": "Restore preflight focus when a connection group disappears",
   "kind": "task",
-  "status": "ready",
+  "status": "done",
   "priority": "P2",
   "parent": null,
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "Test multiple, single and standalone cases, including no remaining group. Preserve a safe local fallback and avoid unrelated controls elsewhere on the page.",
     "Retain RF-301 accessible names and other dialogs’ existing behavior. Leave LiveMode, playback and available actions unchanged."
   ],
-  "nextAction": "Wait for the confirmed reliability batch window and queue claim. Exercise keyboard dismissal after a group disappears and inspect Dialog focus restoration.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -38,8 +38,26 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/924#issuecomment-7739122647",
       "summary": "Owner approved Ready and the recorded scope. No exceptions. Batch launch and merge authority require separate confirmation.",
       "checkedOn": "2026-12-15"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/LivePreflight.test.tsx",
+      "summary": "Four Escape regressions reproduced before the fix. All 24 tests passed afterward, including eight focus cases with a second preflight. A separate Chromium component fixture at 1440 and 390 px returned focus to Spotify after removing the last of three actions.",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dialog.test.tsx",
+      "summary": "All 12 tests passed, including unmounted scope isolation, unscoped fallback, surviving trigger and deliberately moved focus.",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/live-mode-layout.spec.ts",
+      "summary": "All four existing keyboard and layout smoke cases passed on local Worker/D1 with system Chromium at 1440 and 390 px. These exercise layout and recovery, not provider connection changes.",
+      "checkedOn": "2026-12-15"
     }
   ],
-  "resolution": null,
+  "resolution": "Keep focus on a surviving opener. If it disappears, choose the nearest surviving Manage connections action in the same preflight, preferring the following action on ties. Use a local replacement when none survive. Accessible names and unscoped dialog behavior are unchanged.",
   "followUps": []
 }

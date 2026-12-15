@@ -29,10 +29,34 @@ import { createPortal } from 'react-dom';
 
 /**
  * Mark a control with this attribute to receive focus when a dialog closes and
- * the element that opened it no longer exists. The first marked element in
+ * the element that opened it no longer exists. Outside a focus scope, the first marked element in
  * document order wins.
  */
 export const DIALOG_FOCUS_FALLBACK_ATTR = 'data-dialog-focus-fallback';
+
+const fallbackSelector = `[${DIALOG_FOCUS_FALLBACK_ATTR}]`;
+
+function captureFallback(trigger: HTMLElement | null) {
+  const scope = trigger?.closest('[data-dialog-focus-scope]');
+  if (!scope || !trigger?.matches(fallbackSelector)) {
+    return () => document.querySelector<HTMLElement>(fallbackSelector);
+  }
+
+  // Capture the order before connecting a provider removes one or more rows.
+  const actions = Array.from(scope.querySelectorAll<HTMLElement>(fallbackSelector));
+  const index = actions.indexOf(trigger);
+  return () => {
+    if (!scope.isConnected) return null;
+    for (let distance = 1; distance < actions.length; distance++) {
+      // Prefer the following action for equally close neighbors.
+      for (const neighbor of [actions[index + distance], actions[index - distance]]) {
+        if (neighbor && scope.contains(neighbor)) return neighbor;
+      }
+    }
+    // All original actions were replaced, e.g. by the standalone control.
+    return scope.querySelector<HTMLElement>(fallbackSelector);
+  };
+}
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -114,6 +138,7 @@ export function Dialog({
   // move focus into the dialog. On close: undo each and restore focus.
   useEffect(() => {
     const previouslyFocused = document.activeElement as HTMLElement | null;
+    const fallback = captureFallback(previouslyFocused);
     const unlockBackground = lockBackground();
 
     const target = initialFocusRef?.current ?? focusablesIn()[0] ?? panelRef.current;
@@ -147,8 +172,7 @@ export function Dialog({
       const opener = previouslyFocused?.isConnected
         ? previouslyFocused
         : previouslyFocused?.id && document.getElementById(previouslyFocused.id);
-      const returnTo =
-        opener || document.querySelector<HTMLElement>(`[${DIALOG_FOCUS_FALLBACK_ATTR}]`);
+      const returnTo = opener || fallback();
       returnTo?.focus?.();
     };
   }, [focusablesIn, initialFocusRef]);
