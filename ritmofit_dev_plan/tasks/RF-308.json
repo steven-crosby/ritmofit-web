@@ -64,6 +64,18 @@
       "ref": "apps/web/src/lib/ordered-import.test.ts",
       "summary": "Covered duplicate occurrences after total failure and reload, uncertain receipts, removal, new conflicting placements and invalid picks. Workspace typecheck, lint, theme classes, SPA build and vendored contract parity passed.",
       "checkedOn": "2026-12-15"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/rf-308-recovery.spec.ts",
+      "summary": "Correction round 1. Eight local Worker/D1 cases passed at 1440 and 390 px. Adding the failed recording elsewhere during Edit caused zero additional placement requests on confirmation. Reload preserved 14 occupied slots and allowed one explicitly reviewed repeat. Focused regressions cover reassignment, importer cap enforcement and provider matches across distinct library IDs.",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/TrackSearch.recovery.test.tsx",
+      "summary": "Reproduced the obsolete bulk recovery instruction for unselected, removed and plan-block row adds after a reorder. Each Add now submits one occurrence and preserves the current order and destination. All 325 focused tests passed, including 74 button-radius checks covering Retry and Edit selection.",
+      "checkedOn": "2026-12-15"
     }
   ],
   "resolution": "Save the chosen occurrence IDs and retry only unresolved picks as song blocks. Edit selection keeps successful placements within the 15-song cap. Additions append in playlist order without restoring removals. Confirm uncertain receipts separately and require review when intent or placement is unclear.",

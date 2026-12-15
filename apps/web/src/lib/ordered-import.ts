@@ -67,11 +67,15 @@ export interface ImportOccurrence {
   removed?: boolean;
   /** Existing placements shown as duplicates when the instructor chose this occurrence. */
   confirmedPlacementIds?: string[];
+  /** Last observed reassignment of this occurrence, separate from its resolved source. */
+  observedTrackId?: string;
 }
 export interface OrderedImportSession {
   entries: ImportOccurrence[];
   /** Class-level saved playlist picks, including successes. Null requires fresh review. */
   songBlockIds?: string[] | null;
+  /** Review blocks automatic retry without discarding the batch's occupied slots. */
+  selectionNeedsReview?: boolean;
   pending?: ImportClassTracks | GuardedImportClassTracks;
   pendingEndpoint?: 'guarded';
   pendingPartialError?: string;
@@ -195,9 +199,11 @@ export async function reconcileOrderedImport(classId: string, session: OrderedIm
       if (
         Array.isArray(session.songBlockIds) &&
         session.songBlockIds.includes(entry.id) &&
-        trackByPlacement.get(entry.id) !== entry.trackId
-      )
-        session.songBlockIds = null;
+        trackByPlacement.get(entry.id) !== (entry.observedTrackId ?? entry.trackId)
+      ) {
+        session.selectionNeedsReview = true;
+        entry.observedTrackId = trackByPlacement.get(entry.id);
+      }
     }
   }
   try {
@@ -225,6 +231,7 @@ export function mergeImportOrder(
   existing: ClassTrack[],
   entries: ImportOccurrence[],
   placements: ImportClassTracks['placements'],
+  onConflict: 'reject' | 'append-row' = 'reject',
 ): string[] {
   const currentIds = new Set(existing.map((r) => r.id));
   const incomingIds = new Set(placements.map((r) => r.id));
@@ -239,6 +246,10 @@ export function mergeImportOrder(
     groupPositions.some((position, index) => position !== groupPositions[0]! + index) ||
     entries.some((e) => e.added && !currentIds.has(e.id))
   ) {
+    // An explicit Add authorizes just one placement, even in a plan block.
+    // Preserve the instructor's order instead of offering a bulk recovery action.
+    if (onConflict === 'append-row' && placements.length === 1)
+      return [...new Set([...currentIds, ...incomingIds])];
     throw new Error(
       'Previously imported songs were moved or removed. Add remaining songs at end to keep your current arrangement.',
     );
@@ -278,7 +289,10 @@ export async function runOrderedImport(
     songBlocks?: boolean;
     isAccountCurrent?: () => boolean;
     recoverTransport?: () => boolean;
-  } & ({ source?: 'saved' } | { source: 'url'; expectedUserId: string }) = {},
+  } & (
+    | { source?: 'saved'; reviewedMembership?: ReadonlyMap<string, string[]> }
+    | { source: 'url'; expectedUserId: string }
+  ) = {},
 ) {
   const fromUrl = options.source === 'url';
   const saved =
@@ -298,6 +312,8 @@ export async function runOrderedImport(
     (saved && savedSelection(session)?.some((e) => selectedIds?.has(e.id)));
   if (saved && !options.confirmOnly) {
     if (session.pending) return { error: 'Confirm the previous import first.' };
+    if (session.selectionNeedsReview && (retry || !blockSelection))
+      return { error: 'Review your song selection before importing.' };
     if (blockSelection && !retry) {
       // Persist before the first await, including when every resolution fails.
       // Edits replace unresolved picks, never the successful part of this batch.
@@ -307,7 +323,18 @@ export async function runOrderedImport(
       if (!picks.length || picks.length > PLAYLIST_SONG_BLOCK_CAP || picks.length !== ids.size)
         return { error: 'Review your song selection before importing.' };
       session.songBlockIds = picks.map((e) => e.id);
-      for (const entry of picks) entry.removed = false;
+      session.selectionNeedsReview = false;
+      for (const entry of picks) {
+        entry.removed = false;
+        if (entry.added) continue;
+        entry.observedTrackId = undefined;
+        // Only the occurrences shown with a duplicate badge can authorize repeats.
+        const { provider, providerTrackId } = entry.candidate;
+        entry.confirmedPlacementIds =
+          options.source === 'saved'
+            ? (options.reviewedMembership?.get(providerTrackKey(provider, providerTrackId)) ?? [])
+            : [];
+      }
     }
   }
   session.started = true;
@@ -393,16 +420,12 @@ export async function runOrderedImport(
       await reconcileOrderedImport(classId, session);
       return { error: null };
     }
-    const snapshot = await reconcileOrderedImport(classId, session);
+    await reconcileOrderedImport(classId, session);
     if (blockSelection) {
       const selection = savedSelection(session);
-      if (!selection) return { error: 'Review your song selection before importing.' };
+      if (!selection || session.selectionNeedsReview)
+        return { error: 'Review your song selection before importing.' };
       selectedIds = new Set(selection.map((e) => e.id));
-      if (!retry) {
-        // A retry cannot silently approve a duplicate that appeared after review.
-        const existing = snapshot.map((row) => row.id);
-        for (const entry of selection) if (!entry.added) entry.confirmedPlacementIds = existing;
-      }
     }
     // A URL retry finishes its original selection without restoring deleted songs.
     const wanted = session.entries.filter(
@@ -463,27 +486,9 @@ export async function runOrderedImport(
       ensureCurrentAccount();
       const current = await listClassTracks(classId);
       ensureCurrentAccount();
-      if (
-        saved &&
-        songBlocks &&
-        chunk.some((entry) =>
-          current.some(
-            (row) =>
-              row.id === entry.id ||
-              (row.trackId === entry.trackId &&
-                !ownedPlacementIds.has(row.id) &&
-                !entry.confirmedPlacementIds?.includes(row.id)),
-          ),
-        )
-      ) {
-        session.songBlockIds = null;
-        throw new Error(
-          'The class changed during import. Review your selection before adding more songs.',
-        );
-      }
-      if (fromUrl) {
-        // Compare resolved library IDs against the exact placement snapshot guarded
-        // by expectedTracks. A URL receipt owns its own source repetitions only.
+      if (fromUrl || (saved && songBlocks)) {
+        // Compare both library and provider identity against the placement snapshot
+        // guarded by expectedTracks. Source repetitions belong to this import.
         const foreign = current.filter((row) => !ownedPlacementIds.has(row.id));
         const identities = foreign.length
           ? providerPlacements((await getRunPayload(classId)).tracks)
@@ -498,6 +503,15 @@ export async function runOrderedImport(
               !entry.confirmedPlacementIds?.includes(row.id),
           );
         });
+        if (
+          saved &&
+          (duplicate || chunk.some((entry) => current.some((row) => row.id === entry.id)))
+        ) {
+          session.selectionNeedsReview = true;
+          throw new Error(
+            'The class changed during import. Review your selection before adding more songs.',
+          );
+        }
         if (duplicate) return false;
       }
       const placements = chunk.map(({ id, trackId }) => ({ id, trackId }));
@@ -513,7 +527,12 @@ export async function runOrderedImport(
                   .filter((p) => !current.some((row) => row.id === p.id))
                   .map((p) => p.id),
               ]
-            : mergeImportOrder(current, session.entries, placements),
+            : mergeImportOrder(
+                current,
+                session.entries,
+                placements,
+                options.source === 'saved' && selectedIds?.size === 1 ? 'append-row' : 'reject',
+              ),
       };
       session.pending =
         options.source === 'url'

@@ -44,6 +44,21 @@ beforeEach(() => {
   vi.mocked(api.listConnections).mockResolvedValue([]);
   vi.mocked(api.listPlaylists).mockResolvedValue(playlists);
   vi.mocked(api.listPlaylistTracks).mockResolvedValue(songs);
+  vi.mocked(api.getRunPayload).mockImplementation(
+    async () =>
+      ({
+        tracks: rows.map((r) => ({
+          classTrackId: r.id,
+          track: { id: r.trackId },
+          providerRefs: [
+            {
+              provider: 'apple_music',
+              providerTrackId: r.trackId === 'other-library' ? 'Two' : r.trackId.slice(4),
+            },
+          ],
+        })),
+      }) as Awaited<ReturnType<typeof api.getRunPayload>>,
+  );
   vi.mocked(api.listClassTracks).mockImplementation(async () => [...rows]);
   vi.mocked(api.importTrack).mockImplementation(
     async (_provider: Provider, id: string) =>
@@ -67,14 +82,14 @@ afterEach(() => {
   sessionStorage.clear();
   vi.restoreAllMocks();
 });
-async function index() {
-  render(<TrackSearch classId="c1" onAdded={() => {}} />);
+async function index(planBlockId: string | null = null) {
+  render(<TrackSearch classId="c1" planBlockId={planBlockId} onAdded={() => {}} />);
   fireEvent.click(screen.getByRole('button', { name: 'Apple Music' }));
   fireEvent.click(screen.getByRole('button', { name: 'Saved playlists' }));
   await screen.findByText('Alpha');
 }
-async function openAlpha() {
-  await index();
+async function openAlpha(planBlockId: string | null = null) {
+  await index(planBlockId);
   fireEvent.click(screen.getAllByRole('button', { name: 'Open' })[0]!);
   await screen.findAllByText('One');
 }
@@ -94,6 +109,7 @@ it('reconciles deleted placements and permits an explicit re-add', async () => {
   await screen.findByText(/previously added songs were removed/);
   expect(screen.queryByRole('button', { name: /Retry .* remaining/ })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Edit selection' }));
+  await screen.findByRole('dialog', { name: 'Choose songs' });
   const boxes = screen.getAllByRole<HTMLInputElement>('checkbox');
   expect(boxes.every((box) => !box.checked)).toBe(true);
   for (const box of boxes) fireEvent.click(box);
@@ -286,10 +302,11 @@ it('edits only unresolved picks, reserves successful slots and imports replaceme
   });
   await openAlpha();
   fireEvent.click(screen.getByRole('button', { name: /Import all 18/ }));
-  fireEvent.click(screen.getByRole('button', { name: 'Import 15 songs' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Import 15 songs' }));
   await screen.findByText(/Added 13 of 15 tracks/);
   const original = rows.map((r) => r.id);
   fireEvent.click(screen.getByRole('button', { name: 'Edit selection' }));
+  await screen.findByRole('dialog', { name: 'Choose songs' });
   const boxes = screen.getAllByRole<HTMLInputElement>('checkbox');
   expect(boxes.filter((box) => box.checked)).toEqual([boxes[1], boxes[8]]);
   expect(boxes.filter((box) => box.disabled)).toHaveLength(13);
@@ -318,8 +335,116 @@ it('requires a fresh review for a legacy partial session with no saved selection
     screen.queryByRole('button', { name: /Import all|Retry .* remaining|Add remaining songs/ }),
   ).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Edit selection' }));
+  await screen.findByRole('dialog', { name: 'Choose songs' });
   expect(screen.queryAllByRole('checkbox', { checked: true })).toHaveLength(0);
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(api.importTrack).not.toHaveBeenCalled();
   expect(api.importClassTracks).not.toHaveBeenCalled();
 });
+
+it('keeps fourteen successful slots after a duplicate conflict and reload', async () => {
+  const playlist = Array.from({ length: 18 }, (_, i) => ({
+    ...songs[0]!,
+    providerTrackId: String(i),
+  }));
+  vi.mocked(api.listPlaylistTracks).mockResolvedValue(playlist);
+  vi.mocked(api.importTrack).mockRejectedValueOnce(new Error('unavailable'));
+  await openAlpha();
+  fireEvent.click(screen.getByRole('button', { name: /Import all 18/ }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Import 15 songs' }));
+  await screen.findByText(/Added 14 of 15 tracks/);
+  rows.push({ id: 'external', trackId: 'lib-0', position: 14, updatedAt: 1 } as ClassTrack);
+  fireEvent.click(screen.getByRole('button', { name: /Retry 1 remaining/ }));
+  await screen.findByText(/Review your selection before adding more songs\./, { selector: 'p' });
+  expect(api.importClassTracks).toHaveBeenCalledTimes(1);
+  cleanup();
+  await openAlpha();
+  expect(screen.queryByRole('button', { name: /Retry .* remaining/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit selection' }));
+  const boxes = await screen.findAllByRole<HTMLInputElement>('checkbox');
+  expect(boxes.filter((b) => b.disabled)).toHaveLength(14);
+  fireEvent.click(boxes[15]!);
+  fireEvent.click(boxes[16]!);
+  expect(boxes[16]!.checked).toBe(false);
+  expect(screen.getByRole('alert').textContent).toMatch(/at most 1 song/);
+  fireEvent.click(screen.getByRole('button', { name: 'Import 1 songs' }));
+  await screen.findByText('Added all 15 tracks.');
+  expect(rows.slice(-2).map((r) => r.trackId)).toEqual(['lib-0', 'lib-15']);
+});
+
+it.each(['lib-Two', 'other-library'])(
+  'blocks a new matching placement during Edit (%s) until explicitly reviewed',
+  async (trackId: string) => {
+    vi.mocked(api.importTrack).mockRejectedValueOnce(new Error('unavailable'));
+    await openAlpha();
+    fireEvent.click(screen.getByRole('button', { name: /Import all 3/ }));
+    await screen.findByText(/Added 2 of 3 tracks/);
+    rows = rows.filter((r) => r.trackId !== 'lib-Two');
+    await reopenAlpha();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit selection' }));
+    const boxes = await screen.findAllByRole<HTMLInputElement>('checkbox');
+    fireEvent.click(boxes[0]!);
+    fireEvent.click(boxes[1]!);
+    rows.push({ id: 'external', trackId, position: 1, updatedAt: 1 } as ClassTrack);
+    fireEvent.click(screen.getByRole('button', { name: 'Import 1 songs' }));
+    await screen.findByText('Review your selection before adding more songs.', { selector: 'p' });
+    expect(api.importClassTracks).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit selection' }));
+    const duplicate = await screen.findByRole<HTMLInputElement>('checkbox', {
+      name: /2. Two, already in class/,
+    });
+    expect(duplicate.checked).toBe(false);
+    fireEvent.click(duplicate);
+    fireEvent.click(screen.getByRole('button', { name: 'Import 1 songs' }));
+    await screen.findByText('Added all 2 tracks.');
+    expect(rows.map((r) => r.trackId)).toEqual(['lib-Three', trackId, 'lib-Two']);
+  },
+);
+
+it.each(['unselected', 'removed', 'plan block'])(
+  'appends only the explicit %s row after a reorder',
+  async (scenario: string) => {
+    const planBlockId = scenario === 'plan block' ? 'block-1' : null;
+    const playlist = [...songs, { ...songs[0]!, title: 'Four', providerTrackId: 'Four' }];
+    vi.mocked(api.listPlaylistTracks).mockResolvedValue(playlist);
+    const entries = playlist.map((candidate, index) => ({
+      id: 'row-' + index,
+      candidate,
+      added: index < 2 || (index === 2 && scenario === 'removed'),
+      trackId:
+        index < 2 || (index === 2 && scenario === 'removed')
+          ? 'lib-' + candidate.providerTrackId
+          : undefined,
+    }));
+    const key = 'ritmo-import:c1:' + (planBlockId ?? 'class') + ':apple_music:Alpha';
+    sessionStorage.setItem(
+      key,
+      JSON.stringify({
+        entries,
+        started: true,
+        songBlockIds: planBlockId ? undefined : entries.filter((e) => e.added).map((e) => e.id),
+      }),
+    );
+    rows = entries
+      .slice(0, 2)
+      .reverse()
+      .map(
+        ({ id, trackId }, position) =>
+          ({ id, trackId, planBlockId, position, updatedAt: 1 }) as ClassTrack,
+      );
+    await openAlpha(planBlockId);
+    const add = await screen.findByRole('button', { name: 'Add Three by QA' });
+    if (scenario === 'removed')
+      expect(screen.getByText(/previously added songs were removed/)).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(add);
+    });
+    expect(screen.queryByText(/Add remaining songs at end/)).toBeNull();
+    expect(api.importClassTracks).toHaveBeenCalledTimes(1);
+    const body = vi.mocked(api.importClassTracks).mock.calls[0]![1];
+    expect(body.placements).toEqual([{ id: 'row-2', trackId: 'lib-Three' }]);
+    expect(body.planBlockId).toBe(planBlockId ?? undefined);
+    expect(body.songBlocks).toBeUndefined();
+    expect(rows.map((r) => r.id)).toEqual(['row-1', 'row-0', 'row-2']);
+  },
+);

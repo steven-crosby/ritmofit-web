@@ -723,6 +723,15 @@ describe('saved playlist song-block recovery', () => {
     vi.mocked(api.importTrack).mockRejectedValueOnce(new Error('offline'));
     await runOrderedImport('class', session, undefined, null, options);
     rows.push({ id: 'another', trackId: 'library-A', position: 1, updatedAt: 1 } as ClassTrack);
+    vi.mocked(api.getRunPayload).mockResolvedValue({
+      tracks: [
+        {
+          classTrackId: 'another',
+          track: { id: 'library-A' },
+          providerRefs: [{ provider: 'apple_music', providerTrackId: 'A' }],
+        },
+      ],
+    } as Awaited<ReturnType<typeof api.getRunPayload>>);
     expect((await runOrderedImport('class', session)).error).toMatch(/Review/);
     expect(api.importClassTracks).toHaveBeenCalledTimes(1);
   });
@@ -736,4 +745,67 @@ describe('saved playlist song-block recovery', () => {
     expect(api.importTrack).not.toHaveBeenCalled();
     expect(api.importClassTracks).not.toHaveBeenCalled();
   });
+});
+
+it('enforces the remaining cap in the importer after review is required', async () => {
+  const source = Array.from({ length: 18 }, (_, i) => candidate(String(i)));
+  const session = createOrderedImport(source, 'cap');
+  const options = { source: 'saved', songBlocks: true } as const;
+  vi.mocked(api.importTrack).mockRejectedValueOnce(new Error('offline'));
+  await runOrderedImport(
+    'class',
+    session,
+    new Set(session.entries.slice(0, 15).map((e) => e.id)),
+    null,
+    options,
+  );
+  expect(rows).toHaveLength(14);
+  rows.push({ id: 'external', trackId: 'library-0', position: 14, updatedAt: 1 } as ClassTrack);
+  vi.mocked(api.getRunPayload).mockResolvedValue({
+    tracks: [
+      {
+        classTrackId: 'external',
+        track: { id: 'library-0' },
+        providerRefs: [{ provider: 'apple_music', providerTrackId: '0' }],
+      },
+    ],
+  } as Awaited<ReturnType<typeof api.getRunPayload>>);
+  expect((await runOrderedImport('class', session)).error).toMatch(/Review/);
+  const restored = createOrderedImport(source, 'cap');
+  const more = new Set(restored.entries.slice(15, 17).map((e) => e.id));
+  expect((await runOrderedImport('class', restored, more, null, options)).error).toMatch(/Review/);
+  expect(api.importClassTracks).toHaveBeenCalledTimes(1);
+});
+
+it('keeps occupied slots when a placed recording is reassigned and requires one review', async () => {
+  const session = createOrderedImport(Array.from({ length: 16 }, (_, i) => candidate(String(i))));
+  const options = { source: 'saved', songBlocks: true } as const;
+  const first = session.entries[0]!;
+  vi.mocked(api.importTrack).mockRejectedValueOnce(new Error('offline'));
+  await runOrderedImport(
+    'class',
+    session,
+    new Set(session.entries.slice(0, 15).map((e) => e.id)),
+    null,
+    options,
+  );
+  rows[0]!.trackId = 'replacement';
+  expect((await runOrderedImport('class', session)).error).toMatch(/Review/);
+  expect(
+    (
+      await runOrderedImport(
+        'class',
+        session,
+        new Set([first.id, session.entries[15]!.id]),
+        null,
+        options,
+      )
+    ).error,
+  ).toMatch(/Review/);
+  expect(api.importClassTracks).toHaveBeenCalledTimes(1);
+  expect(
+    (await runOrderedImport('class', session, new Set([first.id]), null, options)).error,
+  ).toBeNull();
+  expect(rows).toHaveLength(15);
+  expect(rows[0]!.trackId).toBe('replacement');
 });

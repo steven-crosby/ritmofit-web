@@ -621,6 +621,16 @@ describe('RF-237: buttons follow 05 › Buttons radius rule', () => {
     }
   });
 
+  it('TrackSearch: the saved playlist Retry button takes rounded-control sm:rounded-pill', () => {
+    const matches = found.filter(
+      (f) =>
+        f.file === 'TrackSearch.tsx' &&
+        label(f).includes('`Retry ${remainingPlaylistTrackCount} remaining`'),
+    );
+    expect(matches).toHaveLength(1);
+    expect(verdictsOf(matches[0]!).every((v) => v === 'ok')).toBe(true);
+  });
+
   // RF-237 acceptance lines 1, 2 and 4 name these controls; each is found by its exact label.
   it.each<[string, string]>([
     ['ClassesHome.tsx', '<span aria-hidden="true">+</span> Create'],
@@ -633,7 +643,7 @@ describe('RF-237: buttons follow 05 › Buttons radius rule', () => {
     ['PlaylistSongPicker.tsx', '{confirmLabel}'],
     ['SongPicks.tsx', "{creating ? 'Creating…' : 'Create class'}"],
     ['TrackSearch.tsx', 'Confirm previous import'],
-    ['TrackSearch.tsx', 'Add remaining songs at end'],
+    ['TrackSearch.tsx', 'Edit selection'],
     ['TrackSearch.tsx', 'Manage connections'],
     ['UpdatePrompt.tsx', 'Later'],
     ['UpdatePrompt.tsx', 'Reload now'],

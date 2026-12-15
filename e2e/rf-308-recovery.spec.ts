@@ -39,13 +39,14 @@ async function classTracks(
 for (const [scenario, title] of [
   ['reorder', 'Reordering two successful picks never adds the other sixteen'],
   ['retry', 'Retry after reload places only the failed occurrence in a song block'],
+  ['edit', 'Edit rechecks new duplicates and keeps the last of fifteen slots after conflict'],
   ['receipt', 'Confirm a lost receipt before retrying without restoring a removed song'],
 ] as const) {
   test(title, async ({ page }, info) => {
     const partial = scenario !== 'reorder';
     await openEmptyClass(page, `rf308-${scenario}-${info.project.name}@example.test`);
     const songs = Array.from({ length: 18 }, (_, i) => ({
-      ...(i % 2 ? secondSong : firstSong),
+      ...((scenario === 'edit' ? i === 14 : i % 2) ? secondSong : firstSong),
       provider: 'apple_music',
       providerUri: null,
       albumArtUrl: null,
@@ -106,6 +107,49 @@ for (const [scenario, title] of [
     await open();
     await button(/Import all 18/).click();
     const boxes = page.getByRole('checkbox');
+    if (scenario === 'edit') {
+      await button('Import 15 songs').click();
+      await expect(button('Retry 1 remaining track from Alpha')).toBeEnabled();
+      const original = await classTracks(page);
+      expect(original).toHaveLength(14);
+      await page.unroute('**/providers/track-import');
+      const edit = button('Edit selection');
+      await edit.click();
+      await expect(boxes.nth(14)).toBeChecked();
+      // A different editor adds the failed song while the picker is open.
+      const song = await page.request.post('/api/v1/providers/track-import', {
+        data: { provider: 'apple_music', providerTrackId: secondSong.providerTrackId },
+      });
+      expect(song.ok()).toBe(true);
+      const path = new URL(page.url()).pathname;
+      const addition = await page.request.post(`/api/v1${path}/tracks`, {
+        data: { trackId: (await song.json()).id },
+      });
+      expect(addition.ok()).toBe(true);
+      await button('Import 1 songs').click();
+      await expect(
+        page.getByText('Review your selection before adding more songs.', { exact: true }),
+      ).toBeVisible();
+      expect(writes).toHaveLength(1);
+      await page.reload();
+      await open();
+      await edit.click();
+      await expect(boxes.nth(14)).toHaveAccessibleName(/Clarity, already in class/);
+      await expect(boxes.nth(14)).not.toBeChecked();
+      await boxes.nth(14).check();
+      await boxes.nth(15).click();
+      await expect(boxes.nth(15)).not.toBeChecked();
+      await expect(page.getByText('Choose at most 1 song.')).toBeVisible();
+      await button('Import 1 songs').click();
+      await expect(button('All 15 tracks from Alpha added')).toBeDisabled();
+      const final = await classTracks(page);
+      expect(final).toHaveLength(16);
+      expect(final.slice(0, 14).map((r) => r.id)).toEqual(original.map((r) => r.id));
+      expect(final[14]!.trackId).toBe(final[15]!.trackId);
+      expect(writes).toHaveLength(2);
+      expect(writes[1]).toMatchObject({ songBlocks: true, placements: [{ id: final[15]!.id }] });
+      return;
+    }
     for (let i = 2; i < 15; i++) await boxes.nth(i).uncheck();
     await button('Import 2 songs').click();
     await expect.poll(async () => (await classTracks(page)).length).toBe(partial ? 1 : 2);
@@ -192,5 +236,15 @@ for (const [scenario, title] of [
     expect(final.map((r) => r.id)).toEqual(partial ? ids.slice(0, 2) : ids.slice(0, 2).reverse());
     expect(final.every((r) => r.planBlockId)).toBe(true);
     expect(new Set(final.map((r) => r.planBlockId)).size).toBe(2);
+
+    if (scenario === 'reorder') {
+      // The first two picks remain untouched. The first available repeat is occurrence 3.
+      await button('Add Wake Me Up by Avicii').first().click();
+      await expect
+        .poll(async () => (await classTracks(page)).map((r) => r.id))
+        .toEqual([ids[1], ids[0], ids[2]]);
+      expect(writes).toHaveLength(2);
+      expect(writes[1]?.placements.map((p) => p.id)).toEqual([ids[2]]);
+    }
   });
 }

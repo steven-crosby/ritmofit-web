@@ -782,6 +782,7 @@ describe('TrackSearch saved-playlists drill-in', () => {
     // A single Add never authorized either of the other occurrences.
     expect(screen.queryByRole('button', { name: /Retry .* remaining/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Edit selection' }));
+    await screen.findByRole('dialog', { name: 'Choose songs' });
     const boxes = screen.getAllByRole<HTMLInputElement>('checkbox');
     expect(boxes[0]!.disabled).toBe(true);
     expect(boxes.every((box) => !box.checked)).toBe(true);

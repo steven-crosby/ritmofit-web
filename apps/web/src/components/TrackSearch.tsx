@@ -302,7 +302,10 @@ export function TrackSearch({
     membership: Map<string, string[]>;
     replaceSelection: boolean;
   } | null>(null);
-  const [savedSongPicker, setSavedSongPicker] = useState<OrderedImportSession | null>(null);
+  const [savedSongPicker, setSavedSongPicker] = useState<{
+    session: OrderedImportSession;
+    membership: Map<string, string[]>;
+  } | null>(null);
   const [savedPlaylists, setSavedPlaylists] = useState<ProviderPlaylistSummary[] | null>(null);
   const [selectedPlaylist, setSelectedPlaylist] = useState<ProviderPlaylistSummary | null>(null);
   const pendingPrefix = `ritmo-import:${classId}:${planBlockId ?? 'class'}:${provider}:`;
@@ -745,6 +748,7 @@ export function TrackSearch({
     selectedIds?: Set<string>,
     confirmOnly = false,
     songBlocks = false,
+    reviewedMembership?: Map<string, string[]>,
   ) => {
     if (importBusy.current || !playlistImport.current) return;
     importBusy.current = true;
@@ -757,6 +761,7 @@ export function TrackSearch({
     try {
       const outcome = await runOrderedImport(classId, session, selectedIds, planBlockId, {
         source: 'saved',
+        reviewedMembership,
         confirmOnly,
         songBlocks,
       });
@@ -779,19 +784,39 @@ export function TrackSearch({
   const trackAlreadyInClass = (provider: Provider, providerTrackId: string) =>
     existingProviderTrackKeys.has(providerTrackKey(provider, providerTrackId));
 
+  const reviewSavedSongs = async () => {
+    const session = playlistImport.current;
+    if (!session || importBusy.current || session.pending) return;
+    const generation = playlistGeneration.current;
+    importBusy.current = true;
+    setImportingAllFromPlaylist(true);
+    try {
+      const { tracks } = await getRunPayload(classId);
+      if (mounted.current && generation === playlistGeneration.current) {
+        setError(null);
+        setSavedSongPicker({ session, membership: providerPlacements(tracks, session.entries) });
+      }
+    } catch (error) {
+      if (mounted.current && generation === playlistGeneration.current) setError(errMessage(error));
+    } finally {
+      importBusy.current = false;
+      if (mounted.current) setImportingAllFromPlaylist(false);
+    }
+  };
+
   const importAll = async () => {
     if (planBlockId) return;
     if (!results?.length || importingKey !== null || importingAllFromPlaylist) return;
     if (playlistImport.current?.started) {
       if (unresolved.length) await importPlaylistOccurrences(undefined, false, true);
-      else setSavedSongPicker(playlistImport.current);
+      else void reviewSavedSongs();
       return;
     }
     const hasDuplicate = results.some((candidate) =>
       trackAlreadyInClass(candidate.provider, candidate.providerTrackId),
     );
     if (results.length > PLAYLIST_SONG_BLOCK_CAP || hasDuplicate) {
-      setSavedSongPicker(playlistImport.current);
+      void reviewSavedSongs();
       return;
     }
     await importPlaylistOccurrences(undefined, false, true);
@@ -1077,7 +1102,8 @@ export function TrackSearch({
   const playlistTrackCount = selection?.length ?? results?.length ?? 0;
   const addedPlaylistTrackCount = selection ? selection.length - unresolved.length : 0;
   const remainingPlaylistTrackCount = playlistTrackCount - addedPlaylistTrackCount;
-  const review = session?.started && !selection && !importingAllFromPlaylist;
+  const review =
+    session?.started && (!selection || session.selectionNeedsReview) && !importingAllFromPlaylist;
   const showBulkAction =
     results?.length && !planBlockId && !session?.pending && !review && playlistTrackCount > 0;
   const canEdit =
@@ -1087,7 +1113,11 @@ export function TrackSearch({
     session.entries.some((e) => !e.added);
 
   const bulkImportOutcome =
-    bulkImportAttempted && selection && !importingAllFromPlaylist && playlistTrackCount > 0
+    bulkImportAttempted &&
+    selection &&
+    !review &&
+    !importingAllFromPlaylist &&
+    playlistTrackCount > 0
       ? remainingPlaylistTrackCount === 0
         ? `Added all ${playlistTrackCount} ${playlistTrackCount === 1 ? 'track' : 'tracks'}.`
         : playlistImport.current?.pending
@@ -1108,7 +1138,7 @@ export function TrackSearch({
               playlistImport.current?.entries[index]?.id ?? candidateKey(candidate)
           : undefined,
         busyKey: importingKey,
-        bulkBusy: importingAllFromPlaylist || !!session?.pending,
+        bulkBusy: importingAllFromPlaylist || !!session?.pending || !!session?.selectionNeedsReview,
         addedLabel: 'Added',
         onAdd: (candidate, index) => void add(candidate, index),
       }}
@@ -1419,7 +1449,7 @@ export function TrackSearch({
           <button
             type="button"
             disabled={importingAllFromPlaylist || importingKey !== null}
-            onClick={() => setSavedSongPicker(playlistImport.current)}
+            onClick={() => void reviewSavedSongs()}
             className="min-h-11 rounded-control sm:rounded-pill border border-interactive/30 px-3 rf-focus-ring"
           >
             Edit selection
@@ -1743,30 +1773,45 @@ export function TrackSearch({
             )}
           </div>
         )}
-      {savedSongPicker === playlistImport.current && playlistImport.current && !planBlockId && (
-        <PlaylistSongPicker
-          mode="import"
-          initialSelectedIds={session?.started ? unresolved.map((e) => e.id) : undefined}
-          placedCount={addedPlaylistTrackCount}
-          items={playlistImport.current.entries.map((entry, index) => ({
-            placed: entry.added,
-            id: entry.id,
-            position: index + 1,
-            title: entry.candidate.title,
-            artist: entry.candidate.artist,
-            durationMs: entry.candidate.durationMs,
-            alreadyInClass: trackAlreadyInClass(
-              entry.candidate.provider,
-              entry.candidate.providerTrackId,
-            ),
-          }))}
-          onCancel={() => setSavedSongPicker(null)}
-          onConfirm={(ids) => {
-            setSavedSongPicker(null);
-            void importPlaylistOccurrences(new Set(ids), false, true);
-          }}
-        />
-      )}
+      {savedSongPicker &&
+        savedSongPicker.session === playlistImport.current &&
+        playlistImport.current &&
+        !planBlockId && (
+          <PlaylistSongPicker
+            mode="import"
+            initialSelectedIds={
+              session?.started
+                ? unresolved
+                    .filter(
+                      (e) =>
+                        !review ||
+                        !savedSongPicker.membership.has(
+                          providerTrackKey(e.candidate.provider, e.candidate.providerTrackId),
+                        ),
+                    )
+                    .map((e) => e.id)
+                : undefined
+            }
+            placedCount={addedPlaylistTrackCount}
+            items={playlistImport.current.entries.map((entry, index) => ({
+              placed: entry.added,
+              id: entry.id,
+              position: index + 1,
+              title: entry.candidate.title,
+              artist: entry.candidate.artist,
+              durationMs: entry.candidate.durationMs,
+              alreadyInClass:
+                savedSongPicker.membership.has(
+                  providerTrackKey(entry.candidate.provider, entry.candidate.providerTrackId),
+                ) || trackAlreadyInClass(entry.candidate.provider, entry.candidate.providerTrackId),
+            }))}
+            onCancel={() => setSavedSongPicker(null)}
+            onConfirm={(ids) => {
+              setSavedSongPicker(null);
+              void importPlaylistOccurrences(new Set(ids), false, true, savedSongPicker.membership);
+            }}
+          />
+        )}
       {urlPreview?.generation === playlistGeneration.current && (
         <PlaylistSongPicker
           mode="import"
