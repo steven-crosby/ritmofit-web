@@ -3,7 +3,7 @@
   "id": "RF-308",
   "title": "Retry only unresolved saved playlist selections and allow edits",
   "kind": "task",
-  "status": "done",
+  "status": "review",
   "priority": "P1",
   "parent": null,
   "dependsOn": [],
@@ -14,7 +14,7 @@
     "Preserve existing class order, successful placements and deliberate removals. Reconcile uncertain receipts before retrying. Require review before writing if selection or placement state is ambiguous.",
     "Cover these cases with regression tests. Keep URL import, rejected class creation and API contracts unchanged."
   ],
-  "nextAction": null,
+  "nextAction": "Individual review only after two correction rounds. Review the empty Builder after receipt replay and inconsistent remaining slots after restoring a deleted pick with Add. Keep the draft out of the batch merge queue.",
   "blocker": null,
   "evidence": [
     {
@@ -88,8 +88,20 @@
       "ref": "e2e/rf-308-recovery.spec.ts",
       "summary": "Correction round 2. All 12 saved recovery and 30 URL retry cases passed against local Worker/D1 at 1440 and 390 px. Covered direct Edit after a separate placement and reopening during resolution of 15 songs. Browsing remained available and a lost receipt required confirmation before further writes.",
       "checkedOn": "2026-12-15"
+    },
+    {
+      "kind": "observation",
+      "ref": "e2e/rf-308-recovery.spec.ts",
+      "summary": "Confirmed on 539097bc with a disposable extension of the reopen case at 1440 and 390 px. Reopen during resolution of 15 picks, lose the response after D1 commits, confirm the identical request and close music. The picker and Worker showed 15. Builder showed zero rows and the empty state immediately and five seconds later without navigation or reload. Normal two-song controls rendered both rows at each width.",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "kind": "source",
+      "ref": "apps/web/src/lib/ordered-import.ts",
+      "summary": "Significant static finding on 539097bc, lines 105–114, 211–215, 356–359 and 383–386. Standalone Add restores a deleted pick and sets added while leaving removed true. Saved selection excludes it until reopen reconciles membership and clears removed. The available slots can therefore change across reopen. No runtime reproduction claimed.",
+      "checkedOn": "2026-12-15"
     }
   ],
-  "resolution": "Save the chosen occurrence IDs and retry only unresolved picks as song blocks. Edit selection keeps successful placements within the 15-song cap. Additions append in playlist order without restoring removals. Confirm uncertain receipts separately and require review when intent or placement is unclear.",
+  "resolution": null,
   "followUps": []
 }
