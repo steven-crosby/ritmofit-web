@@ -514,8 +514,6 @@ export function Dashboard({
     restoreFocusOnExitRef.current = false;
     dashboardHeadingRef.current?.focus();
   }, [live]);
-  // Read-only preview of one of the caller's own classes from a Library card.
-  const [cardPreview, setCardPreview] = useState<ClassListItem | null>(null);
   const [connectionsOpen, setConnectionsOpen] = useState(false);
   const [connectionRevision, setConnectionRevision] = useState(0);
   const [songsByMoveOpen, setSongsByMoveOpen] = useState(false);
@@ -593,6 +591,18 @@ export function Dashboard({
     discipline: ScaffoldDiscipline | null;
   } | null>(null);
   const libraryActive = destination === 'classes' && !selected && !live;
+  const [cardPreview, setCardPreview] = useState<ClassListItem | null>(null);
+  useLayoutEffect(() => {
+    if (!libraryActive) {
+      setCardPreview(null);
+      return;
+    }
+    // Retire rehearsal on Back or Forward even if its module has not mounted
+    // or the browser lands on another entry for the same Classes URL.
+    const dismissPreview = () => setCardPreview(null);
+    window.addEventListener('popstate', dismissPreview);
+    return () => window.removeEventListener('popstate', dismissPreview);
+  }, [libraryActive]);
   const closeCreator = () => setCreator(null);
   useLayoutEffect(() => {
     if (!libraryActive) setCreator(null);
@@ -1735,7 +1745,7 @@ export function Dashboard({
             }}
           />
         )}
-        {cardPreview && (
+        {libraryActive && cardPreview && (
           <ClassSummaryView
             classId={cardPreview.id}
             onClose={() => setCardPreview(null)}

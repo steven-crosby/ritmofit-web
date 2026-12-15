@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ClassWithAccess, RunPayload, RunPayloadTrackEntry } from '@ritmofit/shared';
 import { getRunPayload, copyClass } from '../lib/api.js';
 import { Dialog } from './Dialog.js';
@@ -12,6 +12,11 @@ import { ClassPulse } from './ClassPulse.js';
 import { TrackArt } from './TrackArt.js';
 import { ClassReadinessSummary } from './ClassReadinessSummary.js';
 import { RecoveryState, StatusLabel } from './SharedState.js';
+
+// Setting document.title replaces this node even when the displayed text is identical.
+function titleTextNode(): ChildNode | null {
+  return document.head.querySelector('title')?.firstChild ?? null;
+}
 
 /**
  * Read-only class detail — the full class shape (songs, plus each track's placed
@@ -41,6 +46,7 @@ export function ClassSummaryView({
   const [error, setError] = useState<string | null>(null);
   const { busy: saving, run: saveCopy } = useAsyncAction(setError);
   const owned = onOpenInBuilder != null;
+  const openingTitle = useRef<{ text: string; node: ChildNode | null } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -56,14 +62,41 @@ export function ClassSummaryView({
   }, [classId]);
 
   useEffect(() => {
+    openingTitle.current = { text: document.title, node: titleTextNode() };
+    // Back or Forward can leave the dialog mounted and return to the same title.
+    const releaseOpeningTitle = () => {
+      openingTitle.current = null;
+    };
+    window.addEventListener('popstate', releaseOpeningTitle);
+    return () => window.removeEventListener('popstate', releaseOpeningTitle);
+  }, []);
+
+  useEffect(() => {
     void load();
   }, [load]);
 
+  const classTitle = payload?.class.title;
   useEffect(() => {
-    if (payload?.class?.title) {
-      document.title = `Preview: ${payload.class.title} - Ritmo Studio`;
+    const previousTitle = openingTitle.current;
+    if (
+      !classTitle ||
+      !previousTitle ||
+      titleTextNode() !== previousTitle.node ||
+      document.title !== previousTitle.text
+    ) {
+      return;
     }
-  }, [payload]);
+
+    document.title = `Preview: ${classTitle} - Ritmo Studio`;
+    const previewNode = titleTextNode();
+    const previewTitle = document.title;
+    return () => {
+      if (titleTextNode() === previewNode && document.title === previewTitle) {
+        document.title = previousTitle.text;
+        previousTitle.node = titleTextNode();
+      }
+    };
+  }, [classTitle]);
 
   const handleSaveCopy = () => {
     void saveCopy(async () => {

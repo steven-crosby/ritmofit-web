@@ -3,7 +3,7 @@
   "id": "RF-306",
   "title": "Restore the correct browser title after class rehearsal",
   "kind": "task",
-  "status": "ready",
+  "status": "done",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -11,7 +11,7 @@
     "Close and Escape restore the Classes title after preview. Open in Builder leaves the selected class title in place.",
     "Closing before a delayed response or navigating to another destination cannot overwrite the newer title. Cover each transition with focused tests."
   ],
-  "nextAction": "Reproduce title ownership in ClassSummaryView tests, scope cleanup to that view and check navigation in a browser. Build and independently verify with local fixtures in steven-crosby/ritmofit-web on Codex Cloud if qualified, otherwise on Neo.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -25,8 +25,50 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/915",
       "summary": "Queue preparation for the approved December 14 batch. Implementation remains separate.",
       "checkedOn": null
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/ClassSummaryView.test.tsx",
+      "summary": "All 12 ClassSummaryView tests passed, including Close, Escape, delayed responses before and after Close, destination title ownership and Open in Builder. Three title assertions failed before the fix.",
+      "checkedOn": "2026-12-14"
+    },
+    {
+      "kind": "observation",
+      "ref": "apps/web/src/components/ClassSummaryView.tsx",
+      "summary": "Builder Playwright check with local fixtures in Chrome at 1440px and 390px verified Close, Escape, a response after Close, browser Back before and after the preview response, and the selected class title after Open in Builder.",
+      "checkedOn": "2026-12-14"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/ClassSummaryView.test.tsx",
+      "summary": "Round 1: 17 focused tests passed. Six assertions failed on the starting implementation, covering Close and Escape with repeated spaces, delayed Back and Forward, and equal-value title replacement before response and before cleanup.",
+      "checkedOn": "2026-12-14"
+    },
+    {
+      "kind": "observation",
+      "ref": "apps/web/src/components/ClassSummaryView.tsx",
+      "summary": "Round 1: local Chrome passed nine transitions at both 1440px and 390px. A repeated-space title restored on Close and Escape, delayed Back then Forward kept Classes, Forward kept a Builder title identical to Classes, and cleanup preserved a same-text replacement title. Response after Close and Open in Builder also passed.",
+      "checkedOn": "2026-12-14"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "Round 2: Chromium at 1440px and 390px held the rehearsal chunk through Back to Music, Back then Forward to Classes, and Back between equal-title Classes entries. All six checks showed a stale dialog on the starting build and passed on the fix with the correct title and no dialog. Full Playwright with two workers passed 136 cases with 10 configured skips.",
+      "checkedOn": "2026-12-14"
+    },
+    {
+      "kind": "observation",
+      "ref": "apps/web/src/components/Dashboard.tsx",
+      "summary": "Round 2 builder replay: 12 local Chromium cases passed across 1440px and 390px. Close and Escape restored Classes, Open in Builder retained the class title, and delayed payloads, browser traversal after mount, and HTTP 404/503 recovery preserved the destination title.",
+      "checkedOn": "2026-12-14"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/919",
+      "summary": "RF-306 implementation and verification in the December 14 batch.",
+      "checkedOn": null
     }
   ],
-  "resolution": null,
+  "resolution": "Dashboard dismisses rehearsal when leaving the Classes library or traversing browser history, even before the lazy view mounts. A mounted preview restores the opening title on dismissal while it still owns the title.",
   "followUps": []
 }
