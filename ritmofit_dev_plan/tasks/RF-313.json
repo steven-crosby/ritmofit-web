@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-313",
+  "title": "Record RF-307–310 as reliability candidates in Backlog",
+  "kind": "task",
+  "status": "in_progress",
+  "priority": "P2",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "Record four distinct proposals with evidence, scope and testable acceptance criteria matching the December 14 planning review.",
+    "Keep all four product records in Backlog. Validate the generated board and leave approval, scheduling and implementation separate."
+  ],
+  "nextAction": "Create the four proposed records and validate the board.",
+  "blocker": null,
+  "evidence": [],
+  "resolution": null,
+  "followUps": []
+}
