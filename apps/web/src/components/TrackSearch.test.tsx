@@ -756,7 +756,10 @@ describe('TrackSearch saved-playlists drill-in', () => {
     await screen.findByText(/We couldn’t confirm whether the remaining tracks were added/);
     expect(screen.queryByText(/couldn’t be added/)).toBeNull();
     const original = vi.mocked(api.importClassTracks).mock.calls[0]![1];
-    fireEvent.click(screen.getByRole('button', { name: /Import all 2 tracks/ }));
+    expect(
+      screen.queryByRole('button', { name: /Edit selection|Import all|Retry .* remaining/ }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm previous import' }));
     await screen.findByText('Added all 2 tracks.');
     expect(api.importTrack).toHaveBeenCalledTimes(2);
     expect(vi.mocked(api.importClassTracks).mock.calls[1]![1]).toEqual(original);
@@ -776,8 +779,16 @@ describe('TrackSearch saved-playlists drill-in', () => {
     await screen.findByRole('button', { name: 'Song One — Added' });
     expect(screen.getAllByRole('button', { name: 'Add Song One by Artist One' }).length).toBe(1);
     expect(screen.queryByText(/couldn’t be added/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /Retry 2 remaining tracks/ }));
-    await screen.findByText('Added all 3 tracks.');
+    // A single Add never authorized either of the other occurrences.
+    expect(screen.queryByRole('button', { name: /Retry .* remaining/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit selection' }));
+    const boxes = screen.getAllByRole<HTMLInputElement>('checkbox');
+    expect(boxes[0]!.disabled).toBe(true);
+    expect(boxes.every((box) => !box.checked)).toBe(true);
+    fireEvent.click(boxes[2]!);
+    fireEvent.click(boxes[1]!);
+    fireEvent.click(screen.getByRole('button', { name: 'Import 2 songs' }));
+    await screen.findByText('Added all 2 tracks.');
     const placements = vi
       .mocked(api.importClassTracks)
       .mock.calls.flatMap((call: Parameters<typeof api.importClassTracks>) => call[1].placements);

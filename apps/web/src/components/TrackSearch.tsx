@@ -15,7 +15,7 @@ import {
   createOrderedImport,
   restoreOrderedImport,
   reconcileOrderedImport,
-  preserveImportArrangement,
+  savedSelection,
   providerTrackKey,
   providerPlacements,
   pendingOrderedImports,
@@ -302,7 +302,7 @@ export function TrackSearch({
     membership: Map<string, string[]>;
     replaceSelection: boolean;
   } | null>(null);
-  const [savedSongPicker, setSavedSongPicker] = useState(false);
+  const [savedSongPicker, setSavedSongPicker] = useState<OrderedImportSession | null>(null);
   const [savedPlaylists, setSavedPlaylists] = useState<ProviderPlaylistSummary[] | null>(null);
   const [selectedPlaylist, setSelectedPlaylist] = useState<ProviderPlaylistSummary | null>(null);
   const pendingPrefix = `ritmo-import:${classId}:${planBlockId ?? 'class'}:${provider}:`;
@@ -749,13 +749,14 @@ export function TrackSearch({
     if (importBusy.current || !playlistImport.current) return;
     importBusy.current = true;
     setImportingAllFromPlaylist(true);
-    if (!selectedIds) setBulkImportAttempted(true);
+    if (songBlocks || confirmOnly) setBulkImportAttempted(true);
     setError(null);
     const session = playlistImport.current;
     const generation = playlistGeneration.current;
-    const before = session.entries.filter((e) => e.added).length;
+    const before = new Set(session.entries.filter((e) => e.added).map((e) => e.id));
     try {
       const outcome = await runOrderedImport(classId, session, selectedIds, planBlockId, {
+        source: 'saved',
         confirmOnly,
         songBlocks,
       });
@@ -766,12 +767,8 @@ export function TrackSearch({
       }
       if (mounted.current && activePlaylistContext.current === playlistContext)
         setPendingImports(pendingOrderedImports(pendingPrefix));
-      const added = session.entries.filter((e) => e.added);
-      if (
-        added.length > before &&
-        mounted.current &&
-        activePlaylistContext.current === playlistContext
-      )
+      const added = session.entries.filter((e) => e.added && !before.has(e.id));
+      if (added.length > 0 && mounted.current && activePlaylistContext.current === playlistContext)
         onAdded(selectedIds ? added.find((e) => selectedIds.has(e.id))?.id : undefined);
     } finally {
       importBusy.current = false;
@@ -785,11 +782,16 @@ export function TrackSearch({
   const importAll = async () => {
     if (planBlockId) return;
     if (!results?.length || importingKey !== null || importingAllFromPlaylist) return;
+    if (playlistImport.current?.started) {
+      if (unresolved.length) await importPlaylistOccurrences(undefined, false, true);
+      else setSavedSongPicker(playlistImport.current);
+      return;
+    }
     const hasDuplicate = results.some((candidate) =>
       trackAlreadyInClass(candidate.provider, candidate.providerTrackId),
     );
     if (results.length > PLAYLIST_SONG_BLOCK_CAP || hasDuplicate) {
-      setSavedSongPicker(true);
+      setSavedSongPicker(playlistImport.current);
       return;
     }
     await importPlaylistOccurrences(undefined, false, true);
@@ -1068,23 +1070,28 @@ export function TrackSearch({
   const canLoadMoreLikes =
     likesNext != null && !loadMoreNeedsReconnect && !loadMoreCursorRejected && !loadMoreQuotaSpent;
   const loadMoreGenericError = loadMoreLikesError?.kind === 'generic' ? loadMoreLikesError : null;
-  const playlistTrackCount = results?.length ?? 0;
-  const addedPlaylistTrackCount =
-    results?.filter((candidate, index) =>
-      addedKeys.has(
-        selectedPlaylist
-          ? (playlistImport.current?.entries[index]?.id ?? candidateKey(candidate))
-          : candidateKey(candidate),
-      ),
-    ).length ?? 0;
+  const session = playlistImport.current;
+  const selection = session && !planBlockId ? savedSelection(session) : null;
+  const unresolved = selection?.filter((e) => !e.added) ?? [];
+
+  const playlistTrackCount = selection?.length ?? results?.length ?? 0;
+  const addedPlaylistTrackCount = selection ? selection.length - unresolved.length : 0;
   const remainingPlaylistTrackCount = playlistTrackCount - addedPlaylistTrackCount;
+  const review = session?.started && !selection && !importingAllFromPlaylist;
+  const showBulkAction =
+    results?.length && !planBlockId && !session?.pending && !review && playlistTrackCount > 0;
+  const canEdit =
+    session?.started &&
+    !session.pending &&
+    addedPlaylistTrackCount < PLAYLIST_SONG_BLOCK_CAP &&
+    session.entries.some((e) => !e.added);
 
   const bulkImportOutcome =
-    bulkImportAttempted && !importingAllFromPlaylist && playlistTrackCount > 0
+    bulkImportAttempted && selection && !importingAllFromPlaylist && playlistTrackCount > 0
       ? remainingPlaylistTrackCount === 0
         ? `Added all ${playlistTrackCount} ${playlistTrackCount === 1 ? 'track' : 'tracks'}.`
         : playlistImport.current?.pending
-          ? `Added ${addedPlaylistTrackCount} of ${playlistTrackCount} tracks. We couldn’t confirm whether the remaining tracks were added. Retry to confirm this import.`
+          ? `Added ${addedPlaylistTrackCount} of ${playlistTrackCount} tracks. We couldn’t confirm whether the remaining tracks were added. Confirm the previous import before retrying.`
           : `Added ${addedPlaylistTrackCount} of ${playlistTrackCount} tracks. ${remainingPlaylistTrackCount} couldn’t be added — retry the remaining ${remainingPlaylistTrackCount === 1 ? 'track' : 'tracks'}.`
       : null;
 
@@ -1101,7 +1108,7 @@ export function TrackSearch({
               playlistImport.current?.entries[index]?.id ?? candidateKey(candidate)
           : undefined,
         busyKey: importingKey,
-        bulkBusy: importingAllFromPlaylist,
+        bulkBusy: importingAllFromPlaylist || !!session?.pending,
         addedLabel: 'Added',
         onAdd: (candidate, index) => void add(candidate, index),
       }}
@@ -1348,7 +1355,7 @@ export function TrackSearch({
           <p className="min-w-0 flex-1 truncate font-ui text-xs text-text-secondary">
             {selectedPlaylist.name}
           </p>
-          {results && results.length > 0 && !planBlockId && (
+          {!!showBulkAction && (
             <button
               type="button"
               onClick={() => void importAll()}
@@ -1360,8 +1367,8 @@ export function TrackSearch({
               aria-busy={importingAllFromPlaylist || importingKey !== null}
               aria-label={
                 remainingPlaylistTrackCount === 0
-                  ? `All ${results.length} tracks from ${selectedPlaylist.name} added`
-                  : addedPlaylistTrackCount > 0
+                  ? `All ${playlistTrackCount} tracks from ${selectedPlaylist.name} added`
+                  : unresolved.length > 0
                     ? `Retry ${remainingPlaylistTrackCount} remaining ${remainingPlaylistTrackCount === 1 ? 'track' : 'tracks'} from ${selectedPlaylist.name}`
                     : `Import all ${results.length} tracks from ${selectedPlaylist.name}`
               }
@@ -1372,8 +1379,8 @@ export function TrackSearch({
                 : importingKey !== null
                   ? 'Adding track…'
                   : remainingPlaylistTrackCount === 0
-                    ? `All ${results.length} added`
-                    : addedPlaylistTrackCount > 0
+                    ? `All ${playlistTrackCount} added`
+                    : unresolved.length > 0
                       ? `Retry ${remainingPlaylistTrackCount} remaining`
                       : `Import all ${results.length}`}
             </button>
@@ -1402,37 +1409,23 @@ export function TrackSearch({
         selectedPlaylist &&
         playlistImport.current?.entries.some((e) => e.removed) && (
           <p role="status" className="font-ui text-xs text-text-secondary">
-            Some previously added songs were removed from this class. Use Add or Retry to add them
-            again.
+            Some previously added songs were removed from this class. Use Add to restore one.
           </p>
         )}
 
-      {mode === 'saved_playlists' &&
-        selectedPlaylist &&
-        playlistImport.current?.needsRecovery &&
-        !playlistImport.current.pending && (
-          <div
-            role="status"
-            className="rounded-control border border-state-caution/40 p-3 font-ui text-xs text-text-secondary"
+      {mode === 'saved_playlists' && selectedPlaylist && !planBlockId && canEdit && (
+        <div className="flex flex-wrap items-center gap-2 font-ui text-xs text-text-secondary">
+          {review && <p role="status">Review your selection before adding more songs.</p>}
+          <button
+            type="button"
+            disabled={importingAllFromPlaylist || importingKey !== null}
+            onClick={() => setSavedSongPicker(playlistImport.current)}
+            className="min-h-11 rounded-control sm:rounded-pill border border-interactive/30 px-3 rf-focus-ring"
           >
-            <p>
-              Your class order changed. Keep your arrangement and add the remaining songs at the
-              end.
-            </p>
-            <button
-              type="button"
-              disabled={importingAllFromPlaylist}
-              onClick={() => {
-                if (!playlistImport.current) return;
-                preserveImportArrangement(playlistImport.current);
-                void importPlaylistOccurrences();
-              }}
-              className="mt-2 min-h-11 rounded-control sm:rounded-pill rf-btn-primary px-3 rf-focus-ring"
-            >
-              Add remaining songs at end
-            </button>
-          </div>
-        )}
+            Edit selection
+          </button>
+        </div>
+      )}
 
       {mode === 'saved_playlists' && selectedPlaylist && bulkImportOutcome && (
         <p
@@ -1750,10 +1743,13 @@ export function TrackSearch({
             )}
           </div>
         )}
-      {savedSongPicker && playlistImport.current && !planBlockId && (
+      {savedSongPicker === playlistImport.current && playlistImport.current && !planBlockId && (
         <PlaylistSongPicker
           mode="import"
+          initialSelectedIds={session?.started ? unresolved.map((e) => e.id) : undefined}
+          placedCount={addedPlaylistTrackCount}
           items={playlistImport.current.entries.map((entry, index) => ({
+            placed: entry.added,
             id: entry.id,
             position: index + 1,
             title: entry.candidate.title,
@@ -1764,9 +1760,9 @@ export function TrackSearch({
               entry.candidate.providerTrackId,
             ),
           }))}
-          onCancel={() => setSavedSongPicker(false)}
+          onCancel={() => setSavedSongPicker(null)}
           onConfirm={(ids) => {
-            setSavedSongPicker(false);
+            setSavedSongPicker(null);
             void importPlaylistOccurrences(new Set(ids), false, true);
           }}
         />

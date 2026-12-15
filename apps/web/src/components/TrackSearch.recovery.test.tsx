@@ -92,7 +92,12 @@ it('reconciles deleted placements and permits an explicit re-add', async () => {
   await reopenAlpha();
   expect(rows).toHaveLength(0);
   await screen.findByText(/previously added songs were removed/);
-  fireEvent.click(screen.getByRole('button', { name: /Import all 3 tracks from Alpha/ }));
+  expect(screen.queryByRole('button', { name: /Retry .* remaining/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit selection' }));
+  const boxes = screen.getAllByRole<HTMLInputElement>('checkbox');
+  expect(boxes.every((box) => !box.checked)).toBe(true);
+  for (const box of boxes) fireEvent.click(box);
+  fireEvent.click(screen.getByRole('button', { name: 'Import 3 songs' }));
   await screen.findByText('Added all 3 tracks.');
   expect(rows).toHaveLength(3);
   expect(new Set(rows.map((row) => row.id)).size).toBe(3);
@@ -112,9 +117,7 @@ it('recovers a reordered partial import without moving or duplicating authored s
     ReturnType<typeof api.importTrack>
   >);
   fireEvent.click(screen.getByRole('button', { name: /Retry 1 remaining track/ }));
-  await screen.findByText(/Previously imported songs were moved or removed/);
-  await reopenAlpha();
-  fireEvent.click(screen.getByRole('button', { name: 'Add remaining songs at end' }));
+  expect(screen.queryByRole('button', { name: 'Add remaining songs at end' })).toBeNull();
   await screen.findByText('Added all 3 tracks.');
   expect(rows.slice(0, 2).map((row) => row.id)).toEqual(authoredIds);
   expect(rows.slice(0, 2).map((row) => row.notes)).toEqual(['Keep coaching', 'Keep coaching']);
@@ -270,3 +273,53 @@ it.each(['unmount', 'class change'])(
     expect(newAdded).not.toHaveBeenCalled();
   },
 );
+
+it('edits only unresolved picks, reserves successful slots and imports replacements in source order', async () => {
+  const playlist = Array.from({ length: 18 }, (_, i) => ({
+    ...songs[0]!,
+    providerTrackId: String(i),
+  }));
+  vi.mocked(api.listPlaylistTracks).mockResolvedValue(playlist);
+  vi.mocked(api.importTrack).mockImplementation(async (_provider: Provider, id: string) => {
+    if (id === '1' || id === '8') throw new Error('unavailable');
+    return { id: 'lib-' + id } as Awaited<ReturnType<typeof api.importTrack>>;
+  });
+  await openAlpha();
+  fireEvent.click(screen.getByRole('button', { name: /Import all 18/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Import 15 songs' }));
+  await screen.findByText(/Added 13 of 15 tracks/);
+  const original = rows.map((r) => r.id);
+  fireEvent.click(screen.getByRole('button', { name: 'Edit selection' }));
+  const boxes = screen.getAllByRole<HTMLInputElement>('checkbox');
+  expect(boxes.filter((box) => box.checked)).toEqual([boxes[1], boxes[8]]);
+  expect(boxes.filter((box) => box.disabled)).toHaveLength(13);
+  fireEvent.click(boxes[15]!);
+  expect(boxes[15]!.checked).toBe(false);
+  expect(screen.getByRole('alert').textContent).toMatch(/at most 2 songs/);
+  for (const i of [1, 8, 17, 15]) fireEvent.click(boxes[i]!);
+  fireEvent.click(screen.getByRole('button', { name: 'Import 2 songs' }));
+  await screen.findByText('Added all 15 tracks.');
+  expect(rows.slice(0, 13).map((r) => r.id)).toEqual(original);
+  expect(rows.slice(13).map((r) => r.trackId)).toEqual(['lib-15', 'lib-17']);
+  expect(vi.mocked(api.importClassTracks).mock.calls[1]![1].songBlocks).toBe(true);
+  await reopenAlpha();
+  expect(screen.queryByRole('button', { name: /Retry .* remaining/ })).toBeNull();
+  expect(api.importClassTracks).toHaveBeenCalledTimes(2);
+});
+
+it('requires a fresh review for a legacy partial session with no saved selection', async () => {
+  const entries = songs.map((candidate, id) => ({ candidate, id: String(id), added: false }));
+  sessionStorage.setItem(
+    'ritmo-import:c1:class:apple_music:Alpha',
+    JSON.stringify({ entries, started: true }),
+  );
+  await openAlpha();
+  expect(
+    screen.queryByRole('button', { name: /Import all|Retry .* remaining|Add remaining songs/ }),
+  ).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit selection' }));
+  expect(screen.queryAllByRole('checkbox', { checked: true })).toHaveLength(0);
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(api.importTrack).not.toHaveBeenCalled();
+  expect(api.importClassTracks).not.toHaveBeenCalled();
+});

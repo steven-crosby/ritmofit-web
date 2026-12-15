@@ -676,3 +676,64 @@ describe('ordered import recovery', () => {
     expect(body.placements).toHaveLength(2);
   });
 });
+
+describe('saved playlist song-block recovery', () => {
+  const options = { source: 'saved' as const, songBlocks: true };
+  it('retries the exact repeated occurrence after total failure and reload', async () => {
+    const source = [candidate('A'), candidate('A'), candidate('B')];
+    const session = createOrderedImport(source, 'picks');
+    const id = session.entries[1]!.id;
+    vi.mocked(api.importTrack).mockRejectedValueOnce(new Error('offline'));
+    await runOrderedImport('class', session, new Set([id]), null, options);
+    expect(api.importClassTracks).not.toHaveBeenCalled();
+    const restored = createOrderedImport(source, 'picks');
+    await runOrderedImport('class', restored);
+    expect(vi.mocked(api.importClassTracks).mock.calls[0]![1]).toMatchObject({
+      songBlocks: true,
+      placements: [{ id }],
+    });
+    expect(rows.map((r) => r.id)).toEqual([id]);
+  });
+  it('confirms only the identical uncertain receipt, then skips a deliberate removal on retry', async () => {
+    const source = ['A', 'B', 'C'].map(candidate);
+    const session = createOrderedImport(source, 'uncertain-picks');
+    const [a, b] = session.entries;
+    vi.mocked(api.importTrack).mockRejectedValueOnce(new Error('offline'));
+    vi.mocked(api.importClassTracks).mockImplementationOnce(
+      async (_classId: string, body: ImportClassTracks) => {
+        rows = [{ ...body.placements[0]!, position: 0, updatedAt: 1 } as ClassTrack];
+        throw new TypeError('lost response');
+      },
+    );
+    await runOrderedImport('class', session, new Set([a!.id, b!.id]), null, options);
+    const original = structuredClone(session.pending);
+    expect(original?.placements.map((p) => p.id)).toEqual([b!.id]);
+    const restored = createOrderedImport(source, 'uncertain-picks');
+    await runOrderedImport('class', restored);
+    expect(api.importClassTracks).toHaveBeenCalledTimes(1);
+    await runOrderedImport('class', restored, undefined, null, { ...options, confirmOnly: true });
+    expect(vi.mocked(api.importClassTracks).mock.calls[1]![1]).toEqual(original);
+    rows = [];
+    await runOrderedImport('class', restored);
+    expect(rows.map((r) => r.id)).toEqual([a!.id]);
+    expect(vi.mocked(api.importClassTracks).mock.calls[2]![1].songBlocks).toBe(true);
+  });
+  it('requires review when another placement of the failed song appears', async () => {
+    const session = createOrderedImport([candidate('A'), candidate('B')]);
+    vi.mocked(api.importTrack).mockRejectedValueOnce(new Error('offline'));
+    await runOrderedImport('class', session, undefined, null, options);
+    rows.push({ id: 'another', trackId: 'library-A', position: 1, updatedAt: 1 } as ClassTrack);
+    expect((await runOrderedImport('class', session)).error).toMatch(/Review/);
+    expect(api.importClassTracks).toHaveBeenCalledTimes(1);
+  });
+  it('refuses oversized or unknown picks before resolving anything', async () => {
+    const session = createOrderedImport(Array.from({ length: 16 }, (_, i) => candidate(String(i))));
+    for (const ids of [new Set(session.entries.map((e) => e.id)), new Set(['unknown'])]) {
+      expect((await runOrderedImport('class', session, ids, null, options)).error).toMatch(
+        /Review/,
+      );
+    }
+    expect(api.importTrack).not.toHaveBeenCalled();
+    expect(api.importClassTracks).not.toHaveBeenCalled();
+  });
+});

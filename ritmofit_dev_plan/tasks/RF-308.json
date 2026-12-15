@@ -3,7 +3,7 @@
   "id": "RF-308",
   "title": "Retry only unresolved saved playlist selections and allow edits",
   "kind": "task",
-  "status": "ready",
+  "status": "done",
   "priority": "P1",
   "parent": null,
   "dependsOn": [],
@@ -14,7 +14,7 @@
     "Preserve existing class order, successful placements and deliberate removals. Reconcile uncertain receipts before retrying. Require review before writing if selection or placement state is ambiguous.",
     "Cover these cases with regression tests. Keep URL import, rejected class creation and API contracts unchanged."
   ],
-  "nextAction": "Wait for the confirmed reliability batch window and queue claim. Start with the local Worker and browser regression. Capture occurrence IDs, block mode and resulting class rows before changing saved playlist recovery.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -40,8 +40,32 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/924#issuecomment-7739122647",
       "summary": "Owner approved Ready and the recorded scope. No exceptions. Batch launch and merge authority require separate confirmation.",
       "checkedOn": "2026-12-15"
+    },
+    {
+      "kind": "observation",
+      "ref": "e2e/serve.mjs",
+      "summary": "Reproduced on e338dc40 with Chromium, the local Worker and D1. After reversing the two selected song blocks and reopening, Add remaining songs at end sent positions 3–18 without songBlocks. D1 grew from two rows to 18. After one failed pick, Retry reopened the picker instead of placing the missing song.",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/rf-308-recovery.spec.ts",
+      "summary": "Six Playwright cases passed at 1440 and 390 px. Two of 18 stayed reversed with zero further placement requests. After reload, Retry placed only the second occurrence with songBlocks true. A lost response replayed the identical receipt before Retry and a deleted placement stayed deleted. All 30 playlist-url-retry cases also passed.",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/TrackSearch.recovery.test.tsx",
+      "summary": "The five TrackSearch, recovery, picker, ordered-import and Dashboard suites passed 572 tests, including RF-304. Editing 13 successes and two failures reserves the successful slots, refuses a sixteenth pick and appends replacements in source order. Legacy selections require review.",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/lib/ordered-import.test.ts",
+      "summary": "Covered duplicate occurrences after total failure and reload, uncertain receipts, removal, new conflicting placements and invalid picks. Workspace typecheck, lint, theme classes, SPA build and vendored contract parity passed.",
+      "checkedOn": "2026-12-15"
     }
   ],
-  "resolution": null,
+  "resolution": "Save the chosen occurrence IDs and retry only unresolved picks as song blocks. Edit selection keeps successful placements within the 15-song cap. Additions append in playlist order without restoring removals. Confirm uncertain receipts separately and require review when intent or placement is unclear.",
   "followUps": []
 }

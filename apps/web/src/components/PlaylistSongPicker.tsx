@@ -19,6 +19,8 @@ export interface PlaylistSongPickerItem {
   durationMs: number | null;
   /** Already placed on this class. Shown, and left unchecked until she opts in. */
   alreadyInClass?: boolean;
+  /** This exact occurrence was already placed and cannot be submitted again. */
+  placed?: boolean;
 }
 
 /** First `cap` songs that are not already on the class, in source order. */
@@ -47,22 +49,29 @@ export function PlaylistSongPicker({
   items,
   mode,
   initialSelectedIds,
+  placedCount = 0,
   onConfirm,
   onCancel,
 }: {
   items: PlaylistSongPickerItem[];
   mode: 'create' | 'import';
   initialSelectedIds?: readonly string[];
+  /** Successful picks still count toward the limit while editing this batch. */
+  placedCount?: number;
   onConfirm: (ids: string[]) => void;
   onCancel: () => void;
 }) {
+  const cap = PLAYLIST_SONG_BLOCK_CAP - placedCount;
   const [selected, setSelected] = useState(() =>
     initialSelectedIds
       ? items
-          .filter((item) => initialSelectedIds.includes(item.id))
-          .slice(0, PLAYLIST_SONG_BLOCK_CAP)
+          .filter((item) => !item.placed && initialSelectedIds.includes(item.id))
+          .slice(0, cap)
           .map((item) => item.id)
-      : defaultCheckedPlaylistIds(items),
+      : defaultCheckedPlaylistIds(
+          items.filter((item) => !item.placed),
+          cap,
+        ),
   );
   const [refused, setRefused] = useState(false);
   const capId = useId();
@@ -77,7 +86,7 @@ export function PlaylistSongPicker({
         setRefused(false);
         return current.filter((row) => row !== id);
       }
-      if (current.length >= PLAYLIST_SONG_BLOCK_CAP) {
+      if (current.length >= cap) {
         setRefused(true);
         return current;
       }
@@ -95,10 +104,11 @@ export function PlaylistSongPicker({
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="font-display text-xl font-semibold text-text-primary">
-            Choose up to 15 songs
+            Choose up to {cap} {cap === 1 ? 'song' : 'songs'}
           </h2>
           <p className="mt-1 font-ui text-xs text-text-secondary">
-            {count} of {PLAYLIST_SONG_BLOCK_CAP} selected. Songs stay in playlist order.
+            {placedCount > 0 && `${placedCount} already added. `}
+            {count} of {cap} selected. Songs stay in playlist order.
           </p>
         </div>
         <button
@@ -111,7 +121,7 @@ export function PlaylistSongPicker({
       </div>
       {refused && (
         <p id={capId} role="alert" className="font-ui text-sm text-text-secondary">
-          Choose at most 15 songs.
+          Choose at most {cap} {cap === 1 ? 'song' : 'songs'}.
         </p>
       )}
       <div
@@ -127,12 +137,15 @@ export function PlaylistSongPicker({
           >
             <input
               type="checkbox"
+              disabled={item.placed}
               checked={selected.includes(item.id)}
               onChange={() => toggle(item.id)}
               aria-label={
-                item.alreadyInClass
-                  ? `${item.position}. ${item.title}, already in class`
-                  : `${item.position}. ${item.title}`
+                item.placed
+                  ? `${item.position}. ${item.title}, added`
+                  : item.alreadyInClass
+                    ? `${item.position}. ${item.title}, already in class`
+                    : `${item.position}. ${item.title}`
               }
               className="rf-focus-ring"
             />
@@ -145,9 +158,9 @@ export function PlaylistSongPicker({
                 {item.artist}
               </span>
             </span>
-            {item.alreadyInClass && (
+            {(item.placed || item.alreadyInClass) && (
               <span className="shrink-0 rounded-pill border border-border-subtle px-2 font-ui text-[11px] leading-5 text-text-tertiary">
-                Already in class
+                {item.placed ? 'Added' : 'Already in class'}
               </span>
             )}
             <span className="shrink-0 font-data text-xs text-text-secondary">
