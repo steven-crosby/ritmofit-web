@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-296 tasks. backlog: 50 · ready: 0 · in_progress: 1 · blocked: 4 · review: 10 · done: 226 · cancelled: 5.
+296 tasks. backlog: 50 · ready: 0 · in_progress: 0 · blocked: 4 · review: 10 · done: 227 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| [RF-306](tasks/RF-306.json) Restore the correct browser title after class rehearsal | P3 / task | — | Round 1 on fix/rf-306-rehearsal-title: fix normalized preview title cleanup and title ownership after Back or Forward during a delayed response, then verify with focused tests and local Chromium. | checked 2026-12-14; recorded |
+| — | — | — | — | — |
 
 ## Blocked / waiting
 
@@ -253,6 +253,7 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-300](tasks/RF-300.json) Cover stale Classes Recents replies after a failed refresh (RF-249 item 104) | P3 / task | parent RF-249; needs RF-296 | A deterministic ClassesHome test rejects the current row read while the older aggregate re-read is pending across a class-set reset. The Recents row shows Unavailable and offers Retry details both before and after the stale success. The existing same-class-set test still passes. This change adds test coverage only. | checked 2026-12-13 |
 | [RF-301](tasks/RF-301.json) Distinguish Live preflight connection buttons by accessible name | P3 / task | parent RF-223 | Each button starts with Manage connections and adds its group label when several connection groups offer the action. The accessible description retains the track count. The lone-group and standalone actions keep their names and all buttons use the existing dialog handler. | checked 2026-12-13 |
 | [RF-302](tasks/RF-302.json) Explain arrow-key seeking on the Live timeline | P3 / task | parent RF-206 | The Live timeline hint includes “Arrow keys to seek” alongside the existing drag and tap instructions. The slider exposes the complete hint as its accessible description. | recorded; checked 2026-12-13 |
+| [RF-306](tasks/RF-306.json) Restore the correct browser title after class rehearsal | P3 / task | — | ClassSummaryView gives up its opening title claim on Back or Forward. It tracks actual title writes even when their text matches and restores the opening title on dismissal only while it still owns the normalized preview title. | checked 2026-12-14; recorded |
 | [RF-1](tasks/RF-1.json) Desktop hold, BPM, and effort recorded on the QA cycle song | untriaged / task | — | Recorded complete on the imported board; product behavior was not re-tested during task migration. | recorded |
 | [RF-2](tasks/RF-2.json) Teaching-screen deploy record on main | untriaged / documentation | — | Recorded complete on the imported board; product behavior was not re-tested during task migration. | recorded; checked 2026-10-27 |
 | [RF-3](tasks/RF-3.json) Teaching screen live | untriaged / task | — | Recorded complete on the imported board; product behavior was not re-tested during task migration. | recorded; checked 2026-10-27 |

@@ -3,7 +3,7 @@
   "id": "RF-306",
   "title": "Restore the correct browser title after class rehearsal",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P3",
   "parent": null,
   "dependsOn": [],
@@ -11,7 +11,7 @@
     "Close and Escape restore the Classes title after preview. Open in Builder leaves the selected class title in place.",
     "Closing before a delayed response or navigating to another destination cannot overwrite the newer title. Cover each transition with focused tests."
   ],
-  "nextAction": "Round 1 on fix/rf-306-rehearsal-title: fix normalized preview title cleanup and title ownership after Back or Forward during a delayed response, then verify with focused tests and local Chromium.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -37,8 +37,20 @@
       "ref": "apps/web/src/components/ClassSummaryView.tsx",
       "summary": "Builder Playwright check with local fixtures in Chrome at 1440px and 390px verified Close, Escape, a response after Close, browser Back before and after the preview response, and the selected class title after Open in Builder.",
       "checkedOn": "2026-12-14"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/ClassSummaryView.test.tsx",
+      "summary": "Round 1: 17 focused tests passed. Six assertions failed on the starting implementation, covering Close and Escape with repeated spaces, delayed Back and Forward, and equal-value title replacement before response and before cleanup.",
+      "checkedOn": "2026-12-14"
+    },
+    {
+      "kind": "observation",
+      "ref": "apps/web/src/components/ClassSummaryView.tsx",
+      "summary": "Round 1: local Chrome passed nine transitions at both 1440px and 390px. A repeated-space title restored on Close and Escape, delayed Back then Forward kept Classes, Forward kept a Builder title identical to Classes, and cleanup preserved a same-text replacement title. Response after Close and Open in Builder also passed.",
+      "checkedOn": "2026-12-14"
     }
   ],
-  "resolution": null,
+  "resolution": "ClassSummaryView gives up its opening title claim on Back or Forward. It tracks actual title writes even when their text matches and restores the opening title on dismissal only while it still owns the normalized preview title.",
   "followUps": []
 }
