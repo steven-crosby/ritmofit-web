@@ -61,6 +61,12 @@
       "ref": "apps/web/src/components/Dashboard.tsx",
       "summary": "Round 2 builder replay: 12 local Chromium cases passed across 1440px and 390px. Close and Escape restored Classes, Open in Builder retained the class title, and delayed payloads, browser traversal after mount, and HTTP 404/503 recovery preserved the destination title.",
       "checkedOn": "2026-12-14"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/919",
+      "summary": "RF-306 implementation and verification in the December 14 batch.",
+      "checkedOn": null
     }
   ],
   "resolution": "Dashboard dismisses rehearsal when leaving the Classes library or traversing browser history, even before the lazy view mounts. A mounted preview restores the opening title on dismissal while it still owns the title.",
