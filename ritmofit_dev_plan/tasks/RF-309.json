@@ -3,7 +3,7 @@
   "id": "RF-309",
   "title": "Restore preflight focus when a connection group disappears",
   "kind": "task",
-  "status": "backlog",
+  "status": "ready",
   "priority": "P2",
   "parent": null,
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "Test multiple, single and standalone cases, including no remaining group. Preserve a safe local fallback and avoid unrelated controls elsewhere on the page.",
     "Retain RF-301 accessible names and other dialogs’ existing behavior. Leave LiveMode, playback and available actions unchanged."
   ],
-  "nextAction": "Exercise keyboard dismissal after a group disappears and inspect Dialog focus restoration.",
+  "nextAction": "Wait for the confirmed reliability batch window and queue claim. Exercise keyboard dismissal after a group disappears and inspect Dialog focus restoration.",
   "blocker": null,
   "evidence": [
     {
@@ -32,6 +32,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/924",
       "summary": "Backlog intake only. Scheduling and implementation remain separate.",
       "checkedOn": null
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/924#issuecomment-7739122647",
+      "summary": "Owner approved Ready and the recorded scope. No exceptions. Batch launch and merge authority require separate confirmation.",
+      "checkedOn": "2026-12-15"
     }
   ],
   "resolution": null,

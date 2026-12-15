@@ -3,7 +3,7 @@
   "id": "RF-308",
   "title": "Retry only unresolved saved playlist selections and allow edits",
   "kind": "task",
-  "status": "backlog",
+  "status": "ready",
   "priority": "P1",
   "parent": null,
   "dependsOn": [],
@@ -14,7 +14,7 @@
     "Preserve existing class order, successful placements and deliberate removals. Reconcile uncertain receipts before retrying. Require review before writing if selection or placement state is ambiguous.",
     "Cover these cases with regression tests. Keep URL import, rejected class creation and API contracts unchanged."
   ],
-  "nextAction": "Start with the local Worker and browser regression. Capture occurrence IDs, block mode and resulting class rows before changing saved playlist recovery.",
+  "nextAction": "Wait for the confirmed reliability batch window and queue claim. Start with the local Worker and browser regression. Capture occurrence IDs, block mode and resulting class rows before changing saved playlist recovery.",
   "blocker": null,
   "evidence": [
     {
@@ -34,6 +34,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/924",
       "summary": "Backlog intake only. Scheduling and implementation remain separate.",
       "checkedOn": null
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/924#issuecomment-7739122647",
+      "summary": "Owner approved Ready and the recorded scope. No exceptions. Batch launch and merge authority require separate confirmation.",
+      "checkedOn": "2026-12-15"
     }
   ],
   "resolution": null,

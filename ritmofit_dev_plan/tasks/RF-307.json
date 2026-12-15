@@ -3,7 +3,7 @@
   "id": "RF-307",
   "title": "Keep saved playlist choices readable and keyboard accessible on narrow screens",
   "kind": "task",
-  "status": "backlog",
+  "status": "ready",
   "priority": "P2",
   "parent": null,
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "Tab through a long list and operate it by keyboard. Keep focus visible and expose each choice and its state to assistive technology.",
     "Verify the 15-song limit, deselection, source order and independent duplicate occurrences. Preserve RF-304 behavior and leave recovery logic to RF-308."
   ],
-  "nextAction": "Reproduce at 320–390 CSS px before changing layout. Coordinate shared picker edits after RF-308.",
+  "nextAction": "Wait for the confirmed reliability batch window and queue claim. Reproduce at 320–390 CSS px before changing layout. Coordinate shared picker edits after RF-308.",
   "blocker": null,
   "evidence": [
     {
@@ -32,6 +32,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/924",
       "summary": "Backlog intake only. Scheduling and implementation remain separate.",
       "checkedOn": null
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/924#issuecomment-7739122647",
+      "summary": "Owner approved Ready and the recorded scope. No exceptions. Batch launch and merge authority require separate confirmation.",
+      "checkedOn": "2026-12-15"
     }
   ],
   "resolution": null,
