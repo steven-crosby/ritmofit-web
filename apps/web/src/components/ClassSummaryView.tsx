@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ClassWithAccess, RunPayload, RunPayloadTrackEntry } from '@ritmofit/shared';
 import { getRunPayload, copyClass } from '../lib/api.js';
 import { Dialog } from './Dialog.js';
@@ -41,6 +41,7 @@ export function ClassSummaryView({
   const [error, setError] = useState<string | null>(null);
   const { busy: saving, run: saveCopy } = useAsyncAction(setError);
   const owned = onOpenInBuilder != null;
+  const openingTitle = useRef<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -56,14 +57,25 @@ export function ClassSummaryView({
   }, [classId]);
 
   useEffect(() => {
+    openingTitle.current = document.title;
+  }, []);
+
+  useEffect(() => {
     void load();
   }, [load]);
 
+  const classTitle = payload?.class.title;
   useEffect(() => {
-    if (payload?.class?.title) {
-      document.title = `Preview: ${payload.class.title} - Ritmo Studio`;
-    }
-  }, [payload]);
+    const previousTitle = openingTitle.current;
+    // A destination can take ownership while the preview request is pending.
+    if (!classTitle || previousTitle === null || document.title !== previousTitle) return;
+
+    const previewTitle = `Preview: ${classTitle} - Ritmo Studio`;
+    document.title = previewTitle;
+    return () => {
+      if (document.title === previewTitle) document.title = previousTitle;
+    };
+  }, [classTitle]);
 
   const handleSaveCopy = () => {
     void saveCopy(async () => {

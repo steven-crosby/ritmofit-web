@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
 import type { RunPayload } from '@ritmofit/shared';
 import { ClassSummaryView } from './ClassSummaryView.js';
 import * as api from '../lib/api.js';
@@ -29,12 +30,103 @@ function payload(): RunPayload {
   } as unknown as RunPayload;
 }
 
+const classesTitle = 'Classes - Ritmo Studio';
+const previewTitle = 'Preview: Climb Night - Ritmo Studio';
+const musicTitle = 'Music - Ritmo Studio';
+
+function holdPayload() {
+  let resolve!: (value: RunPayload) => void;
+  const response = new Promise<RunPayload>((complete) => {
+    resolve = complete;
+  });
+  vi.mocked(api.getRunPayload).mockReturnValueOnce(response);
+  return () => act(async () => resolve(payload()));
+}
+
+function renderPreview(onOpenInBuilder?: () => void) {
+  document.title = classesTitle;
+  function Preview() {
+    const [open, setOpen] = useState(true);
+    return open ? (
+      <ClassSummaryView
+        classId="c1"
+        onClose={() => setOpen(false)}
+        onOpenInBuilder={
+          onOpenInBuilder &&
+          (() => {
+            onOpenInBuilder();
+            setOpen(false);
+          })
+        }
+      />
+    ) : null;
+  }
+  render(<Preview />);
+}
+
+function closePreview() {
+  fireEvent.click(screen.getByRole('button', { name: 'Close summary dialog' }));
+}
+
 afterEach(() => {
   cleanup();
+  document.title = '';
   vi.clearAllMocks();
 });
 
 describe('ClassSummaryView', () => {
+  it.each<[string, () => void]>([
+    ['Close', closePreview],
+    ['Escape', () => fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })],
+  ])(
+    'restores the Classes title on %s after a delayed response',
+    async (_action: string, dismiss: () => void) => {
+      const deliver = holdPayload();
+      renderPreview();
+      expect(document.title).toBe(classesTitle);
+
+      await deliver();
+      expect(document.title).toBe(previewTitle);
+      dismiss();
+
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.title).toBe(classesTitle);
+    },
+  );
+
+  it('leaves the Classes title in place when the response arrives after Close', async () => {
+    const deliver = holdPayload();
+    renderPreview();
+    closePreview();
+    await deliver();
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.title).toBe(classesTitle);
+  });
+
+  it('leaves the destination title in place when navigation precedes the response', async () => {
+    const deliver = holdPayload();
+    renderPreview();
+    document.title = musicTitle;
+
+    await deliver();
+    expect(screen.getByRole('heading', { name: 'Climb Night' })).toBeTruthy();
+    expect(document.title).toBe(musicTitle);
+    closePreview();
+    expect(document.title).toBe(musicTitle);
+  });
+
+  it('leaves the destination title in place on Close after navigation takes ownership', async () => {
+    const deliver = holdPayload();
+    renderPreview();
+    await deliver();
+    expect(document.title).toBe(previewTitle);
+
+    document.title = musicTitle;
+    closePreview();
+    expect(document.title).toBe(musicTitle);
+  });
+
   it('keeps load failure distinct and recovers through an actual retry', async () => {
     vi.mocked(api.getRunPayload)
       .mockRejectedValueOnce(new Error('summary offline'))
@@ -115,14 +207,21 @@ describe('ClassSummaryView', () => {
     await waitFor(() => expect(onCopied).toHaveBeenCalled());
   });
 
-  it('owned preview offers "Open in builder" instead of copy', async () => {
+  it('hands off the title to Open in Builder and omits the copy action', async () => {
     vi.mocked(api.getRunPayload).mockResolvedValue(payload());
-    const onOpenInBuilder = vi.fn();
+    const builderTitle = 'Climb Night - Ritmo Studio';
+    const onOpenInBuilder = vi.fn(() => {
+      document.title = builderTitle;
+    });
 
-    render(<ClassSummaryView classId="c1" onClose={() => {}} onOpenInBuilder={onOpenInBuilder} />);
+    renderPreview(onOpenInBuilder);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Open in Builder' }));
-    expect(onOpenInBuilder).toHaveBeenCalledTimes(1);
+    const openInBuilder = await screen.findByRole('button', { name: 'Open in Builder' });
+    expect(document.title).toBe(previewTitle);
     expect(screen.queryByRole('button', { name: 'Save a copy' })).toBeNull();
+    fireEvent.click(openInBuilder);
+    expect(onOpenInBuilder).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.title).toBe(builderTitle);
   });
 });
