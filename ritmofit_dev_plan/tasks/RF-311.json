@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-311",
+  "title": "Start and coordinate batches across repositories with flexible development ownership",
+  "kind": "task",
+  "status": "done",
+  "priority": "P2",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "Separate event-driven handoffs from periodic reporting for attended and unattended batches.",
+    "Cover evidence reuse, independent review, capacity, intervention, follow-up triage and safe restart without changing approval gates.",
+    "Provide a tool-neutral start-batch entry point, separate attendance from merge authority, qualify unattended execution and measure outcomes. Replace fixed repository assignments without changing machine or release permissions."
+  ],
+  "nextAction": null,
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "source",
+      "ref": "agent-prompts/rf-pipeline.md",
+      "summary": "Documented handoff-driven progress, checkpoint review, capacity planning, follow-up triage and restart for attended and unattended batches.",
+      "checkedOn": "2026-12-14"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/922",
+      "summary": "Conductor documentation and RF record only.",
+      "checkedOn": null
+    },
+    {
+      "kind": "source",
+      "ref": "agent-prompts/daily/start-batch.md",
+      "summary": "Added the shared start-batch workflow, flexible development assignments, checkpoint guidance and closeout measures.",
+      "checkedOn": "2026-12-14"
+    }
+  ],
+  "resolution": "Added the shared start-batch workflow, flexible development assignments, checkpoint guidance and closeout measures.",
+  "followUps": []
+}

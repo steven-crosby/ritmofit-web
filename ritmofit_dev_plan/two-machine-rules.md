@@ -13,9 +13,9 @@ the owner's wrangler login and run web deploys, and the Neo keeps its own login 
 
 This file holds the rules for how the owner works with agents on two machines. Since 2026-12-04
 those machines are the MacBook Neo and the Ritmo box (§1). The Air remains retired. **It is canonical in ritmofit-web.** ritmofit-ios vendors a
-read-only copy at `web-contract/two-machine-rules.md`, and its parity check fails when the copy
-drifts (iOS RF-1041 adds both). Change this file in a web PR first, then refresh the iOS copy in an
-iOS PR.
+read-only copy at `web-contract/two-machine-rules.md`. Drift warns “copy owed from web” and
+stops merging in pre-approved batches. Change the web original first, then refresh the snapshot
+in a separate iOS PR. Merge web first and confirm parity before the next batch.
 
 This file is part of each repo's `AGENTS.md`, which points here. Each `AGENTS.md` keeps its own
 merge mechanics: labels, statuses, checks and the review level. Where this file names an exception
@@ -26,11 +26,9 @@ owner-gated as agent rules.
 
 **The MacBook Air is retired** (owner, 2026-11-19,
 [record](https://github.com/steven-crosby/ritmofit-ios/issues/113#issuecomment-7032728249)). On
-2026-12-04 the owner added a second machine, the Ritmo box (Grok Bot assistant "Ritmo" on its own
-cloud Linux machine), and set a temporary split: web development of ritmofit-web is handed to
-Ritmo; Codex agents complete the iOS/macOS app on the Neo (owner, Ritmo chat, 2026-12-04 at 10:50
-and 11:04 MST). The owner runs at most one conductor session on each machine. §2 "Both machines
-on" and §4 apply. §3 and §5 still hold for any other session (a subagent, a generic cloud session):
+2026-12-04 the owner added the Ritmo box, a cloud Linux machine. The owner may designate
+a capable agent on either conductor machine for development in either or both repos.
+The owner runs at most one conductor session on each machine. Sections 2 and 4 apply. §3 and §5 still hold for any other session (a subagent, a generic cloud session):
 only the owner's GitHub records cross, and a message is never permission. A limit below is a
 machine capability, not a difference in authority.
 
@@ -56,17 +54,17 @@ machine capability, not a difference in authority.
 
 ## 2. Modes
 
-There is no standing split by repo. The owner may set a temporary split, recorded as a GitHub
-comment, and it lasts until the owner ends it. The Air's retirement ended the 2026-11-12 split
-(native work on the Neo, web work on the Air). The current split (owner, 2026-12-04): web
-development of ritmofit-web is handed to Ritmo on the Ritmo box; Codex agents complete the
-iOS/macOS app on the Neo.
+<!-- Codex, 2026-12-14, RF-311: flexible assignments replace the December 4 split. -->
 
-- **One machine on.** Its conductor works in both repos and may take any task, within §1.
-- **Both machines on.** The conductors have equal authority,
-  and neither machine owns a repo. Whichever conductor the owner is working with plans and decides with the owner, and works in
-  either repo. It takes any unclaimed RF task in either repo, and finishes PRs under the usual owner
-  permissions, without first asking the other.
+Neither agent nor machine owns a repo. The owner's current assignment applies for the named
+task, session or batch and expires with that scope or window. One active conductor session
+per machine, one named conductor per batch. A temporary split is recorded on GitHub (§3).
+Assignments do not transfer active claims, merge permissions, machine capabilities or release
+authority. A change of conductor requires fresh authorization under §7 for batch merges.
+
+- **One or both machines on.** Within its assignment and §1, a conductor may take unclaimed
+  work under the usual RF permissions without asking a peer. Check claims even if the other
+  machine is offline.
   - **Claiming.** A task is claimed by its open work PR, from draft through review (for web, use the pre- and post-open check in `AGENTS.md` › "Task sync"), not by a
     message. In a pre-approved batch, the pre-approval issue's queue is the claim for its items
     (§7.4), and the other conductor leaves them alone until the issue is closed. If both conductors claim the same task, the later claim closes its draft PR, says so
@@ -173,9 +171,10 @@ Paste this block into the issue and fill it in:
 ```markdown
 Owner pre-approval for one batch (ritmofit_dev_plan/two-machine-rules.md › 7).
 - **Owner's words:** <verbatim answers, one per line; they name every queued item and exception>
-- **Conductor:** <session name> on the Neo · **Repo:** <ritmofit-web|ritmofit-ios>
-- **Builders:** <cloud sessions | the Neo>, at most <N> at once
-- **Attended:** <yes | no (unattended)>
+- **Conductor:** <agent, unique session and conductor machine> · **Repo:** <ritmofit-web|ritmofit-ios>
+- **Builders:** <execution environments and concurrency limits>
+- **Verification:** <environment and evidence per ticket, including any branch handoff>
+- **Attended:** <attended | unattended | hybrid with transition points>
 - **Window:** <start> to <end> (local and Z). No new PR after <end minus 1 hour>, except the close-out PR.
 - **Pre-approved queue, in priority order (each merges once it passes 7.4):** <RF-N: scope; eligibility checked (7.3)>; last, only if the owner's words name it: close-out PR, if needed (§7.8)
 - **Owner-named exceptions:** <none | RF-N may change <area>>
@@ -183,7 +182,7 @@ Owner pre-approval for one batch (ritmofit_dev_plan/two-machine-rules.md › 7).
 - **Merge bar:** 7.4, unchanged | <owner's changes>
 - **Hard stops:** 7.5, unchanged | <owner's changes>
 - **Local dev:api:** <no | only for the auth/networking PRs named above>
-- **Report:** <close-out comment and handoff | also a push notification>
+- **Report:** <interval, destination, close-out comment and handoff>
 ```
 
 ### 7.2 Planning
