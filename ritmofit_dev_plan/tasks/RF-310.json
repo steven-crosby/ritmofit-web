@@ -3,7 +3,7 @@
   "id": "RF-310",
   "title": "Verify edited and deleted cues and moves in Rehearsal and Live",
   "kind": "task",
-  "status": "backlog",
+  "status": "ready",
   "priority": "P2",
   "parent": null,
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "Open Rehearsal and Live without music. Assert retained text and timing relative to the song in Rehearsal and to the class in Live, using a nonzero song offset.",
     "Check that deleted entries and superseded values stay absent in both views. Limit changes to automated regression coverage and report any product defect separately."
   ],
-  "nextAction": "Extend the existing browser test against local Worker and D1 with a song starting after class time zero.",
+  "nextAction": "Wait for the confirmed reliability batch window and queue claim. Extend the existing browser test against local Worker and D1 with a song starting after class time zero.",
   "blocker": null,
   "evidence": [
     {
@@ -32,6 +32,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/924",
       "summary": "Backlog intake only. Scheduling and implementation remain separate.",
       "checkedOn": null
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/924#issuecomment-7739122647",
+      "summary": "Owner approved Ready and the recorded scope. No exceptions. Batch launch and merge authority require separate confirmation.",
+      "checkedOn": "2026-12-15"
     }
   ],
   "resolution": null,
