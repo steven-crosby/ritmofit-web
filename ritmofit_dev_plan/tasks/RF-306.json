@@ -67,6 +67,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/919",
       "summary": "RF-306 implementation and verification in the December 14 batch.",
       "checkedOn": null
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-15T0309Z-cbb303e",
+      "summary": "Deployed cbb303eb at 2026-12-15T03:09:17Z. Worker and served entry verified. The saved QA session returned 401, so signed-in production behavior remains unverified.",
+      "checkedOn": "2026-12-14"
     }
   ],
   "resolution": "Dashboard dismisses rehearsal when leaving the Classes library or traversing browser history, even before the lazy view mounts. A mounted preview restores the opening title on dismissal while it still owns the title.",
