@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-314",
+  "title": "Advance batch handoffs independently of owner reports",
+  "kind": "documentation",
+  "status": "in_progress",
+  "priority": "P2",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "Document measured waits and operational improvements for attended, hybrid and unattended batches in start-batch.",
+    "Keep both entry points aligned, including evidence, authority and shared resource limits. Validate boards and links."
+  ],
+  "nextAction": "Update the start-batch guide and compare both entry points.",
+  "blocker": null,
+  "evidence": [],
+  "resolution": null,
+  "followUps": []
+}

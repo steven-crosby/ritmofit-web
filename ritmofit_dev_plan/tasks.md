@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-303 tasks. backlog: 50 · ready: 3 · in_progress: 0 · blocked: 4 · review: 10 · done: 231 · cancelled: 5.
+304 tasks. backlog: 50 · ready: 3 · in_progress: 1 · blocked: 4 · review: 10 · done: 231 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-314](tasks/RF-314.json) Advance batch handoffs independently of owner reports | P2 / documentation | — | Update the start-batch guide and compare both entry points. | none |
 
 ## Blocked / waiting
 
