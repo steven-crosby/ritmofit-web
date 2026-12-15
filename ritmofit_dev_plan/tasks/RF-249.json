@@ -240,6 +240,12 @@
       "ref": "ritmofit_dev_plan/tasks/RF-249.json",
       "summary": "Dec 11 close-session after the Dec 11 RF-249 batch (#903-#906), deployed as 43bdd58d. Fixed, as recorded on the child records and their merged PRs: lines 94-95 by RF-296 (#903, c3ffdc02); lines 96-98 by RF-297 (#904, 6e1b6bad); lines 90-93 by RF-295 (#905, 2aefe4c0); and lines 99-101 by RF-298 (#906, 43bdd58d). That is 12 lines. Lines 76, 79 and 84 stay open: Steven did not ask to drop them. The P3 notes left unfixed on #903 are copied into new acceptance lines 104-106: an optional test for an older pending re-read when the new read fails, a describe block title nit, and the ClassesHome.tsx:230 comment citing file line 107 instead of acceptance item 94. #904 recorded 0 P3 findings from both reviewers, and #906 recorded 0 findings from Reviewer A and 0 P1/P2 from Reviewer B. #905's Pipeline section says Reviewer A left 5 non-blocking P3 notes and Reviewer B 3 informational P3 notes, but it does not list them and they are not on the PR, so they are not copied here; they can be added if the review texts are recovered. #902's review P3 (the RF-298 next action omitted the \"All 1 tracks\" wording) is record wording, not polish work, and is moot now that RF-298 is Done. Lines still open here: 2-13 (owner-gated paths or rules wording), 24-25 (archived RF-106 material, read only), 76, 79, 84, 102, 103 and 104-106. Line 1 stays open until those are fixed or dropped.",
       "checkedOn": "2026-12-11"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/920",
+      "summary": "Documentation-only batch closeout. See the handoff for observations.",
+      "checkedOn": null
     }
   ]
 }
