@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-309",
+  "title": "Restore preflight focus when a connection group disappears",
+  "kind": "task",
+  "status": "backlog",
+  "priority": "P2",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "Return focus to the original Manage connections trigger when it survives. Otherwise focus the nearest remaining trigger within the same preflight, including when the last group disappears and an earlier one remains.",
+    "Test multiple, single and standalone cases, including no remaining group. Preserve a safe local fallback and avoid unrelated controls elsewhere on the page.",
+    "Retain RF-301 accessible names and other dialogs’ existing behavior. Leave LiveMode, playback and available actions unchanged."
+  ],
+  "nextAction": "Exercise keyboard dismissal after a group disappears and inspect Dialog focus restoration.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/LivePreflight.tsx",
+      "summary": "Current surface for investigation.",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "kind": "source",
+      "ref": "ritmofit_dev_plan/2026-12-14-reliability-batch-planning.md",
+      "summary": "RF-301 distinguishes Manage connections buttons. Removal of the opener needs separate focus coverage.",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/924",
+      "summary": "Backlog intake only. Scheduling and implementation remain separate.",
+      "checkedOn": null
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}

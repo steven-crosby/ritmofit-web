@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-310",
+  "title": "Verify edited and deleted cues and moves in Rehearsal and Live",
+  "kind": "task",
+  "status": "backlog",
+  "priority": "P2",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "Save multiple cues and moves, edit and delete examples of each, then reload Builder and verify the persisted result.",
+    "Open Rehearsal and Live without music. Assert retained text and timing relative to the song in Rehearsal and to the class in Live, using a nonzero song offset.",
+    "Check that deleted entries and superseded values stay absent in both views. Limit changes to automated regression coverage and report any product defect separately."
+  ],
+  "nextAction": "Extend the existing browser test against local Worker and D1 with a song starting after class time zero.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "source",
+      "ref": "e2e/builder-live-persistence.spec.ts",
+      "summary": "Current surface for investigation.",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "kind": "source",
+      "ref": "ritmofit_dev_plan/2026-12-14-reliability-batch-planning.md",
+      "summary": "RF-305 covers Builder reload and Live. Rehearsal uses a different time origin.",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/924",
+      "summary": "Backlog intake only. Scheduling and implementation remain separate.",
+      "checkedOn": null
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}

@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-307",
+  "title": "Keep saved playlist choices readable and keyboard accessible on narrow screens",
+  "kind": "task",
+  "status": "backlog",
+  "priority": "P2",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "Exercise long titles, duplicate recordings and selected states at 320 and 390 CSS px. Keep titles, badges, controls and the selection count distinguishable without overlap or horizontal scrolling.",
+    "Tab through a long list and operate it by keyboard. Keep focus visible and expose each choice and its state to assistive technology.",
+    "Verify the 15-song limit, deselection, source order and independent duplicate occurrences. Preserve RF-304 behavior and leave recovery logic to RF-308."
+  ],
+  "nextAction": "Reproduce at 320–390 CSS px before changing layout. Coordinate shared picker edits after RF-308.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/PlaylistSongPicker.tsx",
+      "summary": "Current surface for investigation.",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "kind": "source",
+      "ref": "ritmofit_dev_plan/2026-12-14-reliability-batch-planning.md",
+      "summary": "RF-304 covers selection behavior. Narrow layout still needs direct browser evidence.",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/924",
+      "summary": "Backlog intake only. Scheduling and implementation remain separate.",
+      "checkedOn": null
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}
