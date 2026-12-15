@@ -3,7 +3,7 @@
   "id": "RF-313",
   "title": "Record RF-307–310 as reliability candidates in Backlog",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P2",
   "parent": null,
   "dependsOn": [],
@@ -11,9 +11,16 @@
     "Record four distinct proposals with evidence, scope and testable acceptance criteria matching the December 14 planning review.",
     "Keep all four product records in Backlog. Validate the generated board and leave approval, scheduling and implementation separate."
   ],
-  "nextAction": "Create the four proposed records and validate the board.",
+  "nextAction": null,
   "blocker": null,
-  "evidence": [],
-  "resolution": null,
+  "evidence": [
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/924",
+      "summary": "Backlog intake only. Scheduling and implementation remain separate.",
+      "checkedOn": null
+    }
+  ],
+  "resolution": "Recorded four reliability proposals in Backlog with scope, evidence and acceptance criteria. No product work started.",
   "followUps": []
 }

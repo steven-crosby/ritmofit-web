@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-308",
+  "title": "Retry only unresolved saved playlist selections and allow edits",
+  "kind": "task",
+  "status": "backlog",
+  "priority": "P1",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "Select two of 18, place both, reorder and reopen. Recovery must make zero additional placement requests when nothing selected remains unresolved.",
+    "Fail one selected occurrence. One tap on Retry submits only that unresolved occurrence with song blocks enabled, including after reload. Distinguish duplicate recordings by occurrence ID.",
+    "Offer optional Edit selection with unresolved choices preselected and successful placements accounted for. Permit replacing a wrong recording while preserving the 15-song cap and source order for additions.",
+    "Preserve existing class order, successful placements and deliberate removals. Reconcile uncertain receipts before retrying. Require review before writing if selection or placement state is ambiguous.",
+    "Cover these cases with regression tests. Keep URL import, rejected class creation and API contracts unchanged."
+  ],
+  "nextAction": "Start with the local Worker and browser regression. Capture occurrence IDs, block mode and resulting class rows before changing saved playlist recovery.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/TrackSearch.tsx",
+      "summary": "Current surface for investigation.",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "kind": "source",
+      "ref": "ritmofit_dev_plan/2026-12-14-reliability-batch-planning.md",
+      "summary": "The simulated ordered-import exercise sent 16 unselected entries without song blocks. Browser reachability and Worker behavior are unverified.",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/924",
+      "summary": "Backlog intake only. Scheduling and implementation remain separate.",
+      "checkedOn": null
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}
