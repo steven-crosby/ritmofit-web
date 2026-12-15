@@ -113,7 +113,10 @@ export function LivePreflight({
           };
   const playbackCaveat = `Provider links and durations checked for ${trackCount} ${trackCount === 1 ? 'track' : 'tracks'}. Playback availability and audible output are unverified.`;
   return (
-    <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col justify-center gap-5 p-4 sm:p-6 lg:p-8">
+    <div
+      data-dialog-focus-scope=""
+      className="mx-auto flex min-h-full w-full max-w-5xl flex-col justify-center gap-5 p-4 sm:p-6 lg:p-8"
+    >
       <section className="rounded-card border border-border-subtle bg-bg-raised/70 p-5 sm:p-6">
         {!allPass && (
           <StatusLabel
