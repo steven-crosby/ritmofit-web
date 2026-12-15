@@ -56,6 +56,12 @@
       "ref": "e2e/live-mode-layout.spec.ts",
       "summary": "All four existing keyboard and layout smoke cases passed on local Worker/D1 with system Chromium at 1440 and 390 px. These exercise layout and recovery, not provider connection changes.",
       "checkedOn": "2026-12-15"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/927",
+      "summary": "Opened the reviewed preflight focus fix and regression tests under batch #926.",
+      "checkedOn": "2026-12-15"
     }
   ],
   "resolution": "Keep focus on a surviving opener. If it disappears, choose the nearest surviving Manage connections action in the same preflight, preferring the following action on ties. Use a local replacement when none survive. Accessible names and unscoped dialog behavior are unchanged.",
