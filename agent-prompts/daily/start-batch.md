@@ -52,8 +52,8 @@ the batch. Queue any release decisions for a separate attended session.
 
 ## 3. Authorize before dispatch
 
-**Reviewed PRs or individual approvals.** Confirm scope, use the normal RF workflow and
-draft PR claims, and leave unapproved heads open. Do not borrow §7's queue claim or merge grant.
+**Reviewed PRs or individual approvals.** Confirm scope and Ready status. Open draft PRs as
+claims before implementation. Leave unapproved heads open. Do not borrow §7's queue claim or merge grant.
 
 **Pre-approved merges.** Apply §§7.1–7.3 in each merging repo. Check actual paths and gates.
 Show the full issue text with verbatim owner scope, exceptions, conductor identity, local
@@ -64,8 +64,8 @@ start, respect dependencies and the agreed scope. Do not silently switch modes o
 ## 4. Run and report
 
 Start only within the agreed window. Confirm the schedule is active for unattended work and
-that the same authorized conductor can resume. Keep a single record of the latest actions
-in the agreed reporting channel, including RF IDs, head references and outstanding handoffs.
+that the same authorized conductor can resume. Summarize the latest actions in the agreed reporting channel.
+Use RF records, issues, PR heads and handoffs as the durable source of truth.
 
 Follow the [pipeline stages](../rf-pipeline.md#stages-per-ticket) and
 [conductor checkpoints](../rf-pipeline.md#conductor-checkpoints). Advance on handoffs and CI.

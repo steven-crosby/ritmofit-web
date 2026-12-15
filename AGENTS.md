@@ -288,8 +288,8 @@ that did not build the change and never saw its builder's reasoning, runs its to
 pass on the PR's head diff (`/code-review high` in Claude Code, `/review` in Codex, or Cursor's
 review). In the RF pipeline this is stage 4 of `agent-prompts/rf-pipeline.md`, beside its verifier
 and acceptance audit. The review summary names the head it reviewed and goes in the PR body or a
-PR comment. Outside a batch, an evidence-only PR (`ritmofit_dev_plan/two-machine-rules.md` › 6)
-needs no review; in a batch, §7.4 step 2 reviews every PR. A push after the review keeps the review
+PR comment. Outside a §7 pre-approved queue, an evidence-only PR (`ritmofit_dev_plan/two-machine-rules.md` › 6)
+needs no review. For pre-approved merges, §7.4 step 2 reviews every PR. A push after the review keeps the review
 when it changes nothing but Backlog records it adds for the review's findings, the task's evidence
 and the re-rendered board, or when it is an update from `main` that leaves the PR's own diff
 unchanged (the same `git diff origin/main...HEAD | git patch-id --verbatim` before and after); the

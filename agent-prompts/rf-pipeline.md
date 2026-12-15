@@ -55,15 +55,15 @@ runs stages 2–6 for one ticket; `CLAUDE.md` says how to run them. Other tools 
    `task` whose `dependsOn` are Done and whose acceptance names no owner-only check, highest
    priority first. That list is only a filter; claims, whether a plan is needed, contract changes
    and owner-gate (`two-machine-rules.md` › 7.3) stay the conductor's checks. The conductor
-   confirms the task is Ready (or in the batch's queue), its `dependsOn` are Done, and no open PR
+   confirms the task is Ready (or in the §7 pre-approved queue), its `dependsOn` are Done, and no open PR
    claims it. It lists the files the builder is expected to change and runs
    `printf '%s\n' <files> | node scripts/owner-gate.mjs`. A gated prediction is fine outside a
    batch; the PR then stops for the owner. When several builders may create RF records, the
    conductor reserves an ID range for each one first.
 2. **Build.** The builder runs `daily/start-session.md` in **Builder** mode with the RF record as
    its brief, branches `<type>/rf-<n>-<slug>` from current `origin/main`, records In progress,
-   and opens the draft PR as the claim (in a batch, the issue's queue is the claim and the PR
-   opens at stage 6). Outside a batch the builder confirms its newly opened PR wins the
+   and opens a draft claim for review-only and per-head work. Only a §7 pre-approved queue
+   replaces this claim and delays opening the PR until stage 6. For draft claims confirm the
    [PR claim check](../ritmofit_dev_plan/tasks/README.md#checking-a-pr-claim) before implementation. It builds in small vertical slices with focused tests (`AGENTS.md` ›
    "Engineering Rules"), runs the tests it touched, sets the task's final state on the branch
    (`two-machine-rules.md` › 6) and pushes. It hands the conductor the head SHA.
@@ -82,16 +82,15 @@ runs stages 2–6 for one ticket; `CLAUDE.md` says how to run them. Other tools 
 5. **Fix.** A significant finding, a failing gate or a failing acceptance line goes back to the
    builder. After the fix, stages 3 and 4 run again on the whole new diff. At most **two** fix
    rounds; after that the ticket **parks**: the record goes to For review with the open findings
-   as its next action, its draft PR stays open (in a batch, the builder opens one now, outside the
-   batch, for the owner), and the conductor tells the owner.
+   as its next action. Keep the draft open. For a §7 item open a draft for individual review
+   only if the window still permits a new PR. Otherwise leave the branch pushed. Notify the owner.
 6. **Publish.** The builder fills `.github/pull_request_template.md` plus a **Pipeline** section:
    the verifier's verdict, each reviewer's summary, the head SHA they all checked, how each
    finding was handled, and the owner checks left. It cites the PR as the record's `pr` evidence
    and marks the PR ready for review.
-7. **Merge.** The conductor runs the merge train, one PR at a time. In a batch: the merge bar in
-   `two-machine-rules.md` › 7.4. Otherwise: `AGENTS.md` › "Delegation And Merge Policy"; the
-   stage 4 review of that head is the final review, so the owner is asked once and nothing is
-   reviewed again unless the head changes.
+7. **Merge.** The conductor runs the merge train, one PR at a time. For §7 pre-approved
+   items use the merge bar in §7.4. Stop at reviewed PRs for review-only work. For individual
+   merges follow `AGENTS.md` › "Delegation And Merge Policy". Stage 4 supplies the final review.
 
 ## Findings: fix or drop
 
@@ -174,7 +173,7 @@ PRs with individual merge approval.
      grep). Then run § 7.3 against the files
      each acceptance line will really touch: grep for the types and functions the line names, and
      check their folders, not only the folders the record mentions.
-   - A line that needs a gated area makes the task ineligible, unless § 7.3 allows an owner
+   - A gated area makes a task ineligible for pre-approved merging, unless § 7.3 allows an owner
      exception for that area (never agent rules, CI or auth) and the owner names it. (#241 dropped
      RF-1122 after planning: its outbox code is in iOS `Core/Cache`, and one line was an undecided
      product choice.)
@@ -183,11 +182,11 @@ PRs with individual merge approval.
      owner-authorized preparation separately from the ticket queue and name the check still open.
    - **Designate where each RF ticket runs.** Give each queue entry a **Build** location, a
      **Verify** location, and the acceptance evidence those stages must produce. Name the specific
-     Codex Cloud environment or the MacBook Neo for each stage. Put the assignment in the
+     cloud environment or the MacBook Neo for each stage. Put the assignment in the
      review-only plan or pre-approval issue. For split work, name the Git branch handoff and the
      checks the next stage will run on its exact commit. The initial pre-approved verification
      runs on the pushed branch before the PR opens (§ 7.4). Review-only work can use its draft PR.
-   - **Qualify the named Codex Cloud environment.** Check access to the intended checkout, the
+   - **Qualify the named cloud environment.** Check access to the intended checkout, the
      repository's toolchain and dependencies, available browser and local fixtures when needed,
      and a working Git handoff to the PR. Designate the ticket Cloud for both stages when its
      required checks and evidence can be produced there. If the Cloud builder can produce the
