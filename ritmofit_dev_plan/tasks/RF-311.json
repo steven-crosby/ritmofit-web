@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-311",
+  "title": "Guide attended and unattended batches without interrupting builders",
+  "kind": "task",
+  "status": "in_progress",
+  "priority": "P2",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "Separate event-driven handoffs from periodic reporting for attended and unattended batches.",
+    "Cover evidence reuse, independent review, capacity, intervention, follow-up triage and safe restart without changing approval gates."
+  ],
+  "nextAction": "Document conductor checkpoints in agent-prompts/rf-pipeline.md and validate the task board.",
+  "blocker": null,
+  "evidence": [],
+  "resolution": null,
+  "followUps": []
+}
