@@ -13,6 +13,22 @@ detail). Current focus and `main` vs production live in the "Now" block of
 
 ## Deploy and session log (newest first)
 
+**2026-12-14 · Production release from `cbb303eb` (Neo).** At close, the owner approved
+the web deployment and both TestFlight uploads by choosing “A. All three”. [#916](https://github.com/steven-crosby/ritmofit-web/pull/916)
+preserves playlist selections after a rejected create (RF-304).
+[#919](https://github.com/steven-crosby/ritmofit-web/pull/919) restores the browser title after
+rehearsal (RF-306). #917 (RF-305) and #918 (RF-303) added test coverage only.
+
+- `scripts/deploy.sh cbb303e` published [deploy/2026-12-15T0309Z-cbb303e](https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-15T0309Z-cbb303e)
+  at 2026-12-15T03:09:17Z. Worker `8702d0ca-7729-4e57-86b8-3e1d4f845332` took 100% of traffic
+  from rollback target `b40bac5d-e575-469d-922a-fc24965bcd6e`. Remote D1 had no pending migrations.
+- Deployment gates passed. Three independent requests also matched `assets/index-CsNGVohV.js`.
+  Public health, security headers and protected routes passed. Class routes returned 404 with an
+  invalid ID and 401 with a UUID. The missing cover reached the image handler.
+- The saved QA session returned 401 twice on both classes and Spotify playlists. Signed-in access
+  remains unverified pending owner renewal. No API or shared package changes shipped.
+  Release status reported nothing to ship.
+
 **2026-12-13 · Web production release, `11778b90`.** The Neo session squash-merged
 [#909](https://github.com/steven-crosby/ritmofit-web/pull/909) (RF-299, Builder notices scoped to
 one visit), [#911](https://github.com/steven-crosby/ritmofit-web/pull/911) (RF-300, Classes Recents

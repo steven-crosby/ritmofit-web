@@ -44,17 +44,15 @@ them now: M0a iOS on TestFlight, M0b macOS, M1 Spotify in native Live, then nati
 work is tracked as iOS RF records). Web work below continues as maintenance and production checks.
 **Current actionable state:** [RF board](./tasks.md), backed by canonical [task records](./tasks/README.md).
 The order of work is [Phases](#phases) below; each phase lists RF records, not a second backlog.
-**Main vs production (2026-12-13 Mountain Time)** — the latest runtime on `main` and
-[production](https://ritmofit.studio) is `11778b90`. The Neo deployed it at 12:38 PM MT on
-Worker `b40bac5d-e575-469d-922a-fc24965bcd6e` (100%), serving `assets/index-C_6LYilC.js`.
-The release shipped RF-299, RF-301 and RF-302 and included RF-300's regression test.
-`pnpm release:status` reported nothing to ship at close. See [HISTORY](./HISTORY.md) for the deploy
-tag and verification and [RF-303](./tasks/RF-303.json) for the standalone smoke follow-up.
-**In flight:** [RF-183](./tasks/RF-183.json) is Blocked on the owner's checks: sign in again after
-sign-out (the rest of the native check passed on the simulator, #715), and on web two `expiresAt`
-readings from the app's own get-session at least 24 hours apart (first not yet taken). The signed-in
-`/auth/session` checks need their own session, not the smoke token, which since 2026-11-23 is the owner's own
-browser session ([RF-155](./tasks/RF-155.json)).
+**Main vs production (2026-12-14 Mountain Time)** — [production](https://ritmofit.studio)
+matches the runtime on `main` at `cbb303eb`. The 8:09 PM MT deployment shipped RF-304 and RF-306.
+Worker `8702d0ca-7729-4e57-86b8-3e1d4f845332` serves 100% of traffic with `assets/index-CsNGVohV.js`.
+The saved QA session needs owner renewal before signed-in checks can be repeated.
+See [HISTORY](./HISTORY.md) for verification and rollback details.
+**In flight:** [RF-183](./tasks/RF-183.json) records a successful simulator sign-in after
+sign-out. The owner still needs two web `expiresAt` readings at least 24 hours apart from
+the app's own get-session response. The signed-in API checks require a separate session
+because signing out would invalidate the owner's smoke token ([RF-155](./tasks/RF-155.json)).
 **Spotify first (D27, 2026-11-12):** Spotify working and optimized is the music priority; Apple
 Music work is parked and Apple Music stays in the app
 ([decision](./decisions.md#d27--spotify-first-apple-music-work-is-parked-resolved-2026-11-12)). The
