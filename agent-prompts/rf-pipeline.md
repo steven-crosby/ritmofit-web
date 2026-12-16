@@ -257,8 +257,8 @@ task, what to do, where, and what result counts, so the owner can clear them in 
 
 For batches, use the risk and evidence checks in [start-batch](daily/start-batch.md#4-run-and-report)
 within stages 2–4. Use one accountable builder at a time. An agent who designed or built the
-solution cannot verify or review it. Use individual stages if a fixed workflow would publish
-before the §7.9 assessment or lose a prior round count.
+solution cannot verify or review it. Use individual stages for §7 and whenever a fixed workflow
+could miss a cutoff, bypass the §7.9 assessment or lose a prior round count.
 
 ## Measures
 
