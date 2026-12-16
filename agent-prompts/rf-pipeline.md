@@ -46,8 +46,8 @@ runs stages 2–6 for one ticket; `CLAUDE.md` says how to run them. Other tools 
   signed-in browser, real provider playback, the owner's device). Keep those tickets out of the
   pre-approved merge queue and serialize their browser work on the Neo.
 - **Concurrency:** at most four web builders at once, and never two at once on tickets whose
-  expected files overlap (`Dashboard.tsx` is the usual one): the second waits until the first
-  merges. Merges stay one at a time.
+  expected files overlap (`Dashboard.tsx` is the usual one): wait for merge or confirmed freeze and release under
+  [shared §7.9](../ritmofit_dev_plan/two-machine-rules.md#79-recovery-reserves-and-decision-windows). Merges stay one at a time.
 
 ## Stages, per ticket
 
@@ -80,8 +80,10 @@ runs stages 2–6 for one ticket; `CLAUDE.md` says how to run them. Other tools 
      flags a line the change does not meet, scope beyond the ticket, a contract or design
      implication the PR does not call out, and any music-constraint or authz risk.
 5. **Fix.** A significant finding, a failing gate or a failing acceptance line goes back to the
-   builder. After the fix, stages 3 and 4 run again on the whole new diff. At most **two** fix
-   rounds; after that the ticket **parks**: the record goes to For review with the open findings
+   builder. After the fix, stages 3 and 4 run again on the whole new diff. After **two** standard
+   corrections, pause. Apply §7.9 before publishing a parked draft. Only explicitly enabled
+   batch tickets can use one recovery effort of up to two more rounds. Without eligibility
+   or on exhaustion, the ticket **parks**: the record goes to For review with the open findings
    as its next action. Keep the draft open. For a §7 item open a draft for individual review
    only if the window still permits a new PR. Otherwise leave the branch pushed. Notify the owner.
 6. **Publish.** The builder fills `.github/pull_request_template.md` plus a **Pipeline** section:
@@ -122,7 +124,7 @@ Review-only and per-head queues follow the ordinary claim and merge rules in sta
 2. **Owner approves** in a live session: the tasks named go to Ready, the cancellations are made
    with the owner's words in each record's evidence, and the pre-approval issue is created
    (`two-machine-rules.md` › 7.1–7.2).
-3. **Dispatch:** the conductor starts builders from the queue in its order, within the
+3. **Dispatch:** the conductor starts eligible primary or activated work in priority order, allowing §7.9 resequencing, within the
    concurrency above, and starts each ticket's verifier and reviewers as its builder hands over.
 4. **Merge train** under 7.4, then **close-out** under 7.8.
 
@@ -221,7 +223,7 @@ PRs with individual merge approval.
    - Unused window is not filler. To add work mid-window, the conductor proposes a second issue,
      because issues are never edited.
 4. **Order by priority, then by shared files.**
-   - Tickets that touch the same files build and merge one after another.
+   - Serialize shared edits. A frozen predecessor can release files under §7.9. Keep real dependencies blocked.
    - The conductor may build a later ticket first when the next one overlaps a ticket that hasn't
      merged yet. The issue's order is priority, not a schedule.
 5. **For pre-approved merges, create the issue.**
@@ -250,6 +252,13 @@ A task whose acceptance needs the owner (a device, real provider playback, produ
 only the owner holds) is never batched. Its next action holds the exact steps. At each close-out,
 and whenever the owner asks, the conductor lists every open owner check in both repos as one list:
 task, what to do, where, and what result counts, so the owner can clear them in one sitting.
+
+## Outcome and restart evidence
+
+For batches, use the risk and evidence checks in [start-batch](daily/start-batch.md#4-run-and-report)
+within stages 2–4. Use one accountable builder at a time. An agent who designed or built the
+solution cannot verify or review it. Use individual stages for §7 and whenever a fixed workflow
+could miss a cutoff, bypass the §7.9 assessment or lose a prior round count.
 
 ## Measures
 

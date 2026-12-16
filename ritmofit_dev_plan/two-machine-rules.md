@@ -66,8 +66,7 @@ authority. A change of conductor requires fresh authorization under §7 for batc
   work under the usual RF permissions without asking a peer. Check claims even if the other
   machine is offline.
   - **Claiming.** A task is claimed by its open work PR, from draft through review (for web, use the pre- and post-open check in `AGENTS.md` › "Task sync"), not by a
-    message. In a pre-approved batch, the pre-approval issue's queue is the claim for its items
-    (§7.4), and the other conductor leaves them alone until the issue is closed. If both conductors claim the same task, the later claim closes its draft PR, says so
+    message. In a pre-approved batch, the issue claims primary and activated items only (§§7.4, 7.9), and the other conductor leaves them alone until the issue is closed. If both conductors claim the same task, the later claim closes its draft PR, says so
     to the other, and leaves the record to the first.
   - Each conductor finishes what it has in flight. It leaves work the other has claimed alone unless
     the owner hands it over, except for finishing an approved PR as §4 says.
@@ -162,7 +161,7 @@ is the merge permission for each PR it covers, and for nothing else:
 - **ritmofit-web:** at §7.4 step 6, the batch's conductor (never a builder) applies `owner-approved` to the PR's final head with a
   comment citing the issue and the head SHA, then merges once `owner-gate` succeeds on that head.
 
-The permission covers each queued PR for the whole window, not one head. A push that §7.4 step 4
+The permission covers each primary or validly activated PR for the whole window, not one head. A push that §7.4 step 4
 allows (a CI fix, a conflict resolution or an update from `main`) doesn't void it, but the bar runs
 again on the new head.
 
@@ -177,6 +176,10 @@ Owner pre-approval for one batch (ritmofit_dev_plan/two-machine-rules.md › 7).
 - **Attended:** <attended | unattended | hybrid with transition points>
 - **Window:** <start> to <end> (local and Z). No new PR after <end minus 1 hour>, except the close-out PR.
 - **Pre-approved queue, in priority order (each merges once it passes 7.4):** <RF-N: scope; eligibility checked (7.3)>; last, only if the owner's words name it: close-out PR, if needed (§7.8)
+- **Conditional reserves:** <none or owner-named Ready IDs, order, scope, evidence, activation conditions and §7.3 results>
+- **Recovery:** <off or owner-authorized §7.9 for named IDs, including eligible reserves>
+- **Resequencing:** <allowed within scope under §7.9 or list stricter owner constraints>
+- **Pending decisions:** <delivery channel, availability and any response constraints>
 - **Owner-named exceptions:** <none | RF-N may change <area>>
 - **Not pre-approved (opened for the owner's review only):** <RF-N: why>
 - **Merge bar:** 7.4, unchanged | <owner's changes>
@@ -195,8 +198,8 @@ with exactly that text after the owner's yes, before the window opens.
 Check each item while planning, and note the result in the issue. An item is eligible only if it
 passes all five checks:
 
-- **Unclaimed.** No open work PR, in-progress RF record or other open pre-approval issue (in
-  either repo) claims it.
+- **Unclaimed.** No open work PR, in-progress RF record or other active queue claim in
+  either repo covers it (§7.9).
 - **No plan needed, or a plan the owner confirmed.** It isn't substantial work that `AGENTS.md` says
   needs a confirmed plan, or its plan is confirmed in the owner's own words quoted in the issue.
 - **No contract or snapshot changes.** It changes no API contract and no file that one repo copies
@@ -227,7 +230,7 @@ passes all five checks:
 - **Mergeable on its own.** It merges independently. Anything the checks themselves depend on (the
   task tool, for example) merges last.
 
-When the queue runs out, the batch ends early. Don't add filler.
+Apply §7.9 before declaring the queue exhausted. End early when it is. Never add filler.
 
 ### 7.4 Merge bar, for every pre-approved PR
 
@@ -315,3 +318,78 @@ This replaces the repo's usual final review for the batch's PRs.
    what is open and why, hard stops hit, flakes and re-runs, any correction, and the measures in
    web `agent-prompts/rf-pipeline.md` › "Measures".
 3. **Close the issue.**
+
+### 7.9 Recovery, reserves and decision windows
+
+Use these procedures for attended, hybrid and unattended batches. They confer no permission
+by themselves. Preserve each repo's claims, mode, owner scope and merge bar. Outside §7 use
+the confirmed plan and ordinary draft claims and approvals. Never infer optional grants for
+an existing batch. A restriction, revocation, cutoff or hard stop wins over any path below.
+
+**Recover before final parking.** Count a correction when the builder returns a revised
+candidate for a failed gate, review or acceptance line. Group findings per head. Log the RF ID,
+candidate SHA, round and outcome in the existing handoff or issue. The initial candidate and
+evidence checks without a product correction do not consume a round. Changing builder, branch,
+strategy or session cannot reset the count. Recover missing history before continuing.
+Keep §7.5 CI attempts separate. Never classify a product correction as a CI retry.
+
+After two standard corrections, pause implementation. Only when the owner explicitly enabled
+recovery for that ticket may the conductor allow **one** recovery effort with **up to two**
+further corrections (four total). For §7 make this decision **before** publishing a draft.
+After publication §7.4 step 4 still controls every push. Outside §7 an ordinary draft claim
+does not prevent authorized corrections. A previously parked draft requires separate direction.
+
+Have a fresh assessor reproduce or confirm the failure from evidence, explain why earlier
+fixes missed it and identify a materially different strategy and a regression check. Start
+only if scope, acceptance, permissions and gated boundaries hold and the full delivery fits.
+Record the decision and remaining allowance. Run stages 3 and 4 on each corrected diff.
+Park sooner if the approach is unsafe or unlikely to succeed. On exhaustion follow stage 5
+and notify the owner. A fifth round or a disguised replacement ticket is outside this grant.
+
+**Release files deliberately.** Keep one accountable writer per ticket. Before a handover
+confirm the old writer has stopped, reconcile disconnected jobs and pending pushes, and record
+the branch, frozen SHA, paths and new writer. If uncertain, keep the hold. The conductor
+can reorder authorized work on clean current main when the earlier implementation is frozen,
+the next outcome is independent and integration risk is understood. Respect stricter owner
+ordering. A frozen ticket retains its claim. Never release a functional prerequisite on the
+strength of a clean Git merge. Before resuming, reacquire exclusive ownership, integrate
+current main and verify both behaviors together. Apply §7.4 to changed diffs.
+
+**Activate a reserve.** List optional reserves separately in the confirmed plan and, for §7,
+in the immutable issue with the owner's words. They carry conditional authority only. Activated reserves precede close-out.
+A named but inactive reserve is neither claimed nor eligible for batch execution. Require
+owner-approved Ready and §7.3 eligibility at planning and again before activation. Never
+promote Backlog or add a discovery by comment. Protect primary delivery and recovery first.
+Independent reserve work may run alongside them only with adequate build, review, CI,
+storage and close-out capacity. No quotas. Unused reserves stay unclaimed.
+
+For §7 record activation by the named conductor in a new issue comment with repo, RF ID,
+base SHA and reason. Before dispatch, reread the live issues and activation comments in
+both repos, PRs and task state. Only an unedited activation from the named conductor counts, for that listed reserve alone.
+If identity or history cannot be verified, hold the affected work.
+An earlier valid claim wins, including a draft. Use server timestamps for activation comments, primary issues and PRs.
+For same-type ties use the existing PR rule or lowest comment ID for activations.
+For any unresolved tie, including simultaneous primary issues or different claim types,
+both conductors pause the affected work and resolve ownership before writing. Record withdrawal
+of a losing activation. Recheck claims before publishing and merging. Never count the
+same batch's valid activation as a competing claim. Outside §7 use normal claim checks.
+
+**Decide whether to wait.** Raise consequential decisions promptly, one at a time, with
+recommendation, alternatives, blocked work and the consequence of no reply. Calculate a
+latest useful response time by working backward from the original end through close-out,
+CI, integration, review, verification, likely corrections and implementation. Also allow
+enough time to publish before the earlier PR cutoff. Use observed durations, resource queues,
+owner availability and uncertainty. Give the deadline in local time and UTC. Do not invent
+a time limit for an untimed attended session. Agree a check-in or handoff instead.
+
+Keep the opportunity open while an answer can materially help. Continue independent work
+and agreed reports without repeating the question. Update the deadline with reasons if
+conditions materially change. Silence grants nothing. Recheck authority and feasibility on
+a late reply. Never reset the clock or reopen a closed grant.
+Resume only if the response still fits scope, capacity, gates and time. A comment can narrow, pause
+or resume authorized work. Additional scope needs separate authorization.
+
+**Before §7.8 close-out**, check unfinished primary work, recovery, releasable overlap,
+useful in-scope investigation, eligible reserves and pending decisions. Record why remaining
+paths cannot progress. Preserve time for close-out. On cancellation or expiry obey the stop
+immediately, even with a decision pending. Complete no further development under that grant.

@@ -50,7 +50,18 @@ the batch. Queue any release decisions for a separate attended session.
   files, build and verification locations, tests, risk, estimate and eligibility. Identify
   shared files, deferred checks and excluded work. Confirm substantial plans before building.
 
+Plan optional reserves separately under [shared §7.9](../../ritmofit_dev_plan/two-machine-rules.md#79-recovery-reserves-and-decision-windows).
+Check owner-approved Ready, actual prerequisites, prior claims and available disk headroom.
+Budget back from both publication cutoff and finish, including integration, likely corrections,
+CI, independent verification, reviews and close-out. Keep primary work and recovery viable.
+Reserve capacity is optional. Never activate solely to fill time.
+
 ## 3. Authorize before dispatch
+
+Confirm the primary list, optional reserve IDs and activation conditions, tickets eligible
+for bounded recovery, ordering constraints and owner availability. Ask one decision at a time.
+Record the owner's actual words. An example, spare time or prior grant cannot enable recovery.
+Use shared §7.9 for decisions and claims in every mode. No special merge authority follows.
 
 **Reviewed PRs or individual approvals.** Confirm scope and Ready status. Open draft PRs as
 claims before implementation. Leave unapproved heads open. Do not borrow §7's queue claim or merge grant.
@@ -62,6 +73,27 @@ issue, create it unchanged before the start and verify the live claims. If one r
 start, respect dependencies and the agreed scope. Do not silently switch modes or conductors.
 
 ## 4. Run and report
+
+**Delegate outcomes.** One builder owns writes per ticket at a time. Builders may change
+technical approach, use internal milestones and seek read-only specialist help within the
+approved plan. The conductor may transfer ownership after a confirmed handoff. Keep assessors
+who contributed to the design out of independent verification and reviews. No extra PRs,
+weaker criteria, architectural departures or new permissions. Preserve platform limits.
+
+**Verify the instructor's outcome.** Add risk-based evidence to required checks. For visual
+changes inspect affected sizes and states. For focus and accessibility inspect actual
+interaction and applied semantics. For persistence, recovery or connected flows follow the
+next meaningful instructor action. Compare intent, persisted IDs and order, visible state
+and allowed next actions. Exercise relevant combinations such as replay then close and
+reload, or remove then restore then edit. Check repeat actions for unintended writes.
+A screenshot alone cannot establish speech or accessibility semantics. Name what remains
+unverified. Investigate specific gaps without repeating valid checks or expanding scope.
+
+**Handle exceptions immediately.** Apply §7.9 on handoffs and failures. If related defects
+recur, examine common causes and invariants before spending another correction. Record rounds
+and the frozen revision. Distinguish shared paths from behavioral dependencies. If a decision
+can unlock material work, ask promptly with a recommendation, alternatives, impact of silence
+and the latest useful reply time. Keep progressing elsewhere. Reporting is never a gate.
 
 Start only within the agreed window. Confirm the schedule is active for unattended work and
 that the same authorized conductor can resume. Summarize the latest actions in the agreed reporting channel.
@@ -116,7 +148,8 @@ Track correction rounds separately from CI retries. Compare observed waits after
 and [native #330](https://github.com/steven-crosby/ritmofit-ios/issues/330), web handoffs waited
 42–55 minutes for verification. After CI passed, web #927 waited about 29 minutes for approval
 and native #331 about 21 minutes for merge. These intervals overlap. The conductor switched
-to five-minute checks with hourly reports. The effect still needed measurement at that point.
+to five-minute checks with hourly reports. The four later product PRs took 1m10s to 4m28s from the
+principal CI check to merge. See the [retrospective](../../ritmofit_dev_plan/2026-12-15-batch-retrospective.md).
 
 ## Resume
 
@@ -126,6 +159,16 @@ a gap. A replacement session cannot inherit another session's batch permission. 
 authorization before taking over. Never restart the clock. Apply hard stops even during recovery.
 
 ## Close
+
+Before closing early, apply the §7.9 assessment, including useful time left for pending
+decisions. Reconcile main RF records and the board with PRs, claims, issues and handoffs.
+Within authority correct stale status and next actions using supported states. Preserve open
+claims. If a record cannot safely change, identify the discrepancy and authoritative revision
+in the handoff and require reconciliation before dispatch. For unfinished work preserve
+portable, sanitized reproduction steps or fixtures, expected and observed results, revisions,
+failed approaches, rounds left, dependencies, permissions and next action. Avoid secrets,
+raw logs and temporary-only references. Scale detail to risk. Report reserve activations,
+actual waits and unused opportunities with reasons. Mark unknown timings explicitly.
 
 Finish early when the queue is exhausted. Reserve closeout time **inside** the window. For §7,
 open no new PR in the final hour except an authorized close-out PR. Follow §7.8 in each repo.

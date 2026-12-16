@@ -1,5 +1,7 @@
 # Close-session — wrap up a Ritmo Studio work session
 
+For a batch, apply [start-batch close-out](start-batch.md#close) before declaring exhaustion. Reconcile open claims with main and preserve reproducible evidence for unfinished work.
+
 <!-- Codex, 2026-10-27: Ordered RF reconciliation and final validation before publication; made permissions explicit. -->
 <!-- Claude Code, 2026-10-27: Pointed permissions at the AGENTS.md standing delegation grant and owner gate. -->
 <!-- Claude Code, 2026-10-27: Done lands in the work PR with its PR link; handoffs are restart notes only. -->

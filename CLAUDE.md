@@ -115,8 +115,12 @@ in Claude Code.
   branch and head SHA (the auditor also gets the verifier's result), never the builder's notes.
 - **One ticket end to end:** the saved workflow `.claude/workflows/rf-ticket.js` runs stages 2–6
   with those agents: build, then verify and review, at most two fix rounds, then publish or park.
+  Use this fixed workflow only for a fresh standard ticket outside §7 after checking claims.
+  For §7, recovery-enabled work, transfers, reserves or resumed rounds, run stages individually.
+  Check live authority and the PR cutoff before publishing or parking, preserve counts and
+  assess recovery under §7.9.
   It never merges, applies `owner-approved` or sets Ready. Run it with the `Workflow` tool,
-  `name: "rf-ticket"` and `args: {rf: "RF-N"}` (add `batchIssue: <n>` in a pre-approved batch),
+  `name: "rf-ticket"` and `args: {rf: "RF-N"}`,
   from a clean checkout dedicated to that ticket. Workflows run only after the user opts in to
   them; without that, spawn the agents stage by stage.
 - **Web tickets in the cloud:** start one cloud session per web ticket (claude.ai/code on
