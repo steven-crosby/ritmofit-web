@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-314",
+  "title": "Advance batch handoffs independently of owner reports",
+  "kind": "documentation",
+  "status": "done",
+  "priority": "P2",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "Document measured waits and operational improvements for attended, hybrid and unattended batches in start-batch.",
+    "Keep both entry points aligned, including evidence, authority and shared resource limits. Validate boards and links."
+  ],
+  "nextAction": null,
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "source",
+      "ref": "agent-prompts/daily/start-batch.md",
+      "summary": "Documented observed handoff delays, quiet fallback checks, independent reporting and safeguards for future attended and unattended batches.",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/928",
+      "summary": "Separate owner-requested workflow update outside the active batch.",
+      "checkedOn": null
+    }
+  ],
+  "resolution": "Documented observed handoff delays, quiet fallback checks, independent reporting and safeguards for future attended and unattended batches.",
+  "followUps": []
+}
