@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-305 tasks. backlog: 50 · ready: 2 · in_progress: 1 · blocked: 4 · review: 10 · done: 233 · cancelled: 5.
+305 tasks. backlog: 50 · ready: 2 · in_progress: 0 · blocked: 4 · review: 10 · done: 234 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| [RF-315](tasks/RF-315.json) Coordinate batch recovery, reserves and owner decision windows | P2 / documentation | — | Align the workflow documents and validate the board on docs/rf-315-batch-recovery. | none |
+| — | — | — | — | — |
 
 ## Blocked / waiting
 
@@ -182,6 +182,7 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-312](tasks/RF-312.json) Preserve the December 14 cross-repo reliability batch planning review | P2 / task | — | Indexed the December 14 planning review with the playlist recovery reproduction, eight proposals, workflow corrections and outstanding preflight checks. | checked 2026-12-14; recorded |
 | [RF-313](tasks/RF-313.json) Record RF-307–310 as reliability candidates in Backlog | P2 / task | — | Recorded four reliability proposals in Backlog with scope, evidence and acceptance criteria. No product work started. | recorded |
 | [RF-314](tasks/RF-314.json) Advance batch handoffs independently of owner reports | P2 / documentation | — | Documented observed handoff delays, quiet fallback checks, independent reporting and safeguards for future attended and unattended batches. | checked 2026-12-15; recorded |
+| [RF-315](tasks/RF-315.json) Coordinate batch recovery, reserves and owner decision windows | P2 / documentation | — | Documented bounded recovery, resequencing, conditional reserves, outcome checks, handoffs and adaptive response deadlines for future batches. | checked 2026-12-15; recorded |
 | [RF-100](tasks/RF-100.json) Label changes rerun only the PR gates, not the full CI job | P3 / task | needs RF-98; follow-ups RF-175, RF-176 | Label events run only owner-gate.yml, which writes the required `owner-gate` commit status; ci.yml writes no status and keys concurrency per PR, so a label edit no longer reruns or cancels CI and the required CI check fails only on real checks. The fail-closed issues #700 merged with under a one-time waiver were fixed in RF-176; remaining edge cases are in RF-175. | checked 2026-10-27; checked 2026-10-28; checked 2026-11-01; checked 2026-11-02 |
 | [RF-103](tasks/RF-103.json) Task claims stay visible from claim to merge | P3 / task | needs RF-98 | A work PR holds its primary RF claim until it closes or merges. Builders check the complete open-PR inventory before selection and after posting a claim-only draft. Only the lowest-numbered visible claimant can start implementation. Pre-approved batch queues retain their separate reservation. | checked 2026-10-27; checked 2026-12-01 |
 | [RF-104](tasks/RF-104.json) Parallel delegated agents run the e2e smoke without port collisions | P3 / task | needs RF-98 | The README documents concurrent pnpm e2e runs in separate worktrees, each with a distinct free E2E_PORT and its own build and local D1 state. Both overlapping Linux Cloud smoke suites passed. | checked 2026-10-27; checked 2026-10-28; checked 2026-11-29 |

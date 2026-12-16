@@ -3,7 +3,7 @@
   "id": "RF-315",
   "title": "Coordinate batch recovery, reserves and owner decision windows",
   "kind": "documentation",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P2",
   "parent": null,
   "dependsOn": [],
@@ -11,9 +11,22 @@
     "Apply the nine owner decisions to attended, hybrid and unattended batches without broadening merge or release authority.",
     "Align the pipeline and start-batch instructions with shared rules, including claim conflicts, verification and close-out."
   ],
-  "nextAction": "Align the workflow documents and validate the board on docs/rf-315-batch-recovery.",
+  "nextAction": null,
   "blocker": null,
-  "evidence": [],
-  "resolution": null,
+  "evidence": [
+    {
+      "kind": "source",
+      "ref": "agent-prompts/daily/start-batch.md",
+      "summary": "Batch entry point and links to the shared policy.",
+      "checkedOn": "2026-12-15"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/932",
+      "summary": "Owner-requested workflow changes outside the closed reliability batch.",
+      "checkedOn": null
+    }
+  ],
+  "resolution": "Documented bounded recovery, resequencing, conditional reserves, outcome checks, handoffs and adaptive response deadlines for future batches.",
   "followUps": []
 }

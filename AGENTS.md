@@ -195,7 +195,7 @@ context; chat and tool memory are scratch.
   comparing upstream and in-flight changes. Orientation stays read-only; after scope approval,
   select/create the task, confirm prerequisites, record In progress and a concrete restart action,
   render/validate, then push the branch and open a **draft PR** at once so the claim is visible to
-  other sessions (in a pre-approved batch the pre-approval issue's queue is the claim instead:
+  other sessions (in a pre-approved batch the issue claims primary and activated items only (§7.9):
   `ritmofit_dev_plan/two-machine-rules.md` › 7.4); add that PR's URL to the record's evidence. The task reaches its final state (usually Done) inside the same
   PR, and merging it is what publishes Done. Outside a pre-approved batch, follow the
   [PR claim check](ritmofit_dev_plan/tasks/README.md#checking-a-pr-claim) before selecting a task
@@ -211,7 +211,7 @@ context; chat and tool memory are scratch.
   for product changes). A deploy is recorded in HISTORY, and `DEVELOPMENT_PLAN.md`'s `main` vs
   production line is refreshed with it or whenever a session observes production. Start-session
   surfaces merged PRs that no RF record, HISTORY entry or handoff cites.
-- **RF pipeline (default for RF tickets):** `agent-prompts/rf-pipeline.md`. One builder per ticket;
+- **RF pipeline (default for RF tickets):** `agent-prompts/rf-pipeline.md`. One accountable builder at a time per ticket, with recorded handovers under §7.9 for batches;
   a fresh-context verifier and two fresh-context reviewers check its head before anyone asks the
   owner; the conductor runs the merge train. Web tickets build in cloud sessions, one per ticket.
   Native builds and verification stay on the Neo. Production wrangler steps run on the Neo or the Ritmo box
@@ -299,8 +299,8 @@ ask then names the new head. Any other push needs a new review first. A finding 
   data loss and missing authz; or
 - (b) a contradiction about who grants permission, sets Ready, or merges.
 
-Significant findings are fixed before the ask, and each fix gets a fresh pass on the new diff (the
-RF pipeline parks a ticket after two fix rounds).
+Significant findings are fixed before the ask, and each fix gets a fresh pass on the new diff.
+The default is two corrections. Only explicit batch recovery under shared §7.9 allows up to two more before final parking.
 Everything else (wording, coverage gaps, design trade-offs, ideas) follows "Findings: fix or drop"
 in `agent-prompts/rf-pipeline.md`: fixed in the same PR when small and inside the task, filed as a
 Backlog RF task only at P1 or P2, otherwise one line in the rolling polish record or dropped with a

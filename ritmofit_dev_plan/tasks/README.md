@@ -142,7 +142,7 @@ re-rendering only after the records are reconciled. CI rejects stale output.
 ### Checking a PR claim
 
 This check covers individual work PRs. First check current `origin/main` for eligibility and both
-repositories for open pre-approved batch queues (§7.3). A queue reserves its tickets for its named
+repositories for open pre-approved batch queues (§7.3). A queue claims primary tickets and activated reserves (§7.9) for its named
 conductor under §7, including before a PR exists. The check below grants no scope or merge permission.
 
 1. Before selecting RF-N, run `node scripts/task-claim.mjs RF-N` from the repository's checkout.

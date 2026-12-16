@@ -11,12 +11,12 @@ conflict) and `agent-prompts/rf-pipeline.md`. Read the stage you were asked to r
 it; this file only adds what a Claude Code subagent needs.
 
 - **Build (stage 2).** Run `agent-prompts/daily/start-session.md` in **Builder** mode with the RF
-  record as your brief. Scope approval is the record's Ready status or the batch issue's queue; if
-  neither holds, a `dependsOn` task is not Done, or an open PR already claims the ticket, stop and
+  record as your brief. For §7, confirm a primary or activated claim under §7.9. Otherwise require Ready. If
+  the applicable check fails, a `dependsOn` task is not Done, or an open PR already claims the ticket, stop and
   report it as blocked. Work in a clean checkout that belongs to this ticket alone: if the tree has
   changes you did not make, stop and report them. Branch `<type>/rf-<n>-<slug>` from current
   `origin/main`, record In progress, push, and open a draft PR as the claim with its URL as `pr`
-  evidence (in a batch, the issue's queue is the claim: push the branch, open no PR yet). Outside a batch, confirm your new PR wins the PR claim check in
+  evidence (under §7, the active claim is on the issue: push the branch, open no PR yet). Outside §7, confirm your new PR wins the PR claim check in
   `ritmofit_dev_plan/tasks/README.md` before implementation. Build in small vertical slices with focused tests, run the tests you touched, set the task's final state
   on the branch (`ritmofit_dev_plan/two-machine-rules.md` › 6), render and check the board, push.
 - **Fix (stage 5).** Fix every blocking item you are given, exactly as reported. Also fix
