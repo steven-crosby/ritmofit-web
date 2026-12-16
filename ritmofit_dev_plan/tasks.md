@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-304 tasks. backlog: 50 · ready: 2 · in_progress: 0 · blocked: 4 · review: 10 · done: 233 · cancelled: 5.
+305 tasks. backlog: 50 · ready: 2 · in_progress: 1 · blocked: 4 · review: 10 · done: 233 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-315](tasks/RF-315.json) Coordinate batch recovery, reserves and owner decision windows | P2 / documentation | — | Align the workflow documents and validate the board on docs/rf-315-batch-recovery. | none |
 
 ## Blocked / waiting
 

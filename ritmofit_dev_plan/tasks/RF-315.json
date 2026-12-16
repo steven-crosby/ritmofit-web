@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-315",
+  "title": "Coordinate batch recovery, reserves and owner decision windows",
+  "kind": "documentation",
+  "status": "in_progress",
+  "priority": "P2",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "Apply the nine owner decisions to attended, hybrid and unattended batches without broadening merge or release authority.",
+    "Align the pipeline and start-batch instructions with shared rules, including claim conflicts, verification and close-out."
+  ],
+  "nextAction": "Align the workflow documents and validate the board on docs/rf-315-batch-recovery.",
+  "blocker": null,
+  "evidence": [],
+  "resolution": null,
+  "followUps": []
+}
