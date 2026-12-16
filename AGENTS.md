@@ -1,5 +1,6 @@
 # Repository Guidelines
 
+<!-- note (Codex, 2026-12-15): RF-315 aligns batch corrections and writer handoffs with shared rules. -->
 <!-- note (Codex, 2026-07-05): Consolidated stale historical notes and source-of-truth routing after the D20 solo-first reset. -->
 <!-- note (Claude, 2026-07-06): Recorded the D21 creator-workstation-shell frame in Product Boundaries. -->
 <!-- note (Codex, 2026-07-12): Consolidated canonical instructions into AGENTS.md and removed Claude-only wrappers. -->
