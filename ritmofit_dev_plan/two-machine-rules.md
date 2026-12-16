@@ -368,9 +368,9 @@ base SHA and reason. Before dispatch, reread the live issues and activation comm
 both repos, PRs and task state. Only an unedited activation from the named conductor counts, for that listed reserve alone.
 If identity or history cannot be verified, hold the affected work.
 An earlier valid claim wins, including a draft. Use server timestamps for activation comments, primary issues and PRs.
-Compare GitHub creation times across claim
-types and use the existing tie-break within each type (lowest comment ID for activations).
-If timing is ambiguous across types, pause and resolve before writing. Record withdrawal
+For same-type ties use the existing PR rule or lowest comment ID for activations.
+For any unresolved tie, including simultaneous primary issues or different claim types,
+both conductors pause the affected work and resolve ownership before writing. Record withdrawal
 of a losing activation. Recheck claims before publishing and merging. Never count the
 same batch's valid activation as a competing claim. Outside §7 use normal claim checks.
 
