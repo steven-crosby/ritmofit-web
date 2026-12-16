@@ -13,6 +13,22 @@ detail). Current focus and `main` vs production live in the "Now" block of
 
 ## Deploy and session log (newest first)
 
+**2026-12-15 · Live preflight focus in production (Neo).** The owner approved the web
+deploy and both internal TestFlight uploads after CI. [#927](https://github.com/steven-crosby/ritmofit-web/pull/927)
+restores focus within the current Live preflight when a connection action disappears
+([RF-309](tasks/RF-309.json)). #930 adds persistence tests. The other intervening changes
+cover records and workflows.
+
+- At 2026-12-16T06:26:06Z, `scripts/deploy.sh` published [57d003e5](https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-16T0626Z-57d003e).
+  Worker `094a609c-f303-4bad-8939-2f848f16d303` took 100% of traffic.
+  Rollback target `8702d0ca-7729-4e57-86b8-3e1d4f845332`. Remote D1 had no pending migrations.
+- Deployment checks passed. Three independent reads matched `assets/index-BT_YQMNs.js`.
+  Public health and security headers passed. Unauthenticated class shares, cover, tag,
+  provider search and import checks returned 401. The missing image reached its handler.
+- The saved QA session returned 401 twice on classes and Spotify playlists, as on December 14.
+  Signed-in checks await owner renewal. No production focus interaction was exercised.
+- The five-minute Worker watch saw no 5xx responses or exceptions. Health remained 200.
+
 **2026-12-14 · Production release from `cbb303eb` (Neo).** At close, the owner approved
 the web deployment and both TestFlight uploads by choosing “A. All three”. [#916](https://github.com/steven-crosby/ritmofit-web/pull/916)
 preserves playlist selections after a rejected create (RF-304).
