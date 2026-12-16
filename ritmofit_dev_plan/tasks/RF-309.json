@@ -62,6 +62,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/927",
       "summary": "Opened the reviewed preflight focus fix and regression tests under batch #926.",
       "checkedOn": "2026-12-15"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-16T0626Z-57d003e",
+      "summary": "2026-12-16T06:26:06Z. Production Worker 094a609c-f303-4bad-8939-2f848f16d303 served 100% from 57d003e5. Three independent SPA reads matched assets/index-BT_YQMNs.js. Public health, security headers and protected-route checks passed. Saved QA session returned 401. Signed-in behavior was not verified.",
+      "checkedOn": "2026-12-15"
     }
   ],
   "resolution": "Keep focus on a surviving opener. If it disappears, choose the nearest surviving Manage connections action in the same preflight, preferring the following action on ties. Use a local replacement when none survive. Accessible names and unscoped dialog behavior are unchanged.",
