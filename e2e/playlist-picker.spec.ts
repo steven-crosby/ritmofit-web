@@ -72,6 +72,10 @@ for (const width of [320, 390, 1440])
     // Seed one real placement so both occurrences of that recording carry a badge.
     await click('Import');
     await click('Music search');
+    // Import closes before Builder refreshes the class membership used by the picker.
+    await expect(
+      page.getByRole('button', { name: /^Reorder Wake Me Up, position 1 of/, includeHidden: true }),
+    ).toBeVisible();
     const playlist = {
       provider: 'apple_music',
       playlistId: 'fixture',
