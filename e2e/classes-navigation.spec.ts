@@ -88,7 +88,10 @@ async function expectRehearsalReturn(page: Page, menu: Locator, title: string) {
   await tabTo(page, menu);
   await page.keyboard.press('Enter');
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('button', { name: `Rehearsal view — ${title}` })).toBeFocused();
+  const rehearsal = page.getByRole('button', { name: `Rehearsal view — ${title}` });
+  await expect(rehearsal).toBeFocused();
+  await expect(rehearsal).toBeEnabled();
+  await expect(rehearsal).toBeFocused();
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Class Summary' });
   await expect(dialog.getByRole('heading', { name: title })).toBeVisible();

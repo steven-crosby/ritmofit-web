@@ -3,7 +3,7 @@
   "id": "RF-307",
   "title": "Keep saved playlist choices readable and keyboard accessible on narrow screens",
   "kind": "task",
-  "status": "ready",
+  "status": "done",
   "priority": "P2",
   "parent": null,
   "dependsOn": [],
@@ -13,7 +13,7 @@
     "Verify the 15-song limit, deselection, source order and independent duplicate occurrences. Preserve RF-304 behavior and leave recovery logic to RF-308.",
     "Compare narrow screens with desktop. Inspect already-added badges, selected states and accessible names. Follow confirmation into the resulting class and verify the chosen occurrences and order. Leave RF-308 parked."
   ],
-  "nextAction": "Before dispatch confirm RF-308 writer stoppage and release of PlaylistSongPicker.tsx under §7.9. Preserve draft #929 at 9ad2cd42 and recheck its head. Reproduce on current main after batch authorization and claim.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -45,8 +45,26 @@
       "ref": "ritmofit_dev_plan/handoffs/2026-12-15-web-batch-926.md",
       "summary": "On December 16, 2026 the owner answered “Yes approved” to the updated four-ticket scope and Ready decision. The earlier narrow-screen reproduction needs confirmation on current main. Batch launch and merges require separate authorization.",
       "checkedOn": "2026-12-16"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/commit/6b1d3b5ca1687acd02dbc00e36a21632be4ed472",
+      "summary": "Before the fix the badged title overflowed its available width by 462, 392 and 238 CSS pixels at 320, 390 and 1440 respectively.",
+      "checkedOn": "2026-12-17"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/playlist-picker.spec.ts",
+      "summary": "Six Chromium cases passed across desktop and phone projects using a local Worker and D1. Checked wrapping, badges, focus and accessible state through 30 choices, refusal at 15, deselection, independent repeats and persisted source order.",
+      "checkedOn": "2026-12-17"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/937",
+      "summary": "Reviewed narrow playlist picker, keyboard traversal and exact occurrence regression coverage under #935.",
+      "checkedOn": "2026-12-17"
     }
   ],
-  "resolution": null,
+  "resolution": "Wrap song details and put duration and class membership below the title. Keep the checkbox focus ring visible and announce the selection count without changing selection or recovery.",
   "followUps": []
 }

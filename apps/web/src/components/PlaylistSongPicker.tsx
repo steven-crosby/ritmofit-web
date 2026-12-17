@@ -97,7 +97,7 @@ export function PlaylistSongPicker({
           <h2 className="font-display text-xl font-semibold text-text-primary">
             Choose up to 15 songs
           </h2>
-          <p className="mt-1 font-ui text-xs text-text-secondary">
+          <p role="status" className="mt-1 font-ui text-xs text-text-secondary">
             {count} of {PLAYLIST_SONG_BLOCK_CAP} selected. Songs stay in playlist order.
           </p>
         </div>
@@ -116,13 +116,14 @@ export function PlaylistSongPicker({
       )}
       <div
         role="group"
+        aria-label="Playlist songs"
         aria-describedby={refused ? capId : undefined}
         className="max-h-80 overflow-y-auto"
       >
         {items.map((item) => (
           <label
             key={item.id}
-            className="flex min-h-11 items-center gap-3 border-b border-border-subtle px-1 py-2"
+            className="flex min-h-11 items-start gap-2 border-b border-border-subtle px-2 py-3"
             style={{ contentVisibility: 'auto', minHeight: '2.75rem' }}
           >
             <input
@@ -134,24 +135,24 @@ export function PlaylistSongPicker({
                   ? `${item.position}. ${item.title}, already in class`
                   : `${item.position}. ${item.title}`
               }
-              className="rf-focus-ring"
+              className="rf-focus-ring mt-1 shrink-0 scroll-my-3"
             />
-            <span className="w-8 shrink-0 font-data text-xs text-text-tertiary">
+            <span className="mt-0.5 shrink-0 font-data text-xs text-text-tertiary">
               {item.position}
             </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate font-ui text-sm text-text-primary">{item.title}</span>
-              <span className="block truncate font-ui text-xs text-text-secondary">
-                {item.artist}
+            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+              <span className="block font-ui text-sm text-text-primary">{item.title}</span>
+              <span className="block font-ui text-xs text-text-secondary">{item.artist}</span>
+              <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="font-data text-xs text-text-secondary">
+                  {formatSongDuration(item.durationMs)}
+                </span>
+                {item.alreadyInClass && (
+                  <span className="rounded-pill border border-border-subtle px-2 font-ui text-[11px] leading-5 text-text-tertiary">
+                    Already in class
+                  </span>
+                )}
               </span>
-            </span>
-            {item.alreadyInClass && (
-              <span className="shrink-0 rounded-pill border border-border-subtle px-2 font-ui text-[11px] leading-5 text-text-tertiary">
-                Already in class
-              </span>
-            )}
-            <span className="shrink-0 font-data text-xs text-text-secondary">
-              {formatSongDuration(item.durationMs)}
             </span>
           </label>
         ))}

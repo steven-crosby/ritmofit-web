@@ -177,6 +177,22 @@ describe('PlaylistSongPicker', () => {
     expect(onConfirm.mock.calls[0]![0]).toEqual(checked);
   });
 
+  it('confirms only positions 2 and 3 when the first two occurrences share a recording', () => {
+    const rows = items(30).map((item, index) =>
+      index < 2 ? { ...item, title: 'Wake Me Up', alreadyInClass: true } : item,
+    );
+    const onConfirm = vi.fn();
+    render(
+      <PlaylistSongPicker mode="import" items={rows} onConfirm={onConfirm} onCancel={() => {}} />,
+    );
+    const boxes = screen.getAllByRole('checkbox');
+    // Keep position 3 from the default selection, then opt into the second duplicate.
+    for (const box of boxes.slice(3, 17)) fireEvent.click(box);
+    fireEvent.click(screen.getByRole('checkbox', { name: '2. Wake Me Up, already in class' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Import 2 songs' }));
+    expect(onConfirm).toHaveBeenCalledExactlyOnceWith(['song-1', 'song-2']);
+  });
+
   it('lets her check a song already in class while the import is under 15', () => {
     const rows = items(5).map((item, index) =>
       index === 2 ? { ...item, alreadyInClass: true } : item,
