@@ -1686,84 +1686,80 @@ describe('Dashboard class library states', () => {
     });
   });
 
-  it('reports partial imports and retries failures against the same class', async () => {
-    const tracks = [
-      {
+  describe('RF-316 Music import counts', () => {
+    async function createFromLikes(total: number, failures: number) {
+      const tracks = Array.from({ length: total }, (_, index) => ({
         provider: 'spotify' as const,
-        providerTrackId: 'tr-1',
+        providerTrackId: `tr-${index}`,
         providerUri: null,
-        title: 'One',
+        title: `Song ${index}`,
         artist: 'Artist',
         albumArtUrl: null,
         durationMs: 180000,
-      },
-      {
-        provider: 'spotify' as const,
-        providerTrackId: 'tr-2',
-        providerUri: null,
-        title: 'Two',
-        artist: 'Artist',
-        albumArtUrl: null,
-        durationMs: 180000,
-      },
-    ];
-    const created = makeClass('Spotify likes') as Awaited<ReturnType<typeof api.createClass>>;
-    vi.mocked(api.listClasses).mockResolvedValue(page([]));
-    vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection()]);
-    vi.mocked(api.listLikes).mockResolvedValue(tracks);
-    vi.mocked(api.createClass).mockResolvedValue(created);
-    vi.mocked(api.importTrack)
-      .mockResolvedValueOnce({ id: 'imported-1' } as Awaited<ReturnType<typeof api.importTrack>>)
-      .mockRejectedValueOnce(new Error('temporary failure'))
-      .mockResolvedValueOnce({ id: 'imported-2' } as Awaited<ReturnType<typeof api.importTrack>>);
-    vi.mocked(api.addTrack).mockResolvedValue({} as ClassTrack);
-    vi.mocked(api.listClassTracks).mockResolvedValue([]);
-    vi.mocked(api.getRunPayload).mockRejectedValue(new Error('no payload'));
+      }));
+      const created = makeClass('Spotify likes') as Awaited<ReturnType<typeof api.createClass>>;
+      vi.mocked(api.listClasses).mockResolvedValue(page([]));
+      vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection()]);
+      vi.mocked(api.listLikes).mockResolvedValue(tracks);
+      vi.mocked(api.createClass).mockResolvedValue(created);
+      vi.mocked(api.importTrack).mockImplementation(async (_provider: Provider, id: string) => {
+        if (failures > 0) {
+          failures--;
+          throw new Error('temporary failure');
+        }
+        return { id: `imported-${id}` } as Awaited<ReturnType<typeof api.importTrack>>;
+      });
+      vi.mocked(api.listClassTracks).mockResolvedValue([]);
+      vi.mocked(api.getRunPayload).mockRejectedValue(new Error('no payload'));
 
-    renderDashboard();
-    fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
-    const sheet = await pickLikedSongs();
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Create class' }));
+      renderDashboard();
+      fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
+      const sheet = await pickLikedSongs();
+      fireEvent.click(within(sheet).getByRole('button', { name: 'Create class' }));
+    }
 
-    const retry = await screen.findByRole('button', { name: 'Retry 1 failed' });
-    expect(screen.getByText(/1 of 2 tracks imported/)).toBeTruthy();
-    expect(api.createClass).toHaveBeenCalledTimes(1);
-    fireEvent.click(retry);
-    expect(await screen.findByText(/All 2 tracks imported/)).toBeTruthy();
-    expect(api.createClass).toHaveBeenCalledTimes(1);
-    expect(api.importClassTracks).toHaveBeenCalledTimes(2);
-  });
+    for (const [total, failures, message] of [
+      [1, 0, '1 track imported into Spotify likes.'],
+      [1, 1, '0 of 1 track imported into Spotify likes. 1 still needs attention.'],
+      [3, 2, '1 of 3 tracks imported into Spotify likes. 2 still need attention.'],
+    ] as const) {
+      it(`reports ${message}`, async () => {
+        await createFromLikes(total, failures);
+        expect(await screen.findByText(message)).toBeTruthy();
+        if (failures)
+          expect(screen.getByRole('button', { name: `Retry ${failures} failed` })).toBeTruthy();
+      });
+    }
 
-  it('reads "All 1 track imported", singular, when one track imports (RF-298)', async () => {
-    const tracks = [
-      {
-        provider: 'spotify' as const,
-        providerTrackId: 'tr-1',
-        providerUri: null,
-        title: 'Only',
-        artist: 'Artist',
-        albumArtUrl: null,
-        durationMs: 180000,
-      },
-    ];
-    const created = makeClass('Spotify likes') as Awaited<ReturnType<typeof api.createClass>>;
-    vi.mocked(api.listClasses).mockResolvedValue(page([]));
-    vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection()]);
-    vi.mocked(api.listLikes).mockResolvedValue(tracks);
-    vi.mocked(api.createClass).mockResolvedValue(created);
-    vi.mocked(api.importTrack).mockResolvedValue({ id: 'imported-1' } as Awaited<
-      ReturnType<typeof api.importTrack>
-    >);
-    vi.mocked(api.listClassTracks).mockResolvedValue([]);
-    vi.mocked(api.getRunPayload).mockRejectedValue(new Error('no payload'));
+    it('reports partial imports and retries failures against the same class', async () => {
+      await createFromLikes(2, 1);
+      const retry = await screen.findByRole('button', { name: 'Retry 1 failed' });
+      expect(
+        screen.getByText('1 of 2 tracks imported into Spotify likes. 1 still needs attention.'),
+      ).toBeTruthy();
+      expect(api.createClass).toHaveBeenCalledTimes(1);
+      fireEvent.click(retry);
+      expect(await screen.findByText('All 2 tracks imported into Spotify likes.')).toBeTruthy();
+      expect(api.createClass).toHaveBeenCalledTimes(1);
+      expect(api.importClassTracks).toHaveBeenCalledTimes(2);
+    });
 
-    renderDashboard();
-    fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
-    const sheet = await pickLikedSongs();
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Create class' }));
-
-    expect(await screen.findByText('All 1 track imported into Spotify likes.')).toBeTruthy();
-    expect(screen.queryByText(/All 1 tracks/)).toBeNull();
+    it('offers arrangement recovery separately after a reorder', async () => {
+      await createFromLikes(3, 1);
+      const retry = await screen.findByRole('button', { name: 'Retry 1 failed' });
+      const rows = await api.listClassTracks(vi.mocked(api.importClassTracks).mock.calls[0]![0]);
+      expect(rows).toHaveLength(2);
+      vi.mocked(api.listClassTracks).mockResolvedValue(
+        rows.reverse().map((row, position) => ({ ...row, position })),
+      );
+      fireEvent.click(retry);
+      await screen.findByRole('button', { name: 'Add remaining songs at end' });
+      expect(screen.getByText(/Your class order changed/)).toBeTruthy();
+      expect(
+        screen.queryByRole('button', { name: /Retry.*failed|Confirm previous import/ }),
+      ).toBeNull();
+      expect(api.importClassTracks).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('ignores a previous account’s delayed class creation from a Music playlist', async () => {
