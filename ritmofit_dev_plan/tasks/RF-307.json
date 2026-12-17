@@ -10,9 +10,10 @@
   "acceptance": [
     "Exercise long titles, duplicate recordings and selected states at 320 and 390 CSS px. Keep titles, badges, controls and the selection count distinguishable without overlap or horizontal scrolling.",
     "Tab through a long list and operate it by keyboard. Keep focus visible and expose each choice and its state to assistive technology.",
-    "Verify the 15-song limit, deselection, source order and independent duplicate occurrences. Preserve RF-304 behavior and leave recovery logic to RF-308."
+    "Verify the 15-song limit, deselection, source order and independent duplicate occurrences. Preserve RF-304 behavior and leave recovery logic to RF-308.",
+    "Compare narrow screens with desktop. Inspect already-added badges, selected states and accessible names. Follow confirmation into the resulting class and verify the chosen occurrences and order. Leave RF-308 parked."
   ],
-  "nextAction": "Wait for the confirmed reliability batch window and queue claim. Reproduce at 320–390 CSS px before changing layout. Coordinate shared picker edits after RF-308.",
+  "nextAction": "Before dispatch confirm RF-308 writer stoppage and release of PlaylistSongPicker.tsx under §7.9. Preserve draft #929 at 9ad2cd42 and recheck its head. Reproduce on current main after batch authorization and claim.",
   "blocker": null,
   "evidence": [
     {
@@ -38,6 +39,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/924#issuecomment-7739122647",
       "summary": "Owner approved Ready and the recorded scope. No exceptions. Batch launch and merge authority require separate confirmation.",
       "checkedOn": "2026-12-15"
+    },
+    {
+      "kind": "observation",
+      "ref": "ritmofit_dev_plan/handoffs/2026-12-15-web-batch-926.md",
+      "summary": "On December 16, 2026 the owner answered “Yes approved” to the updated four-ticket scope and Ready decision. The earlier narrow-screen reproduction needs confirmation on current main. Batch launch and merges require separate authorization.",
+      "checkedOn": "2026-12-16"
     }
   ],
   "resolution": null,

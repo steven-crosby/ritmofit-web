@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-316",
+  "title": "Show accurate Music import counts and verify class contents after retry",
+  "kind": "task",
+  "status": "ready",
+  "priority": "P2",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "Show “1 track imported into …” for a single success. Match track and verb counts independently for zero of one, one remaining failure, multiple failures and complete success. Cover these states in focused tests.",
+    "Keep confirmation of an unknown outcome and recovery from a changed arrangement distinct from retrying known failures.",
+    "Exercise Music selection, class creation, partial failure and retry in a browser against local fixtures. Verify one class, no duplicate successful placements, and the expected IDs, order and count in Builder and storage after reopening.",
+    "Keep changes to Dashboard presentation and tests. Leave provider behavior, backend contracts and RF-308 saved selection recovery unchanged. Escalate separate defects."
+  ],
+  "nextAction": "After batch authorization and claim, cover Dashboard messages and verify retry using a local Worker and D1. Align wording with native RF-1185 and land web first.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "observation",
+      "ref": "apps/web/src/components/Dashboard.tsx",
+      "summary": "On December 16, 2026 the owner answered “Yes approved” to the updated four-ticket scope and Ready decision. The partial result uses plural wording for a single failure. Web #906 already covered singular success. Batch launch and merges require separate authorization.",
+      "checkedOn": "2026-12-16"
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}
