@@ -39,6 +39,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/936",
       "summary": "Published the reviewed Music import count changes and retry persistence tests under batch #935.",
       "checkedOn": "2026-12-17"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-17T1639Z-5880cfe",
+      "summary": "2026-12-17T16:39:16Z. Worker 35ee0ed3-2932-4b19-b4f4-6f227526a3ba served 100% from 5880cfe. Three independent reads matched assets/index-D99gxkw8.js. Health and security headers passed. Saved QA session returned 401, so signed-in production behavior was not verified.",
+      "checkedOn": "2026-12-17"
     }
   ],
   "resolution": "Dashboard now says “1 track imported into …” and “1 still needs attention.” Total tracks and remaining failures determine the wording independently. Confirmation and arrangement recovery keep their own messages and actions. Verified retry persistence with local fixtures.",
