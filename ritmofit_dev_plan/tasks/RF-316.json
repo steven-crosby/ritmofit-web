@@ -3,7 +3,7 @@
   "id": "RF-316",
   "title": "Show accurate Music import counts and verify class contents after retry",
   "kind": "task",
-  "status": "ready",
+  "status": "done",
   "priority": "P2",
   "parent": null,
   "dependsOn": [],
@@ -13,7 +13,7 @@
     "Exercise Music selection, class creation, partial failure and retry in a browser against local fixtures. Verify one class, no duplicate successful placements, and the expected IDs, order and count in Builder and storage after reopening.",
     "Keep changes to Dashboard presentation and tests. Leave provider behavior, backend contracts and RF-308 saved selection recovery unchanged. Escalate separate defects."
   ],
-  "nextAction": "After batch authorization and claim, cover Dashboard messages and verify retry using a local Worker and D1. Align wording with native RF-1185 and land web first.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -21,8 +21,26 @@
       "ref": "apps/web/src/components/Dashboard.tsx",
       "summary": "On December 16, 2026 the owner answered “Yes approved” to the updated four-ticket scope and Ready decision. The partial result uses plural wording for a single failure. Web #906 already covered singular success. Batch launch and merges require separate authorization.",
       "checkedOn": "2026-12-16"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "Reproduced three count wording failures before the change. All 332 Dashboard tests passed afterward, including six focused cases for singular success, zero of one, one and multiple failures, complete retry, changed order and lost receipt confirmation.",
+      "checkedOn": "2026-12-17"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/music-import-counts.spec.ts",
+      "summary": "Four Chromium runs passed against local Worker/D1 at 1440 and 390 px with either Spotify fixture song failing once. Only that song retried. Reopening showed the same class and two distinct placements in Builder and storage. The successful placement kept its ID and position, and the retry appended per song-block rules.",
+      "checkedOn": "2026-12-17"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/936",
+      "summary": "Published the reviewed Music import count changes and retry persistence tests under batch #935.",
+      "checkedOn": "2026-12-17"
     }
   ],
-  "resolution": null,
+  "resolution": "Dashboard now says “1 track imported into …” and “1 still needs attention.” Total tracks and remaining failures determine the wording independently. Confirmation and arrangement recovery keep their own messages and actions. Verified retry persistence with local fixtures.",
   "followUps": []
 }
