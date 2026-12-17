@@ -13,6 +13,25 @@ detail). Current focus and `main` vs production live in the "Now" block of
 
 ## Deploy and session log (newest first)
 
+**2026-12-17 · Music import counts and saved playlist picker in production (Neo).**
+The owner approved all three releases. [RF-316](tasks/RF-316.json) (#936) updates Dashboard
+counts and tests retry persistence. [RF-307](tasks/RF-307.json) (#937) improves narrow
+playlist choices and keyboard access. #933, #934 and #938 changed documentation only.
+
+- At 2026-12-17T16:39:16Z, `scripts/deploy.sh 5880cfe` published
+  [5880cfe](https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-17T1639Z-5880cfe).
+  Worker `35ee0ed3-2932-4b19-b4f4-6f227526a3ba` took 100% of traffic.
+  Rollback target `094a609c-f303-4bad-8939-2f848f16d303`. Remote D1 had no pending migrations.
+- Deployment gates passed, including 3,280 unit and 354 integration tests. After six propagation
+  attempts, the final three reads and three independent reads matched `assets/index-D99gxkw8.js`.
+  Public health and security headers passed. Unauthenticated class shares, playlist import,
+  cover, tag, provider search and track import probes returned 401 with UUID-shaped class IDs.
+  A missing cover returned the expected image error.
+- The saved QA session returned 401 on classes and Spotify playlists. Signed-in production
+  verification awaits owner renewal. Retry and picker interactions were tested locally.
+- The five-minute Worker watch captured 12 responses with no exceptions or 5xx.
+  Health remained 200 and the D1 probe returned true.
+
 **2026-12-15 · Live preflight focus in production (Neo).** The owner approved the web
 deploy and both internal TestFlight uploads after CI. [#927](https://github.com/steven-crosby/ritmofit-web/pull/927)
 restores focus within the current Live preflight when a connection action disappears
