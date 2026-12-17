@@ -337,6 +337,28 @@ interface CollectionImportResult {
   songBlocks?: boolean;
 }
 
+function collectionImportMessage({
+  session,
+  classTitle,
+  imported,
+  total,
+  failed,
+}: CollectionImportResult) {
+  if (session.pending) {
+    return `The import into ${classTitle} is unconfirmed. Confirm the previous import before adding more songs.`;
+  }
+  if (session.needsRecovery) {
+    return 'Your class order changed. Keep your arrangement and add the remaining songs at the end.';
+  }
+
+  const tracks = total === 1 ? '1 track' : `${total} tracks`;
+  if (failed.length === 0) {
+    return `${total === 1 ? '' : 'All '}${tracks} imported into ${classTitle}.`;
+  }
+  const verb = failed.length === 1 ? 'needs' : 'need';
+  return `${imported} of ${tracks} imported into ${classTitle}. ${failed.length} still ${verb} attention.`;
+}
+
 /** Full-screen Suspense fallback while a lazy chunk (e.g. Live mode) loads. */
 function LoadingScreen() {
   return (
@@ -1837,15 +1859,7 @@ export function Dashboard({
                 : 'border-state-positive/25 bg-state-positive/5 text-text-secondary'
             }`}
           >
-            <p className="min-w-0 flex-1">
-              {importResult.session.pending
-                ? `The import into ${importResult.classTitle} is unconfirmed. Confirm the previous import before adding more songs.`
-                : importResult.session.needsRecovery
-                  ? 'Your class order changed. Keep your arrangement and add the remaining songs at the end.'
-                  : importResult.failed.length > 0
-                    ? `${importResult.imported} of ${importResult.total} tracks imported into ${importResult.classTitle}. ${importResult.failed.length} still need attention.`
-                    : `All ${importResult.total} ${importResult.total === 1 ? 'track' : 'tracks'} imported into ${importResult.classTitle}.`}
-            </p>
+            <p className="min-w-0 flex-1">{collectionImportMessage(importResult)}</p>
             {importResult.failed.length > 0 && (
               <button
                 type="button"
