@@ -117,7 +117,9 @@
     "Classes Recents row tests: an optional test for an older pending re-read when the new read fails (from https://github.com/steven-crosby/ritmofit-web/pull/903 Pipeline section, P3 notes).",
     "Classes Recents row tests: a describe block title nit (from https://github.com/steven-crosby/ritmofit-web/pull/903 Pipeline section, P3 notes).",
     "ClassesHome.tsx:230: the comment cites RF-249 as \"line 107\", which is the file line of the item in RF-249.json, not its acceptance item 94 (comment wording only) (from https://github.com/steven-crosby/ritmofit-web/pull/903 review, reviewer B P3).",
-    "RF-303 review of #918 (batch #914): agent-prompts/instructor-ux/00-frame.md and agent-prompts/live-ux-deep-dive.md still cite the retired standalone narrow-width script. In a separate owner-gated rules change, point both to e2e/narrow-width.spec.ts and apps/web/smoke/README.md."
+    "RF-303 review of #918 (batch #914): agent-prompts/instructor-ux/00-frame.md and agent-prompts/live-ux-deep-dive.md still cite the retired standalone narrow-width script. In a separate owner-gated rules change, point both to e2e/narrow-width.spec.ts and apps/web/smoke/README.md.",
+    "Music import at 390 px: the unconfirmed message overlaps “Confirm previous import” on both the base and reviewed head. The button still works. Keep the message and action clear of each other (https://github.com/steven-crosby/ritmofit-web/pull/936).",
+    "Saved playlist picker: with one song selected, the existing button reads “Import 1 songs”. Use “Import 1 song” for a single selection (https://github.com/steven-crosby/ritmofit-web/pull/937)."
   ],
   "nextAction": "Collects P3 review notes under agent-prompts/rf-pipeline.md › Findings: fix or drop (RF-248). Triage proposes it for a batch once its notes are worth a PR. Backlog until the owner sets Ready.",
   "evidence": [
