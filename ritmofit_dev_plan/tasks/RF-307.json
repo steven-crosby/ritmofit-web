@@ -57,6 +57,12 @@
       "ref": "e2e/playlist-picker.spec.ts",
       "summary": "Six Chromium cases passed across desktop and phone projects using a local Worker and D1. Checked wrapping, badges, focus and accessible state through 30 choices, refusal at 15, deselection, independent repeats and persisted source order.",
       "checkedOn": "2026-12-17"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/937",
+      "summary": "Reviewed narrow playlist picker, keyboard traversal and exact occurrence regression coverage under #935.",
+      "checkedOn": "2026-12-17"
     }
   ],
   "resolution": "Wrap song details and put duration and class membership below the title. Keep the checkbox focus ring visible and announce the selection count without changing selection or recovery.",
