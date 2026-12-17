@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-317",
+  "title": "Record approved scope and readiness for RF-316 and RF-307",
+  "kind": "task",
+  "status": "done",
+  "priority": "P2",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "Record RF-316 and RF-307 as Ready with the approved acceptance checks and coordination requirements. Validate the regenerated board.",
+    "Separate planning from product completion. Leave launch and merge authority to the confirmed batch issues."
+  ],
+  "nextAction": null,
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/934",
+      "summary": "December 16 readiness only. The owner answered “Yes approved” to bounded recovery for RF-316, RF-307, RF-1185 and RF-1304. After two corrections, require fresh assessment and a viable different approach before one recovery of up to two further corrections under §7.9. Exclude previously parked work.",
+      "checkedOn": null
+    }
+  ],
+  "resolution": "Recorded RF-316 and RF-307 as Ready and validated the board. This planning record is outside the four product outcomes.",
+  "followUps": []
+}
