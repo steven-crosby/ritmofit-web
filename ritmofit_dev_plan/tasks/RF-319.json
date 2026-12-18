@@ -38,6 +38,12 @@
       "ref": "apps/web/src/lib/ordered-import.test.ts",
       "checkedOn": "2026-12-18",
       "summary": "566 Dashboard, TrackSearch and ordered-import tests passed, covering duplicate recordings, manual additions, explicit reorder recovery, repeated partial failure, receipt confirmation, URL and saved picker behavior. After restricting the failed-read signal to collections, 31 focused tests passed again. Web build, E2E typecheck and changed-file lint passed. Mock providers only."
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "checkedOn": "2026-12-18",
+      "summary": "Standard correction 1 after review and verification of 9d0e8ee. Updated collection counts from the write snapshot, reconciled definitive conflicts and hid counts on failed reads. Confirmation cannot accept append. Passed 11 focused Dashboard and all 34 ordered-import tests, including ordinary read failure, another deletion during append, stale snapshot and failed refresh. Changed-file lint passed. Independent gate pending on the revised head."
     }
   ],
   "resolution": "Music collection retries skip previously committed placements missing from the current class. The notice separates removed, imported and unresolved counts and keeps confirmation available if membership cannot be read after replay.",

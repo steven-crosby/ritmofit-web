@@ -260,6 +260,16 @@ export async function runOrderedImport(
     if (options.isAccountCurrent?.() === false)
       throw new Error('The active account changed. Sign in to resume this import.');
   };
+  // Music counts must describe a successful membership read. If the read
+  // fails, keep confirmation available without treating old flags as current.
+  const collection = options.source === 'collection';
+  let membershipUnknown = false;
+  const readMembership = async () => {
+    membershipUnknown = collection;
+    const current = await reconcileOrderedImport(classId, session);
+    membershipUnknown = false;
+    return current;
+  };
   const commitPending = async (replaying: boolean, allowRetiredAccount = false) => {
     const pending = session.pending!;
     persist(session);
@@ -333,20 +343,11 @@ export async function runOrderedImport(
       }
     }
     ensureCurrentAccount();
-    if (options.confirmOnly) {
-      // A receipt confirms the old write, not membership after Builder edits.
-      try {
-        await reconcileOrderedImport(classId, session);
-      } catch (error) {
-        if (options.source !== 'collection') throw error;
-        return { error: errMessage(error), membershipUnknown: true };
-      }
-      return { error: null };
-    }
-    await reconcileOrderedImport(classId, session);
+    await readMembership();
+    if (options.confirmOnly) return { error: null };
     // A collection or URL retry finishes the original selection. The saved
     // picker can explicitly select a removed occurrence again.
-    const respectRemovals = fromUrl || options.source === 'collection';
+    const respectRemovals = fromUrl || collection;
     const wanted = session.entries.filter(
       (e) =>
         !e.added &&
@@ -403,7 +404,13 @@ export async function runOrderedImport(
         : undefined);
     const commitChunk = async (chunk: typeof resolvedEntries): Promise<boolean> => {
       ensureCurrentAccount();
-      const current = await listClassTracks(classId);
+      // Resolution can outlast a Builder edit. Use the exact snapshot the
+      // Worker will guard for both the placement order and collection counts.
+      const current = collection ? await readMembership() : await listClassTracks(classId);
+      if (collection) {
+        chunk = chunk.filter((entry) => !entry.added && !entry.removed);
+        if (!chunk.length) return true;
+      }
       ensureCurrentAccount();
       if (fromUrl) {
         // Compare resolved library IDs against the exact placement snapshot guarded
@@ -484,10 +491,27 @@ export async function runOrderedImport(
           membershipChanged: true,
         };
     }
+    if (collection && failures.length && !resolvedEntries.length) await readMembership();
     if (partialError) return { error: partialError, reviewable: true };
     if (fromUrl) session.completed = true;
     return { error: null };
   } catch (error) {
+    // A rejected snapshot means even the last successful GET is stale.
+    // Reconcile only, leaving any new write to an explicit retry.
+    if (
+      collection &&
+      !membershipUnknown &&
+      !session.pending &&
+      error instanceof ApiError &&
+      error.status === 409
+    ) {
+      try {
+        await readMembership();
+      } catch (readError) {
+        return { error: errMessage(readError), membershipUnknown: true };
+      }
+    }
+    if (membershipUnknown) return { error: errMessage(error), membershipUnknown: true };
     const message = errMessage(error);
     if (message.startsWith('Previously imported songs')) session.needsRecovery = true;
     return {

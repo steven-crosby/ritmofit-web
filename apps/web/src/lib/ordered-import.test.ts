@@ -673,6 +673,30 @@ describe('ordered import recovery', () => {
     });
   });
 
+  it('does not publish a stale Music count if a snapshot conflict also loses its refresh', async () => {
+    const session = createOrderedImport([candidate('A'), candidate('B')]);
+    const options = { source: 'collection', songBlocks: true } as const;
+    await runOrderedImport('class', session, new Set([session.entries[0]!.id]), undefined, options);
+    vi.mocked(api.importClassTracks).mockImplementationOnce(async () => {
+      rows = [];
+      vi.mocked(api.listClassTracks).mockRejectedValueOnce(new Error('offline'));
+      throw new api.ApiError(
+        'The class changed during import. Retry to use its current order.',
+        'CONFLICT',
+        409,
+      );
+    });
+    const result = await runOrderedImport('class', session, undefined, undefined, options);
+    expect(result.membershipUnknown).toBe(true);
+    expect(session.pending).toBeUndefined();
+    await runOrderedImport('class', session, undefined, undefined, {
+      ...options,
+      confirmOnly: true,
+    });
+    expect(session.entries[0]!.removed).toBe(true);
+    expect(api.importClassTracks).toHaveBeenCalledTimes(2);
+  });
+
   it('still lets the saved picker explicitly reselect a deleted occurrence', async () => {
     const session = createOrderedImport([candidate('A')]);
     const selected = new Set([session.entries[0]!.id]);

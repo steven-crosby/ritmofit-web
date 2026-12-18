@@ -1880,7 +1880,11 @@ export function Dashboard({
                 type="button"
                 disabled={retryingImport}
                 onClick={() => {
-                  if (importResult.session.needsRecovery && !importResult.session.pending)
+                  if (
+                    importResult.session.needsRecovery &&
+                    !importResult.session.pending &&
+                    !importResult.membershipUnknown
+                  )
                     preserveImportArrangement(importResult.session);
                   void retryFailedImport();
                 }}
