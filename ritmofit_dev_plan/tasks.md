@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-311 tasks. backlog: 50 · ready: 4 · in_progress: 0 · blocked: 4 · review: 10 · done: 238 · cancelled: 5.
+311 tasks. backlog: 50 · ready: 3 · in_progress: 1 · blocked: 4 · review: 10 · done: 238 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-318](tasks/RF-318.json) Keep Music import confirmations readable and use singular song counts | P2 / task | — | Under #941, give the Dashboard import message a readable wrapping width, correct singular labels in both picker modes and test keyboard and selection behavior. Keep #929 frozen and hand off the pushed candidate for independent verification at 320, 390 and desktop widths. | checked 2026-12-17 |
 
 ## Blocked / waiting
 
@@ -49,7 +49,6 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
 | [RF-308](tasks/RF-308.json) Retry only unresolved saved playlist selections and allow edits | P1 / task | — | Wait for the confirmed reliability batch window and queue claim. Start with the local Worker and browser regression. Capture occurrence IDs, block mode and resulting class rows before changing saved playlist recovery. | checked 2026-12-15; recorded |
-| [RF-318](tasks/RF-318.json) Keep Music import confirmations readable and use singular song counts | P2 / task | — | Primary. Await confirmed batch authorization and dispatch. Start with Dashboard.tsx, PlaylistSongPicker.tsx and their tests including TrackSearch.test.tsx. Serialize Dashboard edits with RF-319. Coordinate picker ownership against frozen #929 without restarting RF-308. Verify exclusive ownership before writes and stop on unresolved overlap. No contract or gated changes. | checked 2026-12-17 |
 | [RF-319](tasks/RF-319.json) Retry failed Music imports without restoring deliberately removed songs | P2 / task | — | Primary. Await confirmed batch authorization and dispatch. Use Dashboard.tsx, lib/ordered-import.ts, their tests and e2e/music-import-counts.spec.ts. Serialize Dashboard ownership with RF-318. Compare shared import code with #929 and isolate Music collection behavior. Keep RF-308 frozen. Verify exclusive ownership before writes and stop on unresolved overlap. No contract or gated changes. | checked 2026-12-17 |
 | [RF-320](tasks/RF-320.json) Show creation failures inside the New class dialog and retain the form | P2 / task | — | Conditional reserve only. Stay unclaimed until valid §7.9 activation replaces one unavailable primary in this repo. Own CreateClassDialog.tsx, CreateClassDialog.test.tsx and e2e/classes-navigation.spec.ts. Keep the shared dialog, Dashboard, provider and import paths unchanged. Verify exclusive ownership before writes and stop on unresolved overlap. No contract or gated changes. | checked 2026-12-17 |
 

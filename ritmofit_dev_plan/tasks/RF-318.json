@@ -3,7 +3,7 @@
   "id": "RF-318",
   "title": "Keep Music import confirmations readable and use singular song counts",
   "kind": "task",
-  "status": "ready",
+  "status": "in_progress",
   "priority": "P2",
   "parent": null,
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "Use “Import 1 song” and “Create class from 1 song” for one selection. Check zero, plural and 15-song labels, disabled states, keyboard access and the existing cap.",
     "Update component tests and verify both picker modes. Preserve the existing selection, confirmation, import and retry behavior."
   ],
-  "nextAction": "Primary. Await confirmed batch authorization and dispatch. Start with Dashboard.tsx, PlaylistSongPicker.tsx and their tests including TrackSearch.test.tsx. Serialize Dashboard edits with RF-319. Coordinate picker ownership against frozen #929 without restarting RF-308. Verify exclusive ownership before writes and stop on unresolved overlap. No contract or gated changes.",
+  "nextAction": "Under #941, give the Dashboard import message a readable wrapping width, correct singular labels in both picker modes and test keyboard and selection behavior. Keep #929 frozen and hand off the pushed candidate for independent verification at 320, 390 and desktop widths.",
   "blocker": null,
   "evidence": [
     {
