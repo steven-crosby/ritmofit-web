@@ -1744,6 +1744,62 @@ describe('Dashboard class library states', () => {
       expect(api.importClassTracks).toHaveBeenCalledTimes(2);
     });
 
+    it('counts removed Music placements separately through repeated partial failure', async () => {
+      await createFromLikes(3, 2);
+      const retry = await screen.findByRole('button', { name: 'Retry 2 failed' });
+      const removed = vi.mocked(api.importClassTracks).mock.calls[0]![1].placements[0]!.id;
+      vi.mocked(api.listClassTracks).mockResolvedValue([]);
+      vi.mocked(api.importTrack).mockRejectedValueOnce(new Error('still offline'));
+      fireEvent.click(retry);
+      await screen.findByText(
+        '1 of 3 tracks in Spotify likes. 1 removed. 1 still needs attention.',
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Retry 1 failed' }));
+      await screen.findByText('2 of 3 tracks in Spotify likes. 1 removed.');
+      expect(screen.queryByRole('button', { name: /Retry .* failed/ })).toBeNull();
+      expect(api.createClass).toHaveBeenCalledTimes(1);
+      const writes: Parameters<typeof api.importClassTracks>[] = vi
+        .mocked(api.importClassTracks)
+        .mock.calls.slice(1);
+      expect(writes.map(([, body]) => body.placements.length)).toEqual([1, 1]);
+      expect(writes.flatMap(([, body]) => body.placements.map((p) => p.id))).not.toContain(removed);
+    });
+
+    it('rechecks membership after a lost receipt and failed read without rewriting deleted songs', async () => {
+      const server = vi.mocked(api.importClassTracks).getMockImplementation()!;
+      let receipt: ClassTrack[] = [];
+      vi.mocked(api.importClassTracks)
+        .mockImplementationOnce(
+          async (id: string, body: Parameters<typeof api.importClassTracks>[1]) => {
+            receipt = await server(id, body);
+            throw new TypeError('response lost');
+          },
+        )
+        .mockImplementationOnce(async () => {
+          vi.mocked(api.listClassTracks)
+            .mockResolvedValue([])
+            .mockRejectedValueOnce(new Error('offline'));
+          return receipt;
+        });
+      await createFromLikes(2, 1);
+      const confirm = await screen.findByRole('button', { name: 'Confirm previous import' });
+      fireEvent.click(confirm);
+      await waitFor(() => expect(api.importClassTracks).toHaveBeenCalledTimes(2));
+      fireEvent.click(await screen.findByRole('button', { name: 'Confirm previous import' }));
+      await screen.findByText(
+        '0 of 2 tracks in Spotify likes. 1 removed. 1 still needs attention.',
+      );
+      expect(api.importClassTracks).toHaveBeenCalledTimes(2);
+      expect(vi.mocked(api.importClassTracks).mock.calls[1]).toEqual(
+        vi.mocked(api.importClassTracks).mock.calls[0],
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Retry 1 failed' }));
+      await screen.findByText('1 of 2 tracks in Spotify likes. 1 removed.');
+      const placements = vi.mocked(api.importClassTracks).mock.calls[2]![1].placements;
+      expect(placements).toHaveLength(1);
+      expect(placements[0]!.id).not.toBe(receipt[0]!.id);
+    });
+
     it('offers arrangement recovery separately after a reorder', async () => {
       await createFromLikes(3, 1);
       const retry = await screen.findByRole('button', { name: 'Retry 1 failed' });

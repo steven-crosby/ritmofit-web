@@ -250,7 +250,7 @@ export async function runOrderedImport(
     songBlocks?: boolean;
     isAccountCurrent?: () => boolean;
     recoverTransport?: () => boolean;
-  } & ({ source?: undefined } | { source: 'url'; expectedUserId: string }) = {},
+  } & ({ source?: 'collection' } | { source: 'url'; expectedUserId: string }) = {},
 ) {
   const fromUrl = options.source === 'url';
   const songBlocks = options.songBlocks || fromUrl;
@@ -334,15 +334,23 @@ export async function runOrderedImport(
     }
     ensureCurrentAccount();
     if (options.confirmOnly) {
-      await reconcileOrderedImport(classId, session);
+      // A receipt confirms the old write, not membership after Builder edits.
+      try {
+        await reconcileOrderedImport(classId, session);
+      } catch (error) {
+        if (options.source !== 'collection') throw error;
+        return { error: errMessage(error), membershipUnknown: true };
+      }
       return { error: null };
     }
     await reconcileOrderedImport(classId, session);
-    // A URL retry finishes its original selection without restoring deleted songs.
+    // A collection or URL retry finishes the original selection. The saved
+    // picker can explicitly select a removed occurrence again.
+    const respectRemovals = fromUrl || options.source === 'collection';
     const wanted = session.entries.filter(
       (e) =>
         !e.added &&
-        !(fromUrl && e.removed) &&
+        !(respectRemovals && e.removed) &&
         (recoveredPartial ? recoveredPartial.ids.has(e.id) : !selectedIds || selectedIds.has(e.id)),
     );
     const failures: unknown[] = [];
