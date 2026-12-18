@@ -38,6 +38,12 @@
       "ref": "e2e/music-import-confirmation.spec.ts",
       "summary": "Added a Chromium regression for lost-response replay, keyboard activation and 320, 390 and desktop layouts. Tightened the one-song label in playlist-picker.spec.ts. E2E typecheck passed. Browser execution pending independent verification under #941.",
       "checkedOn": "2026-12-18"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/942",
+      "summary": "After correction 1, independent verification and both reviews passed on 2c14fdf71e414a4e0c0145d62266fe64dc545401. All 10 targeted Chromium cases passed, including keyboard confirmation at 320, 390 and 1440 px, both picker modes and local Worker/D1 replay without duplicate placement. Full gate passed with 3,282 unit, 354 integration and 150 Chromium tests passing and 10 unrelated browser skips.",
+      "checkedOn": "2026-12-18"
     }
   ],
   "resolution": "The Dashboard import result wraps the message and controls onto separate lines when space is tight. Both picker actions use singular wording for one selected song. The selection limit, import and retry logic are unchanged.",
