@@ -3,7 +3,7 @@
   "id": "RF-319",
   "title": "Retry failed Music imports without restoring deliberately removed songs",
   "kind": "task",
-  "status": "ready",
+  "status": "in_progress",
   "priority": "P2",
   "parent": null,
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "Retry only unresolved occurrences. Keep deliberate removals absent and preserve unrelated additions, reordering, duplicate recordings by occurrence ID and song blocks. Reconcile uncertain responses before writing. Preserve explicit arrangement recovery.",
     "Show accurate counts without treating removals as failed or still present. Verify the same single class, order and membership after reopening Builder. Cover repeated retry, partial failure and unchanged URL and saved-picker behavior in automated tests."
   ],
-  "nextAction": "Primary. Await confirmed batch authorization and dispatch. Use Dashboard.tsx, lib/ordered-import.ts, their tests and e2e/music-import-counts.spec.ts. Serialize Dashboard ownership with RF-318. Compare shared import code with #929 and isolate Music collection behavior. Keep RF-308 frozen. Verify exclusive ownership before writes and stop on unresolved overlap. No contract or gated changes.",
+  "nextAction": "Neo #941 fix/rf-319-music-removals. Reproduce deletion in Music via isolated Worker/D1 before changing collection retry and counts. Keep #929 frozen.",
   "blocker": null,
   "evidence": [
     {
