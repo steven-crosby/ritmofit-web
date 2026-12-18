@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-320",
+  "title": "Show creation failures inside the New class dialog and retain the form",
+  "kind": "task",
+  "status": "ready",
+  "priority": "P2",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "Reproduce a rejected create in both teaching-plan and empty modes. Render an accessible error in the active dialog and retain title, discipline, duration and mode.",
+    "Allow deliberate retry without reentry. Prevent duplicate in-flight submissions, clear obsolete errors on retry or dismissal, and preserve the existing dismissed-request behavior. Check late responses against a reopened form.",
+    "Use component tests and a narrow browser viewport with simulated failures. Check keyboard focus, alert exposure, request counts and a single successful creation after a known rejection."
+  ],
+  "nextAction": "Conditional reserve only. Stay unclaimed until valid §7.9 activation replaces one unavailable primary in this repo. Own CreateClassDialog.tsx, CreateClassDialog.test.tsx and e2e/classes-navigation.spec.ts. Keep the shared dialog, Dashboard, provider and import paths unchanged. Verify exclusive ownership before writes and stop on unresolved overlap. No contract or gated changes.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/CreateClassDialog.tsx",
+      "summary": "The dialog passes failures to Dashboard while Dialog hides the page from assistive technology. Verify with a rejected request. RF-304 covers a different playlist flow.",
+      "checkedOn": "2026-12-17"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/940",
+      "summary": "Owner approved scope and Ready on December 17 (“Yes. Approved”). Reserve only after a primary is blocked, parked, unreproduced or awaiting an unavailable decision and recovery is exhausted or unjustified. Recheck eligibility, claims and time for all gates and closeout. Record activation before work. Pause after two standard corrections. No additional recovery authorized.",
+      "checkedOn": "2026-12-17"
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}

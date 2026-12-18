@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-321",
+  "title": "Record approved readiness for RF-318, RF-319 and RF-320",
+  "kind": "task",
+  "status": "done",
+  "priority": "P2",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "Record RF-318, RF-319 and RF-320 as Ready with two primaries and a conditional reserve. Document the limits of each approval.",
+    "Regenerate and validate the board. Keep planning separate from product delivery, launch, merges and releases."
+  ],
+  "nextAction": null,
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/940",
+      "summary": "On December 17 the owner answered “Yes. Approved” to creating six Ready records and opening planning PRs. The first two in this repository are primary and the third is a conditional replacement. No planning merge or launch granted. The separate 12-hour batch requires confirmed authorization issues before dispatch.",
+      "checkedOn": "2026-12-17"
+    }
+  ],
+  "resolution": "Recorded three approved scopes and regenerated and validated the board. This administrative task does not count toward the two product outcomes.",
+  "followUps": []
+}
