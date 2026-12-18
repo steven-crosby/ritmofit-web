@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-319",
+  "title": "Retry failed Music imports without restoring deliberately removed songs",
+  "kind": "task",
+  "status": "ready",
+  "priority": "P2",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "Reproduce in Music collection creation with a local Worker and D1. Stub the provider, fail one occurrence, delete a successful placement in Builder, then retry. Capture placement IDs and write requests. If unreproduced, document the result and pause for disposition.",
+    "Retry only unresolved occurrences. Keep deliberate removals absent and preserve unrelated additions, reordering, duplicate recordings by occurrence ID and song blocks. Reconcile uncertain responses before writing. Preserve explicit arrangement recovery.",
+    "Show accurate counts without treating removals as failed or still present. Verify the same single class, order and membership after reopening Builder. Cover repeated retry, partial failure and unchanged URL and saved-picker behavior in automated tests."
+  ],
+  "nextAction": "Primary. Await confirmed batch authorization and dispatch. Use Dashboard.tsx, lib/ordered-import.ts, their tests and e2e/music-import-counts.spec.ts. Serialize Dashboard ownership with RF-318. Compare shared import code with #929 and isolate Music collection behavior. Keep RF-308 frozen. Verify exclusive ownership before writes and stop on unresolved overlap. No contract or gated changes.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "source",
+      "ref": "apps/web/src/lib/ordered-import.ts",
+      "summary": "Reconciliation marks removed occurrences, but the retry exclusion checks the URL path. The #935 handoff reports a mock observation only. RF-316 did not delete before Retry.",
+      "checkedOn": "2026-12-17"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/940",
+      "summary": "Owner approved scope and Ready on December 17 (“Yes. Approved”). Primary in the two-ticket queue for this repository. Pause after two standard corrections. Owner approved one §7.9 recovery with up to two further corrections after fresh assessment, a different viable approach and a regression check, within the window.",
+      "checkedOn": "2026-12-17"
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}
