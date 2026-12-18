@@ -3,7 +3,7 @@
   "id": "RF-319",
   "title": "Retry failed Music imports without restoring deliberately removed songs",
   "kind": "task",
-  "status": "ready",
+  "status": "done",
   "priority": "P2",
   "parent": null,
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "Retry only unresolved occurrences. Keep deliberate removals absent and preserve unrelated additions, reordering, duplicate recordings by occurrence ID and song blocks. Reconcile uncertain responses before writing. Preserve explicit arrangement recovery.",
     "Show accurate counts without treating removals as failed or still present. Verify the same single class, order and membership after reopening Builder. Cover repeated retry, partial failure and unchanged URL and saved-picker behavior in automated tests."
   ],
-  "nextAction": "Primary. Await confirmed batch authorization and dispatch. Use Dashboard.tsx, lib/ordered-import.ts, their tests and e2e/music-import-counts.spec.ts. Serialize Dashboard ownership with RF-318. Compare shared import code with #929 and isolate Music collection behavior. Keep RF-308 frozen. Verify exclusive ownership before writes and stop on unresolved overlap. No contract or gated changes.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -26,8 +26,32 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/940",
       "summary": "Owner approved scope and Ready on December 17 (“Yes. Approved”). Primary in the two-ticket queue for this repository. Pause after two standard corrections. Owner approved one §7.9 recovery with up to two further corrections after fresh assessment, a different viable approach and a regression check, within the window.",
       "checkedOn": "2026-12-17"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/music-import-counts.spec.ts",
+      "checkedOn": "2026-12-18",
+      "summary": "Reproduced on 031198a2 via isolated Worker/D1. Builder removed ff502570-1d0a-43dc-aef7-ec44a84c9808, then GET returned []. Retry POST sent 94b41203-2d96-4d39-b50e-5251dc9af455 and the deleted ID. D1 stored both at positions 0 and 1. After the fix, 10 Chromium Music counts and confirmation cases passed. At 390 and 1440 px only the recovered occurrence was written and the same class, order, placement and song block persisted on reopen."
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/lib/ordered-import.test.ts",
+      "checkedOn": "2026-12-18",
+      "summary": "566 Dashboard, TrackSearch and ordered-import tests passed, covering duplicate recordings, manual additions, explicit reorder recovery, repeated partial failure, receipt confirmation, URL and saved picker behavior. After restricting the failed-read signal to collections, 31 focused tests passed again. Web build, E2E typecheck and changed-file lint passed. Mock providers only."
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "checkedOn": "2026-12-18",
+      "summary": "Standard correction 1 after review and verification of 9d0e8ee. Updated collection counts from the write snapshot, reconciled definitive conflicts and hid counts on failed reads. Confirmation cannot accept append. Passed 11 focused Dashboard and all 34 ordered-import tests, including ordinary read failure, another deletion during append, stale snapshot and failed refresh. Changed-file lint passed. Independent gate pending on the revised head."
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/943",
+      "summary": "Independent verification and both reviews passed on dd8d9b633a55b5e5c8459ad6b9f25beeceb299b9 after standard correction 1. Passed 3,290 unit, 354 integration and 152 Chromium tests with 10 unrelated skips. Both local Worker/D1 probes passed for read failure and concurrent deletion, with no stale counts or unintended writes.",
+      "checkedOn": "2026-12-18"
     }
   ],
-  "resolution": null,
+  "resolution": "Music collection retries skip previously committed placements missing from the current class. The notice separates removed, imported and unresolved counts and keeps confirmation available if membership cannot be read after replay.",
   "followUps": []
 }

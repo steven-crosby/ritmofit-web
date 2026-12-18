@@ -330,6 +330,8 @@ interface CollectionImportResult {
   classId: string;
   classTitle: string;
   imported: number;
+  removed: number;
+  membershipUnknown?: boolean;
   total: number;
   failed: TrackSearchResult[];
   session: OrderedImportSession;
@@ -341,21 +343,27 @@ function collectionImportMessage({
   session,
   classTitle,
   imported,
+  removed,
+  membershipUnknown,
   total,
   failed,
 }: CollectionImportResult) {
-  if (session.pending) {
+  if (session.pending || membershipUnknown) {
     return `The import into ${classTitle} is unconfirmed. Confirm the previous import before adding more songs.`;
   }
-  if (session.needsRecovery) {
+  if (session.needsRecovery && failed.length > 0) {
     return 'Your class order changed. Keep your arrangement and add the remaining songs at the end.';
   }
 
   const tracks = total === 1 ? '1 track' : `${total} tracks`;
+  const verb = failed.length === 1 ? 'needs' : 'need';
+  if (removed) {
+    const remaining = failed.length ? ` ${failed.length} still ${verb} attention.` : '';
+    return `${imported} of ${tracks} in ${classTitle}. ${removed} removed.${remaining}`;
+  }
   if (failed.length === 0) {
     return `${total === 1 ? '' : 'All '}${tracks} imported into ${classTitle}.`;
   }
-  const verb = failed.length === 1 ? 'needs' : 'need';
   return `${imported} of ${tracks} imported into ${classTitle}. ${failed.length} still ${verb} attention.`;
 }
 
@@ -1451,11 +1459,17 @@ export function Dashboard({
       songBlocks = false,
     ) => {
       const result = await runOrderedImport(classId, session, undefined, undefined, {
+        source: 'collection',
         confirmOnly,
         songBlocks,
       });
       if (account.active) setError(result.error);
-      return session.entries.filter((e) => !e.added).map((e) => e.candidate);
+      return {
+        membershipUnknown: result.membershipUnknown,
+        imported: session.entries.filter((e) => e.added).length,
+        removed: session.entries.filter((e) => e.removed).length,
+        failed: session.entries.filter((e) => !e.added && !e.removed).map((e) => e.candidate),
+      };
     },
     [account],
   );
@@ -1499,14 +1513,13 @@ export function Dashboard({
         trackCount: tracks.length,
         coverImageUrl: null,
       };
-      const failed = await importCollectionTracks(cls.id, session, false, true);
+      const counts = await importCollectionTracks(cls.id, session, false, true);
       if (!account.active) return;
       setImportResult({
         classId: cls.id,
         classTitle: cls.title,
-        imported: tracks.length - failed.length,
         total: tracks.length,
-        failed,
+        ...counts,
         session,
         songBlocks: true,
       });
@@ -1547,14 +1560,13 @@ export function Dashboard({
       const cls = await createClassForMusicImport(title, template);
       if (!account.active) return;
       const session = createOrderedImport(tracks);
-      const failed = await importCollectionTracks(cls.id, session, false, songBlocks);
+      const counts = await importCollectionTracks(cls.id, session, false, songBlocks);
       if (!account.active) return;
       setImportResult({
         classId: cls.id,
         classTitle: cls.title,
-        imported: tracks.length - failed.length,
         total: tracks.length,
-        failed,
+        ...counts,
         session,
         songBlocks,
       });
@@ -1581,18 +1593,19 @@ export function Dashboard({
     setRetryingImport(true);
     const owner = detailWorkspace.current;
     try {
-      const failed = await importCollectionTracks(
+      const counts = await importCollectionTracks(
         importResult.classId,
         importResult.session,
-        !!importResult.session.pending,
+        !!importResult.session.pending || importResult.membershipUnknown,
         importResult.songBlocks === true,
       );
       setImportResult((current) =>
         current?.session === importResult.session
           ? {
               ...current,
-              imported: current.total - failed.length,
-              failed,
+              ...counts,
+              // Keep confirmation available until a fresh read can classify the receipt.
+              failed: counts.membershipUnknown ? current.failed : counts.failed,
             }
           : current,
       );
@@ -1867,7 +1880,11 @@ export function Dashboard({
                 type="button"
                 disabled={retryingImport}
                 onClick={() => {
-                  if (importResult.session.needsRecovery && !importResult.session.pending)
+                  if (
+                    importResult.session.needsRecovery &&
+                    !importResult.session.pending &&
+                    !importResult.membershipUnknown
+                  )
                     preserveImportArrangement(importResult.session);
                   void retryFailedImport();
                 }}
@@ -1875,7 +1892,7 @@ export function Dashboard({
               >
                 {retryingImport
                   ? 'Retrying…'
-                  : importResult.session.pending
+                  : importResult.session.pending || importResult.membershipUnknown
                     ? 'Confirm previous import'
                     : importResult.session.needsRecovery
                       ? 'Add remaining songs at end'

@@ -643,6 +643,70 @@ describe('ordered import recovery', () => {
     expect(session.needsRecovery).toBe(false);
   });
 
+  it('retries only unresolved Music occurrences after deletion, reordering and manual additions', async () => {
+    const session = createOrderedImport(['A', 'A', 'B', 'C'].map(candidate));
+    const [removed, kept, other, missing] = session.entries.map((e) => e.id) as [
+      string,
+      string,
+      string,
+      string,
+    ];
+    const options = { source: 'collection', songBlocks: true } as const;
+    const retry = () => runOrderedImport('class', session, undefined, undefined, options);
+    await runOrderedImport('class', session, new Set([removed, kept, other]), undefined, options);
+    rows = [
+      rows[2]!,
+      { id: 'manual', trackId: 'library-A', updatedAt: 1 } as ClassTrack,
+      rows[1]!,
+    ].map((row, position) => ({ ...row, position }));
+    expect((await retry()).error).toMatch(/moved or removed/);
+    expect(api.importClassTracks).toHaveBeenCalledTimes(1);
+    expect(session.needsRecovery).toBe(true);
+    preserveImportArrangement(session);
+    await retry();
+    await retry();
+    expect(rows.map((r) => r.id)).toEqual([other, 'manual', kept, missing]);
+    expect(api.importClassTracks).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(api.importClassTracks).mock.calls[1]![1]).toMatchObject({
+      placements: [{ id: missing, trackId: 'library-C' }],
+      songBlocks: true,
+    });
+  });
+
+  it('does not publish a stale Music count if a snapshot conflict also loses its refresh', async () => {
+    const session = createOrderedImport([candidate('A'), candidate('B')]);
+    const options = { source: 'collection', songBlocks: true } as const;
+    await runOrderedImport('class', session, new Set([session.entries[0]!.id]), undefined, options);
+    vi.mocked(api.importClassTracks).mockImplementationOnce(async () => {
+      rows = [];
+      vi.mocked(api.listClassTracks).mockRejectedValueOnce(new Error('offline'));
+      throw new api.ApiError(
+        'The class changed during import. Retry to use its current order.',
+        'CONFLICT',
+        409,
+      );
+    });
+    const result = await runOrderedImport('class', session, undefined, undefined, options);
+    expect(result.membershipUnknown).toBe(true);
+    expect(session.pending).toBeUndefined();
+    await runOrderedImport('class', session, undefined, undefined, {
+      ...options,
+      confirmOnly: true,
+    });
+    expect(session.entries[0]!.removed).toBe(true);
+    expect(api.importClassTracks).toHaveBeenCalledTimes(2);
+  });
+
+  it('still lets the saved picker explicitly reselect a deleted occurrence', async () => {
+    const session = createOrderedImport([candidate('A')]);
+    const selected = new Set([session.entries[0]!.id]);
+    const add = () => runOrderedImport('class', session, selected, undefined, { songBlocks: true });
+    await add();
+    rows = [];
+    await add();
+    expect(rows.map((r) => r.id)).toEqual([...selected]);
+  });
+
   it('asks for end-append recovery when an unfinished import is split by another song', async () => {
     const session = createOrderedImport(
       [candidate('A'), candidate('B'), candidate('C')],
