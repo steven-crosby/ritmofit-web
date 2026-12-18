@@ -1859,7 +1859,9 @@ export function Dashboard({
                 : 'border-state-positive/25 bg-state-positive/5 text-text-secondary'
             }`}
           >
-            <p className="min-w-0 flex-1">{collectionImportMessage(importResult)}</p>
+            <p className="min-w-0 flex-[1_1_20rem] [overflow-wrap:anywhere]">
+              {collectionImportMessage(importResult)}
+            </p>
             {importResult.failed.length > 0 && (
               <button
                 type="button"
@@ -1869,7 +1871,7 @@ export function Dashboard({
                     preserveImportArrangement(importResult.session);
                   void retryFailedImport();
                 }}
-                className="min-h-11 rounded-control bg-interactive px-4 font-ui text-sm font-semibold text-text-on-accent disabled:opacity-50 sm:min-h-9 sm:rounded-pill"
+                className="rf-focus-ring min-h-11 rounded-control bg-interactive px-4 font-ui text-sm font-semibold text-text-on-accent disabled:opacity-50 sm:min-h-9 sm:rounded-pill"
               >
                 {retryingImport
                   ? 'Retrying…'
@@ -1883,7 +1885,7 @@ export function Dashboard({
             <button
               type="button"
               onClick={() => setImportResult(null)}
-              className="min-h-11 rounded-control px-3 font-ui text-sm text-text-secondary hover:text-text-primary sm:min-h-9 sm:rounded-pill"
+              className="rf-focus-ring min-h-11 rounded-control px-3 font-ui text-sm text-text-secondary hover:text-text-primary sm:min-h-9 sm:rounded-pill"
             >
               Dismiss
             </button>

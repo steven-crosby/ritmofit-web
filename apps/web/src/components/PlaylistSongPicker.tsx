@@ -68,8 +68,8 @@ export function PlaylistSongPicker({
   const capId = useId();
   const orderedIds = items.filter((item) => selected.includes(item.id)).map((item) => item.id);
   const count = orderedIds.length;
-  const confirmLabel =
-    mode === 'create' ? `Create class from ${count} songs` : `Import ${count} songs`;
+  const songCount = `${count} ${count === 1 ? 'song' : 'songs'}`;
+  const confirmLabel = mode === 'create' ? `Create class from ${songCount}` : `Import ${songCount}`;
 
   const toggle = (id: string) => {
     setSelected((current) => {

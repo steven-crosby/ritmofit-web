@@ -140,7 +140,7 @@ for (const width of [320, 390, 1440])
       if (i >= 3 && i < 17) await key('Space');
     }
     await key('Tab');
-    await expect(dialog.getByRole('button', { name: /^Import 1 songs?$/ })).toBeFocused();
+    await expect(dialog.getByRole('button', { name: /^Import 1 song$/ })).toBeFocused();
     await boxes.nth(1).focus();
     await key('Space');
     await expect(boxes.nth(1)).toBeChecked();
