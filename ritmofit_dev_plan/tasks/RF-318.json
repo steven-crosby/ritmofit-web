@@ -3,7 +3,7 @@
   "id": "RF-318",
   "title": "Keep Music import confirmations readable and use singular song counts",
   "kind": "task",
-  "status": "ready",
+  "status": "done",
   "priority": "P2",
   "parent": null,
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "Use “Import 1 song” and “Create class from 1 song” for one selection. Check zero, plural and 15-song labels, disabled states, keyboard access and the existing cap.",
     "Update component tests and verify both picker modes. Preserve the existing selection, confirmation, import and retry behavior."
   ],
-  "nextAction": "Primary. Await confirmed batch authorization and dispatch. Start with Dashboard.tsx, PlaylistSongPicker.tsx and their tests including TrackSearch.test.tsx. Serialize Dashboard edits with RF-319. Coordinate picker ownership against frozen #929 without restarting RF-308. Verify exclusive ownership before writes and stop on unresolved overlap. No contract or gated changes.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -26,8 +26,26 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/940",
       "summary": "Owner approved scope and Ready on December 17 (“Yes. Approved”). Primary in the two-ticket queue for this repository. Pause after two standard corrections. No additional recovery authorized.",
       "checkedOn": "2026-12-17"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/PlaylistSongPicker.test.tsx",
+      "summary": "All 532 Dashboard, PlaylistSongPicker and TrackSearch tests passed, including both modes at zero, one, plural and the 15-song limit, refusal of a 16th selection and replay of a lost import receipt.",
+      "checkedOn": "2026-12-18"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/music-import-confirmation.spec.ts",
+      "summary": "Added a Chromium regression for lost-response replay, keyboard activation and 320, 390 and desktop layouts. Tightened the one-song label in playlist-picker.spec.ts. E2E typecheck passed. Browser execution pending independent verification under #941.",
+      "checkedOn": "2026-12-18"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/942",
+      "summary": "After correction 1, independent verification and both reviews passed on 2c14fdf71e414a4e0c0145d62266fe64dc545401. All 10 targeted Chromium cases passed, including keyboard confirmation at 320, 390 and 1440 px, both picker modes and local Worker/D1 replay without duplicate placement. Full gate passed with 3,282 unit, 354 integration and 150 Chromium tests passing and 10 unrelated browser skips.",
+      "checkedOn": "2026-12-18"
     }
   ],
-  "resolution": null,
+  "resolution": "The Dashboard import result wraps the message and controls onto separate lines when space is tight. Both picker actions use singular wording for one selected song. The selection limit, import and retry logic are unchanged.",
   "followUps": []
 }

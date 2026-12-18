@@ -1744,7 +1744,7 @@ describe('TrackSearch playlist song picker', () => {
       expect(repeat.checked).toBe(false);
       expect(api.importClassTracks).toHaveBeenCalledTimes(response === 'lost' ? 2 : 1);
       fireEvent.click(repeat);
-      fireEvent.click(within(picker).getByRole('button', { name: 'Import 1 songs' }));
+      fireEvent.click(within(picker).getByRole('button', { name: 'Import 1 song' }));
       await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(2));
       const fresh = vi.mocked(api.importClassTracks).mock.lastCall![1];
       expect(fresh.operationId).not.toBe(original.operationId);
@@ -1791,7 +1791,7 @@ describe('TrackSearch playlist song picker', () => {
       expect(api.importTrack).toHaveBeenCalledTimes(1);
 
       fireEvent.click(repeat);
-      fireEvent.click(within(picker).getByRole('button', { name: 'Import 1 songs' }));
+      fireEvent.click(within(picker).getByRole('button', { name: 'Import 1 song' }));
       await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(1));
       expect(api.importClassTracks).toHaveBeenCalledTimes(2);
       const fresh = vi.mocked(api.importClassTracks).mock.lastCall![1];
@@ -1885,7 +1885,7 @@ describe('TrackSearch playlist song picker', () => {
     expect(duplicate.checked).toBe(false);
     expect(api.importClassTracks).toHaveBeenCalledTimes(duringWrite ? 1 : 0);
     fireEvent.click(duplicate);
-    fireEvent.click(within(picker).getByRole('button', { name: 'Import 1 songs' }));
+    fireEvent.click(within(picker).getByRole('button', { name: 'Import 1 song' }));
     await waitFor(() =>
       expect(screen.getByLabelText<HTMLInputElement>('Playlist URL').value).toBe(''),
     );
@@ -1997,7 +1997,7 @@ describe('TrackSearch playlist song picker', () => {
         .map((box) => box.checked),
     ).toEqual([false, true]);
     await finishWhileDismissed(second, 2, () => {
-      fireEvent.click(within(secondPicker).getByRole('button', { name: 'Import 1 songs' }));
+      fireEvent.click(within(secondPicker).getByRole('button', { name: 'Import 1 song' }));
     });
 
     const third = open();
@@ -2132,7 +2132,7 @@ describe('TrackSearch playlist song picker', () => {
     const boxes = within(picker).getAllByRole<HTMLInputElement>('checkbox');
     expect(boxes.map((box) => box.checked)).toEqual([false, true, true]);
     fireEvent.click(boxes[1]!);
-    fireEvent.click(within(picker).getByRole('button', { name: 'Import 1 songs' }));
+    fireEvent.click(within(picker).getByRole('button', { name: 'Import 1 song' }));
     await waitFor(() =>
       expect(screen.getByLabelText<HTMLInputElement>('Playlist URL').value).toBe(''),
     );
