@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-321",
+  "title": "Record approved readiness for RF-318, RF-319 and RF-320",
+  "kind": "task",
+  "status": "in_progress",
+  "priority": "P2",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "Record RF-318, RF-319 and RF-320 as Ready with two primaries and a conditional reserve. Document the limits of each approval.",
+    "Regenerate and validate the board. Keep planning separate from product delivery, launch, merges and releases."
+  ],
+  "nextAction": "Open the readiness PR, record the three approved scopes and validate the board.",
+  "blocker": null,
+  "evidence": [],
+  "resolution": null,
+  "followUps": []
+}

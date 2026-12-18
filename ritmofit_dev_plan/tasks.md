@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-307 tasks. backlog: 50 · ready: 1 · in_progress: 0 · blocked: 4 · review: 10 · done: 237 · cancelled: 5.
+308 tasks. backlog: 50 · ready: 1 · in_progress: 1 · blocked: 4 · review: 10 · done: 237 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-321](tasks/RF-321.json) Record approved readiness for RF-318, RF-319 and RF-320 | P2 / task | — | Open the readiness PR, record the three approved scopes and validate the board. | none |
 
 ## Blocked / waiting
 
