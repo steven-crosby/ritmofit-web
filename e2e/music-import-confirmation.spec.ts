@@ -1,11 +1,20 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
 
 test.use({ serviceWorkers: 'block' });
 
-test('Music confirms a lost receipt by keyboard without duplicating the song (RF-318)', async ({
-  page,
-}, info) => {
+test(
+  'Music confirms a lost receipt by keyboard without duplicating the song (RF-318)',
+  confirmReceipt,
+);
+
+test.describe('320 px', () => {
+  test.use({ viewport: { width: 320, height: 740 } });
+  test('Music confirms a lost receipt by keyboard at 320 px (RF-318)', confirmReceipt);
+});
+
+async function confirmReceipt({ page }: { page: Page }, info: TestInfo) {
+  const { width } = page.viewportSize()!;
   const signup = await page.request.post('/api/auth/sign-up/email', {
     data: {
       name: 'Music confirmation',
@@ -74,23 +83,19 @@ test('Music confirms a lost receipt by keyboard without duplicating the song (RF
   await dismiss.focus();
   await page.keyboard.press('Shift+Tab');
   await expect(confirm).toBeFocused();
-  const viewport = page.viewportSize()!;
-  for (const width of viewport.width === 390 ? [390, 320] : [viewport.width]) {
-    await page.setViewportSize({ ...viewport, width });
-    await expect(confirm).toBeInViewport({ ratio: 1 });
-    const message = alert.locator('p');
-    for (const item of [alert, message, confirm, dismiss]) {
-      expect(await item.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-    }
-    const text = (await message.boundingBox())!;
-    const action = (await confirm.boundingBox())!;
-    expect(text.width).toBeGreaterThan(150);
-    expect(text.y + text.height < action.y || text.x + text.width < action.x).toBe(true);
-    await page.screenshot({
-      path: `.state/shots/${info.project.name}-confirmation-${width}.png`,
-      scale: 'css',
-    });
+  await expect(confirm).toBeInViewport({ ratio: 1 });
+  const message = alert.locator('p');
+  for (const item of [alert, message, confirm, dismiss]) {
+    expect(await item.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   }
+  const text = (await message.boundingBox())!;
+  const action = (await confirm.boundingBox())!;
+  expect(text.width).toBeGreaterThan(150);
+  expect(text.y + text.height < action.y || text.x + text.width < action.x).toBe(true);
+  await page.screenshot({
+    path: `.state/shots/${info.project.name}-confirmation-${width}.png`,
+    scale: 'css',
+  });
   await page.keyboard.press('Enter');
   await expect(
     page.getByText('1 track imported into Morning ride.', { exact: true }),
@@ -98,4 +103,4 @@ test('Music confirms a lost receipt by keyboard without duplicating the song (RF
   expect(commits).toHaveLength(2);
   expect(commits[1]).toBe(commits[0]);
   await expect(page.locator('[data-track-select-id]')).toHaveCount(1);
-});
+}

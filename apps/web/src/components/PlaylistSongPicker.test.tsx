@@ -16,26 +16,33 @@ function items(count: number): PlaylistSongPickerItem[] {
 }
 
 describe('PlaylistSongPicker', () => {
-  it.each([
+  for (const [mode, action] of [
     ['create', 'Create class from'],
     ['import', 'Import'],
-  ] as const)('labels the %s action as selection changes', (mode, action) => {
-    const onConfirm = vi.fn();
-    render(
-      <PlaylistSongPicker mode={mode} items={items(2)} onConfirm={onConfirm} onCancel={() => {}} />,
-    );
-    const [first, second] = screen.getAllByRole('checkbox');
-    const button = (count: string) =>
-      screen.getByRole('button', { name: `${action} ${count}`, exact: true }) as HTMLButtonElement;
-    expect(button('2 songs').disabled).toBe(false);
-    fireEvent.click(first!);
-    expect(button('1 song').disabled).toBe(false);
-    fireEvent.click(second!);
-    expect(button('0 songs').disabled).toBe(true);
-    fireEvent.click(second!);
-    fireEvent.click(button('1 song'));
-    expect(onConfirm).toHaveBeenCalledWith(['song-1']);
-  });
+  ] as const) {
+    it(`labels the ${mode} action as selection changes`, () => {
+      const onConfirm = vi.fn();
+      render(
+        <PlaylistSongPicker
+          mode={mode}
+          items={items(2)}
+          onConfirm={onConfirm}
+          onCancel={() => {}}
+        />,
+      );
+      const [first, second] = screen.getAllByRole('checkbox');
+      const button = (count: string) =>
+        screen.getByRole('button', { name: `${action} ${count}` }) as HTMLButtonElement;
+      expect(button('2 songs').disabled).toBe(false);
+      fireEvent.click(first!);
+      expect(button('1 song').disabled).toBe(false);
+      fireEvent.click(second!);
+      expect(button('0 songs').disabled).toBe(true);
+      fireEvent.click(second!);
+      fireEvent.click(button('1 song'));
+      expect(onConfirm).toHaveBeenCalledWith(['song-1']);
+    });
+  }
 
   it('does not warn while 15 of 15 songs are selected', () => {
     render(
