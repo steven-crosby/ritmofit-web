@@ -44,6 +44,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/942",
       "summary": "After correction 1, independent verification and both reviews passed on 2c14fdf71e414a4e0c0145d62266fe64dc545401. All 10 targeted Chromium cases passed, including keyboard confirmation at 320, 390 and 1440 px, both picker modes and local Worker/D1 replay without duplicate placement. Full gate passed with 3,282 unit, 354 integration and 150 Chromium tests passing and 10 unrelated browser skips.",
       "checkedOn": "2026-12-18"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-19T0032Z-1059a04",
+      "summary": "2026-12-19T00:32:13Z. Worker 350cc1ac-d577-41cb-bfdb-069848c575c0 served 100% from 1059a040. Three independent reads matched assets/index-Ch31kLBC.js. Health and security headers passed. The saved QA session returned 401 on both checks, leaving signed-in production behavior unverified.",
+      "checkedOn": "2026-12-18"
     }
   ],
   "resolution": "The Dashboard import result wraps the message and controls onto separate lines when space is tight. Both picker actions use singular wording for one selected song. The selection limit, import and retry logic are unchanged.",

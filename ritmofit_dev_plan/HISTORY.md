@@ -13,6 +13,24 @@ detail). Current focus and `main` vs production live in the "Now" block of
 
 ## Deploy and session log (newest first)
 
+**2026-12-18 · Music import confirmations and retry behavior in production (Neo).**
+The owner approved web deployment of `1059a040`. [RF-318](tasks/RF-318.json) (#942) improves
+narrow confirmations and singular wording. [RF-319](tasks/RF-319.json) (#943) keeps deleted songs
+out of import retries. #939, #940 and #944 changed records and documentation only.
+
+- At 2026-12-19T00:32:13Z, `scripts/deploy.sh 1059a040` published
+  [1059a040](https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-19T0032Z-1059a04).
+  Worker `350cc1ac-d577-41cb-bfdb-069848c575c0` took 100% of traffic.
+  Rollback target `35ee0ed3-2932-4b19-b4f4-6f227526a3ba`. Remote D1 had no pending migrations.
+- Deployment gates passed with 3,290 unit and 354 integration tests. All six local browser
+  widths passed. Three propagation reads and three independent reads matched `assets/index-Ch31kLBC.js`.
+  Health, D1 and security headers passed. Unauthenticated protected routes returned 401.
+  The missing cover probe returned the expected image error.
+- The saved QA session returned 401 on Classes and Spotify playlists. Signed-in production checks
+  await owner renewal. Import behavior was tested with local fixtures.
+- The 315-second Worker watch captured 17 responses with no exceptions or 5xx. All seven
+  health requests returned 200.
+
 **2026-12-17 · Music import counts and saved playlist picker in production (Neo).**
 The owner approved all three releases. [RF-316](tasks/RF-316.json) (#936) updates Dashboard
 counts and tests retry persistence. [RF-307](tasks/RF-307.json) (#937) improves narrow
