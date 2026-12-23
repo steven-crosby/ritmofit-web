@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-323",
+  "title": "Record approved readiness for RF-320 and RF-322",
+  "kind": "task",
+  "status": "in_progress",
+  "priority": "P2",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "Record the approved scope, queue position, verification and recovery limits for RF-320 and RF-322.",
+    "Render and validate the board. Keep execution, merge approval and releases separate."
+  ],
+  "nextAction": "Prepare the approved records and validate the board before independent review.",
+  "blocker": null,
+  "evidence": [],
+  "resolution": null,
+  "followUps": []
+}
