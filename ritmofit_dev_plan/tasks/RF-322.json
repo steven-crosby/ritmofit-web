@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-322",
+  "title": "Keep the next class tag when a slow save completes",
+  "kind": "task",
+  "status": "ready",
+  "priority": "P2",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "Reproduce a delayed tag write on current main. Submit one tag and type a different tag before the reply. Prove loss with a failing test before changing behavior. Park if the failure cannot be reproduced.",
+    "Keep newer input after success or failure. A second submit must save or clearly preserve a retryable draft. Cover rapid edits, duplicate normalized tags, failed writes and deliberate retry without duplicate requests.",
+    "Check delayed replies in Dashboard component tests and a narrow browser against isolated local data. Compare the displayed tags with persisted tags after reopening. Retain the existing delayed tag and rename regression."
+  ],
+  "nextAction": "Second independent web primary. Limit edits to class tagging in Dashboard.tsx, Dashboard.test.tsx and e2e/class-tags.spec.ts. Leave shared action hooks, API, providers and unrelated edits unchanged.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/Dashboard.tsx",
+      "summary": "The editable input is cleared after awaiting addClassTag and useAsyncAction guards reentry. This is a code observation pending reproduction. RF-259 protects a saved rename.",
+      "checkedOn": "2026-12-23"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/946",
+      "summary": "On December 23 the owner replied “Yes. Approved.” to readiness and planning PRs. Primary for the proposed 16-hour queue. Pause after two corrections. The owner approved one §7.9 recovery of up to two more corrections only after fresh assessment, a viable different approach and enough time for regression checks, independent verification, reviews, CI and closeout without jeopardizing other primaries. Counts follow the ticket across writers.",
+      "checkedOn": "2026-12-23"
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}

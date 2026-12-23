@@ -12,7 +12,7 @@
     "Allow deliberate retry without reentry. Prevent duplicate in-flight submissions, clear obsolete errors on retry or dismissal, and preserve the existing dismissed-request behavior. Check late responses against a reopened form.",
     "Use component tests and a narrow browser viewport with simulated failures. Check keyboard focus, alert exposure, request counts and a single successful creation after a known rejection."
   ],
-  "nextAction": "Conditional reserve only. Stay unclaimed until valid §7.9 activation replaces one unavailable primary in this repo. Own CreateClassDialog.tsx, CreateClassDialog.test.tsx and e2e/classes-navigation.spec.ts. Keep the shared dialog, Dashboard, provider and import paths unchanged. Verify exclusive ownership before writes and stop on unresolved overlap. No contract or gated changes.",
+  "nextAction": "First web primary. The December 23 decision supersedes the prior reserve-only designation. Own CreateClassDialog.tsx, CreateClassDialog.test.tsx and e2e/classes-navigation.spec.ts. Keep Dashboard, shared dialog, providers, imports and contracts unchanged. Verify in an isolated browser with simulated rejections.",
   "blocker": null,
   "evidence": [
     {
@@ -26,6 +26,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/940",
       "summary": "Owner approved scope and Ready on December 17 (“Yes. Approved”). Reserve only after a primary is blocked, parked, unreproduced or awaiting an unavailable decision and recovery is exhausted or unjustified. Recheck eligibility, claims and time for all gates and closeout. Record activation before work. Pause after two standard corrections. No additional recovery authorized.",
       "checkedOn": "2026-12-17"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/946",
+      "summary": "On December 23 the owner replied “Yes. Approved.” to readiness and planning PRs. Primary for the proposed 16-hour queue. Pause after two corrections. The owner approved one §7.9 recovery of up to two more corrections only after fresh assessment, a viable different approach and enough time for regression checks, independent verification, reviews, CI and closeout without jeopardizing other primaries. Counts follow the ticket across writers.",
+      "checkedOn": "2026-12-23"
     }
   ],
   "resolution": null,
