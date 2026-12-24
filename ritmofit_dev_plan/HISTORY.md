@@ -13,6 +13,24 @@ detail). Current focus and `main` vs production live in the "Now" block of
 
 ## Deploy and session log (newest first)
 
+**2026-12-24 · Web dependency security fixes in production (Neo).**
+The owner approved the separate security release. [RF-324](tasks/RF-324.json) (#947)
+updated Better Auth to 1.7.16 in the API and SPA and Hono to 4.13.26 in the API.
+The other changes through this tag (#945 and #946) were documentation and task records.
+
+- At 2026-12-24T21:19:33Z, `scripts/deploy.sh 9726a62c2db9b1ef96c9a067bf2d3636d7610d79`
+  published [9726a62](https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-24T2119Z-9726a62).
+  Worker `9d806be0-b57f-4bc6-9405-c752b0fe269e` took 100% of traffic.
+  Rollback target `350cc1ac-d577-41cb-bfdb-069848c575c0`. Remote D1 had no pending migrations.
+- The deployment gates passed, including the production audit and 354 integration tests.
+  Three propagation reads and three independent reads matched `assets/index-CIcj959y.js`.
+  Health, D1 and six security headers passed. Protected routes returned 401 without credentials.
+  The missing cover probe returned the expected 404.
+- All seven health probes returned 200 during the 316-second watch. The Worker tail showed
+  no exceptions or 5xx responses.
+- The saved QA session returned 401 on Classes and Spotify playlists both before and after
+  deployment. Signed-in checks need owner renewal of the QA session.
+
 **2026-12-18 · Music import confirmations and retry behavior in production (Neo).**
 The owner approved web deployment of `1059a040`. [RF-318](tasks/RF-318.json) (#942) improves
 narrow confirmations and singular wording. [RF-319](tasks/RF-319.json) (#943) keeps deleted songs
