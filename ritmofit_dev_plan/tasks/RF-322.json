@@ -3,7 +3,7 @@
   "id": "RF-322",
   "title": "Keep the next class tag when a slow save completes",
   "kind": "task",
-  "status": "ready",
+  "status": "in_progress",
   "priority": "P2",
   "parent": null,
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "Keep newer input after success or failure. A second submit must save or clearly preserve a retryable draft. Cover rapid edits, duplicate normalized tags, failed writes and deliberate retry without duplicate requests.",
     "Check delayed replies in Dashboard component tests and a narrow browser against isolated local data. Compare the displayed tags with persisted tags after reopening. Retain the existing delayed tag and rename regression."
   ],
-  "nextAction": "Second independent web primary. Limit edits to class tagging in Dashboard.tsx, Dashboard.test.tsx and e2e/class-tags.spec.ts. Leave shared action hooks, API, providers and unrelated edits unchanged.",
+  "nextAction": "Codex #948 on fix/rf-322-preserve-tag-input. Reproduce lost input with a delayed Dashboard test before changing class tagging, then check retry and persistence at narrow width.",
   "blocker": null,
   "evidence": [
     {

@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-314 tasks. backlog: 50 · ready: 3 · in_progress: 0 · blocked: 4 · review: 10 · done: 242 · cancelled: 5.
+314 tasks. backlog: 50 · ready: 2 · in_progress: 1 · blocked: 4 · review: 10 · done: 242 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-322](tasks/RF-322.json) Keep the next class tag when a slow save completes | P2 / task | — | Codex #948 on fix/rf-322-preserve-tag-input. Reproduce lost input with a delayed Dashboard test before changing class tagging, then check retry and persistence at narrow width. | checked 2026-12-23 |
 
 ## Blocked / waiting
 
@@ -50,7 +50,6 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | --- | --- | --- | --- | --- |
 | [RF-308](tasks/RF-308.json) Retry only unresolved saved playlist selections and allow edits | P1 / task | — | Wait for the confirmed reliability batch window and queue claim. Start with the local Worker and browser regression. Capture occurrence IDs, block mode and resulting class rows before changing saved playlist recovery. | checked 2026-12-15; recorded |
 | [RF-320](tasks/RF-320.json) Show creation failures inside the New class dialog and retain the form | P2 / task | — | First web primary. The December 23 decision supersedes the prior reserve-only designation. Own CreateClassDialog.tsx, CreateClassDialog.test.tsx and e2e/classes-navigation.spec.ts. Keep Dashboard, shared dialog, providers, imports and contracts unchanged. Verify in an isolated browser with simulated rejections. | checked 2026-12-17; checked 2026-12-23 |
-| [RF-322](tasks/RF-322.json) Keep the next class tag when a slow save completes | P2 / task | — | Second independent web primary. Limit edits to class tagging in Dashboard.tsx, Dashboard.test.tsx and e2e/class-tags.spec.ts. Leave shared action hooks, API, providers and unrelated edits unchanged. | checked 2026-12-23 |
 
 ## Backlog
 
