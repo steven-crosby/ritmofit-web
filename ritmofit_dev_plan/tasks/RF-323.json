@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-323",
+  "title": "Record approved readiness for RF-320 and RF-322",
+  "kind": "task",
+  "status": "done",
+  "priority": "P2",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "Record the approved scope, queue position, verification and recovery limits for RF-320 and RF-322.",
+    "Render and validate the board. Keep execution, merge approval and releases separate."
+  ],
+  "nextAction": null,
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/946",
+      "summary": "On December 23 the owner replied “Yes. Approved.” to readiness and planning PRs. The approved scope covers RF-320 and RF-322. Planning merges require separate approval. Confirm the two batch issues before dispatch. No release authority.",
+      "checkedOn": "2026-12-23"
+    }
+  ],
+  "resolution": "Recorded the approved queue roles and limits and validated the rendered board. Administrative work is excluded from the product count.",
+  "followUps": []
+}
