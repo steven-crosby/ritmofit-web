@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-324",
+  "title": "Patch Better Auth and Hono to restore the production dependency audit",
+  "kind": "task",
+  "status": "done",
+  "priority": "P1",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "Resolve GHSA-q747-mqgr-4gh7 in both Better Auth consumers and GHSA-fchq-xxfc-3c5m in Hono using compatible patched releases. Keep unrelated lockfile changes minimal and preserve audit policy.",
+    "Verify frozen installation, production audit, auth and API integration, web build and browser smoke, contract parity and full CI. No changes to application behavior, schema or API contract are intended."
+  ],
+  "nextAction": null,
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/946",
+      "summary": "The production audit failed on the planning PR and on unchanged main 990ef9d6. The owner approved creating, setting Ready and implementing this separate maintenance ticket through a reviewed PR. Merge and deployment remain separate.",
+      "checkedOn": "2026-12-23"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/947",
+      "summary": "Better Auth 1.7.16 in API and web and Hono 4.13.26 in API. Frozen install and production audit passed with only the existing ignored low and moderate findings. Focused API testing passed 58 auth unit tests and 42 native session, authorization and profile integration tests. See the reviewed head on this PR for the full gates.",
+      "checkedOn": "2026-12-23"
+    }
+  ],
+  "resolution": "Raised dependency floors and updated the lockfile without changing audit exceptions, application code or API definitions. Deployment requires separate authorization.",
+  "followUps": []
+}
