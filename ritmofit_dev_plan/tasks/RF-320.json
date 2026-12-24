@@ -3,7 +3,7 @@
   "id": "RF-320",
   "title": "Show creation failures inside the New class dialog and retain the form",
   "kind": "task",
-  "status": "ready",
+  "status": "in_progress",
   "priority": "P2",
   "parent": null,
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "Allow deliberate retry without reentry. Prevent duplicate in-flight submissions, clear obsolete errors on retry or dismissal, and preserve the existing dismissed-request behavior. Check late responses against a reopened form.",
     "Use component tests and a narrow browser viewport with simulated failures. Check keyboard focus, alert exposure, request counts and a single successful creation after a known rejection."
   ],
-  "nextAction": "First web primary. The December 23 decision supersedes the prior reserve-only designation. Own CreateClassDialog.tsx, CreateClassDialog.test.tsx and e2e/classes-navigation.spec.ts. Keep Dashboard, shared dialog, providers, imports and contracts unchanged. Verify in an isolated browser with simulated rejections.",
+  "nextAction": "Neo builder under #948 on fix/rf-320-create-dialog. Reproduce both rejected modes, then verify in-dialog retry, duplicate prevention and dismissed responses in component and browser tests.",
   "blocker": null,
   "evidence": [
     {
