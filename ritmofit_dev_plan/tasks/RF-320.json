@@ -44,6 +44,12 @@
       "ref": "e2e/classes-navigation.spec.ts",
       "summary": "Eight focused Chromium cases passed across 390 and 1440 widths with isolated local Worker and D1. Both modes kept keyboard focus pending, exposed a focused alert after a simulated 503, and allowed Tab then Enter to retry. Verified two matching POSTs and one persisted class per rejection and retry, Builder focus and dismissed-save navigation.",
       "checkedOn": "2026-12-24"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/949",
+      "summary": "Full independent gates and both reviews passed 184a50c2. Browser tests verified retained drafts, focused feedback and one persisted class after retry in both modes. Batch #948.",
+      "checkedOn": "2026-12-24"
     }
   ],
   "resolution": "New class keeps both teaching-plan and empty drafts after a rejected request. The dialog focuses its alert and Tab reaches the original submit button for deliberate retry. Dismissed requests retain their existing page callbacks.",
