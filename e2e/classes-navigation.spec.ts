@@ -1905,3 +1905,74 @@ test('keyboard retry from a partial Builder read transfers focus through recover
   await expect(page.getByRole('heading', { name: 'Zebra', exact: true })).toBeFocused();
   await expect(retry).toHaveCount(0);
 });
+
+for (const mode of ['scaffold', 'empty'] as const) {
+  test(`New class retains a rejected ${mode} and accepts one keyboard retry`, async ({ page }) => {
+    await seedActionLibrary(page);
+    const requests: unknown[] = [];
+    let reject!: () => void;
+    await page.route('**/api/v1/classes', async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      requests.push(route.request().postDataJSON());
+      if (requests.length > 1) return route.continue();
+      await new Promise<void>((resolve) => {
+        reject = resolve;
+      });
+      await route.fulfill({ status: 503, json: { error: { message: 'Creation unavailable' } } });
+    });
+    await page.getByRole('button', { name: 'Create', exact: true }).click();
+    await page.getByRole('button', { name: 'New class', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Create a class' });
+    const title = dialog.getByLabel('Class title', { exact: true });
+    await expect(title).toBeFocused();
+    const name = 'Retry ' + mode;
+    await title.fill(name);
+    await dialog.getByRole('button', { name: 'Cycle', exact: true }).click();
+    await dialog.getByRole('button', { name: '30 min' }).click();
+    if (mode === 'scaffold')
+      await dialog.getByRole('button', { name: 'Use a teaching plan instead' }).click();
+    const submit = dialog.getByRole('button', {
+      name: mode === 'empty' ? 'Create empty class' : 'Create class',
+      exact: true,
+    });
+    await submit.focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => typeof reject).toBe('function');
+    const pending = dialog.getByRole('button', { name: 'Creating…' });
+    await expect(pending).toBeDisabled();
+    await expect(pending).toBeFocused();
+    await page.keyboard.press('Enter');
+    await page.screenshot({
+      path: `.state/shots/${test.info().project.name}-rf-320-${mode}-pending.png`,
+    });
+    expect(requests).toHaveLength(1);
+    reject();
+    const alert = dialog.getByRole('alert');
+    await expect(alert).toHaveText('Creation unavailable');
+    await expect(alert).toBeFocused();
+    await expect(alert).toBeInViewport({ ratio: 1 });
+    await expect(title).toHaveValue(name);
+    for (const choice of ['Cycle', '30 min']) {
+      await expect(dialog.getByRole('button', { name: choice, pressed: true })).toBeVisible();
+    }
+    expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+    await page.screenshot({
+      path: `.state/shots/${test.info().project.name}-rf-320-${mode}-failure.png`,
+    });
+    await page.keyboard.press('Tab');
+    await expect(submit).toBeFocused();
+    await page.keyboard.press('Enter');
+    const target =
+      mode === 'empty'
+        ? page.getByRole('button', { name: 'Add a playlist', exact: true })
+        : page.getByRole('button', { name: /^Choose music for Block 1/ });
+    await expect(target).toBeFocused();
+    await expect(dialog).toHaveCount(0);
+    expect(requests).toEqual([expect.objectContaining({ mode, title: name }), requests[0]]);
+    const classes = await page.request.get('/api/v1/classes');
+    await expect(classes).toBeOK();
+    expect(
+      (await classes.json()).filter((cls: { title: string }) => cls.title === name),
+    ).toHaveLength(1);
+  });
+}

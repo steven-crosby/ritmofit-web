@@ -3,7 +3,7 @@
   "id": "RF-320",
   "title": "Show creation failures inside the New class dialog and retain the form",
   "kind": "task",
-  "status": "ready",
+  "status": "done",
   "priority": "P2",
   "parent": null,
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "Allow deliberate retry without reentry. Prevent duplicate in-flight submissions, clear obsolete errors on retry or dismissal, and preserve the existing dismissed-request behavior. Check late responses against a reopened form.",
     "Use component tests and a narrow browser viewport with simulated failures. Check keyboard focus, alert exposure, request counts and a single successful creation after a known rejection."
   ],
-  "nextAction": "First web primary. The December 23 decision supersedes the prior reserve-only designation. Own CreateClassDialog.tsx, CreateClassDialog.test.tsx and e2e/classes-navigation.spec.ts. Keep Dashboard, shared dialog, providers, imports and contracts unchanged. Verify in an isolated browser with simulated rejections.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -32,8 +32,26 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/946",
       "summary": "On December 23 the owner replied “Yes. Approved.” to readiness and planning PRs. Primary for the proposed 16-hour queue. Pause after two corrections. The owner approved one §7.9 recovery of up to two more corrections only after fresh assessment, a viable different approach and enough time for regression checks, independent verification, reviews, CI and closeout without jeopardizing other primaries. Counts follow the ticket across writers.",
       "checkedOn": "2026-12-23"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/CreateClassDialog.test.tsx",
+      "summary": "Both new rejection cases failed before the change because the dialog had no alert. All 15 component cases passed after the fix, including retained inputs, identical retry payloads, duplicate suppression, error clearing and late success or failure after reopening.",
+      "checkedOn": "2026-12-24"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/classes-navigation.spec.ts",
+      "summary": "Eight focused Chromium cases passed across 390 and 1440 widths with isolated local Worker and D1. Both modes kept keyboard focus pending, exposed a focused alert after a simulated 503, and allowed Tab then Enter to retry. Verified two matching POSTs and one persisted class per rejection and retry, Builder focus and dismissed-save navigation.",
+      "checkedOn": "2026-12-24"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/949",
+      "summary": "Full independent gates and both reviews passed 184a50c2. Browser tests verified retained drafts, focused feedback and one persisted class after retry in both modes. Batch #948.",
+      "checkedOn": "2026-12-24"
     }
   ],
-  "resolution": null,
+  "resolution": "New class keeps both teaching-plan and empty drafts after a rejected request. The dialog focuses its alert and Tab reaches the original submit button for deliberate retry. Dismissed requests retain their existing page callbacks.",
   "followUps": []
 }

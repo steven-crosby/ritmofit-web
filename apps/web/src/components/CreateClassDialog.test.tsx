@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { Class } from '@ritmofit/shared';
 import { CreateClassDialog } from './CreateClassDialog.js';
 import * as api from '../lib/api.js';
@@ -8,9 +8,11 @@ import * as api from '../lib/api.js';
 vi.mock('../lib/api.js');
 
 function renderDialog(onCreated = vi.fn(), onClose = vi.fn(), onError = vi.fn()) {
-  const root = document.createElement('div');
-  root.id = 'root';
-  document.body.appendChild(root);
+  if (!document.getElementById('root')) {
+    const root = document.createElement('div');
+    root.id = 'root';
+    document.body.appendChild(root);
+  }
   const utils = render(
     <CreateClassDialog onClose={onClose} onCreated={onCreated} onError={onError} />,
   );
@@ -148,6 +150,93 @@ describe('CreateClassDialog', () => {
       }),
     );
   });
+
+  it.each(['scaffold', 'empty'])(
+    'retains a rejected %s and retries exactly once',
+    async (mode: string) => {
+      let succeed!: (cls: Class) => void;
+      vi.mocked(api.createClass)
+        .mockRejectedValueOnce(new Error('Creation unavailable'))
+        .mockReturnValueOnce(
+          new Promise((resolve) => {
+            succeed = resolve;
+          }),
+        );
+      const { onCreated, onError, onClose } = renderDialog();
+      const dialog = within(screen.getByRole('dialog'));
+      const title = dialog.getByLabelText('Class title');
+      fireEvent.change(title, { target: { value: 'Friday ride' } });
+      fireEvent.click(dialog.getByRole('button', { name: 'Cycle' }));
+      fireEvent.click(dialog.getByRole('button', { name: '30 min' }));
+      if (mode === 'empty')
+        fireEvent.click(dialog.getByRole('button', { name: 'Start empty instead' }));
+      const submit = () =>
+        dialog.getByRole('button', {
+          name: mode === 'empty' ? 'Create empty class' : 'Create class',
+        });
+      fireEvent.click(submit());
+      const alert = await dialog.findByRole('alert');
+      expect(alert.textContent).toContain('Creation unavailable');
+      expect(document.activeElement).toBe(alert);
+      expect(onError).not.toHaveBeenCalledWith('Creation unavailable');
+      expect(onCreated).not.toHaveBeenCalled();
+      expect(onClose).not.toHaveBeenCalled();
+      expect(title).toHaveProperty('value', 'Friday ride');
+      for (const name of ['Cycle', '30 min']) {
+        expect(dialog.getByRole('button', { name, pressed: true })).toBeTruthy();
+      }
+      const retry = submit();
+      fireEvent.click(retry);
+      expect(dialog.queryByRole('alert')).toBeNull();
+      fireEvent.submit(retry.closest('form')!);
+      expect(api.createClass).toHaveBeenCalledTimes(2);
+      expect(vi.mocked(api.createClass).mock.calls[1]).toEqual(
+        vi.mocked(api.createClass).mock.calls[0],
+      );
+      const created = { id: 'retry' } as Class;
+      await act(async () => succeed(created));
+      expect(onCreated).toHaveBeenCalledExactlyOnceWith(created);
+      expect(onClose).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each(['success', 'failure'])(
+    'keeps a late %s out of a reopened form',
+    async (result: string) => {
+      let succeed!: (cls: Class) => void;
+      let fail!: (error: Error) => void;
+      vi.mocked(api.createClass).mockReturnValueOnce(
+        new Promise((resolve, reject) => {
+          succeed = resolve;
+          fail = reject;
+        }),
+      );
+      const original = renderDialog();
+      fireEvent.change(screen.getByLabelText('Class title'), { target: { value: 'Original' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Cycle' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Create class' }));
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+      original.unmount();
+      const reopened = renderDialog(original.onCreated, original.onClose, original.onError);
+      const title = screen.getByLabelText('Class title');
+      fireEvent.change(title, { target: { value: 'New draft' } });
+      const saved = { id: 'original' } as Class;
+      await act(async () => {
+        if (result === 'success') succeed(saved);
+        else fail(new Error('Old request failed'));
+      });
+      if (result === 'success') {
+        expect(reopened.onCreated).toHaveBeenCalledExactlyOnceWith(saved, true);
+      } else {
+        expect(reopened.onCreated).not.toHaveBeenCalled();
+        expect(reopened.onError).toHaveBeenLastCalledWith('Old request failed');
+      }
+      expect(reopened.onClose).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(title).toHaveProperty('value', 'New draft');
+      expect(document.activeElement).toBe(title);
+    },
+  );
 
   it('closes on Escape without creating', () => {
     const { onClose } = renderDialog();

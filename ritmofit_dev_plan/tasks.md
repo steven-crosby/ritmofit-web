@@ -12,7 +12,7 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-314 tasks. backlog: 50 · ready: 2 · in_progress: 0 · blocked: 4 · review: 10 · done: 243 · cancelled: 5.
+314 tasks. backlog: 50 · ready: 1 · in_progress: 0 · blocked: 4 · review: 10 · done: 244 · cancelled: 5.
 
 ## In progress
 
@@ -49,7 +49,6 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
 | [RF-308](tasks/RF-308.json) Retry only unresolved saved playlist selections and allow edits | P1 / task | — | Wait for the confirmed reliability batch window and queue claim. Start with the local Worker and browser regression. Capture occurrence IDs, block mode and resulting class rows before changing saved playlist recovery. | checked 2026-12-15; recorded |
-| [RF-320](tasks/RF-320.json) Show creation failures inside the New class dialog and retain the form | P2 / task | — | First web primary. The December 23 decision supersedes the prior reserve-only designation. Own CreateClassDialog.tsx, CreateClassDialog.test.tsx and e2e/classes-navigation.spec.ts. Keep Dashboard, shared dialog, providers, imports and contracts unchanged. Verify in an isolated browser with simulated rejections. | checked 2026-12-17; checked 2026-12-23 |
 
 ## Backlog
 
@@ -189,6 +188,7 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-317](tasks/RF-317.json) Record approved scope and readiness for RF-316 and RF-307 | P2 / task | — | Recorded RF-316 and RF-307 as Ready and validated the board. This planning record is outside the four product outcomes. | recorded |
 | [RF-318](tasks/RF-318.json) Keep Music import confirmations readable and use singular song counts | P2 / task | — | The Dashboard import result wraps the message and controls onto separate lines when space is tight. Both picker actions use singular wording for one selected song. The selection limit, import and retry logic are unchanged. | checked 2026-12-17; checked 2026-12-18 |
 | [RF-319](tasks/RF-319.json) Retry failed Music imports without restoring deliberately removed songs | P2 / task | — | Music collection retries skip previously committed placements missing from the current class. The notice separates removed, imported and unresolved counts and keeps confirmation available if membership cannot be read after replay. | checked 2026-12-17; checked 2026-12-18 |
+| [RF-320](tasks/RF-320.json) Show creation failures inside the New class dialog and retain the form | P2 / task | — | New class keeps both teaching-plan and empty drafts after a rejected request. The dialog focuses its alert and Tab reaches the original submit button for deliberate retry. Dismissed requests retain their existing page callbacks. | checked 2026-12-17; checked 2026-12-23; checked 2026-12-24 |
 | [RF-321](tasks/RF-321.json) Record approved readiness for RF-318, RF-319 and RF-320 | P2 / task | — | Recorded three approved scopes and regenerated and validated the board. This administrative task does not count toward the two product outcomes. | checked 2026-12-17 |
 | [RF-322](tasks/RF-322.json) Keep the next class tag when a slow save completes | P2 / task | — | An accepted save clears only its submitted draft. Later edits survive success or failure. Busy submissions remain visible with a prompt to press Enter when ready, and a failed write restores an untouched draft for retry. | checked 2026-12-23; checked 2026-12-24 |
 | [RF-323](tasks/RF-323.json) Record approved readiness for RF-320 and RF-322 | P2 / task | — | Recorded the approved queue roles and limits and validated the rendered board. Administrative work is excluded from the product count. | checked 2026-12-23 |
