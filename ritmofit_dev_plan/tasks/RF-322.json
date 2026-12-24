@@ -3,7 +3,7 @@
   "id": "RF-322",
   "title": "Keep the next class tag when a slow save completes",
   "kind": "task",
-  "status": "ready",
+  "status": "done",
   "priority": "P2",
   "parent": null,
   "dependsOn": [],
@@ -12,7 +12,7 @@
     "Keep newer input after success or failure. A second submit must save or clearly preserve a retryable draft. Cover rapid edits, duplicate normalized tags, failed writes and deliberate retry without duplicate requests.",
     "Check delayed replies in Dashboard component tests and a narrow browser against isolated local data. Compare the displayed tags with persisted tags after reopening. Retain the existing delayed tag and rename regression."
   ],
-  "nextAction": "Second independent web primary. Limit edits to class tagging in Dashboard.tsx, Dashboard.test.tsx and e2e/class-tags.spec.ts. Leave shared action hooks, API, providers and unrelated edits unchanged.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -26,8 +26,26 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/946",
       "summary": "On December 23 the owner replied “Yes. Approved.” to readiness and planning PRs. Primary for the proposed 16-hour queue. Pause after two corrections. The owner approved one §7.9 recovery of up to two more corrections only after fresh assessment, a viable different approach and enough time for regression checks, independent verification, reviews, CI and closeout without jeopardizing other primaries. Counts follow the ticket across writers.",
       "checkedOn": "2026-12-23"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.test.tsx",
+      "summary": "Before changing Dashboard on 9726a62c, the new delayed-save test failed with an empty input instead of Climb after sprint succeeded. At 53c49ef7 all 377 Dashboard and ClassHeaderCard tests passed, including rapid edits, a second submit, normalized duplicates, rejected writes, deliberate retry, intentional clearing and the delayed rename regression.",
+      "checkedOn": "2026-12-24"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/class-tags.spec.ts",
+      "summary": "At 53c49ef7 Chromium passed at widths 390 and 1440 using the isolated Worker and local D1. Held the sprint response, submitted Climb while busy, simulated one 503 and retried. The displayed tags matched the saved climb and sprint before and after reloading. No device or production check.",
+      "checkedOn": "2026-12-24"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/950",
+      "summary": "Independent verification reproduced the lost second tag on main, then confirmed preserved input, retry and reopened membership at both widths. Both reviews passed e6d35796 under batch #948.",
+      "checkedOn": "2026-12-24"
     }
   ],
-  "resolution": null,
+  "resolution": "An accepted save clears only its submitted draft. Later edits survive success or failure. Busy submissions remain visible with a prompt to press Enter when ready, and a failed write restores an untouched draft for retry.",
   "followUps": []
 }

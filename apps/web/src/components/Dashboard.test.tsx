@@ -4649,6 +4649,90 @@ describe('Dashboard class detail', () => {
     },
   );
 
+  describe('class tag drafts (RF-322)', () => {
+    async function startTagWrite() {
+      const ride = makeClass('Tagged ride');
+      const write = deferred<Awaited<ReturnType<typeof api.addClassTag>>>();
+      vi.mocked(api.listClasses).mockResolvedValue(page([ride]));
+      vi.mocked(api.listClassTracks).mockResolvedValue([]);
+      vi.mocked(api.getRunPayload).mockRejectedValue(new Error('no payload'));
+      vi.mocked(api.markClassOpened).mockResolvedValue(ride);
+      vi.mocked(api.addClassTag).mockReturnValueOnce(write.promise);
+      renderDashboard();
+      await openClassFromClasses(ride.title);
+      await screen.findByRole('heading', { name: ride.title });
+      fireEvent.click(screen.getByText('Class details'));
+      const input = screen.getByLabelText<HTMLInputElement>('Add tag');
+      const type = (value: string) => fireEvent.change(input, { target: { value } });
+      const submit = () => fireEvent.submit(input.closest('form')!);
+      type(' Sprint ');
+      submit();
+      expect(api.addClassTag).toHaveBeenCalledWith(ride.id, 'sprint');
+      return { ride, write, input, type, submit };
+    }
+
+    it('keeps newer input when the first save completes', async () => {
+      const { write, input, type } = await startTagWrite();
+      type('cl');
+      type('Climb');
+      await act(async () => write.resolve({ success: true, tag: 'sprint' }));
+      expect(input.value).toBe('Climb');
+      expect(screen.getByRole('button', { name: 'Remove tag sprint' })).toBeTruthy();
+    });
+
+    it('keeps a second submit retryable and deduplicates normalized tags', async () => {
+      const { ride, write, input, type, submit } = await startTagWrite();
+      submit();
+      type(' Climb ');
+      submit();
+      submit();
+      expect(api.addClassTag).toHaveBeenCalledTimes(1);
+      await act(async () => write.resolve({ success: true, tag: 'sprint' }));
+      expect(input.value).toBe(' Climb ');
+      expect(screen.getByText(/Press Enter to save/)).toBeTruthy();
+      vi.mocked(api.addClassTag).mockResolvedValueOnce({ success: true, tag: 'climb' });
+      submit();
+      await screen.findByRole('button', { name: 'Remove tag climb' });
+      expect(api.addClassTag).toHaveBeenLastCalledWith(ride.id, 'climb');
+      type(' SPRINT ');
+      submit();
+      expect(input.value).toBe('');
+      expect(api.addClassTag).toHaveBeenCalledTimes(2);
+    });
+
+    it('offers a deliberate retry after a failed write without sending twice', async () => {
+      const { write, input, submit } = await startTagWrite();
+      await act(async () => write.reject(new Error('Tag unavailable.')));
+      expect(screen.getByText('Tag unavailable.')).toBeTruthy();
+      expect(input.value).toBe(' Sprint ');
+      vi.mocked(api.addClassTag).mockResolvedValueOnce({ success: true, tag: 'sprint' });
+      submit();
+      submit();
+      await screen.findByRole('button', { name: 'Remove tag sprint' });
+      expect(input.value).toBe('');
+      expect(api.addClassTag).toHaveBeenCalledTimes(2);
+    });
+
+    it('respects an intentionally cleared draft when the first write fails', async () => {
+      const { write, input, type } = await startTagWrite();
+      type('Climb');
+      type('');
+      await act(async () => write.reject(new Error('Tag unavailable.')));
+      expect(input.value).toBe('');
+      expect(screen.getByText(/Could not save #sprint/)).toBeTruthy();
+    });
+
+    it('keeps a newer draft when the first write fails', async () => {
+      const { write, input, type, submit } = await startTagWrite();
+      type('Climb');
+      submit();
+      await act(async () => write.reject(new Error('Tag unavailable.')));
+      expect(input.value).toBe('Climb');
+      expect(screen.getByText(/Could not save #sprint/)).toBeTruthy();
+      expect(api.addClassTag).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('keeps a saved rename when an earlier tag write returns after reopening', async () => {
     const ride = makeClass('Original name');
     const tagWrite = deferred<Awaited<ReturnType<typeof api.addClassTag>>>();
