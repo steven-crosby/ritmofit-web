@@ -5995,13 +5995,16 @@ export function ClassHeaderCard({
   detailsFailed?: boolean;
   onRetryDetails?: () => void;
 }) {
-  const { run } = useAsyncAction(onError);
+  const { busy: detailsBusy, run } = useAsyncAction(onError);
   const { busy: deleting, run: runDelete } = useAsyncAction(onError);
   const { busy: renaming, run: runRename } = useAsyncAction(onError);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(cls.title);
   const [tagInput, setTagInput] = useState('');
+  const tagEdits = useRef(0);
+  const [savingTag, setSavingTag] = useState<string | null>(null);
+  const [failedTag, setFailedTag] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const detailsRef = useRef<HTMLDetailsElement>(null);
   const detailsSummaryRef = useRef<HTMLElement>(null);
@@ -6113,20 +6116,32 @@ export function ClassHeaderCard({
       onDeleted();
     });
 
+  // Match the server's normalization for both the hint and the submitted tag.
+  const tag = tagInput.trim().toLowerCase();
   const handleTagSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    // Canonicalize to match how the server stores tags (trim + lowercase) so the
-    // dup-check and optimistic update agree with the persisted value.
-    const tag = tagInput.trim().toLowerCase();
-    if (!tag) return;
+    if (!tag || detailsBusy) return;
     if (cls.tags.includes(tag)) {
       setTagInput('');
       return;
     }
     void run(async () => {
-      await addClassTag(cls.id, tag);
-      onClassUpdated(cls.id, { tags: [...cls.tags, tag] });
+      // Only an accepted write consumes the draft. Even typing and then
+      // deleting a newer tag must prevent a failed save restoring old input.
+      const submittedAt = tagEdits.current;
       setTagInput('');
+      setSavingTag(tag);
+      setFailedTag(null);
+      try {
+        await addClassTag(cls.id, tag);
+        onClassUpdated(cls.id, { tags: [...cls.tags, tag] });
+      } catch (error) {
+        if (tagEdits.current === submittedAt) setTagInput(tagInput);
+        setFailedTag(tag);
+        throw error;
+      } finally {
+        setSavingTag(null);
+      }
     });
   };
 
@@ -6372,6 +6387,7 @@ export function ClassHeaderCard({
                     <button
                       type="button"
                       onClick={() => removeTag(tag)}
+                      disabled={detailsBusy}
                       className="ml-0.5 inline-flex min-h-11 min-w-11 items-center justify-center rounded-control text-text-secondary hover:text-state-danger"
                       aria-label={`Remove tag ${tag}`}
                     >
@@ -6390,12 +6406,30 @@ export function ClassHeaderCard({
                     placeholder="Add tag…"
                     aria-label="Add tag"
                     value={tagInput}
-                    onChange={(e) => setTagInput(e.target.value)}
+                    onChange={(e) => {
+                      tagEdits.current++;
+                      setTagInput(e.target.value);
+                    }}
+                    aria-describedby="class-tag-status"
                     // min-w-0 + max-w-full: the default input min-width overflowed
                     // the class header by 7px at a 320px viewport.
                     className="min-h-11 min-w-0 max-w-full rounded-control border border-interactive/30 bg-bg-sunken px-2.5 font-ui text-xs text-text-primary sm:rounded-pill"
                     maxLength={50}
                   />
+                  <span
+                    id="class-tag-status"
+                    role="status"
+                    className="min-w-0 break-words font-ui text-xs text-text-secondary"
+                  >
+                    {savingTag && `Saving #${savingTag}… `}
+                    {failedTag && `Could not save #${failedTag}. `}
+                    {tag &&
+                      (detailsBusy
+                        ? 'Draft only. Wait for the save to finish, then press Enter.'
+                        : cls.tags.includes(tag)
+                          ? 'This tag is already saved.'
+                          : 'Press Enter to save this tag.')}
+                  </span>
                 </form>
               )}
             </div>

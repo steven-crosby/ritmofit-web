@@ -4713,6 +4713,15 @@ describe('Dashboard class detail', () => {
       expect(api.addClassTag).toHaveBeenCalledTimes(2);
     });
 
+    it('respects an intentionally cleared draft when the first write fails', async () => {
+      const { write, input, type } = await startTagWrite();
+      type('Climb');
+      type('');
+      await act(async () => write.reject(new Error('Tag unavailable.')));
+      expect(input.value).toBe('');
+      expect(screen.getByText(/Could not save #sprint/)).toBeTruthy();
+    });
+
     it('keeps a newer draft when the first write fails', async () => {
       const { write, input, type, submit } = await startTagWrite();
       type('Climb');

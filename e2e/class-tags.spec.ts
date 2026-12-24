@@ -60,6 +60,7 @@ test('slow tag saves preserve the next draft and retry persists exactly once (RF
     await input.fill(' Climb ');
     await input.press('Enter');
     await expect(input).toHaveValue(' Climb ');
+    await expect(page.getByText(/Draft only/)).toBeVisible();
   } finally {
     release();
   }
@@ -84,7 +85,9 @@ test('slow tag saves preserve the next draft and retry persists exactly once (RF
   async function checkTags() {
     await expect(page.getByRole('button', { name: /^Remove tag / })).toHaveCount(tags.length);
     for (const name of tags) await expect(tag(name)).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
   }
   await checkTags();
   await page.reload();
