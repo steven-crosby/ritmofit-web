@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-324",
+  "title": "Patch Better Auth and Hono to restore the production dependency audit",
+  "kind": "task",
+  "status": "in_progress",
+  "priority": "P1",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "Resolve GHSA-q747-mqgr-4gh7 in both Better Auth consumers and GHSA-fchq-xxfc-3c5m in Hono using compatible patched releases. Keep unrelated lockfile changes minimal and preserve audit policy.",
+    "Verify frozen installation, production audit, auth and API integration, web build and browser smoke, contract parity and full CI. No changes to application behavior, schema or API contract are intended."
+  ],
+  "nextAction": "Prepare the maintenance PR independently of the product batch.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/946",
+      "summary": "The production audit failed on the planning PR and on unchanged main 990ef9d6. The owner approved creating, setting Ready and implementing this separate maintenance ticket through a reviewed PR. Merge and deployment remain separate.",
+      "checkedOn": "2026-12-23"
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}

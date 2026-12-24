@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-311 tasks. backlog: 50 · ready: 2 · in_progress: 0 · blocked: 4 · review: 10 · done: 240 · cancelled: 5.
+312 tasks. backlog: 50 · ready: 2 · in_progress: 1 · blocked: 4 · review: 10 · done: 240 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-324](tasks/RF-324.json) Patch Better Auth and Hono to restore the production dependency audit | P1 / task | — | Prepare the maintenance PR independently of the product batch. | checked 2026-12-23 |
 
 ## Blocked / waiting
 
