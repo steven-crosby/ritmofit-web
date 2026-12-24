@@ -20,6 +20,11 @@ import { INTENSITY_LABEL, IntensityReadout } from './IntensityReadout.js';
 
 const MINUTE_MS = 60_000;
 
+// Focus once on insertion, even when Enter submitted from above a long preview.
+function focusFailure(node: HTMLParagraphElement | null) {
+  node?.focus();
+}
+
 /**
  * Which path the instructor asked for. The dialog serves both, and leads with
  * the one she chose. Switching paths changes the panel — it does not submit
@@ -46,7 +51,13 @@ export function CreateClassDialog({
   const [title, setTitle] = useState('');
   const [discipline, setDiscipline] = useState<ScaffoldDiscipline | null>(initialDiscipline);
   const [duration, setDuration] = useState<ScaffoldDuration>(DEFAULT_SCAFFOLD_DURATION);
-  const { busy, run } = useAsyncAction(onError);
+  const [failure, setFailure] = useState<string | null>(null);
+  const { busy, run } = useAsyncAction((message) => {
+    // A dismissed request still reports to the page. An open dialog owns its
+    // failure so it never leaves an obsolete notice behind on dismissal.
+    if (message === null || !titleRef.current) onError(message);
+    if (titleRef.current) setFailure(message);
+  });
   const [missing, setMissing] = useState<'title' | 'discipline' | null>(null);
   const trimmed = title.trim();
   // The recipe cannot be swapped after creation, so show exactly what it will
@@ -64,6 +75,7 @@ export function CreateClassDialog({
   // keyboard, because a disabled button leaves the tab order entirely.
   const create = (mode: 'scaffold' | 'empty') => {
     if (busy) return;
+    setFailure(null);
     if (!trimmed) {
       setMissing('title');
       titleRef.current?.focus();
@@ -285,18 +297,32 @@ export function CreateClassDialog({
           </ol>
         )}
 
+        {failure !== null && (
+          <p
+            role="alert"
+            ref={focusFailure}
+            tabIndex={-1}
+            className="rounded-control font-ui text-sm text-state-danger [overflow-wrap:anywhere] rf-focus-ring"
+          >
+            {failure.trim() || 'Could not create the class.'}
+          </p>
+        )}
+
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <button
             type="submit"
-            disabled={busy}
-            className="min-h-11 rounded-control sm:rounded-pill rf-btn-primary px-4 font-ui text-sm font-semibold text-text-on-accent disabled:opacity-40 motion-reduce:transition-none"
+            aria-disabled={busy}
+            className="min-h-11 rounded-control sm:rounded-pill rf-btn-primary px-4 font-ui text-sm font-semibold text-text-on-accent aria-disabled:opacity-40 motion-reduce:transition-none"
           >
             {busy ? 'Creating…' : emptyFirst ? 'Create empty class' : 'Create class'}
           </button>
           <button
             type="button"
             disabled={busy}
-            onClick={() => setMode(emptyFirst ? 'scaffold' : 'empty')}
+            onClick={() => {
+              setFailure(null);
+              setMode(emptyFirst ? 'scaffold' : 'empty');
+            }}
             className="min-h-11 rounded-control sm:rounded-pill px-3 font-ui text-sm text-text-tertiary hover:text-text-secondary disabled:opacity-40 rf-focus-ring"
           >
             {emptyFirst ? 'Use a teaching plan instead' : 'Start empty instead'}
