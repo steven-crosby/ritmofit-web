@@ -38,6 +38,12 @@
       "ref": "e2e/class-tags.spec.ts",
       "summary": "At 53c49ef7 Chromium passed at widths 390 and 1440 using the isolated Worker and local D1. Held the sprint response, submitted Climb while busy, simulated one 503 and retried. The displayed tags matched the saved climb and sprint before and after reloading. No device or production check.",
       "checkedOn": "2026-12-24"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/950",
+      "summary": "Independent verification reproduced the lost second tag on main, then confirmed preserved input, retry and reopened membership at both widths. Both reviews passed e6d35796 under batch #948.",
+      "checkedOn": "2026-12-24"
     }
   ],
   "resolution": "An accepted save clears only its submitted draft. Later edits survive success or failure. Busy submissions remain visible with a prompt to press Enter when ready, and a failed write restores an untouched draft for retry.",
