@@ -50,6 +50,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/949",
       "summary": "Full independent gates and both reviews passed 184a50c2. Browser tests verified retained drafts, focused feedback and one persisted class after retry in both modes. Batch #948.",
       "checkedOn": "2026-12-24"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-24T2130Z-71df35d",
+      "summary": "2026-12-24T21:30:54Z. Worker e61d081d-e5fb-4930-8a4c-e6add2bcb47b served 100% from 71df35d. Three independent reads matched assets/index-CZQs6PTZ.js. Public Chromium smoke passed. The saved QA session returned 401 before and after release, leaving signed-in behavior unverified.",
+      "checkedOn": "2026-12-24"
     }
   ],
   "resolution": "New class keeps both teaching-plan and empty drafts after a rejected request. The dialog focuses its alert and Tab reaches the original submit button for deliberate retry. Dismissed requests retain their existing page callbacks.",

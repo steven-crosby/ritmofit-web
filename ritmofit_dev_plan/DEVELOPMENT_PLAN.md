@@ -44,9 +44,10 @@ them now: M0a iOS on TestFlight, M0b macOS, M1 Spotify in native Live, then nati
 work is tracked as iOS RF records). Web work below continues as maintenance and production checks.
 **Current actionable state:** [RF board](./tasks.md), backed by canonical [task records](./tasks/README.md).
 The order of work is [Phases](#phases) below; each phase lists RF records, not a second backlog.
-**Main vs production (2026-12-18 Mountain Time)** — [production](https://ritmofit.studio)
-matches the runtime on `main` at `1059a040`. The 5:32 PM MT deployment shipped RF-318 and RF-319.
-Worker `350cc1ac-d577-41cb-bfdb-069848c575c0` serves 100% of traffic with `assets/index-Ch31kLBC.js`.
+**Main vs production (2026-12-24 Mountain Time)** — [production](https://ritmofit.studio)
+matches `main` at `71df35d`. The 2:30 PM MST deployment added RF-320 (New Class recovery)
+and RF-322 (class tagging) after the separate RF-324 security release at 2:19 PM MST.
+Worker `e61d081d-e5fb-4930-8a4c-e6add2bcb47b` serves 100% of traffic with `assets/index-CZQs6PTZ.js`.
 The saved QA session needs owner renewal before signed-in checks can be repeated.
 See [HISTORY](./HISTORY.md) for verification and rollback details.
 **In flight:** [RF-183](./tasks/RF-183.json) records a successful simulator sign-in after

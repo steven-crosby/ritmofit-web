@@ -25,8 +25,14 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/947",
       "summary": "Better Auth 1.7.16 in API and web and Hono 4.13.26 in API. Frozen install and production audit passed with only the existing ignored low and moderate findings. Focused API testing passed 58 auth unit tests and 42 native session, authorization and profile integration tests. See the reviewed head on this PR for the full gates.",
       "checkedOn": "2026-12-23"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-24T2119Z-9726a62",
+      "summary": "2026-12-24T21:19:33Z. Worker 9d806be0-b57f-4bc6-9405-c752b0fe269e served 100% from 9726a62. Independent reads matched assets/index-CIcj959y.js. Health, D1 and security headers passed. The saved QA session returned 401 before and after release, leaving signed-in production behavior unverified.",
+      "checkedOn": "2026-12-24"
     }
   ],
-  "resolution": "Raised dependency floors and updated the lockfile without changing audit exceptions, application code or API definitions. Deployment requires separate authorization.",
+  "resolution": "Raised dependency floors and updated the lockfile without changing audit exceptions, application code or API definitions. Deployed separately on 2026-12-24 with owner approval.",
   "followUps": []
 }
