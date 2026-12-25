@@ -13,6 +13,14 @@ detail). Current focus and `main` vs production live in the "Now" block of
 
 ## Deploy and session log (newest first)
 
+**2026-12-25 · Signed-in production checks passed after QA session renewal (Neo).**
+Both requests returned 401 during the December 24 deployments. After the owner renewed the
+QA session, a repeat run of `authed-production-smoke.ts` at 20:18 UTC against
+[71df35d](https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-24T2130Z-71df35d)
+returned 200 for both `GET /api/v1/classes` and `GET /api/v1/providers/spotify/playlists`.
+This confirms signed-in access to classes and Spotify playlists. The checks did not exercise
+New Class recovery, slow tag saves or Spotify playback.
+
 **2026-12-24 · New Class recovery and class tagging in production (Neo).**
 The owner approved deploying [RF-320](tasks/RF-320.json) (#949) and [RF-322](tasks/RF-322.json)
 (#950) together. New Class retains drafts and focuses the error after rejection. A slow
