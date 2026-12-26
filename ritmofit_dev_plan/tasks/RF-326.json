@@ -28,6 +28,12 @@
       "ref": "ritmofit_design_system/05-components.md",
       "summary": "The guide asks playlist detail to reuse the main list's row shape with checkboxes and a selection tray. That needs the design pass RF-138 names, so this slice leaves the rows alone.",
       "checkedOn": "2026-12-26"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/953",
+      "summary": "Owner approved scope and Ready on December 26 (“Plan approved.”, then “accept all nine, write the readiness PRs”). Second primary in this repo. The owner approved this narrowed slice of RF-138: a \"Choose songs\" button that opens the existing picker, and the 15-song limit stated. Hiding the button above 15 songs is the agent's detail. Pause after two standard corrections. One §7.9 recovery of up to two more is allowed only after a fresh assessment finds a viable different approach and time remains for every gate. No reserves.",
+      "checkedOn": "2026-12-26"
     }
   ],
   "resolution": null,

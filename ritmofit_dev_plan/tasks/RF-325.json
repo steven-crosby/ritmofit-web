@@ -29,6 +29,12 @@
       "ref": "apps/web/src/components/SongsByMoveDialog.tsx",
       "summary": "A throwaway Dashboard component test on aa8cf991 with a mocked API (not committed) gave two creates, no deletes and two different copy targets after two failed copies. Two songs started together made two creates, and closing the dialog mid-start still opened the new class. The lost-response case was not run.",
       "checkedOn": "2026-12-26"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/953",
+      "summary": "Owner approved scope and Ready on December 26 (“Plan approved.”, then “accept all nine, write the readiness PRs”). First primary in this repo. The owner also accepted: keep the one created class after a failed copy and let retry fill it, never delete it automatically, and finish quietly with \"Class created\" if the dialog closes mid-start. Pause after two standard corrections. One §7.9 recovery of up to two more is allowed only after a fresh assessment finds a viable different approach and time remains for every gate. No reserves.",
+      "checkedOn": "2026-12-26"
     }
   ],
   "resolution": null,

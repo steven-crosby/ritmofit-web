@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-317 tasks. backlog: 50 · ready: 3 · in_progress: 1 · blocked: 4 · review: 10 · done: 244 · cancelled: 5.
+317 tasks. backlog: 50 · ready: 3 · in_progress: 0 · blocked: 4 · review: 10 · done: 245 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| [RF-327](tasks/RF-327.json) Record approved readiness for RF-325 and RF-326 | P2 / task | — | Branch docs/rf-327-batch-readiness: open the draft PR, cite it here, then validate and review the final head. | none |
+| — | — | — | — | — |
 
 ## Blocked / waiting
 
@@ -194,6 +194,7 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-321](tasks/RF-321.json) Record approved readiness for RF-318, RF-319 and RF-320 | P2 / task | — | Recorded three approved scopes and regenerated and validated the board. This administrative task does not count toward the two product outcomes. | checked 2026-12-17 |
 | [RF-322](tasks/RF-322.json) Keep the next class tag when a slow save completes | P2 / task | — | An accepted save clears only its submitted draft. Later edits survive success or failure. Busy submissions remain visible with a prompt to press Enter when ready, and a failed write restores an untouched draft for retry. | checked 2026-12-23; checked 2026-12-24 |
 | [RF-323](tasks/RF-323.json) Record approved readiness for RF-320 and RF-322 | P2 / task | — | Recorded the approved queue roles and limits and validated the rendered board. Administrative work is excluded from the product count. | checked 2026-12-23 |
+| [RF-327](tasks/RF-327.json) Record approved readiness for RF-325 and RF-326 | P2 / task | — | Recorded the approved scope, order and recovery limits and validated the rendered board. Administrative work is excluded from the product count. | checked 2026-12-26 |
 | [RF-100](tasks/RF-100.json) Label changes rerun only the PR gates, not the full CI job | P3 / task | needs RF-98; follow-ups RF-175, RF-176 | Label events run only owner-gate.yml, which writes the required `owner-gate` commit status; ci.yml writes no status and keys concurrency per PR, so a label edit no longer reruns or cancels CI and the required CI check fails only on real checks. The fail-closed issues #700 merged with under a one-time waiver were fixed in RF-176; remaining edge cases are in RF-175. | checked 2026-10-27; checked 2026-10-28; checked 2026-11-01; checked 2026-11-02 |
 | [RF-103](tasks/RF-103.json) Task claims stay visible from claim to merge | P3 / task | needs RF-98 | A work PR holds its primary RF claim until it closes or merges. Builders check the complete open-PR inventory before selection and after posting a claim-only draft. Only the lowest-numbered visible claimant can start implementation. Pre-approved batch queues retain their separate reservation. | checked 2026-10-27; checked 2026-12-01 |
 | [RF-104](tasks/RF-104.json) Parallel delegated agents run the e2e smoke without port collisions | P3 / task | needs RF-98 | The README documents concurrent pnpm e2e runs in separate worktrees, each with a distinct free E2E_PORT and its own build and local D1 state. Both overlapping Linux Cloud smoke suites passed. | checked 2026-10-27; checked 2026-10-28; checked 2026-11-29 |
