@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-327",
+  "title": "Record approved readiness for RF-325 and RF-326",
+  "kind": "task",
+  "status": "done",
+  "priority": "P2",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "Record the approved scope, order, verification and recovery limits for RF-325 and RF-326.",
+    "Render and validate the board. Keep execution, merge approval and releases separate."
+  ],
+  "nextAction": null,
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/953",
+      "summary": "On December 26 the owner replied “Plan approved.” to the revised four-ticket scope and “accept all nine, write the readiness PRs” to the batch terms. This covers readiness for RF-325 and RF-326. Merging this PR needs separate approval, and the batch needs its two issues confirmed before dispatch. No release authority.",
+      "checkedOn": "2026-12-26"
+    }
+  ],
+  "resolution": "Recorded the approved scope, order and recovery limits and validated the rendered board. Administrative work is excluded from the product count.",
+  "followUps": []
+}
