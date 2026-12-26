@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-325",
+  "title": "Starting a class from Songs by Move creates one class and never pulls the instructor away",
+  "kind": "task",
+  "status": "ready",
+  "priority": "P2",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "Reproduce first against the mounted Dashboard: two failed copies leave two empty classes, two songs can start at once, and closing the dialog mid-start still opens the new class.",
+    "When the copy fails, keep the one class already created. Retrying the same song in the open dialog reuses that class and creates no other. Never delete a class automatically.",
+    "Before copying again, read the kept class. If the song already arrived because only the response was lost, open the class without a second copy. If that read fails, copy nothing and show the error.",
+    "Only one start runs at a time across every song in the dialog, including a same-render double click.",
+    "Closing the dialog mid-start lets the work finish without navigating, then shows the existing \"Class created\" notice. If the copy fails after closing, show the page error, keep the class and do not navigate.",
+    "Opening an existing class and a successful start keep today's behavior, including the copied cues and moves. Component tests cover each case. A browser test at 390 and 1440 px with an isolated Worker and local D1 compares the class count and saved rows after a failed copy, a lost response and one retry."
+  ],
+  "nextAction": "First web primary. Own SongsByMoveDialog.tsx, startClassFromPlacement in Dashboard.tsx, their tests and one e2e spec. RF-326 also edits Dashboard.tsx, so finish or freeze this ticket first. Use the existing create, copy and class-track read routes. No API, contract or owner-gated changes.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/Dashboard.tsx",
+      "summary": "On aa8cf991, startClassFromPlacement creates the class and then copies the song, with no memory of a class whose copy failed.",
+      "checkedOn": "2026-12-26"
+    },
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/SongsByMoveDialog.tsx",
+      "summary": "A throwaway Dashboard component test on aa8cf991 with a mocked API (not committed) gave two creates, no deletes and two different copy targets after two failed copies. Two songs started together made two creates, and closing the dialog mid-start still opened the new class. The lost-response case was not run.",
+      "checkedOn": "2026-12-26"
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}

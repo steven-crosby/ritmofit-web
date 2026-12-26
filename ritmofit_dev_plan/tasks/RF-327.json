@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-327",
+  "title": "Record approved readiness for RF-325 and RF-326",
+  "kind": "task",
+  "status": "in_progress",
+  "priority": "P2",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "Record the approved scope, order, verification and recovery limits for RF-325 and RF-326.",
+    "Render and validate the board. Keep execution, merge approval and releases separate."
+  ],
+  "nextAction": "Branch docs/rf-327-batch-readiness: open the draft PR, cite it here, then validate and review the final head.",
+  "blocker": null,
+  "evidence": [],
+  "resolution": null,
+  "followUps": []
+}

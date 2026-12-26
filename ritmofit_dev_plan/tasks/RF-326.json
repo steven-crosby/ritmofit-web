@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-326",
+  "title": "Instructors can choose songs from a short saved playlist before starting a class",
+  "kind": "task",
+  "status": "ready",
+  "priority": "P2",
+  "parent": "RF-138",
+  "dependsOn": [],
+  "acceptance": [
+    "In Music playlist detail, a playlist of 2 to 15 songs offers \"Choose songs\" beside Start class. It opens the existing song picker with every song selected. Start class still imports the whole playlist.",
+    "A playlist over 15 songs keeps today's path, where Start class opens the picker. It gets no second button that does the same thing.",
+    "Playlist detail states the 15-song limit before Start class. The existing track count stays.",
+    "Creating from chosen songs keeps playlist order, sends only the chosen songs and tells duplicate recordings apart by position. A rejected create restores the choice, and Cancel returns to the playlist.",
+    "Loading, empty, failed and creating states never offer an action that cannot work. Component tests plus a browser check at 390 and 1440 px cover keyboard order, focus return and the saved rows."
+  ],
+  "nextAction": "Second web primary, after RF-325 merges or is frozen, because both edit Dashboard.tsx. Own PlaylistBrowserDialog in Dashboard.tsx, its tests and one e2e spec. Reuse PlaylistSongPicker.tsx without editing it: parked draft #929 changes that file. Song preview, checkboxes in the playlist rows and adding to an open class stay in RF-138. No API, contract or owner-gated changes.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "source",
+      "ref": "apps/web/src/components/Dashboard.tsx",
+      "summary": "On aa8cf991, PlaylistBrowserDialog opens the picker only above PLAYLIST_SONG_BLOCK_CAP (15). Playlist detail shows the track count but not the limit.",
+      "checkedOn": "2026-12-26"
+    },
+    {
+      "kind": "document",
+      "ref": "ritmofit_design_system/05-components.md",
+      "summary": "The guide asks playlist detail to reuse the main list's row shape with checkboxes and a selection tray. That needs the design pass RF-138 names, so this slice leaves the rows alone.",
+      "checkedOn": "2026-12-26"
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}
