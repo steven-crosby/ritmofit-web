@@ -9,7 +9,7 @@
  * Dashboard can load that class workspace and close this.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { Class, Move, UserMove, SongByMove } from '@ritmofit/shared';
+import type { Class, Move, UserMove, SongByMove, SongByMovePlacement } from '@ritmofit/shared';
 import { listMoves, listUserMoves, songsByMove } from '../lib/api.js';
 import { errMessage } from '../lib/errors.js';
 import { formatDuration } from '../lib/class-summary.js';
@@ -28,8 +28,8 @@ export interface PlacementStarts {
 }
 
 export type StartClassFromPlacement = (
-  sourceClassTrackId: string,
-  track: SongByMove['track'],
+  source: SongByMovePlacement,
+  title: string,
   starts: PlacementStarts,
 ) => Promise<void>;
 
@@ -44,7 +44,7 @@ export function SongsByMoveDialog({
   /**
    * Start a new class seeded from a choreographed song: copies that class_track
    * (with its cues + placed moves) into a fresh class and opens it. The dialog
-   * closes after. The song's title seeds the new class name.
+   * closes after. `title` seeds the new class name.
    */
   onStartClass: StartClassFromPlacement;
 }) {
@@ -75,10 +75,10 @@ export function SongsByMoveDialog({
     open.current = false;
     void Promise.resolve(onOpenClass(classId)).then(onClose);
   };
-  const start = (classTrackId: string, track: SongByMove['track']) => {
+  const start = (source: SongByMovePlacement, title: string) => {
     void runStart(async () => {
-      setStartingId(classTrackId);
-      await onStartClass(classTrackId, track, starts);
+      setStartingId(source.classTrackId);
+      await onStartClass(source, title, starts);
       // A dialog closed mid-start must not close one opened since.
       if (open.current) onClose();
     });
@@ -230,7 +230,7 @@ function SongRow({
 }: {
   song: SongByMove;
   onOpenClass: (classId: string) => void;
-  onStart: (classTrackId: string, track: SongByMove['track']) => void;
+  onStart: (source: SongByMovePlacement, title: string) => void;
   /** The placement starting now, in any row. Every Start button waits for it. */
   startingId: string | null;
 }) {
@@ -285,7 +285,7 @@ function SongRow({
             <button
               type="button"
               className="rounded-control sm:rounded-pill border border-interactive/40 px-2 py-0.5 text-interactive hover:bg-interactive/10 disabled:opacity-40"
-              onClick={() => onStart(p.classTrackId, track)}
+              onClick={() => onStart(p, track.title)}
               disabled={startingId !== null}
               aria-label={`Start a new class from ${track.title} in ${p.classTitle}`}
             >

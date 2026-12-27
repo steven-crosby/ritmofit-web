@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { ClassListItem, SongByMove } from '@ritmofit/shared';
+import type { ClassListItem, RunPayload, SongByMove } from '@ritmofit/shared';
 import { Dashboard } from './Dashboard.js';
 import * as api from '../lib/api.js';
 import { settleAppRouteForTests } from '../lib/app-route.js';
@@ -29,6 +29,8 @@ const HOME = uuid('a1'); // the class whose Builder opened the dialog
 const MONDAY = uuid('d1'); // "Anthem" placed in Monday Power
 const FRIDAY = uuid('d2'); // "Anthem" placed in Friday Burn
 const OTHER = uuid('d3'); // "Second Song" placed in Monday Power
+const BORROWED = uuid('d4'); // someone else's "Borrowed" placed in Monday Power
+const SOURCE = uuid('b1'); // Monday Power, which holds every source placement here
 
 function listItem(id: string, title: string, tags: string[] = []): ClassListItem {
   return {
@@ -70,7 +72,7 @@ function song(trackId: string, title: string, placements: [string, string][]): S
       updatedAt: 1,
     },
     placements: placements.map(([classTrackId, classTitle]) => ({
-      classId: uuid('b1'),
+      classId: SOURCE,
       classTitle,
       classTrackId,
       anchorMs: 60000,
@@ -85,16 +87,73 @@ const songs = [
     [FRIDAY, 'Friday Burn'],
   ]),
   song(uuid('f2'), 'Second Song', [[OTHER, 'Monday Power']]),
+  song(uuid('f9'), 'Borrowed', [[BORROWED, 'Monday Power']]),
 ];
-const trackIdOf = (classTrackId: string) =>
-  songs.find((s) => s.placements.some((p) => p.classTrackId === classTrackId))!.track.id;
+songs[2]!.track.ownerUserId = 'someone-else';
+
+type Entry = RunPayload['tracks'][number];
+let nextRow = 0;
+
+/** One placement as the run payload reports it, with its own cue and moves. */
+function entry(sourceId: string, over: Partial<Entry> = {}): Entry {
+  const { track } = songs.find((s) => s.placements.some((p) => p.classTrackId === sourceId))!;
+  const row = () => uuid(`9${(nextRow++).toString(16).padStart(4, '0')}`);
+  const at = { beat: null, bar: null };
+  return {
+    classTrackId: sourceId,
+    position: 0,
+    displayBpm: 128,
+    displayRpm: null,
+    holdCount: null,
+    intensity: 'hard',
+    startOffsetMs: 0,
+    clipStartMs: 0,
+    beatAnchorMs: 0,
+    notes: null,
+    track: {
+      id: track.id,
+      title: track.title,
+      artist: track.artist!,
+      durationMs: 180000,
+      baseDurationMs: 180000,
+      albumArtUrl: null,
+    },
+    providerRefs: [],
+    cues: [
+      {
+        ...at,
+        id: row(),
+        anchorMs: 30000,
+        text: `Cue of ${sourceId}`,
+        color: null,
+        durationMs: null,
+        bpm: null,
+        intensity: null,
+        position: 0,
+      },
+    ],
+    moves: [{ ...at, id: row(), anchorMs: 60000, name: 'Climb', intensity: 'hard' }],
+    ...over,
+  };
+}
 
 /** The saved rows: what the server holds, whatever the client was told. */
 let library: ClassListItem[];
-let saved: Map<string, { sourceId: string; trackId: string }[]>;
+let saved: Map<string, { sourceId: string | null; entry: Entry }[]>;
 
+/** What POST /class-tracks/:id/copy saves: new row IDs, and a new track ID for a foreign song. */
 function save(sourceId: string, classId: string) {
-  saved.get(classId)!.push({ sourceId, trackId: trackIdOf(sourceId) });
+  const copy = entry(sourceId, { classTrackId: uuid(`8${nextRow++}`) });
+  if (sourceId === BORROWED) copy.track.id = uuid('fa');
+  add(classId, copy, sourceId);
+}
+
+/** A song added by hand from another tab: no cues and no moves. */
+const addByHand = (classId: string, likeId: string) =>
+  add(classId, entry(likeId, { classTrackId: uuid(`7${nextRow++}`), cues: [], moves: [] }));
+
+function add(classId: string, row: Entry, sourceId: string | null = null) {
+  saved.get(classId)!.push({ sourceId, entry: row });
   library = library.map((c) => (c.id === classId ? { ...c, trackCount: c.trackCount + 1 } : c));
 }
 
@@ -145,12 +204,30 @@ beforeEach(() => {
   });
   vi.mocked(api.listClassTracks).mockImplementation(
     async (classId: string) =>
-      (saved.get(classId) ?? []).map(({ sourceId, trackId }) => ({
-        id: `copy-${sourceId}`,
-        trackId,
+      (saved.get(classId) ?? []).map((row) => ({
+        id: row.entry.classTrackId,
+        trackId: row.entry.track.id,
       })) as never,
   );
-  vi.mocked(api.getRunPayload).mockRejectedValue(new Error('no payload'));
+  vi.mocked(api.getRunPayload).mockImplementation(async (classId: string) => {
+    const tracks =
+      classId === SOURCE
+        ? [MONDAY, FRIDAY, OTHER, BORROWED].map((id) => entry(id))
+        : (saved.get(classId) ?? []).map((row) => row.entry);
+    return {
+      schemaVersion: 1,
+      class: {
+        id: classId,
+        title: library.find((c) => c.id === classId)?.title ?? 'Monday Power',
+        template: 'cycle',
+        targetDurationMs: null,
+        timelineMode: 'sequential',
+        totalDurationMs: tracks.length * 180000,
+      },
+      tracks,
+      sections: [],
+    };
+  });
   vi.mocked(api.getClass).mockImplementation(
     async (classId: string) =>
       (library.find((c) => c.id === classId) ?? listItem(classId, 'Monday Power')) as never,
@@ -193,7 +270,7 @@ async function openSongsByMove() {
 
 /** Open Home Class in Builder, optionally through the Climb tag filter, then the dialog. */
 async function openFromBuilder({ tag = false } = {}) {
-  render(<Dashboard userId="me" userName="Tester" />);
+  const view = render(<Dashboard userId="me" userName="Tester" />);
   if (tag) {
     fireEvent.click(await screen.findByRole('button', { name: '#Climb' }));
     await waitFor(() => expect(vi.mocked(api.listClasses).mock.calls.at(-1)?.[2]).toBe('Climb'));
@@ -202,6 +279,7 @@ async function openFromBuilder({ tag = false } = {}) {
   fireEvent.click(card('Home Class')!);
   await openSongsByMove();
   expect(path()).toBe(`/classes/${HOME}`);
+  return view;
 }
 
 const closeDialog = () =>
@@ -284,13 +362,10 @@ describe('RF-325 a retry reads the kept class first', () => {
     await waitFor(() => expect(path()).toBe(`/classes/${only!.id}`));
   });
 
-  it('recognizes a lost copy whose song was cloned from another library', async () => {
-    const foreign = song(uuid('f9'), 'Borrowed', [[MONDAY, 'Monday Power']]);
-    foreign.track.ownerUserId = 'someone-else';
-    vi.mocked(api.songsByMove).mockResolvedValue([foreign, ...songs]);
+  it('recognizes a lost copy of a song from someone else’s library', async () => {
     vi.mocked(api.copyClassTrack).mockImplementationOnce(
       async (sourceId: string, classId: string) => {
-        save(sourceId, classId); // saved under a different track ID than the source's
+        save(sourceId, classId);
         throw new Error('Response lost');
       },
     );
@@ -300,18 +375,49 @@ describe('RF-325 a retry reads the kept class first', () => {
     fireEvent.click(await startButton('Borrowed'));
     await dialogGone();
     expect(api.copyClassTrack).toHaveBeenCalledTimes(1);
+    expect(startedClasses().map((c) => copiesIn(c.id))).toEqual([[BORROWED]]);
   });
 
-  it('still copies when the kept class holds only an unrelated song', async () => {
+  it.each([
+    ['a foreign song, when the class holds an unrelated song', 'Borrowed', BORROWED, OTHER],
+    ['a foreign song, when it was added by hand', 'Borrowed', BORROWED, BORROWED],
+    ['an own song, when the class holds an unrelated song', 'Anthem', MONDAY, OTHER],
+    ['an own song, when it was added by hand', 'Anthem', MONDAY, MONDAY],
+  ])(
+    'still copies %s',
+    async (_case: string, title: string, sourceId: string, handAdded: string) => {
+      vi.mocked(api.copyClassTrack).mockRejectedValueOnce(new Error('Copy failed'));
+      await openFromBuilder();
+      fireEvent.click(await startButton(title));
+      await screen.findByText('Copy failed');
+      const [only] = startedClasses();
+      addByHand(only!.id, handAdded);
+
+      fireEvent.click(await startButton(title));
+      await dialogGone();
+      expect(startedClasses()).toHaveLength(1);
+      expect(copiesIn(only!.id)).toEqual([null, sourceId]);
+    },
+  );
+
+  it('copies nothing when the source cannot be read, and remembers the class', async () => {
     vi.mocked(api.copyClassTrack).mockRejectedValueOnce(new Error('Copy failed'));
     await openFromBuilder();
     fireEvent.click(await startButton('Anthem'));
     await screen.findByText('Copy failed');
-    const [only] = startedClasses();
-    save(OTHER, only!.id); // added from another tab
+    const read = vi.mocked(api.getRunPayload).getMockImplementation()!;
+    vi.mocked(api.getRunPayload).mockImplementation(async (classId: string) => {
+      if (classId === SOURCE) throw new api.ApiError('Source gone.', 'NOT_FOUND', 404);
+      return read(classId);
+    });
+    fireEvent.click(await startButton('Anthem'));
+    await screen.findByText('Source gone.');
+    expect(api.copyClassTrack).toHaveBeenCalledTimes(1);
+
+    vi.mocked(api.getRunPayload).mockImplementation(read);
     fireEvent.click(await startButton('Anthem'));
     await dialogGone();
-    expect(copiesIn(only!.id)).toEqual([OTHER, MONDAY]);
+    expect(startedClasses().map((c) => copiesIn(c.id))).toEqual([[MONDAY]]);
   });
 
   it('copies nothing and shows the error when that read fails', async () => {
@@ -320,7 +426,7 @@ describe('RF-325 a retry reads the kept class first', () => {
     fireEvent.click(await startButton('Anthem'));
     await screen.findByText('Copy failed');
 
-    vi.mocked(api.listClassTracks).mockRejectedValueOnce(new Error('Read failed'));
+    vi.mocked(api.getRunPayload).mockRejectedValueOnce(new Error('Read failed'));
     fireEvent.click(await startButton('Anthem'));
     await screen.findByText('Read failed');
     expect(api.copyClassTrack).toHaveBeenCalledTimes(1);
@@ -342,7 +448,7 @@ describe('RF-325 the kept class changes elsewhere', () => {
     await screen.findByText('Copy failed');
 
     library = library.filter((c) => c.id === HOME); // deleted from another tab
-    vi.mocked(api.listClassTracks).mockRejectedValueOnce(
+    vi.mocked(api.getRunPayload).mockRejectedValueOnce(
       new api.ApiError('Not found.', 'NOT_FOUND', 404),
     );
     fireEvent.click(await startButton('Anthem'));
@@ -354,13 +460,22 @@ describe('RF-325 the kept class changes elsewhere', () => {
     await dialogGone();
     expect(startedClasses().map((c) => copiesIn(c.id))).toEqual([[MONDAY]]);
   });
+});
 
-  it('refreshes the kept class when it is open in Builder as a quiet retry lands', async () => {
+describe('RF-325 a start that ends after closing', () => {
+  /** Fail once, retry with the copy held, close, and open the kept class in Builder. */
+  async function openKeptClassDuringRetry() {
     vi.mocked(api.copyClassTrack).mockRejectedValueOnce(new Error('Copy failed'));
     await openFromBuilder();
     fireEvent.click(await startButton('Anthem'));
     await screen.findByText('Copy failed');
-    const held = holdNextCopy();
+    const reply = gate();
+    vi.mocked(api.copyClassTrack).mockImplementationOnce(
+      async (sourceId: string, classId: string) => {
+        await reply.promise.finally(() => save(sourceId, classId));
+        return {} as never;
+      },
+    );
     fireEvent.click(await startButton('Anthem'));
     await waitFor(() => expect(api.copyClassTrack).toHaveBeenCalledTimes(2));
     closeDialog();
@@ -368,11 +483,149 @@ describe('RF-325 the kept class changes elsewhere', () => {
     await waitFor(() => expect(card('Anthem')).toBeTruthy());
     fireEvent.click(card('Anthem')!);
     await screen.findByRole('button', { name: 'Movement pairing' }); // still empty
+    return reply;
+  }
+  const builderHasSong = () =>
+    waitFor(() => expect(screen.queryByRole('button', { name: 'Movement pairing' })).toBeNull());
 
+  it('refreshes the kept class open in Builder when the copy lands', async () => {
+    const reply = await openKeptClassDuringRetry();
+    await act(async () => reply.open());
+    await builderHasSong();
+  });
+
+  it('refreshes the kept class open in Builder when the copy lands but its response is lost', async () => {
+    const reply = await openKeptClassDuringRetry();
+    await act(async () => reply.fail(new Error('Response lost')));
+    await screen.findByText('Couldn’t copy the song into “Anthem”. Response lost');
+    await builderHasSong();
+  });
+
+  it('clears its own page error when a new start begins', async () => {
+    const first = holdNextCopy();
+    await openFromBuilder();
+    fireEvent.click(await startButton('Anthem'));
+    await waitFor(() => expect(api.copyClassTrack).toHaveBeenCalled());
+    closeDialog();
+    await act(async () => first.fail(new Error('Copy failed')));
+    await screen.findByText(/^Couldn’t copy the song/);
+
+    const second = holdNextCopy();
+    await openSongsByMove();
+    fireEvent.click(await startButton('Anthem'));
+    await waitFor(() => expect(screen.queryByText(/^Couldn’t copy the song/)).toBeNull());
+    await act(async () => second.open());
+    await dialogGone();
+  });
+
+  it('leaves a page error from something else alone', async () => {
+    await openFromBuilder();
+    vi.mocked(api.getClass).mockRejectedValueOnce(new Error('Class did not open'));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Monday Power' })[0]!);
+    await dialogGone();
+    await screen.findByText('Class did not open');
+    const held = holdNextCopy();
+    await openSongsByMove();
+    fireEvent.click(await startButton('Anthem'));
+    await waitFor(() => expect(api.copyClassTrack).toHaveBeenCalled());
+    expect(screen.getByText('Class did not open')).toBeTruthy();
     await act(async () => held.open());
-    await waitFor(() =>
-      expect(screen.queryByRole('button', { name: 'Movement pairing' })).toBeNull(),
-    );
+  });
+
+  it('stays put when the dialog closes during the create request', async () => {
+    const held = gate();
+    const create = vi.mocked(api.createClass).getMockImplementation()!;
+    vi.mocked(api.createClass).mockImplementationOnce(async (body: { title: string }) => {
+      await held.promise;
+      return create(body);
+    });
+    await openFromBuilder();
+    fireEvent.click(await startButton('Anthem'));
+    await waitFor(() => expect(api.createClass).toHaveBeenCalled());
+    closeDialog();
+    await act(async () => held.open());
+    await screen.findByText('Class created: Anthem');
+    expect(startedClasses().map((c) => copiesIn(c.id))).toEqual([[MONDAY]]);
+    expect(path()).toBe(`/classes/${HOME}`);
+  });
+
+  it('shows the page error when the create request fails after closing', async () => {
+    const held = gate();
+    vi.mocked(api.createClass).mockImplementationOnce(async () => {
+      await held.promise;
+      return undefined as never;
+    });
+    await openFromBuilder();
+    fireEvent.click(await startButton('Anthem'));
+    await waitFor(() => expect(api.createClass).toHaveBeenCalled());
+    closeDialog();
+    await act(async () => held.fail(new Error('Create failed')));
+    await screen.findByText('Create failed');
+    expect(api.copyClassTrack).not.toHaveBeenCalled();
+    expect(path()).toBe(`/classes/${HOME}`);
+  });
+
+  it.each([true, false])(
+    'stays put when the dialog closes during the pre-copy read (read succeeds: %s)',
+    async (succeeds: boolean) => {
+      vi.mocked(api.copyClassTrack).mockRejectedValueOnce(new Error('Copy failed'));
+      await openFromBuilder();
+      fireEvent.click(await startButton('Anthem'));
+      await screen.findByText('Copy failed');
+      const [only] = startedClasses();
+      const held = gate();
+      const read = vi.mocked(api.getRunPayload).getMockImplementation()!;
+      vi.mocked(api.getRunPayload).mockClear();
+      vi.mocked(api.getRunPayload).mockImplementationOnce(async (classId: string) => {
+        await held.promise;
+        return read(classId);
+      });
+      fireEvent.click(await startButton('Anthem'));
+      await waitFor(() => expect(api.getRunPayload).toHaveBeenCalledWith(only!.id));
+      closeDialog();
+      await act(async () => (succeeds ? held.open() : held.fail(new Error('Read failed'))));
+      await screen.findByText(
+        succeeds ? 'Class created: Anthem' : 'Couldn’t copy the song into “Anthem”. Read failed',
+      );
+      expect(copiesIn(only!.id)).toEqual(succeeds ? [MONDAY] : []);
+      expect(startedClasses()).toHaveLength(1);
+      expect(path()).toBe(`/classes/${HOME}`);
+    },
+  );
+});
+
+describe('RF-325 the account ends mid-start', () => {
+  it.each(['lands', 'fails'])(
+    'says nothing to the next account when the copy %s',
+    async (end: string) => {
+      const held = holdNextCopy();
+      const view = await openFromBuilder();
+      fireEvent.click(await startButton('Anthem'));
+      await waitFor(() => expect(api.copyClassTrack).toHaveBeenCalled());
+      view.rerender(<Dashboard userId="another" userName="Other" />);
+      await dialogGone();
+      const before = path();
+      await act(async () => (end === 'lands' ? held.open() : held.fail(new Error('Copy failed'))));
+      await settle();
+      expect(screen.queryByText(/Class created|Couldn’t copy|Copy failed/)).toBeNull();
+      expect(path()).toBe(before);
+    },
+  );
+
+  it('sends no copy after signing out during the create request', async () => {
+    const held = gate();
+    const create = vi.mocked(api.createClass).getMockImplementation()!;
+    vi.mocked(api.createClass).mockImplementationOnce(async (body: { title: string }) => {
+      await held.promise;
+      return create(body);
+    });
+    const view = await openFromBuilder();
+    fireEvent.click(await startButton('Anthem'));
+    await waitFor(() => expect(api.createClass).toHaveBeenCalled());
+    view.unmount();
+    await act(async () => held.open());
+    await settle();
+    expect(api.copyClassTrack).not.toHaveBeenCalled();
   });
 });
 
@@ -490,12 +743,12 @@ describe('RF-325 closing the dialog mid-start', () => {
       return [];
     });
     fireEvent.click(screen.getAllByRole('button', { name: 'Monday Power' })[0]!);
-    await waitFor(() => expect(path()).toBe(`/classes/${uuid('b1')}`));
+    await waitFor(() => expect(path()).toBe(`/classes/${SOURCE}`));
     await act(async () => held.open());
     await screen.findByText('Class created: Anthem');
     await act(async () => detail.open());
     await dialogGone();
-    expect(path()).toBe(`/classes/${uuid('b1')}`);
+    expect(path()).toBe(`/classes/${SOURCE}`);
   });
 });
 
@@ -519,7 +772,7 @@ describe('RF-325 today’s behavior', () => {
     await openFromBuilder();
     fireEvent.click(screen.getAllByRole('button', { name: 'Monday Power' })[0]!);
     await dialogGone();
-    expect(path()).toBe(`/classes/${uuid('b1')}`);
+    expect(path()).toBe(`/classes/${SOURCE}`);
     expect(api.createClass).not.toHaveBeenCalled();
     expect(api.copyClassTrack).not.toHaveBeenCalled();
   });
