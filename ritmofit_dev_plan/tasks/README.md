@@ -148,11 +148,10 @@ conductor under §7, including before a PR exists. The check below grants no sco
 
 1. Before selecting RF-N, run `node scripts/task-claim.mjs RF-N` from the repository's checkout.
    It reads all open PRs, including ready-for-review PRs, and the owner's open batch issues from
-   GitHub's REST API with authenticated `gh`. A task in a batch's numbered queue is reported as
-   reserved for that batch's conductor, unless its PR opened before the batch issue did. An ID the
-   batch only names, such as a reserve, is reported as unclear and cannot confirm a claim until
-   you have read the issue and its comments for a queue entry or activation (§7.9). If there is
-   neither, rerun step 3 with `--read-batch=<issue>`.
+   GitHub's REST API with authenticated `gh`. It never decides which tasks a batch covers: while
+   a batch issue is open, read the issue and its comments for a queue entry or an activated reserve
+   (§7.9). Step 3 confirms a PR opened after that issue only with `--read-batch=<issue>`, which says
+   you have read it and it gives the task to no one else.
    Each work branch's primary `<type>/rf-<n>-<slug>` identifies its task through promotion,
    evidence edits and final status. A different task's incidental record edit does not claim yours.
    For legacy branch names the helper conservatively treats a matching record diff as a potential

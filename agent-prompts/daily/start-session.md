@@ -52,9 +52,10 @@ Pick one before deep reads; every mode still ends with **one** recommended next 
    - if the tree is dirty, surface unrelated dirty files before proposing work (never discard,
      overwrite, stash, or silently include them)
 3. **Open batches and PRs.**
-   - Run `node scripts/task-claim.mjs`. It lists each open pre-approved batch issue with its queue
-     and latest owner comment, then every Ready or In progress task with the PR or batch that holds
-     it. Read the issue and its comments for any open batch: a paused batch keeps its claims until
+   - Run `node scripts/task-claim.mjs`. It lists each open pre-approved batch issue with its
+     latest owner comment, then every Ready or In progress task with the PR that holds it. The
+     script cannot say which tasks a batch holds, so read the issue and its comments for any open
+     batch and note its queue and activated reserves: a paused batch keeps its claims until
      its issue closes, and its unfinished work may exist only on the conductor's machine. Name the
      window's end. If the script fails, say the claims are unknown; do not treat a task as free.
    - List open PRs with `gh pr list --state open`, or in a cloud session, where GraphQL is refused,
@@ -96,7 +97,7 @@ Pick one before deep reads; every mode still ends with **one** recommended next 
      not a reason to install packages during orientation or fall back to an external board.
    - **Selection:** link the RF task for the objective and inspect its scope, acceptance,
      prerequisites, blocker, next action and evidence. With no objective, the **Ready** column is the
-     owner's queue: take its highest-priority task that step 3 shows with no open claim (a Ready task is
+     owner's queue: take its highest-priority task that no PR or batch from step 3 holds (a Ready task is
      already the owner's confirmation; report which one you took). A Ready task held by a parked
      draft is not available: report it as stuck, with its PR, so the owner can decide. Reconcile live PRs and dated handoffs.
      Existing In progress work needs a deliberate resume/ownership reconciliation, not a second

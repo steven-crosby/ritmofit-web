@@ -8,8 +8,8 @@
   "parent": null,
   "dependsOn": [],
   "acceptance": [
-    "`node scripts/task-claim.mjs` with no arguments lists each open pre-approved batch issue with its queue and latest owner comment, and every Ready or In progress task with the open PR or batch that holds it.",
-    "`node scripts/task-claim.mjs RF-N` reports a task queued in an open batch as reserved, and a builder outside the batch cannot confirm a later PR as the claim.",
+    "`node scripts/task-claim.mjs` with no arguments lists each open pre-approved batch issue with its latest owner comment, and every Ready or In progress task with the open PR that holds it. It never calls a task free while a batch is open.",
+    "While a batch issue is open, `node scripts/task-claim.mjs RF-N` says to read it, and a PR opened after it is confirmed only with `--read-batch=<issue>`. The script does not interpret the issue's text.",
     "The script uses only the GitHub REST API, so it runs in cloud sessions where GraphQL is refused, and an incomplete read is an error rather than a free task.",
     "Start-session runs the overview before recommending work, and its required output names open batches and held Ready tasks."
   ],
@@ -25,16 +25,22 @@
     {
       "kind": "pr",
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/956",
-      "summary": "Adds the REST-only claim overview and batch reservations with tests, and start-session steps that use them.",
+      "summary": "Adds the REST-only claim overview and open-batch check with tests, and start-session steps that use them.",
       "checkedOn": "2026-12-27"
     },
     {
       "kind": "test",
       "ref": "scripts/task-claim.test.mjs",
-      "summary": "Run from a cloud session against live GitHub: listed paused batch #954, RF-326 held by it and RF-308 held by draft #929. The claim tests passed.",
+      "summary": "Run from a cloud session against live GitHub: listed paused batch #954, RF-308 held by draft #929, and RF-326 as one to check against the batch. The claim tests passed.",
+      "checkedOn": "2026-12-27"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/956",
+      "summary": "After two correction rounds the owner chose \"Yes, one round with a simpler design\" on 2026-12-27: the script stops guessing which tasks a batch issue covers, and claiming while a batch is open needs someone to read the issue first.",
       "checkedOn": "2026-12-27"
     }
   ],
-  "resolution": "Start-session now runs a claim overview that shows open batches, their latest owner comment, and the PR or batch holding each Ready or In progress task. The claim check treats batch queues as reserved and works without GraphQL.",
+  "resolution": "Start-session now runs a claim overview that shows open batches with their latest owner comment and the PR holding each Ready or In progress task. While a batch is open, a later PR's claim is confirmed only after its issue has been read. The script works without GraphQL.",
   "followUps": []
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { batchFrom, checkClaim, overview } from './task-claim.mjs';
+import { checkClaim, overview } from './task-claim.mjs';
 
 const pr = (number, ref = 'fix/rf-103-claim', extra = {}) => ({
   number,
@@ -82,106 +82,66 @@ test('inconclusive GitHub reads cannot authorize implementation', () => {
   );
 });
 
-test('a batch queue reserves its tasks unless a PR claimed one before the batch opened', () => {
-  const issues = [batch(954, '  1. RF-103: first\n  2. **RF-104 — second.** Text')];
-  assert.match(checkClaim(['RF-104'], github({ issues })), /reserved by open batch issue #954/);
-  assert.throws(
-    () => checkClaim(['RF-103', '960'], github({ issues, pulls: [pr(960)] })),
-    /reserved by open batch issue #954.*Do not implement it on #960/,
-  );
-  assert.match(checkClaim(['RF-103', '929'], github({ issues, pulls: [pr(929)] })), /#929$/);
+test('while a batch is open, a later PR is confirmed only once its issue has been read', () => {
+  // Whatever the issue says, and however it is written, the script never decides for the reader.
+  for (const body of ['1. RF-103: first', 'RF-101, 102 and 103', '**RF-101**–**RF-104**', null]) {
+    const api = github({ issues: [batch(954, body)], pulls: [pr(960)] });
+    assert.match(checkClaim(['RF-103'], api), /open claim #960\. A batch may also hold it.*#954/);
+    assert.throws(() => checkClaim(['RF-103', '960'], api), /Unconfirmed.*#954.*--read-batch=954/);
+    assert.throws(() => checkClaim(['RF-103', '960', '--read-batch=1'], api), /Unconfirmed/);
+    assert.equal(checkClaim(['RF-103', '960', '--read-batch=954'], api), 'RF-103: open claim #960');
+  }
+  assert.throws(() => checkClaim(['RF-103', '960', '--force'], github()), /Usage/);
 });
 
-test('only an open batch issue from the owner reserves; pull requests are not issues', () => {
-  const body = '1. RF-103: first';
-  for (const issue of [
-    batch(1, body, { author_association: 'NONE' }),
-    batch(2, body, { title: 'Owner decisions' }),
-    batch(3, body, { pull_request: {} }),
-  ])
-    assert.match(checkClaim(['RF-103'], github({ issues: [issue] })), /no open PR claim$/);
+test('every earlier open batch must be read, and a later one cannot displace the PR', () => {
+  const issues = [batch(954, 'a'), batch(955, 'b'), batch(970, '1. RF-103')];
+  const check = (...flags) =>
+    checkClaim(['RF-103', '960', ...flags], github({ issues, pulls: [pr(960)] }));
+  assert.throws(() => check('--read-batch=954'), /issue #955 and.*--read-batch=955\./);
+  assert.match(check('--read-batch=954', '--read-batch=955'), /open claim #960$/);
 });
 
-test('a pre-approval issue counts whatever its title says', () => {
-  for (const extra of [
-    { title: 'Owner pre-approval: unattended Neo session' },
-    { title: 'Tonight', body: '**Owner pre-approval for one batch**\n1. RF-103: first' },
-  ])
-    assert.match(
-      checkClaim(['RF-103'], github({ issues: [batch(954, '1. RF-103: first', extra)] })),
-      /reserved by open batch issue #954/,
-    );
+test('reading a batch never overrides an earlier PR', () => {
+  const api = github({ issues: [batch(954, 'x')], pulls: [pr(950), pr(960)] });
+  assert.throws(() => checkClaim(['RF-103', '960', '--read-batch=954'], api), /claimed by #950/);
 });
 
-test('a task a batch names outside its queue is unclear until someone reads the issue', () => {
-  const issues = [batch(954, '1. RF-103: first\n\n**Conditional reserve** RF-105')];
-  const pulls = [pr(960, 'fix/rf-105-x')];
-  const check = (...args) => checkClaim(['RF-105', ...args], github({ issues, pulls }));
-  assert.match(check(), /unclear, open claim #960, but open batch issue #954 names it/);
-  assert.throws(() => check('960'), /Unconfirmed claim.*#954 names it.*--read-batch=954/);
-  assert.throws(() => check('960', '--read-batch=1'), /Unconfirmed claim/);
-  assert.equal(check('960', '--read-batch=954'), 'RF-105: open claim #960');
-  // Reading the issue never overrides its queue.
-  assert.throws(
-    () => checkClaim(['RF-103', '960', '--read-batch=954'], github({ issues, pulls: [pr(960)] })),
-    /reserved by open batch issue #954/,
-  );
-  const text = overview([{ id: 'RF-105', status: 'ready', title: 'x' }], github({ issues }));
-  assert.match(text, /RF-105 ready: unclear, batch #954 names it/);
-  assert.doesNotMatch(text, /no open claim/);
-});
-
-test('queue items may lead with several, linked or ranged IDs; later prose is only a mention', () => {
-  const queue = (...items) => {
-    const { queue: ids, mentioned } = batchFrom(
-      batch(9, items.map((item, index) => `  ${index + 1}. ${item}`).join('\n')),
-    );
-    return [ids.join(' '), mentioned.join(' ')];
-  };
-  assert.deepEqual(queue('RF-103: a', 'RF-106 and RF-107, both'), ['RF-103 RF-106 RF-107', '']);
-  assert.deepEqual(queue('[RF-107](https://x/y): b', '**`RF-8` — c**'), ['RF-107 RF-8', '']);
-  assert.deepEqual(queue('RF-299–302: four'), ['RF-299 RF-300 RF-301 RF-302', '']);
-  assert.deepEqual(queue('RF-308 (5–9 hours). Then RF-307'), ['RF-308', 'RF-307']);
-  assert.deepEqual(queue('RF-1: a', 'Fix clocks (RF-2)'), ['RF-1', 'RF-2']);
-  assert.deepEqual(batchFrom(batch(9, 'Queue: RF-1 to RF-3, RF-7/8')).queue, [
-    'RF-1',
-    'RF-2',
-    'RF-3',
-    'RF-7',
-    'RF-8',
-  ]);
-  assert.deepEqual(batchFrom(batch(9, null)).queue, []);
+test('only the owner opens a batch; its title may say batch or pre-approval, or its body does', () => {
+  const free = /: no open PR claim$/;
+  const claim = (issue) => checkClaim(['RF-103'], github({ issues: [issue] }));
+  assert.match(claim(batch(1, '', { author_association: 'NONE' })), free);
+  assert.match(claim(batch(2, 'notes', { title: 'Owner decisions' })), free);
+  assert.match(claim(batch(3, '', { pull_request: {} })), free);
+  assert.match(claim(batch(4, '', { title: 'Owner pre-approval: Neo session' })), /#4/);
+  assert.match(claim(batch(5, 'Owner pre-approval for one batch', { title: 'Tonight' })), /#5/);
 });
 
 test('the overview shows batches, their latest owner comment and who holds each active task', () => {
   const task = (id, status) => ({ id, status, title: `Task ${id}` });
+  const tasks = [task('RF-103', 'ready'), task('RF-105', 'in_progress'), task('RF-106', 'done')];
+  const comment = (author_association, hour, body) => ({
+    author_association,
+    created_at: `2026-12-27T0${hour}:00:00Z`,
+    body,
+  });
   const text = overview(
-    [
-      task('RF-103', 'ready'),
-      task('RF-104', 'ready'),
-      task('RF-105', 'in_progress'),
-      task('RF-106', 'done'),
-    ],
+    tasks,
     github({
       pulls: [pr(929)],
-      issues: [batch(954, '1. RF-104: x\n2. RF-106: y')],
+      issues: [batch(954, '1. RF-105: x')],
       comments: {
         954: [
-          { author_association: 'OWNER', created_at: '2026-12-27T01:00:00Z', body: 'started' },
-          {
-            author_association: 'OWNER',
-            created_at: '2026-12-27T03:00:00Z',
-            body: '**Paused**\nby owner',
-          },
-          { author_association: 'NONE', created_at: '2026-12-27T04:00:00Z', body: 'resume now' },
+          comment('OWNER', 1, 'started'),
+          comment('OWNER', 3, '**Paused**\nby owner'),
+          comment('NONE', 4, 'resume now'),
         ],
       },
     }),
   );
-  assert.match(text, /queue: RF-104 \(ready\), RF-106 \(done\)/);
   assert.match(text, /latest, 2026-12-27T03:00:00Z: \*\*Paused\*\* by owner/);
   assert.match(text, /RF-103 ready: held by PR #929 \(draft since 2026-12-15\)/);
-  assert.match(text, /RF-104 ready: held by batch #954/);
-  assert.match(text, /RF-105 in_progress: no open claim/);
-  assert.doesNotMatch(text, /resume now|RF-106 done:/);
+  assert.match(text, /RF-105 in_progress: no PR, check batch #954/);
+  assert.doesNotMatch(text, /resume now|RF-106/);
+  assert.match(overview(tasks, github()), /RF-103 ready: no PR or batch holds it/);
 });
