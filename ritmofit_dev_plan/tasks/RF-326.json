@@ -3,7 +3,7 @@
   "id": "RF-326",
   "title": "Instructors can choose songs from a short saved playlist before starting a class",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P2",
   "parent": "RF-138",
   "dependsOn": [],
@@ -14,7 +14,7 @@
     "Creating from chosen songs keeps playlist order, sends only the chosen songs and tells duplicate recordings apart by position. A rejected create restores the choice, and Cancel returns to the playlist.",
     "Loading, empty, failed and creating states never offer an action that cannot work. Component tests plus a browser check at 390 and 1440 px cover keyboard order, focus return and the saved rows."
   ],
-  "nextAction": "In progress on feat/rf-326-choose-songs under batch issue #954 (no PR until its reviews pass). Restart from that branch. Own PlaylistBrowserDialog in Dashboard.tsx, its tests and one e2e spec. Do not edit PlaylistSongPicker.tsx: parked draft #929 changes it. Song preview, checkboxes in the playlist rows and adding to an open class stay in RF-138.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -34,8 +34,20 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/953",
       "summary": "Owner approved scope and Ready on December 26 (“Plan approved.”, then “accept all nine, write the readiness PRs”). Second primary in this repo. The owner approved this narrowed slice of RF-138: a \"Choose songs\" button that opens the existing picker, and the 15-song limit stated. Hiding the button above 15 songs is the agent's detail. Pause after two standard corrections. One §7.9 recovery of up to two more is allowed only after a fresh assessment finds a viable different approach and time remains for every gate. No reserves.",
       "checkedOn": "2026-12-26"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.choose-songs.test.tsx",
+      "summary": "Against the mounted Dashboard with a mocked API. At test-only commit 462308f5, 21 of the 26 tests failed on the unchanged component; the other five cover behavior that stays the same. At 16574b40 all 26 passed. They cover playlists of 1, 2, 3, 4, 5, 15 and 16 songs, the limit and track count, order and duplicates, a rejected create, Cancel and Escape focus, loading, empty, failed and creating states, a late reply after switching playlists, two starts in one tick and closing while creating.",
+      "checkedOn": "2026-12-26"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/choose-songs-short-playlist.spec.ts",
+      "summary": "At 16574b40 Chromium passed at widths 390 and 1440 on the isolated Worker and local D1, with stubbed playlist listings. By keyboard, a refused create saved no class and kept the choice. The retry saved one class holding songs 2 and 3 of 5 in playlist order. Start class on 15 songs saved all 15 in order, and 16 songs offered only Start class. No device, production or real provider check.",
+      "checkedOn": "2026-12-26"
     }
   ],
-  "resolution": null,
+  "resolution": "Music playlist detail offers Choose songs beside Start class for 2 to 15 songs. It opens the existing picker with every song selected, and only the chosen songs are sent, in playlist order. The 15-song limit is stated above the buttons. Above 15 songs Start class still opens the picker. Cancel returns to the playlist with focus on the button that opened the picker. PlaylistSongPicker.tsx, the API and the contract are unchanged.",
   "followUps": []
 }

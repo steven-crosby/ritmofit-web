@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-318 tasks. backlog: 51 · ready: 1 · in_progress: 1 · blocked: 4 · review: 10 · done: 246 · cancelled: 5.
+318 tasks. backlog: 51 · ready: 1 · in_progress: 0 · blocked: 4 · review: 10 · done: 247 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| [RF-326](tasks/RF-326.json) Instructors can choose songs from a short saved playlist before starting a class | P2 / task | parent RF-138 | In progress on feat/rf-326-choose-songs under batch issue #954 (no PR until its reviews pass). Restart from that branch. Own PlaylistBrowserDialog in Dashboard.tsx, its tests and one e2e spec. Do not edit PlaylistSongPicker.tsx: parked draft #929 changes it. Song preview, checkboxes in the playlist rows and adding to an open class stay in RF-138. | checked 2026-12-26 |
+| — | — | — | — | — |
 
 ## Blocked / waiting
 
@@ -194,6 +194,7 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | [RF-322](tasks/RF-322.json) Keep the next class tag when a slow save completes | P2 / task | — | An accepted save clears only its submitted draft. Later edits survive success or failure. Busy submissions remain visible with a prompt to press Enter when ready, and a failed write restores an untouched draft for retry. | checked 2026-12-23; checked 2026-12-24 |
 | [RF-323](tasks/RF-323.json) Record approved readiness for RF-320 and RF-322 | P2 / task | — | Recorded the approved queue roles and limits and validated the rendered board. Administrative work is excluded from the product count. | checked 2026-12-23 |
 | [RF-325](tasks/RF-325.json) Starting a class from Songs by Move creates one class and never pulls the instructor away | P2 / task | — | Songs by Move keeps the class a failed copy leaves. A retry of the same placement in the open dialog compares that class with the source song, cues and moves, then fills it or, when the copy already arrived whole, just opens it. One start runs at a time across the dialog. A start that ends after the dialog closes stays put, shows "Class created" or the page error, refreshes Classes and keeps the tag filter. | checked 2026-12-26 |
+| [RF-326](tasks/RF-326.json) Instructors can choose songs from a short saved playlist before starting a class | P2 / task | parent RF-138 | Music playlist detail offers Choose songs beside Start class for 2 to 15 songs. It opens the existing picker with every song selected, and only the chosen songs are sent, in playlist order. The 15-song limit is stated above the buttons. Above 15 songs Start class still opens the picker. Cancel returns to the playlist with focus on the button that opened the picker. PlaylistSongPicker.tsx, the API and the contract are unchanged. | checked 2026-12-26 |
 | [RF-327](tasks/RF-327.json) Record approved readiness for RF-325 and RF-326 | P2 / task | — | Recorded the approved scope, order and recovery limits and validated the rendered board. Administrative work is excluded from the product count. | checked 2026-12-26 |
 | [RF-100](tasks/RF-100.json) Label changes rerun only the PR gates, not the full CI job | P3 / task | needs RF-98; follow-ups RF-175, RF-176 | Label events run only owner-gate.yml, which writes the required `owner-gate` commit status; ci.yml writes no status and keys concurrency per PR, so a label edit no longer reruns or cancels CI and the required CI check fails only on real checks. The fail-closed issues #700 merged with under a one-time waiver were fixed in RF-176; remaining edge cases are in RF-175. | checked 2026-10-27; checked 2026-10-28; checked 2026-11-01; checked 2026-11-02 |
 | [RF-103](tasks/RF-103.json) Task claims stay visible from claim to merge | P3 / task | needs RF-98 | A work PR holds its primary RF claim until it closes or merges. Builders check the complete open-PR inventory before selection and after posting a claim-only draft. Only the lowest-numbered visible claimant can start implementation. Pre-approved batch queues retain their separate reservation. | checked 2026-10-27; checked 2026-12-01 |
