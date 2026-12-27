@@ -56,16 +56,30 @@
     {
       "kind": "test",
       "ref": "apps/web/src/components/Dashboard.chosen-import.test.tsx",
-      "summary": "Correction round 2. The import session now stores which songs were chosen, and every recovery path keeps to them. At test-only commit 3f351d27, with the app as at 0009e645, 38 of the 80 tests in this file and Dashboard.choose-songs.test.tsx failed. At 07e2d073 all 80 passed, covering 5 and 17 songs, reloads, a lost response, a rearranged class, a missing, slow or stale run payload and changed playlists. The 7 tests of imports without a choice also pass on the app files of main at 3f1d4382. The fake Worker now orders songs as the real one does: a retried song goes after songs already in blocks.",
+      "summary": "Correction round 2, later replaced in part. The import session now stores which songs were chosen. At test-only commit 3f351d27, with the app as at 0009e645, 38 of the 80 tests in this file and Dashboard.choose-songs.test.tsx failed; at 07e2d073 all 80 passed. Review of ac395087 then found that its one-tap Retry in Saved playlists added a second copy of a song already added from Search, and that a green \"Added all\" line stayed up after a later pick failed. Recovery correction 1 removed that Retry and rewrote the tests that expected it. The 7 tests of imports without a choice also passed on the app files of main at 3f1d4382 and have not changed since.",
       "checkedOn": "2026-12-27"
     },
     {
       "kind": "test",
       "ref": "e2e/choose-songs-short-playlist.spec.ts",
-      "summary": "With the run payload refused, one tap on Retry in Saved playlists added three songs nobody chose on 0009e645, at widths 390 and 1440. At 07e2d073 it adds none, and one explicit Add adds only that song. Chromium on the isolated Worker and local D1, with stubbed playlist listings. No real provider or device check.",
+      "summary": "Correction round 2, for behavior since removed. With the run payload refused, one tap on Retry in Saved playlists added three songs nobody chose on 0009e645, at widths 390 and 1440, and none at 07e2d073. Recovery correction 1 replaced that Retry and rewrote this browser test.",
+      "checkedOn": "2026-12-27"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.chosen-import.test.tsx",
+      "summary": "Recovery correction 1. In a class started from chosen songs, the Saved playlists button only opens the picker, with nothing ticked. At test-only commit 55da84c1, with the app as at ac395087, 37 of the 78 tests in this file failed. At 39bc8206 all 78 passed. They cover 5 and 17 songs with class details ready, missing, slow and stale: a failed choice, a song since added from Search, a removed song, a reload mid-import (not slow), a changed playlist, repeated recordings, a lost response and a failed pick after a good one. At 1cc33003 one more test, for a new tab, passes too. Mocked API; no real provider or device check.",
+      "checkedOn": "2026-12-27"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/choose-songs-short-playlist.spec.ts",
+      "summary": "Recovery correction 1. At 39bc8206 all three tests passed in Chromium at widths 390 and 1440 on the isolated Worker and local D1, with stubbed playlist listings. With the run payload refused, one tap on Choose songs sent no write and ticked nothing. Ticking the refused song reported \"Added 0 of 1 track\", and one row Add added only that song. The same test failed at both widths on the app as at ac395087. No real provider or device check.",
       "checkedOn": "2026-12-27"
     }
   ],
-  "resolution": "Music playlist detail offers Choose songs beside Start class for 2 to 15 songs. It opens the existing picker with every song selected, and only the chosen songs are sent, in playlist order. The 15-song limit is stated above the buttons. Above 15 songs Start class still opens the picker. Cancel returns to the playlist with focus on the button that opened the picker. If a chosen song fails to import, the class's Saved playlists still lists every song, a retry adds only the songs that were chosen, and no song is placed twice. The Worker puts a retried song after the songs already in blocks, not back in playlist order. PlaylistSongPicker.tsx, the API and the contract are unchanged.",
-  "followUps": []
+  "resolution": "Music playlist detail offers Choose songs beside Start class for 2 to 15 songs. It opens the existing picker with every song selected, and only the chosen songs are sent, in playlist order. The 15-song limit is stated above the buttons. Above 15 songs Start class still opens the picker. Cancel returns to the playlist with focus on the button that opened the picker. If a chosen song fails to import, Retry in the import message adds only the remaining chosen songs. The class's Saved playlists lists every song, and its main button only opens the picker with nothing ticked, so a song is added there only when the instructor picks it. Songs already in the class are marked once the class details have loaded; without them the instructor can still pick a song that is already there. The Worker puts a retried song after the songs already in blocks, not back in playlist order. PlaylistSongPicker.tsx, the API and the contract are unchanged. Two duplicate-song paths that main already had are left to RF-330.",
+  "followUps": [
+    "RF-330"
+  ]
 }

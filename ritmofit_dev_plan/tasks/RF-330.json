@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-330",
+  "title": "Retrying or importing a playlist again never adds a song the class already has",
+  "kind": "task",
+  "status": "backlog",
+  "priority": "P2",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "Reproduce first, with tests that fail on main: (1) one song of a playlist import fails, it is added from Search, then \"Retry 1 failed\" in the import message adds a second copy; (2) a playlist of up to 15 songs is imported, the class is opened in a new tab where its details fail to load, then \"Import all N\" in Saved playlists adds every song again.",
+    "After (1), Retry adds no second copy of a song that was added another way, and the import message no longer counts that song as failed.",
+    "In (2), one tap on \"Import all N\" adds nothing while the class details are missing, still loading or failed. The instructor is told why and can try again or choose songs.",
+    "A playlist that lists one recording twice still imports both copies, and a song the instructor picks on purpose can still be added twice.",
+    "With class details loaded and no duplicates, one-tap import and Retry work as they do now. Component tests cover playlists of 5 and 17 songs, and a browser check covers both paths at 390 and 1440 px."
+  ],
+  "nextAction": "Decide what \"Import all N\" shows while the class details are missing (for example a disabled button with a reason, or the picker) before setting Ready. Path 1 is the collection retry in runOrderedImport, which compares placement ids but not recordings. Path 2 is importAll in TrackSearch.tsx, which looks for duplicates only in loaded class details.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/issues/954",
+      "summary": "Found while assessing RF-326 and reproduced on main's app files in a component test with a mocked API. After a Search add, the message's Retry saved the song twice. In a new tab without class details, Import all on a 5-song playlist saved all five songs again; a 17-song playlist opened the picker instead. Neither path comes from RF-326. Backlog only; the owner has not set this Ready.",
+      "checkedOn": "2026-12-27"
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}
