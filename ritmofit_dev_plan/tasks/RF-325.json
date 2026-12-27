@@ -39,16 +39,22 @@
     {
       "kind": "test",
       "ref": "apps/web/src/components/Dashboard.songs-by-move.test.tsx",
-      "summary": "Against the mounted Dashboard with a mocked API. The first 15 tests ran on the unfixed components of a2eabdc0 and 13 failed, covering two classes after two failed copies, a second copy after a lost response, two songs starting at once and opening the new class after the dialog closed. Two more tests were added after the fix (kept class deleted elsewhere, kept class open in Builder). All 17 passed at ccc63bf5.",
+      "summary": "Against the mounted Dashboard with a mocked API. The first 15 tests ran on the unfixed components of a2eabdc0 and 13 failed, covering two classes after two failed copies, a second copy after a lost response, two songs starting at once and opening the new class after the dialog closed.",
       "checkedOn": "2026-12-26"
     },
     {
       "kind": "test",
       "ref": "e2e/songs-by-move-start.spec.ts",
-      "summary": "At ccc63bf5 Chromium passed at widths 390 and 1440 on the isolated Worker and local D1. After a stubbed 503, a saved copy with its response dropped and one retry, there was one new class with one song, its cue and its move. Closing mid-start stayed in the open class and showed the notice. With the a2eabdc0 components the spec failed at both widths on the class count. No device or production check.",
+      "summary": "At ccc63bf5 and again at ee908364 Chromium passed at widths 390 and 1440 on the isolated Worker and local D1. After a stubbed 503, a saved copy with its response dropped and one retry, there was one new class with one song, its cue and its move. Closing mid-start stayed in the open class and showed the notice. With the a2eabdc0 components the spec failed at both widths on the class count. No device or production check.",
+      "checkedOn": "2026-12-26"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/lib/placement-copy.test.ts",
+      "summary": "Correction round 1. On f149e15d a retry skipped its copy when the kept class held an unrelated song (foreign source track) or the same song added by hand. A retry now compares song, cues and moves with the source placement. At ee908364 all 31 Dashboard Songs by Move tests and 9 comparison tests passed, 13 of the 31 having failed on the f149e15d components. They include lost responses for own and foreign songs, closing during the create and pre-copy reads, and sign-out or account change mid-start.",
       "checkedOn": "2026-12-26"
     }
   ],
-  "resolution": "Songs by Move keeps the class a failed copy leaves and a retry of the same placement in the open dialog reads that class, then fills or opens it. One start runs at a time across the dialog. A start that ends after the dialog closes stays put, shows \"Class created\" or the page error, refreshes Classes and keeps the tag filter.",
+  "resolution": "Songs by Move keeps the class a failed copy leaves. A retry of the same placement in the open dialog compares that class with the source song, cues and moves, then fills it or, when the copy already arrived whole, just opens it. One start runs at a time across the dialog. A start that ends after the dialog closes stays put, shows \"Class created\" or the page error, refreshes Classes and keeps the tag filter.",
   "followUps": []
 }
