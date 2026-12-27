@@ -16,6 +16,8 @@ const playlists = {
   fifteen: { name: 'Fifteen songs', order: 'LLTLTTLTLLTTTLT' },
   sixteen: { name: 'Sixteen songs', order: 'TLTLTLTLTLTLTLTL' },
   partial: { name: 'Partial songs', order: 'TLX' },
+  // Position 5 is the refused song, so three songs here are never chosen.
+  recovery: { name: 'Recovery songs', order: 'TLTLX' },
 } as const;
 const songsOf = (order: string) => [...order].map((key) => catalog[key as keyof typeof catalog]);
 
@@ -227,4 +229,64 @@ test('A partly failed choice leaves every song reachable in Saved playlists (RF-
     scale: 'css',
   });
   expect(await savedTitles(page, created!.id)).toEqual(['Levels', 'Titanium']);
+});
+
+test('Retry in Saved playlists never adds a song that was not chosen (RF-326)', async ({
+  page,
+}, info) => {
+  await setUp(page);
+  // The class payload never loads, so the picker cannot tell which songs are in the class.
+  await page.route('**/run-payload', (route) =>
+    route.fulfill({
+      status: 503,
+      json: { error: { code: 'UNAVAILABLE', message: 'Payload is unavailable.' } },
+    }),
+  );
+  const { name } = playlists.recovery;
+  const button = (label: string | RegExp) => page.getByRole('button', { name: label, exact: true });
+  await page.goto('/music');
+  await button(/^Spotify,/).click();
+  await button(new RegExp(`^Open ${name},`)).click();
+  await button(`Choose songs from ${name}`).click();
+  for (const box of ['1. Titanium', '3. Titanium', '4. Levels'])
+    await page.getByRole('checkbox', { name: box }).uncheck();
+  await button('Create class from 2 songs').click();
+  await expect(
+    page.getByText(`1 of 2 tracks imported into ${name}. 1 still needs attention.`),
+  ).toBeVisible();
+  const [created] = await savedClasses(page);
+  const rows = async () =>
+    (await read<{ trackId: string }[]>(page, `/classes/${created!.id}/tracks`)).map(
+      ({ trackId }) => trackId,
+    );
+  const chosen = await rows();
+  expect(chosen).toHaveLength(1);
+
+  await button('Add a playlist').click();
+  await button('Spotify').click();
+  await button('Saved playlists').click();
+  await page
+    .getByRole('listitem')
+    .filter({ hasText: name })
+    .getByRole('button', { name: 'Open' })
+    .click();
+  const retry = page.getByRole('button', { name: /^Retry \d+ remaining tracks? from/ });
+  const attempt = page.waitForResponse('**/providers/track-import');
+  await retry.click();
+  await attempt;
+  await expect(page.getByText(/^Added \d+ of \d+ tracks\./)).toBeVisible();
+  await page.screenshot({
+    path: `.state/shots/${info.project.name}-choose-songs-recovery.png`,
+    scale: 'css',
+  });
+  // The refused song is still refused, and nothing else came with it.
+  expect(await rows()).toEqual(chosen);
+  await expect(retry).toHaveAccessibleName(`Retry 1 remaining track from ${name}`);
+  await expect(page.getByText(/^Added 1 of 2 tracks\. 1 couldn’t be added/)).toBeVisible();
+
+  // An explicit Add places exactly that song, after the songs in blocks.
+  await button('Add Titanium by David Guetta').first().click();
+  await expect(button('Titanium — Added')).toHaveCount(1);
+  expect(await rows()).toHaveLength(2);
+  expect((await rows())[0]).toBe(chosen[0]);
 });
