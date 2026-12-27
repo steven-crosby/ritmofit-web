@@ -5251,7 +5251,7 @@ function PlaylistBrowserDialog({
             >
               Back to playlists
             </button>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="ml-auto flex flex-wrap items-center gap-2">
               {songCount > 1 && !overCap && (
                 <button
                   ref={pickerButton}

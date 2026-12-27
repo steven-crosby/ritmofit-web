@@ -177,18 +177,23 @@ function sentSongs(call = 0) {
 }
 
 describe('RF-326 which playlists offer Choose songs', () => {
-  it.each([2, 15])('offers it for %i songs and opens with every song selected', async (count) => {
-    await openRideOf(count);
-    expect(choose().disabled).toBe(false);
-    expect(choose().textContent).toBe('Choose songs');
-    fireEvent.click(choose());
-    expect(picker().getAllByRole('checkbox')).toHaveLength(count);
-    expect(checked()).toHaveLength(count);
-    expect(picker().getByRole('button', { name: `Create class from ${count} songs` })).toBeTruthy();
-    expect(api.createClass).not.toHaveBeenCalled();
-  });
+  it.each([2, 15])(
+    'offers it for %i songs and opens with every song selected',
+    async (count: number) => {
+      await openRideOf(count);
+      expect(choose().disabled).toBe(false);
+      expect(choose().textContent).toBe('Choose songs');
+      fireEvent.click(choose());
+      expect(picker().getAllByRole('checkbox')).toHaveLength(count);
+      expect(checked()).toHaveLength(count);
+      expect(
+        picker().getByRole('button', { name: `Create class from ${count} songs` }),
+      ).toBeTruthy();
+      expect(api.createClass).not.toHaveBeenCalled();
+    },
+  );
 
-  it.each([1, 2, 15])('Start class imports the whole playlist of %i', async (count) => {
+  it.each([1, 2, 15])('Start class imports the whole playlist of %i', async (count: number) => {
     await openRideOf(count);
     if (count === 1) expect(choose()).toBeNull();
     fireEvent.click(start());
@@ -208,7 +213,7 @@ describe('RF-326 which playlists offer Choose songs', () => {
 
   it.each([1, 2, 16])(
     'states the limit before Start class and keeps "%i tracks"',
-    async (count) => {
+    async (count: number) => {
       await openRideOf(count);
       const limit = browser().getByText(/up to 15 songs/);
       expect(
@@ -303,7 +308,7 @@ describe('RF-326 creating from chosen songs', () => {
 describe('RF-326 focus', () => {
   it.each(['Cancel', 'Escape'])(
     '%s returns to the playlist with focus on Choose songs, then Close returns to its row',
-    async (how) => {
+    async (how: string) => {
       await openRideOf(3);
       choose().focus();
       fireEvent.click(choose());
@@ -375,7 +380,7 @@ describe('RF-326 states that cannot start a class', () => {
 
   it.each(['Start class', 'Choose songs'])(
     'disables both buttons while %s is creating, in this and the next playlist',
-    async (from) => {
+    async (from: string) => {
       const pending = deferred<Created>();
       vi.mocked(api.createClass).mockReturnValue(pending.promise);
       await openRideOf(3);
@@ -406,19 +411,22 @@ describe('RF-326 states that cannot start a class', () => {
   it.each([
     ['Start class then Choose songs', [start, choose]],
     ['Choose songs then Start class', [choose, start]],
-  ] as const)('%s in one tick starts one class and opens no picker', async (_name, order) => {
-    const pending = deferred<Created>();
-    vi.mocked(api.createClass).mockReturnValue(pending.promise);
-    await openRideOf(3);
-    const buttons = order.map((find) => find());
-    act(() => {
-      for (const button of buttons) button.click();
-    });
-    expect(screen.queryByRole('dialog', { name: 'Choose songs' })).toBeNull();
-    expect(start().textContent).toBe('Creating...');
-    expect(api.createClass).toHaveBeenCalledTimes(1);
-    await act(async () => pending.reject(new Error('Rejected create')));
-  });
+  ] as const)(
+    '%s in one tick starts one class and opens no picker',
+    async (_name: string, order: readonly (() => HTMLButtonElement)[]) => {
+      const pending = deferred<Created>();
+      vi.mocked(api.createClass).mockReturnValue(pending.promise);
+      await openRideOf(3);
+      const buttons = order.map((find) => find());
+      act(() => {
+        for (const button of buttons) button.click();
+      });
+      expect(screen.queryByRole('dialog', { name: 'Choose songs' })).toBeNull();
+      expect(start().textContent).toBe('Creating...');
+      expect(api.createClass).toHaveBeenCalledTimes(1);
+      await act(async () => pending.reject(new Error('Rejected create')));
+    },
+  );
 
   it('finishes quietly when the dialog closes while chosen songs are creating', async () => {
     const pending = deferred<Created>();
