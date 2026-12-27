@@ -273,8 +273,9 @@ describe('SongsByMoveDialog', () => {
     // Seeds from the placement's class_track + the song title, then closes.
     await waitFor(() =>
       expect(onStartClass).toHaveBeenCalledWith(
-        '00000000-0000-4000-8000-0000000000d1',
+        expect.objectContaining({ classTrackId: '00000000-0000-4000-8000-0000000000d1' }),
         'Shared Anthem',
+        expect.objectContaining({ kept: new Map() }),
       ),
     );
     await waitFor(() => expect(onClose).toHaveBeenCalled());

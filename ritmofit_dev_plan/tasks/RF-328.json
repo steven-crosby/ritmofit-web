@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-328",
+  "title": "Page errors are visible and announced wherever the instructor has scrolled",
+  "kind": "task",
+  "status": "backlog",
+  "priority": "P2",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "Reproduce first: scroll down in Builder, start a class from Songs by Move, close the dialog mid-start and fail the copy. The page error renders above the viewport at 390 and 1440 px and is not announced.",
+    "A page error is visible without scrolling at 390 and 1440 px, is announced once by screen readers, and does not move focus or the scroll position.",
+    "It covers no control the instructor needs, can be dismissed or replaced as page errors are today, and works with Live Mode open.",
+    "Every existing page error keeps its wording and trigger. Component tests and a browser check cover a scrolled Builder, Classes and Music."
+  ],
+  "nextAction": "Decide how a page error should look when scrolled (for example a fixed notice like \"Class created\") before setting Ready. The slot is the pageError paragraph in Dashboard.tsx and serves every page error.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/issues/954",
+      "summary": "Found while verifying RF-325 at 3814a7e9. After a failed copy with the dialog closed, the error sat 188 px above the viewport at 1440 px and 2,958 px above it at 390 px. The slot is unchanged from main and has no live role. Backlog only; the owner has not set this Ready.",
+      "checkedOn": "2026-12-26"
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}

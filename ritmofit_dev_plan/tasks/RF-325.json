@@ -3,7 +3,7 @@
   "id": "RF-325",
   "title": "Starting a class from Songs by Move creates one class and never pulls the instructor away",
   "kind": "task",
-  "status": "ready",
+  "status": "done",
   "priority": "P2",
   "parent": null,
   "dependsOn": [],
@@ -15,7 +15,7 @@
     "Closing the dialog mid-start lets the work finish without navigating, then shows the existing \"Class created\" notice. If the copy fails after closing, show the page error, keep the class and do not navigate. A kept or finished class appears in Classes without a reload, and a quiet finish leaves the active tag filter alone.",
     "Opening an existing class and a successful start keep today's behavior, including the copied cues and moves. Component tests cover each case. A browser test at 390 and 1440 px with an isolated Worker and local D1 compares the class count and saved rows after a failed copy, a lost response and one retry."
   ],
-  "nextAction": "First web primary. Own SongsByMoveDialog.tsx, startClassFromPlacement in Dashboard.tsx, their tests and one e2e spec. RF-326 also edits Dashboard.tsx, so finish or freeze this ticket first. Use the existing create, copy and class-track read routes. No API, contract or owner-gated changes.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -35,8 +35,38 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/953",
       "summary": "Owner approved scope and Ready on December 26 (“Plan approved.”, then “accept all nine, write the readiness PRs”). First primary in this repo. The owner also accepted: keep the one created class after a failed copy and let retry fill it, never delete it automatically, and finish quietly with \"Class created\" if the dialog closes mid-start. Pause after two standard corrections. One §7.9 recovery of up to two more is allowed only after a fresh assessment finds a viable different approach and time remains for every gate. No reserves.",
       "checkedOn": "2026-12-26"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/Dashboard.songs-by-move.test.tsx",
+      "summary": "Against the mounted Dashboard with a mocked API. The verifier ran test-only commit 35d5bf99 on the unfixed components: 15 of its 17 tests failed, covering two classes after two failed copies, a second copy after a lost response, two songs starting at once and opening the new class after the dialog closed. The other two cover behavior that stays the same.",
+      "checkedOn": "2026-12-26"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/songs-by-move-start.spec.ts",
+      "summary": "At ccc63bf5 and again at ee908364 Chromium passed at widths 390 and 1440 on the isolated Worker and local D1. After a stubbed 503, a saved copy with its response dropped and one retry, there was one new class with one song, its cue and its move. Closing mid-start stayed in the open class and showed the notice. With the a2eabdc0 components the spec failed at both widths on the class count. No device or production check.",
+      "checkedOn": "2026-12-26"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/lib/placement-copy.test.ts",
+      "summary": "Correction round 1. On f149e15d a retry skipped its copy when the kept class held an unrelated song (foreign source track) or the same song added by hand. A retry now compares song, cues and moves with the source placement. At ee908364 all 31 Dashboard Songs by Move tests and 9 comparison tests passed, 13 of the 31 having failed on the f149e15d components. They include lost responses for own and foreign songs, closing during the create and pre-copy reads, and sign-out or account change mid-start.",
+      "checkedOn": "2026-12-26"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/issues/954",
+      "summary": "At 3814a7e9 the full gate passed and a separate browser run at 390 and 1440 px gave one class with the right rows, cues and moves after a failed copy, a lost response and a hand-added song, for own and collaborator songs. The page error shown after closing is off screen for a scrolled instructor; RF-328 holds that.",
+      "checkedOn": "2026-12-26"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/955",
+      "summary": "Implementation PR under pre-approval issue #954. Verify, code review and acceptance audit passed on 3814a7e965e7fcb051227ae3898c55eeab84c5c4 after one correction round.",
+      "checkedOn": "2026-12-26"
     }
   ],
-  "resolution": null,
+  "resolution": "Songs by Move keeps the class a failed copy leaves. A retry of the same placement in the open dialog compares that class with the source song, cues and moves, then fills it or, when the copy already arrived whole, just opens it. One start runs at a time across the dialog. A start that ends after the dialog closes stays put, shows \"Class created\" or the page error, refreshes Classes and keeps the tag filter.",
   "followUps": []
 }
