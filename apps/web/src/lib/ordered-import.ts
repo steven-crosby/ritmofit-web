@@ -69,6 +69,8 @@ export interface ImportOccurrence {
 }
 export interface OrderedImportSession {
   entries: ImportOccurrence[];
+  /** Occurrence ids the instructor chose. Absent when the import is the whole list. */
+  chosen?: string[];
   pending?: ImportClassTracks | GuardedImportClassTracks;
   pendingEndpoint?: 'guarded';
   pendingPartialError?: string;
@@ -79,6 +81,11 @@ export interface OrderedImportSession {
   needsRecovery?: boolean;
   keepCurrentOrder?: boolean;
   sourcePlaylist?: ProviderPlaylistSummary;
+}
+
+/** The occurrences this import is for: the chosen ones, or every one without a choice. */
+export function importedEntries({ entries, chosen }: OrderedImportSession): ImportOccurrence[] {
+  return chosen ? entries.filter((e) => chosen.includes(e.id)) : entries;
 }
 
 export const URL_IMPORT_PREFIX = 'ritmo-url-import:';
@@ -126,16 +133,27 @@ export function createOrderedImport(
 ): OrderedImportSession {
   const saved = storageKey ? restoreOrderedImport(storageKey) : null;
   if (saved) {
+    const same = (e: ImportOccurrence, candidate: TrackSearchResult) =>
+      e.candidate.provider === candidate.provider &&
+      e.candidate.providerTrackId === candidate.providerTrackId;
     const matches =
       saved.entries.length === candidates.length &&
-      saved.entries.every(
-        (e, i) =>
-          e.candidate.provider === candidates[i]!.provider &&
-          e.candidate.providerTrackId === candidates[i]!.providerTrackId,
-      );
-    if (matches || saved.pending || (saved.started && saved.entries.some((e) => !e.added))) {
+      saved.entries.every((e, i) => same(e, candidates[i]!));
+    const unfinished = importedEntries(saved).some((e) => !e.added && !(saved.chosen && e.removed));
+    if (matches || saved.pending || (saved.started && unfinished)) {
       // Preserve the original selection and order if the source changed mid-import.
       return { ...saved, sourceChanged: !matches };
+    }
+    if (saved.chosen) {
+      // The choice has settled. Follow the new list, but keep the ids of songs already placed.
+      const left = [...saved.entries].sort((a, b) => Number(b.added) - Number(a.added));
+      const entries = candidates.map((candidate) => {
+        const index = left.findIndex((e) => same(e, candidate));
+        return index < 0
+          ? { id: crypto.randomUUID(), candidate, added: false }
+          : left.splice(index, 1)[0]!;
+      });
+      return { ...saved, entries, sourceChanged: false };
     }
   }
   return {
@@ -176,7 +194,11 @@ export async function reconcileOrderedImport(classId: string, session: OrderedIm
   try {
     mergeImportOrder(current, session.entries, []);
     session.needsRecovery = false;
+    if (session.chosen) session.keepCurrentOrder = false;
   } catch {
+    // The Worker appends song blocks, so a class can leave playlist order on its own. A choice
+    // then adds at the end without asking.
+    if (session.chosen) session.keepCurrentOrder = true;
     session.needsRecovery = !session.keepCurrentOrder && session.entries.some((e) => !e.added);
   }
   persist(session);
@@ -347,8 +369,8 @@ export async function runOrderedImport(
     if (options.confirmOnly) return { error: null };
     // A collection or URL retry finishes the original selection. The saved
     // picker can explicitly select a removed occurrence again.
-    const respectRemovals = fromUrl || collection;
-    const wanted = session.entries.filter(
+    const respectRemovals = fromUrl || collection || (!!session.chosen && !selectedIds);
+    const wanted = (selectedIds ? session.entries : importedEntries(session)).filter(
       (e) =>
         !e.added &&
         !(respectRemovals && e.removed) &&
@@ -406,7 +428,8 @@ export async function runOrderedImport(
       ensureCurrentAccount();
       // Resolution can outlast a Builder edit. Use the exact snapshot the
       // Worker will guard for both the placement order and collection counts.
-      const current = collection ? await readMembership() : await listClassTracks(classId);
+      const current =
+        collection || session.chosen ? await readMembership() : await listClassTracks(classId);
       if (collection) {
         chunk = chunk.filter((entry) => !entry.added && !entry.removed);
         if (!chunk.length) return true;
