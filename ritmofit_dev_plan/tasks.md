@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-318 tasks. backlog: 51 · ready: 2 · in_progress: 0 · blocked: 4 · review: 10 · done: 246 · cancelled: 5.
+318 tasks. backlog: 51 · ready: 1 · in_progress: 1 · blocked: 4 · review: 10 · done: 246 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-326](tasks/RF-326.json) Instructors can choose songs from a short saved playlist before starting a class | P2 / task | parent RF-138 | In progress on feat/rf-326-choose-songs under batch issue #954 (no PR until its reviews pass). Restart from that branch. Own PlaylistBrowserDialog in Dashboard.tsx, its tests and one e2e spec. Do not edit PlaylistSongPicker.tsx: parked draft #929 changes it. Song preview, checkboxes in the playlist rows and adding to an open class stay in RF-138. | checked 2026-12-26 |
 
 ## Blocked / waiting
 
@@ -49,7 +49,6 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
 | [RF-308](tasks/RF-308.json) Retry only unresolved saved playlist selections and allow edits | P1 / task | — | Wait for the confirmed reliability batch window and queue claim. Start with the local Worker and browser regression. Capture occurrence IDs, block mode and resulting class rows before changing saved playlist recovery. | checked 2026-12-15; recorded |
-| [RF-326](tasks/RF-326.json) Instructors can choose songs from a short saved playlist before starting a class | P2 / task | parent RF-138 | Second web primary, after RF-325 merges or is frozen, because both edit Dashboard.tsx. Own PlaylistBrowserDialog in Dashboard.tsx, its tests and one e2e spec. Reuse PlaylistSongPicker.tsx without editing it: parked draft #929 changes that file. Song preview, checkboxes in the playlist rows and adding to an open class stay in RF-138. No API, contract or owner-gated changes. | checked 2026-12-26 |
 
 ## Backlog
 

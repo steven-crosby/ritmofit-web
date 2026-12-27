@@ -3,7 +3,7 @@
   "id": "RF-326",
   "title": "Instructors can choose songs from a short saved playlist before starting a class",
   "kind": "task",
-  "status": "ready",
+  "status": "in_progress",
   "priority": "P2",
   "parent": "RF-138",
   "dependsOn": [],
@@ -14,7 +14,7 @@
     "Creating from chosen songs keeps playlist order, sends only the chosen songs and tells duplicate recordings apart by position. A rejected create restores the choice, and Cancel returns to the playlist.",
     "Loading, empty, failed and creating states never offer an action that cannot work. Component tests plus a browser check at 390 and 1440 px cover keyboard order, focus return and the saved rows."
   ],
-  "nextAction": "Second web primary, after RF-325 merges or is frozen, because both edit Dashboard.tsx. Own PlaylistBrowserDialog in Dashboard.tsx, its tests and one e2e spec. Reuse PlaylistSongPicker.tsx without editing it: parked draft #929 changes that file. Song preview, checkboxes in the playlist rows and adding to an open class stay in RF-138. No API, contract or owner-gated changes.",
+  "nextAction": "In progress on feat/rf-326-choose-songs under batch issue #954 (no PR until its reviews pass). Restart from that branch. Own PlaylistBrowserDialog in Dashboard.tsx, its tests and one e2e spec. Do not edit PlaylistSongPicker.tsx: parked draft #929 changes it. Song preview, checkboxes in the playlist rows and adding to an open class stay in RF-138.",
   "blocker": null,
   "evidence": [
     {
