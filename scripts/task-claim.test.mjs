@@ -102,9 +102,33 @@ test('only an open batch issue from the owner reserves; pull requests are not is
     assert.match(checkClaim(['RF-103'], github({ issues: [issue] })), /no open PR claim$/);
 });
 
+test('a pre-approval issue counts whatever its title says', () => {
+  for (const extra of [
+    { title: 'Owner pre-approval: unattended Neo session' },
+    { title: 'Tonight', body: '**Owner pre-approval for one batch**\n1. RF-103: first' },
+  ])
+    assert.match(
+      checkClaim(['RF-103'], github({ issues: [batch(954, '1. RF-103: first', extra)] })),
+      /reserved by open batch issue #954/,
+    );
+});
+
 test('reserves are named, not queued; an issue without a numbered queue reserves all it names', () => {
   const issues = [batch(954, '1. RF-103: first\n\n**Conditional reserve** RF-105')];
-  assert.match(checkClaim(['RF-105'], github({ issues })), /batch issue #954 names it/);
+  assert.match(
+    checkClaim(['RF-105'], github({ issues })),
+    /no open PR claim\. Batch issue #954 names/,
+  );
+  const pulls = [pr(960, 'fix/rf-105-x')];
+  assert.match(
+    checkClaim(['RF-105', '960'], github({ issues, pulls })),
+    /open claim #960\. Batch issue #954 names it.*activation/,
+  );
+  const text = overview([{ id: 'RF-105', status: 'ready', title: 'x' }], github({ issues }));
+  assert.match(text, /RF-105 ready: named by batch #954/);
+  assert.doesNotMatch(text, /no open claim/);
+  const pair = [batch(954, '1. RF-103: a\n2. RF-106 and RF-107: both')];
+  assert.match(checkClaim(['RF-107'], github({ issues: pair })), /#954 names it/);
   assert.deepEqual(batchFrom(batch(9, 'Queue: RF-1 then RF-2')).queue, ['RF-1', 'RF-2']);
   assert.deepEqual(batchFrom(batch(9, null)).queue, []);
 });

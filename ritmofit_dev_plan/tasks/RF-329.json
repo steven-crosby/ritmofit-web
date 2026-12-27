@@ -31,7 +31,7 @@
     {
       "kind": "test",
       "ref": "scripts/task-claim.test.mjs",
-      "summary": "Run from a cloud session against live GitHub: listed paused batch #954, RF-326 held by it and RF-308 held by draft #929. All 8 claim tests passed.",
+      "summary": "Run from a cloud session against live GitHub: listed paused batch #954, RF-326 held by it and RF-308 held by draft #929. All 9 claim tests passed.",
       "checkedOn": "2026-12-27"
     }
   ],

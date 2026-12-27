@@ -11,12 +11,15 @@
 import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { loadTasks } from './tasks.mjs';
+import { loadTasks, repoRoot } from './tasks.mjs';
 
 const pageSize = 100;
 
+// `gh` resolves {owner}/{repo} from its directory, so run it in the checkout the records come from.
 function gh(path) {
-  return JSON.parse(execFileSync('gh', ['api', path], { encoding: 'utf8', maxBuffer: 16 << 20 }));
+  return JSON.parse(
+    execFileSync('gh', ['api', path], { cwd: repoRoot, encoding: 'utf8', maxBuffer: 16 << 20 }),
+  );
 }
 
 function readAll(api, path) {
@@ -43,6 +46,11 @@ export function batchFrom({ number, title, body }) {
 
 // The web repository is public, so only the owner's issues and comments can reserve or report.
 const byOwner = (item) => item.author_association === 'OWNER';
+// Pre-approval issues have had several titles, so the template's opening line counts too.
+const isBatch = (issue) =>
+  !issue.pull_request &&
+  byOwner(issue) &&
+  (/\bbatch\b|pre-?approv/i.test(issue.title) || /^\W*owner pre-?approval/i.test(issue.body ?? ''));
 
 function readClaims(api) {
   const pulls = readAll(api, 'repos/{owner}/{repo}/pulls?state=open').map((pull) => ({
@@ -53,7 +61,7 @@ function readClaims(api) {
     branch: pull.head.ref,
   }));
   const batches = readAll(api, 'repos/{owner}/{repo}/issues?state=open')
-    .filter((issue) => !issue.pull_request && byOwner(issue) && /\bbatch\b/i.test(issue.title))
+    .filter(isBatch)
     .map(batchFrom);
   const files = new Map();
   // Legacy and cloud branches may not follow the RF branch convention. A changed record there is a
@@ -75,6 +83,8 @@ function readClaims(api) {
     batches,
     pullFor: (id) => first(pulls.filter((pull) => holds(pull, id))),
     batchFor: (id) => first(batches.filter((batch) => batch.queue.includes(id))),
+    // Named outside the numbered queue: perhaps a reserve, which its conductor claims by comment.
+    mentionFor: (id) => first(batches.filter((batch) => batch.mentioned.includes(id))),
   };
 }
 
@@ -82,7 +92,7 @@ export function checkClaim([id, own, ...extra], api = gh) {
   if (!/^RF-[1-9]\d*$/.test(id) || extra.length || (own !== undefined && !/^[1-9]\d*$/.test(own))) {
     throw new Error('Usage: node scripts/task-claim.mjs [RF-N [your-new-PR-number]]');
   }
-  const { pulls, batches, pullFor, batchFor } = readClaims(api);
+  const { pulls, pullFor, batchFor, mentionFor } = readClaims(api);
   if (own !== undefined && !pulls.some((pull) => pull.number === Number(own))) {
     throw new Error(
       `Unconfirmed claim: your PR #${own} is not visible. Retry before implementing.`,
@@ -98,15 +108,15 @@ export function checkClaim([id, own, ...extra], api = gh) {
     );
   }
   if (batch && (pull === null || batch.number < pull.number)) {
-    const reserved = `${id}: reserved by open batch issue #${batch.number}, for its named conductor only`;
+    const reserved = `${id}: reserved by open batch issue #${batch.number}, for its named conductor and that conductor's builders only`;
     if (own !== undefined) throw new Error(`${reserved}. Do not implement it on #${own}.`);
     return reserved;
   }
-  if (pull) return `${id}: open claim #${pull.number}`;
-  const mention = batches.find((item) => item.mentioned.includes(id));
-  return mention
-    ? `${id}: no open PR claim, but batch issue #${mention.number} names it. Read that issue and its comments for a reserve activation first`
-    : `${id}: no open PR claim`;
+  const mention = mentionFor(id);
+  const warning = mention
+    ? `. Batch issue #${mention.number} names it: read that issue and its comments for an earlier reserve activation before any work`
+    : '';
+  return `${id}: ${pull ? `open claim #${pull.number}` : 'no open PR claim'}${warning}`;
 }
 
 // Issue text is data for a person or agent to read, so it is kept to one short printable line.
@@ -116,7 +126,7 @@ const oneLine = (text, limit = 220) => {
 };
 
 export function overview(tasks, api = gh) {
-  const { batches, pullFor, batchFor } = readClaims(api);
+  const { batches, pullFor, batchFor, mentionFor } = readClaims(api);
   const status = new Map(tasks.map((task) => [task.id, task.status]));
   const lines = [];
   lines.push(`Open batch issues: ${batches.length || 'none'}`);
@@ -140,12 +150,17 @@ export function overview(tasks, api = gh) {
   for (const task of active) {
     const pull = pullFor(task.id);
     const batch = batchFor(task.id);
+    const mention = mentionFor(task.id);
     const holders = [
       pull && `PR #${pull.number} (${pull.draft ? 'draft' : 'open'} since ${pull.opened})`,
       batch && `batch #${batch.number}`,
     ].filter(Boolean);
+    const claim = [
+      holders.length && `held by ${holders.join(' and ')}`,
+      mention && `named by batch #${mention.number}, read it for a reserve activation`,
+    ].filter(Boolean);
     lines.push(
-      `  ${task.id} ${task.status}: ${holders.length ? `held by ${holders.join(' and ')}` : 'no open claim'} · ${oneLine(task.title, 90)}`,
+      `  ${task.id} ${task.status}: ${claim.join('; ') || 'no open claim'} · ${oneLine(task.title, 90)}`,
     );
   }
   return lines.join('\n');
