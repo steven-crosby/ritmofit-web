@@ -428,6 +428,33 @@ describe('RF-326 states that cannot start a class', () => {
     },
   );
 
+  it.each(['the list', 'the next playlist', 'a next playlist that failed to load'])(
+    'names the playlist when its create fails under %s',
+    async (where: string) => {
+      const pending = deferred<Created>();
+      vi.mocked(api.createClass).mockReturnValueOnce(pending.promise);
+      const other = deferred<TrackSearchResult[]>();
+      await openRide(async () => songs(3), { count: 3, other: () => other.promise });
+      await waitFor(() => expect(start().disabled).toBe(false));
+      fireEvent.click(start());
+      fireEvent.click(browser().getByRole('button', { name: 'Back to playlists' }));
+      if (where !== 'the list')
+        fireEvent.click(browser().getByRole('button', { name: 'Open Other' }));
+      // The failure lands first, so a load that settles later must not hide or replace it.
+      await act(async () => pending.reject(new Error('Rejected create')));
+      if (where === 'the next playlist') await act(async () => other.resolve(songs(3, 'Other')));
+      if (where === 'a next playlist that failed to load')
+        await act(async () => other.reject(new Error('provider unavailable')));
+      const alerts = browser()
+        .getAllByRole('alert')
+        .map((alert) => alert.textContent);
+      expect(alerts).toEqual([
+        'Couldn’t start a class from Ride. Rejected create',
+        ...(where === 'a next playlist that failed to load' ? ['provider unavailable'] : []),
+      ]);
+    },
+  );
+
   it('finishes quietly when the dialog closes while chosen songs are creating', async () => {
     const pending = deferred<Created>();
     vi.mocked(api.createClass).mockReturnValueOnce(pending.promise);
