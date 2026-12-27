@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-317 tasks. backlog: 50 · ready: 3 · in_progress: 0 · blocked: 4 · review: 10 · done: 245 · cancelled: 5.
+317 tasks. backlog: 50 · ready: 2 · in_progress: 1 · blocked: 4 · review: 10 · done: 245 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-325](tasks/RF-325.json) Starting a class from Songs by Move creates one class and never pulls the instructor away | P2 / task | — | Claude Code builder on fix/rf-325-songs-by-move-start under pre-approval issue #954. Restart from the branch: reproduce the three failures, fix in small slices, then hand off for verification. | checked 2026-12-26 |
 
 ## Blocked / waiting
 
@@ -49,7 +49,6 @@ A checked PR proves its GitHub state, not product acceptance or production behav
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
 | [RF-308](tasks/RF-308.json) Retry only unresolved saved playlist selections and allow edits | P1 / task | — | Wait for the confirmed reliability batch window and queue claim. Start with the local Worker and browser regression. Capture occurrence IDs, block mode and resulting class rows before changing saved playlist recovery. | checked 2026-12-15; recorded |
-| [RF-325](tasks/RF-325.json) Starting a class from Songs by Move creates one class and never pulls the instructor away | P2 / task | — | First web primary. Own SongsByMoveDialog.tsx, startClassFromPlacement in Dashboard.tsx, their tests and one e2e spec. RF-326 also edits Dashboard.tsx, so finish or freeze this ticket first. Use the existing create, copy and class-track read routes. No API, contract or owner-gated changes. | checked 2026-12-26 |
 | [RF-326](tasks/RF-326.json) Instructors can choose songs from a short saved playlist before starting a class | P2 / task | parent RF-138 | Second web primary, after RF-325 merges or is frozen, because both edit Dashboard.tsx. Own PlaylistBrowserDialog in Dashboard.tsx, its tests and one e2e spec. Reuse PlaylistSongPicker.tsx without editing it: parked draft #929 changes that file. Song preview, checkboxes in the playlist rows and adding to an open class stay in RF-138. No API, contract or owner-gated changes. | checked 2026-12-26 |
 
 ## Backlog
