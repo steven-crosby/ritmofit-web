@@ -789,6 +789,21 @@ describe('RF-326 choosing more songs after the choice arrived', () => {
   });
 });
 
+it('RF-326 offers the whole playlist in a new tab, which holds no choice, as main does', async () => {
+  await createFrom(5, [2, 4]);
+  window.sessionStorage.clear();
+  await reload();
+  await openSavedPlaylists();
+  await openRideInClass();
+  const before = writes();
+  fireEvent.click(bulk('Import all 5 tracks')!);
+  const boxes = within(chooseSongs()!).getAllByRole<HTMLInputElement>('checkbox');
+  // Songs already in the class are marked and left unticked; the rest start ticked.
+  expect(boxes.map((box) => box.checked)).toEqual([true, false, true, false, true]);
+  expect(boxes[1]!.getAttribute('aria-label')).toBe('2. Song 2, already in class');
+  expect(writes()).toBe(before);
+});
+
 it('RF-326 adds one copy when the playlist drops the copy that was not chosen', async () => {
   playlist = songs(5);
   playlist[2] = { ...playlist[0]! };
