@@ -59,6 +59,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/issues/954",
       "summary": "At 3814a7e9 the full gate passed and a separate browser run at 390 and 1440 px gave one class with the right rows, cues and moves after a failed copy, a lost response and a hand-added song, for own and collaborator songs. The page error shown after closing is off screen for a scrolled instructor; RF-328 holds that.",
       "checkedOn": "2026-12-26"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/955",
+      "summary": "Implementation PR under pre-approval issue #954. Verify, code review and acceptance audit passed on 3814a7e965e7fcb051227ae3898c55eeab84c5c4 after one correction round.",
+      "checkedOn": "2026-12-26"
     }
   ],
   "resolution": "Songs by Move keeps the class a failed copy leaves. A retry of the same placement in the open dialog compares that class with the source song, cues and moves, then fills it or, when the copy already arrived whole, just opens it. One start runs at a time across the dialog. A start that ends after the dialog closes stays put, shows \"Class created\" or the page error, refreshes Classes and keeps the tag filter.",
