@@ -113,23 +113,43 @@ test('a pre-approval issue counts whatever its title says', () => {
     );
 });
 
-test('reserves are named, not queued; an issue without a numbered queue reserves all it names', () => {
+test('a task a batch names outside its queue is unclear until someone reads the issue', () => {
   const issues = [batch(954, '1. RF-103: first\n\n**Conditional reserve** RF-105')];
-  assert.match(
-    checkClaim(['RF-105'], github({ issues })),
-    /no open PR claim\. Batch issue #954 names/,
-  );
   const pulls = [pr(960, 'fix/rf-105-x')];
-  assert.match(
-    checkClaim(['RF-105', '960'], github({ issues, pulls })),
-    /open claim #960\. Batch issue #954 names it.*activation/,
+  const check = (...args) => checkClaim(['RF-105', ...args], github({ issues, pulls }));
+  assert.match(check(), /unclear, open claim #960, but open batch issue #954 names it/);
+  assert.throws(() => check('960'), /Unconfirmed claim.*#954 names it.*--read-batch=954/);
+  assert.throws(() => check('960', '--read-batch=1'), /Unconfirmed claim/);
+  assert.equal(check('960', '--read-batch=954'), 'RF-105: open claim #960');
+  // Reading the issue never overrides its queue.
+  assert.throws(
+    () => checkClaim(['RF-103', '960', '--read-batch=954'], github({ issues, pulls: [pr(960)] })),
+    /reserved by open batch issue #954/,
   );
   const text = overview([{ id: 'RF-105', status: 'ready', title: 'x' }], github({ issues }));
-  assert.match(text, /RF-105 ready: named by batch #954/);
+  assert.match(text, /RF-105 ready: unclear, batch #954 names it/);
   assert.doesNotMatch(text, /no open claim/);
-  const pair = [batch(954, '1. RF-103: a\n2. RF-106 and RF-107: both')];
-  assert.match(checkClaim(['RF-107'], github({ issues: pair })), /#954 names it/);
-  assert.deepEqual(batchFrom(batch(9, 'Queue: RF-1 then RF-2')).queue, ['RF-1', 'RF-2']);
+});
+
+test('queue items may lead with several, linked or ranged IDs; later prose is only a mention', () => {
+  const queue = (...items) => {
+    const { queue: ids, mentioned } = batchFrom(
+      batch(9, items.map((item, index) => `  ${index + 1}. ${item}`).join('\n')),
+    );
+    return [ids.join(' '), mentioned.join(' ')];
+  };
+  assert.deepEqual(queue('RF-103: a', 'RF-106 and RF-107, both'), ['RF-103 RF-106 RF-107', '']);
+  assert.deepEqual(queue('[RF-107](https://x/y): b', '**`RF-8` — c**'), ['RF-107 RF-8', '']);
+  assert.deepEqual(queue('RF-299–302: four'), ['RF-299 RF-300 RF-301 RF-302', '']);
+  assert.deepEqual(queue('RF-308 (5–9 hours). Then RF-307'), ['RF-308', 'RF-307']);
+  assert.deepEqual(queue('RF-1: a', 'Fix clocks (RF-2)'), ['RF-1', 'RF-2']);
+  assert.deepEqual(batchFrom(batch(9, 'Queue: RF-1 to RF-3, RF-7/8')).queue, [
+    'RF-1',
+    'RF-2',
+    'RF-3',
+    'RF-7',
+    'RF-8',
+  ]);
   assert.deepEqual(batchFrom(batch(9, null)).queue, []);
 });
 

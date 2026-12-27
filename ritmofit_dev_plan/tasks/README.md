@@ -150,8 +150,9 @@ conductor under §7, including before a PR exists. The check below grants no sco
    It reads all open PRs, including ready-for-review PRs, and the owner's open batch issues from
    GitHub's REST API with authenticated `gh`. A task in a batch's numbered queue is reported as
    reserved for that batch's conductor, unless its PR opened before the batch issue did. An ID the
-   batch only names, such as a reserve, gets a warning: read the issue's comments for an
-   activation (§7.9) before any work.
+   batch only names, such as a reserve, is reported as unclear and cannot confirm a claim until
+   you have read the issue and its comments for a queue entry or activation (§7.9). If there is
+   neither, rerun step 3 with `--read-batch=<issue>`.
    Each work branch's primary `<type>/rf-<n>-<slug>` identifies its task through promotion,
    evidence edits and final status. A different task's incidental record edit does not claim yours.
    For legacy branch names the helper conservatively treats a matching record diff as a potential
@@ -171,7 +172,7 @@ conductor under §7, including before a PR exists. The check below grants no sco
    use a new draft and post-open check instead of reopening an old, lower-numbered claim.
 
 If `gh` is unavailable, use the connected GitHub API to apply the same rule: enumerate **all**
-open PRs for this repository, match the primary RF in the head branch name, inspect changed
+open PRs and open batch issues for this repository, match the primary RF in the head branch name, inspect changed
 records for legacy names, and compare PR numbers including your newly opened PR. An API failure,
 partial page, or missing own PR means the check is inconclusive; retry before implementation.
 

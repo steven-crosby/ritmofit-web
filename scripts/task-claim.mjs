@@ -5,6 +5,8 @@
 //   node scripts/task-claim.mjs              overview: open batches, held Ready / In progress tasks
 //   node scripts/task-claim.mjs RF-N         is RF-N free?
 //   node scripts/task-claim.mjs RF-N <PR>    did my new PR win the claim?
+//   ... RF-N <PR> --read-batch=<issue>       same, after reading a batch issue that names RF-N
+//                                            and finding that it neither queues nor activates it
 //
 // REST only: cloud sessions refuse GraphQL. Pages are requested one by one because
 // `gh api --paginate` can stop early there without an error.
@@ -32,15 +34,35 @@ function readAll(api, path) {
   }
 }
 
-const idsIn = (text) => [...new Set(text.match(/\bRF-[1-9]\d*\b/g) ?? [])];
+// Every RF ID in a text, with ranges (RF-299–302, RF-299 to RF-302) and lists (RF-1/2) expanded.
+export function idsIn(text) {
+  const ids = [];
+  const pattern =
+    /\bRF-([1-9]\d*)(?:\s*(?:[-–—]|to|through)\s*(?:RF-)?([1-9]\d*)\b|((?:\/(?:RF-)?[1-9]\d*)+))?/g;
+  for (const [, start, end, list] of text.matchAll(pattern)) {
+    const from = Number(start);
+    ids.push(from);
+    if (end) {
+      const to = Number(end);
+      if (to > from && to - from <= 100) for (let id = from + 1; id <= to; id += 1) ids.push(id);
+      else if (new RegExp(`RF-${end}\\b`).test(text)) ids.push(to);
+    }
+    for (const id of list?.match(/\d+/g) ?? []) ids.push(Number(id));
+  }
+  return [...new Set(ids)].map((id) => `RF-${id}`);
+}
 
-// A queue is the issue's numbered list, each item led by its RF ID. An issue without one is read
-// conservatively: every ID it names counts as queued until someone reads it.
+// The queue is the issue's numbered list: the IDs that lead each item ("2. **RF-1 and RF-2 — …").
+// Issue prose varies, so this is a best reading, not the safeguard: every other ID the issue
+// names stays `mentioned`, and a mention blocks a claim until someone has read the issue.
 export function batchFrom({ number, title, body }) {
   const text = body ?? '';
-  const listed = [...text.matchAll(/^\s*\d+\.\s+\**(RF-[1-9]\d*)\b/gm)].map((match) => match[1]);
+  const leads = text.matchAll(
+    /^\s*\d+[.)]\s+((?:[\s*`[&,/–—-]|\]\([^)\s]*\)|\]|\band\b|\bto\b|RF-|\d+)+)/gm,
+  );
+  const listed = [...new Set([...leads].flatMap(([, lead]) => idsIn(lead)))];
   const named = idsIn(`${title}\n${text}`);
-  const queue = listed.length ? [...new Set(listed)] : named;
+  const queue = listed.length ? listed : named;
   return { number, title, queue, mentioned: named.filter((id) => !queue.includes(id)) };
 }
 
@@ -83,16 +105,23 @@ function readClaims(api) {
     batches,
     pullFor: (id) => first(pulls.filter((pull) => holds(pull, id))),
     batchFor: (id) => first(batches.filter((batch) => batch.queue.includes(id))),
-    // Named outside the numbered queue: perhaps a reserve, which its conductor claims by comment.
-    mentionFor: (id) => first(batches.filter((batch) => batch.mentioned.includes(id))),
+    // Named outside the queue: perhaps a reserve, which its conductor claims by comment.
+    mentionsOf: (id) => batches.filter((batch) => batch.mentioned.includes(id)),
   };
 }
 
-export function checkClaim([id, own, ...extra], api = gh) {
-  if (!/^RF-[1-9]\d*$/.test(id) || extra.length || (own !== undefined && !/^[1-9]\d*$/.test(own))) {
-    throw new Error('Usage: node scripts/task-claim.mjs [RF-N [your-new-PR-number]]');
+export function checkClaim([id, own, read, ...extra], api = gh) {
+  if (
+    !/^RF-[1-9]\d*$/.test(id) ||
+    extra.length ||
+    (own !== undefined && !/^[1-9]\d*$/.test(own)) ||
+    (read !== undefined && !/^--read-batch=[1-9]\d*$/.test(read))
+  ) {
+    throw new Error(
+      'Usage: node scripts/task-claim.mjs [RF-N [your-new-PR-number [--read-batch=<issue>]]]',
+    );
   }
-  const { pulls, pullFor, batchFor, mentionFor } = readClaims(api);
+  const { pulls, pullFor, batchFor, mentionsOf } = readClaims(api);
   if (own !== undefined && !pulls.some((pull) => pull.number === Number(own))) {
     throw new Error(
       `Unconfirmed claim: your PR #${own} is not visible. Retry before implementing.`,
@@ -112,11 +141,15 @@ export function checkClaim([id, own, ...extra], api = gh) {
     if (own !== undefined) throw new Error(`${reserved}. Do not implement it on #${own}.`);
     return reserved;
   }
-  const mention = mentionFor(id);
-  const warning = mention
-    ? `. Batch issue #${mention.number} names it: read that issue and its comments for an earlier reserve activation before any work`
-    : '';
-  return `${id}: ${pull ? `open claim #${pull.number}` : 'no open PR claim'}${warning}`;
+  const claim = pull ? `open claim #${pull.number}` : 'no open PR claim';
+  const unread = mentionsOf(id).filter(({ number }) => read !== `--read-batch=${number}`);
+  if (!unread.length) return `${id}: ${claim}`;
+  const unclear = `open batch issue #${unread[0].number} names it. Read that issue and its comments for a queue entry or reserve activation`;
+  if (own !== undefined)
+    throw new Error(
+      `Unconfirmed claim: ${id} on #${own}, but ${unclear}. If there is neither, rerun with --read-batch=${unread[0].number}.`,
+    );
+  return `${id}: unclear, ${claim}, but ${unclear}`;
 }
 
 // Issue text is data for a person or agent to read, so it is kept to one short printable line.
@@ -126,7 +159,7 @@ const oneLine = (text, limit = 220) => {
 };
 
 export function overview(tasks, api = gh) {
-  const { batches, pullFor, batchFor, mentionFor } = readClaims(api);
+  const { batches, pullFor, batchFor, mentionsOf } = readClaims(api);
   const status = new Map(tasks.map((task) => [task.id, task.status]));
   const lines = [];
   lines.push(`Open batch issues: ${batches.length || 'none'}`);
@@ -150,14 +183,14 @@ export function overview(tasks, api = gh) {
   for (const task of active) {
     const pull = pullFor(task.id);
     const batch = batchFor(task.id);
-    const mention = mentionFor(task.id);
+    const [mention] = mentionsOf(task.id);
     const holders = [
       pull && `PR #${pull.number} (${pull.draft ? 'draft' : 'open'} since ${pull.opened})`,
       batch && `batch #${batch.number}`,
     ].filter(Boolean);
     const claim = [
       holders.length && `held by ${holders.join(' and ')}`,
-      mention && `named by batch #${mention.number}, read it for a reserve activation`,
+      mention && `unclear, batch #${mention.number} names it: read the issue`,
     ].filter(Boolean);
     lines.push(
       `  ${task.id} ${task.status}: ${claim.join('; ') || 'no open claim'} · ${oneLine(task.title, 90)}`,
