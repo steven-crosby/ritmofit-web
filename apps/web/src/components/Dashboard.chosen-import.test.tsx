@@ -2,10 +2,11 @@
 /**
  * RF-326: an import of chosen songs and the class's own Saved playlists agree. Choosing some
  * of a playlist never reads as "the playlist changed", never hides the other songs, and a
- * retry or a confirmation places no song twice. A small in-memory Worker holds the rows.
+ * retry or a confirmation places no song twice. In that class the bulk button of Saved
+ * playlists only opens the picker. A small in-memory Worker holds the rows.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ClassListItem, MusicConnectionView, TrackSearchResult } from '@ritmofit/shared';
 import { Dashboard } from './Dashboard.js';
 import * as api from '../lib/api.js';
@@ -285,12 +286,70 @@ const bulk = (label: string) => screen.queryByRole('button', { name: `${label} f
 const isChanged = () => screen.queryByText(CHANGED) != null;
 const noOrderWarning = () => expect(screen.queryByText(/Your class order changed/)).toBeNull();
 const lastSong = () => `s${playlist.length}`;
-/** The picker must offer nothing already chosen for the instructor. */
-function openChooser() {
-  fireEvent.click(bulk('Choose songs')!);
-  const chooser = within(screen.getByRole('dialog', { name: 'Choose songs' }));
+const chooseSongs = () => screen.queryByRole('dialog', { name: 'Choose songs' });
+/** Let every write that a tap could have started reach the mocked API. */
+const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+const writes = () =>
+  vi.mocked(api.importTrack).mock.calls.length + vi.mocked(api.importClassTracks).mock.calls.length;
+/** The primary button beside the playlist name, whatever it says. */
+const bulkButton = () =>
+  screen.getByRole<HTMLButtonElement>('button', { name: / from Ride( added)?$/ });
+const outcome = () => screen.queryByText(/^Added (all )?\d+/)?.textContent ?? null;
+const FAILED_ONE = 'Added 0 of 1 track. 1 couldn’t be added. Choose songs to try again.';
+
+/** The core rule: one tap writes nothing, ticks nothing and only opens the picker. */
+async function openChooser() {
+  const button = bulkButton();
+  const before = writes();
+  expect(button.disabled).toBe(false);
+  fireEvent.click(button);
+  await settle();
+  expect(writes()).toBe(before);
+  const chooser = within(chooseSongs()!);
   expect(chooser.queryAllByRole('checkbox', { checked: true })).toEqual([]);
+  expect(button.textContent).toBe('Choose songs');
+  expect(button.getAttribute('aria-label')).toBe('Choose songs from Ride');
   return chooser;
+}
+type Chooser = Awaited<ReturnType<typeof openChooser>>;
+const offered = (chooser: Chooser) =>
+  chooser.getAllByRole('checkbox').map((box) => box.getAttribute('aria-label'));
+async function importTicked(chooser: Chooser, ...positions: number[]) {
+  for (const position of positions)
+    fireEvent.click(chooser.getByRole('checkbox', { name: new RegExp(`^${position}\\. `) }));
+  fireEvent.click(chooser.getByRole('button', { name: /^Import \d+ songs?$/ }));
+  await settle();
+}
+const pick = async (...positions: number[]) => importTicked(await openChooser(), ...positions);
+
+const DETAILS = ['ready', 'missing', 'slow', 'stale'] as const;
+type Details = (typeof DETAILS)[number];
+/** Add the fifth song by its row, so the class reads its details again and gets this answer. */
+async function rereadDetails(state: Details) {
+  const reads = vi.mocked(api.getRunPayload).mock.calls.length;
+  payload = state;
+  fireEvent.click(await addButton(5));
+  await isAdded(5);
+  await waitFor(() =>
+    expect(vi.mocked(api.getRunPayload).mock.calls.length).toBeGreaterThan(reads),
+  );
+  await settle();
+}
+/** Add a song through Search, the other way into the same class. */
+async function addFromSearch(position: number) {
+  const song = playlist[position - 1]!;
+  vi.mocked(api.searchProvider).mockResolvedValue([song]);
+  vi.mocked(api.addTrack).mockImplementation(async (_id: string, body: { trackId: string }) => {
+    rows = [...rows, { id: 'from-search', trackId: body.trackId, block: null }];
+    return { id: 'from-search' } as never;
+  });
+  fireEvent.click(await screen.findByRole('button', { name: 'Add a playlist' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Spotify' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Search' }));
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: song.title } });
+  fireEvent.click(await addButton(position));
+  await isAdded(position);
+  await settle();
 }
 
 describe.each([5, 17])('RF-326 a partly failed choice from %i songs', (length: number) => {
@@ -331,38 +390,114 @@ describe.each([5, 17])('RF-326 a partly failed choice from %i songs', (length: n
     expect(saved()).toEqual(['s1', 's4', 's2', 's3']);
   });
 
-  it.each(['ready', 'missing', 'stale'] as const)(
-    'retries only the failed choice in one tap with the payload %s',
-    async (state: 'ready' | 'missing' | 'stale') => {
+  it.each(DETAILS)(
+    'never retries in one tap, and adds only the song ticked, with class details %s',
+    async (state: Details) => {
       failing.add('s4');
-      payload = state;
       await createFrom(length, [2, 4]);
       failing.clear();
       await openSavedPlaylists();
       await openRideInClass();
-      fireEvent.click(bulk('Retry 1 remaining track')!);
+      await rereadDetails(state);
+      const chooser = await openChooser();
+      expect(offered(chooser).slice(0, 3)).toEqual(['1. Song 1', '3. Song 3', '4. Song 4']);
+      expect(saved()).toEqual(['s2', 's5']);
+      await importTicked(chooser, 4);
       await isAdded(4);
-      expect(saved()).toEqual(['s2', 's4']);
-      expect(screen.getByText('Added all 2 tracks.')).toBeTruthy();
-      // Nothing is left to retry, and the songs never chosen are still missing.
-      expect(screen.queryByText(/^All \d+ added$/)).toBeNull();
-      openChooser();
-      expect(saved()).toEqual(['s2', 's4']);
+      expect(saved()).toEqual(['s2', 's5', 's4']);
+      expect(outcome()).toBe('Added all 1 track.');
+      // The songs never chosen are still missing, and still only offered.
+      await openChooser();
     },
   );
 
-  it('retries only the failed choice while the payload is still loading', async () => {
+  it.each(DETAILS)(
+    'adds no second copy of a failed choice since added from Search, with class details %s',
+    async (state: Details) => {
+      failing.add('s4');
+      await createFrom(length, [2, 4]);
+      failing.clear();
+      payload = state;
+      await addFromSearch(4);
+      fireEvent.click(screen.getByRole('button', { name: 'Saved playlists' }));
+      await openRideInClass();
+      const chooser = await openChooser();
+      expect(saved()).toEqual(['s2', 's4']);
+      expect(offered(chooser)).toContain(
+        state === 'ready' ? '4. Song 4, already in class' : '4. Song 4',
+      );
+      await importTicked(chooser, 3);
+      expect(saved()).toEqual(['s2', 's4', 's3']);
+    },
+  );
+
+  it.each(DETAILS)(
+    'offers a removed song without adding it back, with class details %s',
+    async (state: Details) => {
+      await createFrom(length, [2, 3, 4]);
+      rows = rows.filter((row) => row.trackId !== 's2');
+      await openSavedPlaylists();
+      await openRideInClass();
+      await rereadDetails(state);
+      expect(
+        screen.getByText(
+          'Some previously added songs were removed from this class. Use Add to add them again.',
+        ),
+      ).toBeTruthy();
+      const chooser = await openChooser();
+      // While the reread is still out, the class shows the details it had before the removal.
+      expect(offered(chooser)[1]).toBe(
+        state === 'slow' ? '2. Song 2, already in class' : '2. Song 2',
+      );
+      await importTicked(chooser, 1);
+      expect(saved()).toEqual(['s3', 's4', 's5', 's1']);
+      fireEvent.click(await addButton(2));
+      await isAdded(2);
+      expect([...saved()].sort()).toEqual(['s1', 's2', 's3', 's4', 's5']);
+    },
+  );
+
+  it('never leaves a success line up after a later pick or row Add fails', async () => {
     failing.add('s4');
     await createFrom(length, [2, 4]);
     failing.clear();
-    payload = 'slow';
     await openSavedPlaylists();
     await openRideInClass();
+    expect(outcome()).toBeNull();
+    await pick(4);
+    expect(outcome()).toBe('Added all 1 track.');
+    failing.add('s5');
+    await pick(5);
+    expect(outcome()).toBe(FAILED_ONE);
+    fireEvent.click(await addButton(1));
+    await isAdded(1);
+    expect(outcome()).toBe('Added all 1 track.');
     fireEvent.click(await addButton(5));
-    await isAdded(5);
-    fireEvent.click(bulk('Retry 1 remaining track')!);
+    await settle();
+    expect(outcome()).toBe(FAILED_ONE);
+    await pick(3, 5);
+    expect(outcome()).toBe('Added 1 of 2 tracks. 1 couldn’t be added. Choose songs to try again.');
+    expect(saved()).toHaveLength(4);
+    // Leaving the playlist ends the report.
+    await backAndReopen();
+    expect(outcome()).toBeNull();
+  });
+
+  it('confirms a pick whose response was lost, and reports no outcome for it', async () => {
+    await createFrom(length, [2, 3]);
+    await openSavedPlaylists();
+    await openRideInClass();
+    loseResponse = true;
+    await pick(4);
+    expect(outcome()).toBeNull();
+    expect(screen.queryByRole('button', { name: / from Ride( added)?$/ })).toBeNull();
+    const original = structuredClone(vi.mocked(api.importClassTracks).mock.lastCall![1]);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm previous import' }));
     await isAdded(4);
-    expect(saved()).toEqual(['s2', 's5', 's4']);
+    expect(vi.mocked(api.importClassTracks).mock.lastCall![1]).toEqual(original);
+    expect(saved()).toEqual(['s2', 's3', 's4']);
+    expect(outcome()).toBeNull();
+    await openChooser();
   });
 
   it('places the song once when Saved playlists added it before the retry', async () => {
@@ -438,35 +573,65 @@ describe.each([5, 17])('RF-326 a partly failed choice from %i songs', (length: n
     await isAdded(2);
     await isAdded(4);
     expect((await addButton(length + 1)).disabled).toBe(false);
-    openChooser();
+    await openChooser();
   });
 
-  it('says so when the playlist really changed before the choice settled', async () => {
+  it('follows a playlist that changed before the choice settled, without holding it', async () => {
     failing.add('s4');
     await createFrom(length, [2, 4]);
     failing.clear();
-    playlist = songs(length + 1);
-    await openSavedPlaylists();
-    fireEvent.click(await screen.findByRole('button', { name: 'Open' }));
-    expect(await screen.findByText(CHANGED)).toBeTruthy();
-    fireEvent.click(bulk('Retry 1 remaining track')!);
-    await isAdded(4);
-    expect(saved()).toEqual(['s2', 's4']);
-  });
-
-  it('retries only the choice after a reload while songs were still resolving', async () => {
-    playlist = songs(length);
-    vi.mocked(api.importTrack).mockImplementationOnce(() => new Promise<never>(() => {}));
-    await submit([2, 4]);
-    await waitFor(() => expect(api.importTrack).toHaveBeenCalledTimes(2));
-    await reload();
-    expect(saved()).toEqual([]);
+    playlist = songs(length + 1).slice(1);
     await openSavedPlaylists();
     await openRideInClass();
-    fireEvent.click(bulk('Retry 2 remaining tracks')!);
-    await isAdded(4);
+    await isAdded(2);
+    expect((await addButton(length + 1)).disabled).toBe(false);
+    await openChooser();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(retryFailed());
+    await screen.findByText('All 2 tracks imported into Ride.');
     expect(saved()).toEqual(['s2', 's4']);
+    // Both songs are recognised as placed, whichever list saved them.
+    await backAndReopen();
+    await isAdded(2);
+    await isAdded(4);
   });
+
+  it('retries from the message a song that left the playlist', async () => {
+    failing.add('s1');
+    await createFrom(length, [1, 2]);
+    failing.clear();
+    playlist = songs(length).slice(1);
+    await openSavedPlaylists();
+    await openRideInClass();
+    await openChooser();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(retryFailed());
+    await screen.findByText('All 2 tracks imported into Ride.');
+    expect(saved()).toEqual(['s2', 's1']);
+    fireEvent.click(await addButton(3));
+    await isAdded(3);
+    expect([...saved()].sort()).toEqual(['s1', 's2', 's3']);
+  });
+
+  it.each(['ready', 'missing', 'stale'] as const)(
+    'adds nothing after a reload mid-import until a song is ticked, with class details %s',
+    async (state: Details) => {
+      playlist = songs(length);
+      vi.mocked(api.importTrack).mockImplementationOnce(() => new Promise<never>(() => {}));
+      await submit([2, 4]);
+      await waitFor(() => expect(api.importTrack).toHaveBeenCalledTimes(2));
+      payload = state;
+      await reload();
+      await openSavedPlaylists();
+      await openRideInClass();
+      const chooser = await openChooser();
+      expect(saved()).toEqual([]);
+      expect(offered(chooser)).toHaveLength(length);
+      await importTicked(chooser, 2, 4);
+      expect(saved()).toEqual(['s2', 's4']);
+      expect(outcome()).toBe('Added all 2 tracks.');
+    },
+  );
 });
 
 /** Open the unconfirmed import row and confirm it. The bulk action must wait for that. */
@@ -509,12 +674,12 @@ describe.each([5, 17])('RF-326 a choice from %i songs left unconfirmed', (length
       await backAndReopen();
       noOrderWarning();
       if (unavailable.length) {
-        fireEvent.click(bulk('Retry 1 remaining track')!);
+        await pick(4);
         await isAdded(4);
         order.push('s4');
       }
       expect(saved()).toEqual(order);
-      openChooser();
+      await openChooser();
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
       fireEvent.click(await addButton(5));
       await isAdded(5);
@@ -541,7 +706,7 @@ describe.each([5, 17])('RF-326 a choice from %i songs left unconfirmed', (length
       await confirmInClass();
       expect(saved()).toEqual(['s2', 's4']);
       await backAndReopen();
-      openChooser();
+      await openChooser();
     },
   );
 
@@ -565,13 +730,10 @@ describe('RF-326 choosing more songs after the choice arrived', () => {
       await createFrom(5, [2, 4]);
       await openSavedPlaylists();
       await openRideInClass();
-      const chooser = openChooser();
+      const chooser = await openChooser();
       // Songs already placed are not offered, and the rest keep their playlist position.
-      expect(chooser.getAllByRole('checkbox').map((box) => box.getAttribute('aria-label'))).toEqual(
-        ['1. Song 1', '3. Song 3', '5. Song 5'],
-      );
-      fireEvent.click(chooser.getByRole('checkbox', { name: '3. Song 3' }));
-      fireEvent.click(chooser.getByRole('button', { name: 'Import 1 song' }));
+      expect(offered(chooser)).toEqual(['1. Song 1', '3. Song 3', '5. Song 5']);
+      await importTicked(chooser, 3);
       await isAdded(3);
       expect(saved()).toEqual(['s2', 's4', 's3']);
       for (const position of [1, 5]) {
@@ -579,6 +741,7 @@ describe('RF-326 choosing more songs after the choice arrived', () => {
         await isAdded(position);
       }
       expect(screen.getByText('All 5 added')).toBeTruthy();
+      expect(bulkButton().disabled).toBe(true);
     },
   );
 
@@ -589,7 +752,7 @@ describe('RF-326 choosing more songs after the choice arrived', () => {
     rows = rows.filter((row) => row.trackId !== 's2');
     await openSavedPlaylists();
     await openRideInClass();
-    fireEvent.click(bulk('Retry 1 remaining track')!);
+    await pick(4);
     await isAdded(4);
     expect(saved()).toEqual(['s3', 's4']);
     fireEvent.click(await addButton(2));
@@ -610,13 +773,37 @@ describe('RF-326 choosing more songs after the choice arrived', () => {
     const items = within(await songList()).getAllByRole('listitem');
     expect(within(items[0]!).getByRole('button', { name: /^Add Song 1/ })).toBeTruthy();
     expect(within(items[2]!).getByRole('button', { name: 'Song 1 — Added' })).toBeTruthy();
-    fireEvent.click(bulk('Retry 1 remaining track')!);
+    const chooser = await openChooser();
+    expect(offered(chooser)).toEqual([
+      '1. Song 1, already in class',
+      '2. Song 2',
+      '4. Song 4',
+      '5. Song 5',
+    ]);
+    await importTicked(chooser, 2);
     await isAdded(2);
     expect(saved()).toEqual(['s1', 's2']);
     fireEvent.click(await addButton(1));
     await waitFor(() => expect(saved()).toEqual(['s1', 's2', 's1']));
     expect(new Set(rows.map((row) => row.id)).size).toBe(3);
   });
+});
+
+it('RF-326 adds one copy when the playlist drops the copy that was not chosen', async () => {
+  playlist = songs(5);
+  playlist[2] = { ...playlist[0]! };
+  failing.add('s1');
+  await submit([2, 3]);
+  await screen.findByRole('region', { name: 'Class builder' });
+  failing.clear();
+  playlist = playlist.slice(1);
+  await openSavedPlaylists();
+  await openRideInClass();
+  fireEvent.click(await addButton(1));
+  await isAdded(1);
+  fireEvent.click(retryFailed());
+  await screen.findByText('All 2 tracks imported into Ride.');
+  expect(saved()).toEqual(['s2', 's1']);
 });
 
 // These run unchanged against origin/main's components too.

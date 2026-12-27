@@ -231,7 +231,7 @@ test('A partly failed choice leaves every song reachable in Saved playlists (RF-
   expect(await savedTitles(page, created!.id)).toEqual(['Levels', 'Titanium']);
 });
 
-test('Retry in Saved playlists never adds a song that was not chosen (RF-326)', async ({
+test('Saved playlists only opens the picker after a partly failed choice (RF-326)', async ({
   page,
 }, info) => {
   await setUp(page);
@@ -270,23 +270,46 @@ test('Retry in Saved playlists never adds a song that was not chosen (RF-326)', 
     .filter({ hasText: name })
     .getByRole('button', { name: 'Open' })
     .click();
-  const retry = page.getByRole('button', { name: /^Retry \d+ remaining tracks? from/ });
-  const attempt = page.waitForResponse('**/providers/track-import');
-  await retry.click();
-  await attempt;
-  await expect(page.getByText(/^Added \d+ of \d+ tracks\./)).toBeVisible();
+  // One tap only opens the picker: nothing is ticked and nothing is sent.
+  const sent: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() !== 'GET') sent.push(`${request.method()} ${request.url()}`);
+  });
+  const picker = page.getByRole('dialog', { name: 'Choose songs' });
+  const choose = button(`Choose songs from ${name}`);
+  await choose.click();
+  await expect(picker.getByRole('checkbox')).toHaveCount(4);
+  await expect(picker.getByRole('checkbox', { checked: true })).toHaveCount(0);
+  await page.screenshot({
+    path: `.state/shots/${info.project.name}-choose-songs-recovery-picker.png`,
+    scale: 'css',
+  });
+  await picker.getByRole('button', { name: 'Cancel' }).click();
+  await expect(picker).toBeHidden();
+  expect(sent).toEqual([]);
+  expect(await rows()).toEqual(chosen);
+
+  // Ticking the refused song asks for that song only, and the result says it failed.
+  await choose.click();
+  await picker.getByRole('checkbox', { name: '5. Missing' }).check();
+  await picker.getByRole('button', { name: 'Import 1 song' }).click();
+  const failed = page.getByText(
+    'Added 0 of 1 track. 1 couldn’t be added. Choose songs to try again.',
+  );
+  await expect(failed).toBeVisible();
   await page.screenshot({
     path: `.state/shots/${info.project.name}-choose-songs-recovery.png`,
     scale: 'css',
   });
-  // The refused song is still refused, and nothing else came with it.
+  expect(sent).toHaveLength(1);
   expect(await rows()).toEqual(chosen);
-  await expect(retry).toHaveAccessibleName(`Retry 1 remaining track from ${name}`);
-  await expect(page.getByText(/^Added 1 of 2 tracks\. 1 couldn’t be added/)).toBeVisible();
+  await expect(choose).toBeEnabled();
 
   // An explicit Add places exactly that song, after the songs in blocks.
   await button('Add Titanium by David Guetta').first().click();
   await expect(button('Titanium — Added')).toHaveCount(1);
+  await expect(page.getByText('Added all 1 track.')).toBeVisible();
+  await expect(failed).toHaveCount(0);
   expect(await rows()).toHaveLength(2);
   expect((await rows())[0]).toBe(chosen[0]);
 });
