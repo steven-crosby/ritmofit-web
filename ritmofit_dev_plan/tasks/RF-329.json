@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-329",
+  "title": "Start-session shows open batches and who holds each Ready task, including from cloud sessions",
+  "kind": "task",
+  "status": "in_progress",
+  "priority": "P1",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "`node scripts/task-claim.mjs` with no arguments lists each open pre-approved batch issue with its queue and latest owner comment, and every Ready or In progress task with the open PR or batch that holds it.",
+    "`node scripts/task-claim.mjs RF-N` reports a task queued in an open batch as reserved, and a builder outside the batch cannot confirm a later PR as the claim.",
+    "The script uses only the GitHub REST API, so it runs in cloud sessions where GraphQL is refused, and an incomplete read is an error rather than a free task.",
+    "Start-session runs the overview before recommending work, and its required output names open batches and held Ready tasks."
+  ],
+  "nextAction": "Cloud project thread, branch claude/project-thread-edfb37. Extend task-claim.mjs and its tests, then update start-session.md and tasks/README.md. Leave batch #954 and its RF-326 alone.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/issues/954",
+      "summary": "The 2026-12-27 state audit found the paused batch #954 invisible to start-session: the board showed RF-326 as Ready, no open PR claimed it, and task-claim.mjs failed in a cloud session because it used GraphQL. The owner approved building the fixes the same day (\"Decisions 1 and 2, yes, approved\") and approves each merge separately.",
+      "checkedOn": "2026-12-27"
+    }
+  ],
+  "resolution": null,
+  "followUps": []
+}

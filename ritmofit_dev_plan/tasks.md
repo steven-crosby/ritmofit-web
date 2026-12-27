@@ -12,13 +12,13 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-318 tasks. backlog: 51 · ready: 2 · in_progress: 0 · blocked: 4 · review: 10 · done: 246 · cancelled: 5.
+319 tasks. backlog: 51 · ready: 2 · in_progress: 1 · blocked: 4 · review: 10 · done: 246 · cancelled: 5.
 
 ## In progress
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-329](tasks/RF-329.json) Start-session shows open batches and who holds each Ready task, including from cloud sessions | P1 / task | — | Cloud project thread, branch claude/project-thread-edfb37. Extend task-claim.mjs and its tests, then update start-session.md and tasks/README.md. Leave batch #954 and its RF-326 alone. | checked 2026-12-27 |
 
 ## Blocked / waiting
 
