@@ -3,7 +3,7 @@
   "id": "RF-329",
   "title": "Start-session shows open batches and who holds each Ready task, including from cloud sessions",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P1",
   "parent": null,
   "dependsOn": [],
@@ -13,7 +13,7 @@
     "The script uses only the GitHub REST API, so it runs in cloud sessions where GraphQL is refused, and an incomplete read is an error rather than a free task.",
     "Start-session runs the overview before recommending work, and its required output names open batches and held Ready tasks."
   ],
-  "nextAction": "Cloud project thread, branch claude/project-thread-edfb37. Extend task-claim.mjs and its tests, then update start-session.md and tasks/README.md. Leave batch #954 and its RF-326 alone.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -21,8 +21,20 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/issues/954",
       "summary": "The 2026-12-27 state audit found the paused batch #954 invisible to start-session: the board showed RF-326 as Ready, no open PR claimed it, and task-claim.mjs failed in a cloud session because it used GraphQL. The owner approved building the fixes the same day (\"Decisions 1 and 2, yes, approved\") and approves each merge separately.",
       "checkedOn": "2026-12-27"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/956",
+      "summary": "Adds the REST-only claim overview and batch reservations with tests, and start-session steps that use them.",
+      "checkedOn": "2026-12-27"
+    },
+    {
+      "kind": "test",
+      "ref": "scripts/task-claim.test.mjs",
+      "summary": "Run from a cloud session against live GitHub: listed paused batch #954, RF-326 held by it and RF-308 held by draft #929. All 8 claim tests passed.",
+      "checkedOn": "2026-12-27"
     }
   ],
-  "resolution": null,
+  "resolution": "Start-session now runs a claim overview that shows open batches, their latest owner comment, and the PR or batch holding each Ready or In progress task. The claim check treats batch queues as reserved and works without GraphQL.",
   "followUps": []
 }

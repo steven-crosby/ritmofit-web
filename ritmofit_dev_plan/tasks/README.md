@@ -22,6 +22,7 @@ pnpm tasks stats                    # records created and finished per ISO week,
 pnpm tasks:render                   # regenerate the Markdown board
 pnpm tasks:check                    # validate records, evidence paths and board drift
 pnpm tasks:test                     # isolated fixtures; never edits the real board
+node scripts/task-claim.mjs         # open batches, and who holds each Ready / In progress task
 ```
 
 `eligible` lists Backlog and Ready tasks of kind `task` whose `dependsOn` are all Done and whose
@@ -146,7 +147,10 @@ repositories for open pre-approved batch queues (§7.3). A queue claims primary 
 conductor under §7, including before a PR exists. The check below grants no scope or merge permission.
 
 1. Before selecting RF-N, run `node scripts/task-claim.mjs RF-N` from the repository's checkout.
-   It reads all open PRs, including ready-for-review PRs, from GitHub with authenticated `gh`.
+   It reads all open PRs, including ready-for-review PRs, and the owner's open batch issues from
+   GitHub's REST API with authenticated `gh`. A task in a batch's numbered queue is reported as
+   reserved for that batch's conductor, unless its PR opened before the batch issue did. A reserve
+   is only named: read the issue's comments for an activation (§7.9).
    Each work branch's primary `<type>/rf-<n>-<slug>` identifies its task through promotion,
    evidence edits and final status. A different task's incidental record edit does not claim yours.
    For legacy branch names the helper conservatively treats a matching record diff as a potential

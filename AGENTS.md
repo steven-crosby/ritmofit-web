@@ -403,6 +403,8 @@ Use Node `>=22.13` and pnpm `>=11.4`.
 - `pnpm tasks eligible`: Backlog and Ready tasks of kind `task` whose `dependsOn` are Done and whose
   acceptance names no owner-only check, highest priority first; the RF pipeline's starting filter,
   not the batch eligibility check (`two-machine-rules.md` › 7.3).
+- `node scripts/task-claim.mjs`: open batch issues, and the PR or batch that holds each Ready or In
+  progress task; with an RF ID, whether that task is free. It only reads.
 - `pnpm tasks stats`: RF records created and finished per ISO week from git history, plus current
   totals by status; it only reads.
 - `pnpm format:check`, `pnpm -r typecheck`, `pnpm lint`, `pnpm test`: core local gates.
