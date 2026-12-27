@@ -74,6 +74,7 @@ import {
   type AppRoute,
 } from '../lib/app-route.js';
 import {
+  clearOrderedImport,
   createOrderedImport,
   preserveImportArrangement,
   providerTrackKeysFromRun,
@@ -337,6 +338,8 @@ interface CollectionImportResult {
   total: number;
   failed: TrackSearchResult[];
   session: OrderedImportSession;
+  /** Occurrences the instructor chose, when it was not the whole playlist. */
+  chosen?: Set<string>;
   /** Replay song blocks on retry. Search and manual adds leave this unset. */
   songBlocks?: boolean;
 }
@@ -1511,18 +1514,30 @@ export function Dashboard({
       session: OrderedImportSession,
       confirmOnly = false,
       songBlocks = false,
+      chosen?: Set<string>,
     ) => {
-      const result = await runOrderedImport(classId, session, undefined, undefined, {
+      const result = await runOrderedImport(classId, session, chosen, undefined, {
         source: 'collection',
         confirmOnly,
         songBlocks,
       });
       if (account.active) setError(result.error);
+      const entries = chosen ? session.entries.filter((e) => chosen.has(e.id)) : session.entries;
+      const failed = entries.filter((e) => !e.added && !e.removed);
+      if (chosen && session.storageKey) {
+        // The session lists the whole playlist, so Saved playlists shows every song under the
+        // same occurrence ids. Once the choice has settled there is nothing left to recover.
+        // Until then the stored copy adds at the end, so a rearranged class never offers to
+        // add every song that was not chosen.
+        if (!failed.length && !session.pending && !result.membershipUnknown)
+          clearOrderedImport(session.storageKey);
+        else preserveImportArrangement({ ...session });
+      }
       return {
         membershipUnknown: result.membershipUnknown,
-        imported: session.entries.filter((e) => e.added).length,
-        removed: session.entries.filter((e) => e.removed).length,
-        failed: session.entries.filter((e) => !e.added && !e.removed).map((e) => e.candidate),
+        imported: entries.filter((e) => e.added).length,
+        removed: entries.filter((e) => e.removed).length,
+        failed: failed.map((e) => e.candidate),
       };
     },
     [account],
@@ -1546,6 +1561,7 @@ export function Dashboard({
       template: ClassTemplate,
       tracks: TrackSearchResult[],
       dialogOpen: () => boolean,
+      positions?: readonly number[],
     ) => {
       if (tracks.length === 0) {
         throw new Error(
@@ -1567,14 +1583,19 @@ export function Dashboard({
         trackCount: tracks.length,
         coverImageUrl: null,
       };
-      const counts = await importCollectionTracks(cls.id, session, false, true);
+      const chosen =
+        positions && positions.length < tracks.length
+          ? new Set(positions.map((position) => session.entries[position]!.id))
+          : undefined;
+      const counts = await importCollectionTracks(cls.id, session, false, true, chosen);
       if (!account.active) return;
       setImportResult({
         classId: cls.id,
         classTitle: cls.title,
-        total: tracks.length,
+        total: chosen?.size ?? tracks.length,
         ...counts,
         session,
+        chosen,
         songBlocks: true,
       });
       // RF-111: closed during Creating, so the instructor has moved on.
@@ -1652,6 +1673,7 @@ export function Dashboard({
         importResult.session,
         !!importResult.session.pending || importResult.membershipUnknown,
         importResult.songBlocks === true,
+        importResult.chosen,
       );
       setImportResult((current) =>
         current?.session === importResult.session
@@ -4993,6 +5015,8 @@ function PlaylistBrowserDialog({
     tracks: TrackSearchResult[],
     /** False once this dialog has closed (RF-111). */
     dialogOpen: () => boolean,
+    /** Indexes of the chosen songs in `tracks`. Omitted for the whole playlist. */
+    positions?: readonly number[],
   ) => Promise<void>;
   /** Reconnect path for a playlist that needs the account reconnected (RF-74). */
   onOpenConnections?: () => void;
@@ -5004,6 +5028,8 @@ function PlaylistBrowserDialog({
   const [creatingId, setCreatingId] = useState<string | null>(null);
   const submitting = useRef(false);
   const [rowError, setRowError] = useState<string | null>(null);
+  /** A create that failed after the instructor left its playlist; it names that playlist. */
+  const [leftError, setLeftError] = useState<string | null>(null);
   /** API code of a failed playlist open; decides whether Try again can help (RF-74). */
   const [openErrorCode, setOpenErrorCode] = useState<string | undefined>();
   const [picking, setPicking] = useState(false);
@@ -5035,6 +5061,7 @@ function PlaylistBrowserDialog({
     async (playlist: ProviderPlaylistSummary) => {
       const request = ++playlistRequest.current;
       setSelectedPlaylist(playlist);
+      setLeftError(null);
       setTracks(null);
       setPickedIds(undefined);
       setLoadingTracks(true);
@@ -5065,11 +5092,13 @@ function PlaylistBrowserDialog({
 
   const submitTracks = async (
     playlist: ProviderPlaylistSummary,
-    chosen: TrackSearchResult[],
+    songs: TrackSearchResult[],
     ids?: string[],
   ) => {
     if (submitting.current) return;
     submitting.current = true;
+    const request = playlistRequest.current;
+    setLeftError(null);
     setCreatingId(playlist.playlistId);
     setPickedIds(ids);
     setPicking(false);
@@ -5081,11 +5110,13 @@ function PlaylistBrowserDialog({
         playlist.playlistId,
         playlist.name,
         template,
-        chosen,
+        songs,
         () => dialogSession.current === session,
+        ids?.map(Number),
       );
     } catch (e) {
-      setRowError(errMessage(e));
+      if (request === playlistRequest.current) setRowError(errMessage(e));
+      else setLeftError(`Couldn’t start a class from ${playlist.name}. ${errMessage(e)}`);
       setCreatingId(null);
     } finally {
       submitting.current = false;
@@ -5134,12 +5165,7 @@ function PlaylistBrowserDialog({
           setPicking(false);
           setPickedIds(undefined);
         }}
-        onConfirm={(ids) => {
-          const chosen = ids
-            .map((id) => tracks[Number(id)])
-            .filter((track): track is TrackSearchResult => track != null);
-          void submitTracks(selectedPlaylist, chosen, ids);
-        }}
+        onConfirm={(ids) => void submitTracks(selectedPlaylist, tracks, ids)}
       />
     );
   }
@@ -5204,6 +5230,11 @@ function PlaylistBrowserDialog({
         </div>
       </div>
 
+      {leftError && (
+        <p role="alert" className="mb-3 font-ui text-sm text-state-danger">
+          {leftError}
+        </p>
+      )}
       {rowError && openFailureKind !== null && openFailureKind !== 'generic' ? (
         <div className="mb-3">
           <PlaylistCautionAlert

@@ -8,13 +8,16 @@ test.use({ serviceWorkers: 'block' });
 const catalog = {
   T: { providerTrackId: 'sp-titanium', title: 'Titanium', artist: 'David Guetta' },
   L: { providerTrackId: 'sp-levels', title: 'Levels', artist: 'Avicii' },
+  // Not in the mock catalog, so the real Worker refuses to import it.
+  X: { providerTrackId: 'sp-missing', title: 'Missing', artist: 'Fixture' },
 } as const;
 const playlists = {
   five: { name: 'Five songs', order: 'TLTLL' },
   fifteen: { name: 'Fifteen songs', order: 'LLTLTTLTLLTTTLT' },
   sixteen: { name: 'Sixteen songs', order: 'TLTLTLTLTLTLTLTL' },
+  partial: { name: 'Partial songs', order: 'TLX' },
 } as const;
-const songsOf = (order: string) => [...order].map((key) => catalog[key as 'T' | 'L']);
+const songsOf = (order: string) => [...order].map((key) => catalog[key as keyof typeof catalog]);
 
 async function read<T>(page: Page, path: string): Promise<T> {
   const response = await page.request.get(`/api/v1${path}`);
@@ -27,9 +30,8 @@ const savedTitles = async (page: Page, classId: string) =>
     await read<{ tracks: { track: { title: string } }[] }>(page, `/classes/${classId}/run-payload`)
   ).tracks.map(({ track }) => track.title);
 
-test('Choose songs starts a class from part of a short playlist, by keyboard (RF-326)', async ({
-  page,
-}, info) => {
+/** Sign up, connect Spotify and stub its playlist listings. */
+async function setUp(page: Page) {
   const signup = await page.request.post('/api/auth/sign-up/email', {
     data: {
       name: 'Choose Songs Tester',
@@ -61,7 +63,12 @@ test('Choose songs starts a class from part of a short playlist, by keyboard (RF
       }),
     );
   }
+}
 
+test('Choose songs starts a class from part of a short playlist, by keyboard (RF-326)', async ({
+  page,
+}, info) => {
+  await setUp(page);
   const shot = (name: string) =>
     page.screenshot({
       path: `.state/shots/${info.project.name}-choose-songs-${name}.png`,
@@ -180,4 +187,44 @@ test('Choose songs starts a class from part of a short playlist, by keyboard (RF
   expect(await savedTitles(page, whole[0]!.id)).toEqual(
     songsOf(fifteen.order).map(({ title }) => title),
   );
+});
+
+test('A partly failed choice leaves every song reachable in Saved playlists (RF-326)', async ({
+  page,
+}, info) => {
+  await setUp(page);
+  const { name } = playlists.partial;
+  const button = (label: string | RegExp) => page.getByRole('button', { name: label, exact: true });
+  await page.goto('/music');
+  await button(/^Spotify,/).click();
+  await button(new RegExp(`^Open ${name},`)).click();
+  await button(`Choose songs from ${name}`).click();
+  await page.getByRole('checkbox', { name: '1. Titanium' }).uncheck();
+  await button('Create class from 2 songs').click();
+  await expect(
+    page.getByText(`1 of 2 tracks imported into ${name}. 1 still needs attention.`),
+  ).toBeVisible();
+  const [created] = await savedClasses(page);
+  expect(await savedTitles(page, created!.id)).toEqual(['Levels']);
+
+  // The class's own Saved playlists lists all three songs and makes no false claim.
+  await button('Add a playlist').click();
+  await button('Spotify').click();
+  await button('Saved playlists').click();
+  await page
+    .getByRole('listitem')
+    .filter({ hasText: name })
+    .getByRole('button', { name: 'Open' })
+    .click();
+  await expect(button('Levels — Added')).toBeVisible();
+  await expect(button('Add Missing by Fixture')).toBeEnabled();
+  await expect(page.getByText(/This playlist changed/)).toHaveCount(0);
+  await button('Add Titanium by David Guetta').click();
+  await expect(button('Titanium — Added')).toBeVisible();
+  await button('Titanium — Added').scrollIntoViewIfNeeded();
+  await page.screenshot({
+    path: `.state/shots/${info.project.name}-choose-songs-partial.png`,
+    scale: 'css',
+  });
+  expect(await savedTitles(page, created!.id)).toEqual(['Levels', 'Titanium']);
 });
