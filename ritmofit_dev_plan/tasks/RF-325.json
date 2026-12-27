@@ -39,7 +39,7 @@
     {
       "kind": "test",
       "ref": "apps/web/src/components/Dashboard.songs-by-move.test.tsx",
-      "summary": "Against the mounted Dashboard with a mocked API. The first 15 tests ran on the unfixed components of a2eabdc0 and 13 failed, covering two classes after two failed copies, a second copy after a lost response, two songs starting at once and opening the new class after the dialog closed.",
+      "summary": "Against the mounted Dashboard with a mocked API. The verifier ran test-only commit 35d5bf99 on the unfixed components: 15 of its 17 tests failed, covering two classes after two failed copies, a second copy after a lost response, two songs starting at once and opening the new class after the dialog closed. The other two cover behavior that stays the same.",
       "checkedOn": "2026-12-26"
     },
     {
@@ -52,6 +52,12 @@
       "kind": "test",
       "ref": "apps/web/src/lib/placement-copy.test.ts",
       "summary": "Correction round 1. On f149e15d a retry skipped its copy when the kept class held an unrelated song (foreign source track) or the same song added by hand. A retry now compares song, cues and moves with the source placement. At ee908364 all 31 Dashboard Songs by Move tests and 9 comparison tests passed, 13 of the 31 having failed on the f149e15d components. They include lost responses for own and foreign songs, closing during the create and pre-copy reads, and sign-out or account change mid-start.",
+      "checkedOn": "2026-12-26"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/issues/954",
+      "summary": "At 3814a7e9 the full gate passed and a separate browser run at 390 and 1440 px gave one class with the right rows, cues and moves after a failed copy, a lost response and a hand-added song, for own and collaborator songs. The page error shown after closing is off screen for a scrolled instructor; RF-328 holds that.",
       "checkedOn": "2026-12-26"
     }
   ],
