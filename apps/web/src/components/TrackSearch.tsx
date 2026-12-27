@@ -13,7 +13,6 @@ import { useEffect, useRef, useState } from 'react';
 import {
   clearOrderedImport,
   createOrderedImport,
-  importedEntries,
   restoreOrderedImport,
   reconcileOrderedImport,
   preserveImportArrangement,
@@ -314,6 +313,9 @@ export function TrackSearch({
   // silently treating a partial batch as success. The counts themselves derive
   // from `addedKeys`, so a per-row retry also advances the same honest ledger.
   const [bulkImportAttempted, setBulkImportAttempted] = useState(false);
+  // The songs the last action here asked for. In a class started from chosen songs, the
+  // outcome counts only these, so an earlier success never covers a later failure.
+  const [askedIds, setAskedIds] = useState<string[]>([]);
   // Bumped by the playlist-index "Try again" affordance to re-run the list fetch.
   const [reloadKey, setReloadKey] = useState(0);
   // Guards against a stale async fetch overwriting a newer one's results.
@@ -373,6 +375,7 @@ export function TrackSearch({
     setAddedKeys(new Set());
     setSearching(false);
     setBulkImportAttempted(false);
+    setAskedIds([]);
     setError(null);
     // A first page still in flight belonged to the rows just cleared, so it must not
     // pass its `id === reqId.current` guard and land in the new class's list (RF-249).
@@ -656,6 +659,7 @@ export function TrackSearch({
     setSelectedPlaylist(null);
     setResults(null);
     setBulkImportAttempted(false);
+    setAskedIds([]);
     setLoadingSavedPlaylists(true);
     setError(null);
     setLibraryErrorCode(undefined);
@@ -702,6 +706,7 @@ export function TrackSearch({
     setResults(null);
     setAddedKeys(new Set());
     setBulkImportAttempted(false);
+    setAskedIds([]);
     try {
       const saved = restoreOrderedImport(storageKey);
       if (saved?.pending) {
@@ -751,6 +756,7 @@ export function TrackSearch({
     importBusy.current = true;
     setImportingAllFromPlaylist(true);
     if (!selectedIds) setBulkImportAttempted(true);
+    setAskedIds([...(selectedIds ?? [])]);
     setError(null);
     const session = playlistImport.current;
     const generation = playlistGeneration.current;
@@ -787,8 +793,7 @@ export function TrackSearch({
     if (planBlockId) return;
     if (!results?.length || importingKey !== null || importingAllFromPlaylist) return;
     if (choice) {
-      if (choosingMore) setSavedSongPicker(true);
-      else await importPlaylistOccurrences(undefined, false, true);
+      setSavedSongPicker(true);
       return;
     }
     const hasDuplicate = results.some((candidate) =>
@@ -1074,27 +1079,35 @@ export function TrackSearch({
   const canLoadMoreLikes =
     likesNext != null && !loadMoreNeedsReconnect && !loadMoreCursorRejected && !loadMoreQuotaSpent;
   const loadMoreGenericError = loadMoreLikesError?.kind === 'generic' ? loadMoreLikesError : null;
-  // After a class was started from chosen songs, the bulk action is about those songs only.
+  // In a class started from chosen songs the bulk action never writes: that choice cannot say
+  // what the instructor wants now. It only opens the picker, with nothing ticked.
   const session = selectedPlaylist ? playlistImport.current : null;
-  const choice = session?.chosen ? importedEntries(session).filter((e) => !e.removed) : null;
-  const playlistTrackCount = choice?.length ?? results?.length ?? 0;
+  const choice = !!session?.chosen;
+  const playlistTrackCount = results?.length ?? 0;
   const addedPlaylistTrackCount =
-    choice?.filter((e) => e.added).length ??
     results?.filter((candidate, index) =>
       addedKeys.has(
         selectedPlaylist
           ? (playlistImport.current?.entries[index]?.id ?? candidateKey(candidate))
           : candidateKey(candidate),
       ),
-    ).length ??
-    0;
+    ).length ?? 0;
   const remainingPlaylistTrackCount = playlistTrackCount - addedPlaylistTrackCount;
-  const choosingMore =
-    !!choice && remainingPlaylistTrackCount === 0 && !!session?.entries.some((e) => !e.added);
-  const confirmFirst = !!choice && !!session?.pending;
+  const choosingMore = choice && remainingPlaylistTrackCount > 0;
+  const confirmFirst = choice && !!session?.pending;
+  const askedTracks = `${askedIds.length} ${askedIds.length === 1 ? 'track' : 'tracks'}`;
+  const askedLeft = askedIds.filter((id) => !addedKeys.has(id)).length;
+  const outcomeLeft = choice ? askedLeft : remainingPlaylistTrackCount;
 
-  const bulkImportOutcome =
-    bulkImportAttempted && !importingAllFromPlaylist && playlistTrackCount > 0 && !confirmFirst
+  const askedOutcome =
+    askedIds.length > 0 && !importingAllFromPlaylist && !confirmFirst
+      ? askedLeft === 0
+        ? `Added all ${askedTracks}.`
+        : `Added ${askedIds.length - askedLeft} of ${askedTracks}. ${askedLeft} couldn’t be added. Choose songs to try again.`
+      : null;
+  const bulkImportOutcome = choice
+    ? askedOutcome
+    : bulkImportAttempted && !importingAllFromPlaylist && playlistTrackCount > 0
       ? remainingPlaylistTrackCount === 0
         ? `Added all ${playlistTrackCount} ${playlistTrackCount === 1 ? 'track' : 'tracks'}.`
         : playlistImport.current?.pending
@@ -1354,6 +1367,7 @@ export function TrackSearch({
               setError(null);
               setSearching(false);
               setBulkImportAttempted(false);
+              setAskedIds([]);
             }}
             className="min-h-11 rounded-control sm:rounded-pill border border-interactive/30 px-3 font-ui text-xs text-text-secondary hover:text-text-primary"
           >
@@ -1369,7 +1383,7 @@ export function TrackSearch({
               disabled={
                 importingAllFromPlaylist ||
                 importingKey !== null ||
-                (remainingPlaylistTrackCount === 0 && !choosingMore)
+                remainingPlaylistTrackCount === 0
               }
               aria-busy={importingAllFromPlaylist || importingKey !== null}
               aria-label={
@@ -1377,7 +1391,7 @@ export function TrackSearch({
                   ? `Choose songs from ${selectedPlaylist.name}`
                   : remainingPlaylistTrackCount === 0
                     ? `All ${results.length} tracks from ${selectedPlaylist.name} added`
-                    : addedPlaylistTrackCount > 0 || choice
+                    : addedPlaylistTrackCount > 0
                       ? `Retry ${remainingPlaylistTrackCount} remaining ${remainingPlaylistTrackCount === 1 ? 'track' : 'tracks'} from ${selectedPlaylist.name}`
                       : `Import all ${results.length} tracks from ${selectedPlaylist.name}`
               }
@@ -1391,7 +1405,7 @@ export function TrackSearch({
                     ? 'Choose songs'
                     : remainingPlaylistTrackCount === 0
                       ? `All ${results.length} added`
-                      : addedPlaylistTrackCount > 0 || choice
+                      : addedPlaylistTrackCount > 0
                         ? `Retry ${remainingPlaylistTrackCount} remaining`
                         : `Import all ${results.length}`}
             </button>
@@ -1427,6 +1441,7 @@ export function TrackSearch({
 
       {mode === 'saved_playlists' &&
         selectedPlaylist &&
+        !choice &&
         playlistImport.current?.needsRecovery &&
         !playlistImport.current.pending && (
           <div
@@ -1457,10 +1472,10 @@ export function TrackSearch({
           role="status"
           aria-live="polite"
           className={`flex items-start gap-1.5 font-ui text-xs ${
-            remainingPlaylistTrackCount === 0 ? 'text-state-positive' : 'text-state-caution'
+            outcomeLeft === 0 ? 'text-state-positive' : 'text-state-caution'
           }`}
         >
-          <span aria-hidden>{remainingPlaylistTrackCount === 0 ? '✓' : '!'}</span>
+          <span aria-hidden>{outcomeLeft === 0 ? '✓' : '!'}</span>
           <span>{bulkImportOutcome}</span>
         </p>
       )}

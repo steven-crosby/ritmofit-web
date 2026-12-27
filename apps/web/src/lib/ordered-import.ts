@@ -139,14 +139,17 @@ export function createOrderedImport(
     const matches =
       saved.entries.length === candidates.length &&
       saved.entries.every((e, i) => same(e, candidates[i]!));
-    const unfinished = importedEntries(saved).some((e) => !e.added && !(saved.chosen && e.removed));
+    // A choice holds nothing back: no action here finishes it without a new, explicit pick.
+    const unfinished = !saved.chosen && saved.entries.some((e) => !e.added);
     if (matches || saved.pending || (saved.started && unfinished)) {
       // Preserve the original selection and order if the source changed mid-import.
       return { ...saved, sourceChanged: !matches };
     }
     if (saved.chosen) {
-      // The choice has settled. Follow the new list, but keep the ids of songs already placed.
-      const left = [...saved.entries].sort((a, b) => Number(b.added) - Number(a.added));
+      // Follow the new list, but keep the ids of songs already placed. A repeated recording
+      // keeps the chosen copy next, so a later Retry of the choice finds it already added.
+      const rank = (e: ImportOccurrence) => (e.added ? 2 : Number(saved.chosen!.includes(e.id)));
+      const left = [...saved.entries].sort((a, b) => rank(b) - rank(a));
       const entries = candidates.map((candidate) => {
         const index = left.findIndex((e) => same(e, candidate));
         return index < 0
@@ -369,7 +372,7 @@ export async function runOrderedImport(
     if (options.confirmOnly) return { error: null };
     // A collection or URL retry finishes the original selection. The saved
     // picker can explicitly select a removed occurrence again.
-    const respectRemovals = fromUrl || collection || (!!session.chosen && !selectedIds);
+    const respectRemovals = fromUrl || collection;
     const wanted = (selectedIds ? session.entries : importedEntries(session)).filter(
       (e) =>
         !e.added &&
