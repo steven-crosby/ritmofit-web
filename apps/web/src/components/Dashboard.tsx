@@ -4968,7 +4968,8 @@ function playlistCountLabel(trackCount: number | null): string {
 /**
  * Browse a provider's saved playlists and create a new class from one. Browse-first:
  * open a playlist to inspect its tracks, then "Start class" imports the whole
- * playlist and opens it in the builder. The discipline template picker is shared
+ * playlist and opens it in the builder. "Choose songs" picks from a playlist of 2 to 15
+ * songs; above that, Start class opens the same picker. The discipline template picker is shared
  * across the dialog so the choice carries into whichever playlist is started.
  */
 function PlaylistBrowserDialog({
@@ -5008,6 +5009,14 @@ function PlaylistBrowserDialog({
   const [picking, setPicking] = useState(false);
   // Occurrence ids are positions in the tracks loaded for this playlist.
   const [pickedIds, setPickedIds] = useState<string[]>();
+  // The picker replaces this dialog, so Cancel puts focus back on the button that opened it.
+  const pickerButton = useRef<HTMLButtonElement>(null);
+  const pickerCancelled = useRef(false);
+  useEffect(() => {
+    if (picking || !pickerCancelled.current) return;
+    pickerCancelled.current = false;
+    pickerButton.current?.focus();
+  }, [picking]);
   const label = providerLabel(provider);
   // RF-111: bumped when the dialog unmounts (Close, Escape, backdrop), so a class
   // still being created knows the instructor walked away from it.
@@ -5089,19 +5098,26 @@ function PlaylistBrowserDialog({
       ? classifyPlaylistDrillInError(rowError, openErrorCode)
       : null;
 
+  const songCount = tracks?.length ?? 0;
+  const overCap = songCount > PLAYLIST_SONG_BLOCK_CAP;
+
+  const openPicker = () => {
+    if (!submitting.current) setPicking(true);
+  };
+
   const handleCreate = async (playlist: ProviderPlaylistSummary) => {
     if (!tracks?.length) {
       setRowError('No tracks found in this playlist. Choose another playlist to start a class.');
       return;
     }
-    if (tracks.length > PLAYLIST_SONG_BLOCK_CAP) {
-      setPicking(true);
+    if (overCap) {
+      openPicker();
       return;
     }
     await submitTracks(playlist, tracks);
   };
 
-  if (picking && selectedPlaylist && tracks && tracks.length > PLAYLIST_SONG_BLOCK_CAP) {
+  if (picking && selectedPlaylist && tracks) {
     return (
       <PlaylistSongPicker
         mode="create"
@@ -5114,6 +5130,7 @@ function PlaylistBrowserDialog({
           durationMs: track.durationMs,
         }))}
         onCancel={() => {
+          pickerCancelled.current = true;
           setPicking(false);
           setPickedIds(undefined);
         }}
@@ -5214,7 +5231,8 @@ function PlaylistBrowserDialog({
       {selectedPlaylist ? (
         <div className="flex flex-col gap-3">
           <p className="font-ui text-xs text-text-secondary">
-            Each song becomes a class block. Choose the type of class you teach.
+            Start a class with up to {PLAYLIST_SONG_BLOCK_CAP} songs. Each song becomes a class
+            block. Choose the type of class you teach.
           </p>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <button
@@ -5233,15 +5251,30 @@ function PlaylistBrowserDialog({
             >
               Back to playlists
             </button>
-            <button
-              type="button"
-              onClick={() => void handleCreate(selectedPlaylist)}
-              disabled={!!creatingId || loadingTracks || !tracks?.length}
-              aria-label={`Start class from ${selectedPlaylist.name}`}
-              className="min-h-11 rounded-control sm:rounded-pill rf-btn-primary px-3 font-ui text-xs font-semibold text-text-on-accent disabled:opacity-50"
-            >
-              {creatingId === selectedPlaylist.playlistId ? 'Creating...' : 'Start class'}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {songCount > 1 && !overCap && (
+                <button
+                  ref={pickerButton}
+                  type="button"
+                  onClick={openPicker}
+                  disabled={!!creatingId}
+                  aria-label={`Choose songs from ${selectedPlaylist.name}`}
+                  className="min-h-11 rounded-control sm:rounded-pill border border-interactive/35 px-3 font-ui text-xs font-semibold text-text-secondary hover:text-text-primary disabled:opacity-50"
+                >
+                  Choose songs
+                </button>
+              )}
+              <button
+                ref={overCap ? pickerButton : undefined}
+                type="button"
+                onClick={() => void handleCreate(selectedPlaylist)}
+                disabled={!!creatingId || loadingTracks || !tracks?.length}
+                aria-label={`Start class from ${selectedPlaylist.name}`}
+                className="min-h-11 rounded-control sm:rounded-pill rf-btn-primary px-3 font-ui text-xs font-semibold text-text-on-accent disabled:opacity-50"
+              >
+                {creatingId === selectedPlaylist.playlistId ? 'Creating...' : 'Start class'}
+              </button>
+            </div>
           </div>
           <div className="max-h-[58vh] overflow-y-auto rounded-card border border-interactive/10 bg-bg-base p-2">
             {loadingTracks ? (
