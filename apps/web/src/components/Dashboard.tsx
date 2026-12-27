@@ -181,6 +181,7 @@ import { IntensitySegmentedControl } from './IntensitySegmentedControl.js';
 import { ClassReadinessSummary } from './ClassReadinessSummary.js';
 import { PlaylistCautionAlert } from './PlaylistCautionAlert.js';
 import type { CreateClassMode } from './CreateClassDialog.js';
+import type { StartClassFromPlacement } from './SongsByMoveDialog.js';
 import { ClassPlanBlocks, planBlockOptionLabel, type PlanBlockTarget } from './ClassPlanBlocks.js';
 import { SourceList, sourceCandidateKey } from './SourceList.js';
 import { orderPicks, songPickKey, songPickScope, useSongPicks } from '../lib/song-picks.js';
@@ -1161,15 +1162,52 @@ export function Dashboard({
   // create a blank class, then copy that class_track — with its cues and placed
   // moves — into it, and open it in the builder. Reuses the copy-class-track route,
   // so the move/cue work carries over rather than starting from an empty track.
-  const startClassFromPlacement = useCallback(
-    async (sourceClassTrackId: string, title: string) => {
-      const created = await createClass({ title });
-      await copyClassTrack(sourceClassTrackId, created.id);
+  // A failed copy keeps its class for the dialog's next try, and a start that ends
+  // after the dialog closed never navigates (RF-325).
+  const startClassFromPlacement = useCallback<StartClassFromPlacement>(
+    async (sourceClassTrackId, track, { isOpen, kept }) => {
+      let cls = kept.get(sourceClassTrackId);
+      try {
+        let arrived = false;
+        if (cls) {
+          // The last copy may have landed with only its response lost.
+          const saved = await listClassTracks(cls.id).catch((e: unknown) => {
+            // Deleted elsewhere since: the next try may create another.
+            if (e instanceof ApiError && e.status === 404) kept.delete(sourceClassTrackId);
+            throw e;
+          });
+          // Copying a song from someone else's library gives it a new track ID.
+          arrived = saved.some(
+            ({ trackId }) => trackId === track.id || track.ownerUserId !== userId,
+          );
+        } else {
+          cls = await createClass({ title: track.title });
+          kept.set(sourceClassTrackId, cls);
+        }
+        if (!arrived) await copyClassTrack(sourceClassTrackId, cls.id);
+      } catch (e) {
+        if (!account.active) return;
+        if (cls) void loadClassPage();
+        if (isOpen()) throw e;
+        setError(
+          cls ? `Couldn’t copy the song into “${cls.title}”. ${errMessage(e)}` : errMessage(e),
+        );
+        return;
+      }
+      if (!account.active) return;
+      if (!isOpen()) {
+        setCreatedNotice({ title: cls.title });
+        // The kept class may already be open in Builder, without this song.
+        reconcilePlaylistImport(cls.id, true);
+        void loadClassPage();
+        return;
+      }
       // Clear any active tag filter so the new (untagged) class is visible, then open it.
-      await applyTagFilter(null);
-      await openClass({ ...created, accessLevel: 'owner' });
+      // Neither load is awaited: closing the dialog meanwhile must not change the outcome.
+      void applyTagFilter(null);
+      void openClass({ ...cls, accessLevel: 'owner' });
     },
-    [applyTagFilter, openClass],
+    [account, applyTagFilter, loadClassPage, openClass, reconcilePlaylistImport, setError, userId],
   );
 
   // Open a class by id when we don't already hold its full record (e.g. from the

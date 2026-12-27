@@ -8,8 +8,8 @@
  * Opened from the top bar; selecting a class calls `onOpenClass` so the
  * Dashboard can load that class workspace and close this.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Move, UserMove, SongByMove } from '@ritmofit/shared';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { Class, Move, UserMove, SongByMove } from '@ritmofit/shared';
 import { listMoves, listUserMoves, songsByMove } from '../lib/api.js';
 import { errMessage } from '../lib/errors.js';
 import { formatDuration } from '../lib/class-summary.js';
@@ -18,6 +18,20 @@ import { useAsyncAction } from '../lib/use-async-action.js';
 import { INTENSITY_LABEL } from './IntensityReadout.js';
 import { Dialog } from './Dialog.js';
 import { DialogState } from './DialogState.js';
+
+/** What one opening of the dialog remembers about the classes it starts (RF-325). */
+export interface PlacementStarts {
+  /** False once the instructor has closed the dialog or picked a class to open. */
+  isOpen: () => boolean;
+  /** Classes already created here, by source class-track ID, so a retry fills the same one. */
+  kept: Map<string, Class>;
+}
+
+export type StartClassFromPlacement = (
+  sourceClassTrackId: string,
+  track: SongByMove['track'],
+  starts: PlacementStarts,
+) => Promise<void>;
 
 export function SongsByMoveDialog({
   onClose,
@@ -30,9 +44,9 @@ export function SongsByMoveDialog({
   /**
    * Start a new class seeded from a choreographed song: copies that class_track
    * (with its cues + placed moves) into a fresh class and opens it. The dialog
-   * closes after. `title` seeds the new class name.
+   * closes after. The song's title seeds the new class name.
    */
-  onStartClass: (sourceClassTrackId: string, title: string) => Promise<void>;
+  onStartClass: StartClassFromPlacement;
 }) {
   const [library, setLibrary] = useState<Move[]>([]);
   const [userMoves, setUserMoves] = useState<UserMove[]>([]);
@@ -41,6 +55,34 @@ export function SongsByMoveDialog({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const searchRequestId = useRef(0);
+  // One start at a time across every song, so the guard lives here and not in a row.
+  const { busy: starting, run: runStart } = useAsyncAction(setError);
+  const [startingId, setStartingId] = useState<string | null>(null);
+  const open = useRef(true);
+  const [starts] = useState<PlacementStarts>(() => ({
+    isOpen: () => open.current,
+    kept: new Map(),
+  }));
+  useLayoutEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
+
+  const openExisting = (classId: string) => {
+    // Choosing a class leaves this dialog, even while that class is still loading.
+    open.current = false;
+    void Promise.resolve(onOpenClass(classId)).then(onClose);
+  };
+  const start = (classTrackId: string, track: SongByMove['track']) => {
+    void runStart(async () => {
+      setStartingId(classTrackId);
+      await onStartClass(classTrackId, track, starts);
+      // A dialog closed mid-start must not close one opened since.
+      if (open.current) onClose();
+    });
+  };
 
   // Load both move namespaces once. Either failing leaves an empty group rather
   // than blocking the whole picker.
@@ -169,10 +211,9 @@ export function SongsByMoveDialog({
             <SongRow
               key={s.track.id}
               song={s}
-              onOpenClass={onOpenClass}
-              onStartClass={onStartClass}
-              onClose={onClose}
-              onError={setError}
+              onOpenClass={openExisting}
+              onStart={start}
+              startingId={starting ? startingId : null}
             />
           ))}
         </ul>
@@ -184,29 +225,16 @@ export function SongsByMoveDialog({
 function SongRow({
   song,
   onOpenClass,
-  onStartClass,
-  onClose,
-  onError,
+  onStart,
+  startingId,
 }: {
   song: SongByMove;
-  onOpenClass: (classId: string) => void | Promise<void>;
-  onStartClass: (sourceClassTrackId: string, title: string) => Promise<void>;
-  onClose: () => void;
-  onError: (msg: string | null) => void;
+  onOpenClass: (classId: string) => void;
+  onStart: (classTrackId: string, track: SongByMove['track']) => void;
+  /** The placement starting now, in any row. Every Start button waits for it. */
+  startingId: string | null;
 }) {
   const { track, placements } = song;
-  const { busy: starting, run: runStart } = useAsyncAction(onError);
-  const open = (classId: string) => {
-    void Promise.resolve(onOpenClass(classId)).then(onClose);
-  };
-  // Seed a new class from this choreographed placement, then close the dialog
-  // (Dashboard opens the new class). One in-flight start per song row.
-  const start = (classTrackId: string) => {
-    void runStart(async () => {
-      await onStartClass(classTrackId, track.title);
-      onClose();
-    });
-  };
   return (
     <li className="flex flex-col gap-2 rounded-card bg-bg-base p-3">
       <div className="flex items-center gap-3">
@@ -242,7 +270,7 @@ function SongRow({
             <button
               type="button"
               className="rounded-control sm:rounded-pill text-interactive hover:underline"
-              onClick={() => open(p.classId)}
+              onClick={() => onOpenClass(p.classId)}
             >
               {p.classTitle}
             </button>
@@ -257,11 +285,11 @@ function SongRow({
             <button
               type="button"
               className="rounded-control sm:rounded-pill border border-interactive/40 px-2 py-0.5 text-interactive hover:bg-interactive/10 disabled:opacity-40"
-              onClick={() => start(p.classTrackId)}
-              disabled={starting}
+              onClick={() => onStart(p.classTrackId, track)}
+              disabled={startingId !== null}
               aria-label={`Start a new class from ${track.title} in ${p.classTitle}`}
             >
-              {starting ? 'Starting…' : 'Start a class'}
+              {startingId === p.classTrackId ? 'Starting…' : 'Start a class'}
             </button>
           </li>
         ))}
