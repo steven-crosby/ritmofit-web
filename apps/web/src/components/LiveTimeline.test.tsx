@@ -171,7 +171,7 @@ describe('LiveTimeline', () => {
     );
     const slider = screen.getByRole('slider', {
       name: 'Seek class timeline',
-      description: 'Drag to move · tap to jump · Arrow keys to seek',
+      description: 'Drag to move · tap to jump · arrows seek when focused',
     });
     expect(slider.getAttribute('aria-valuemin')).toBe('0');
     expect(slider.getAttribute('aria-valuemax')).toBe('240000');
