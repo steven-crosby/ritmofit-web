@@ -16,7 +16,7 @@
     "Component tests cover that ▶ starts preview without toggling selection; the PR names the real-browser preview check CI cannot prove.",
     "Owner check before Done (owner, 2026-11-05): against production, ▶ plays real audio from the start for Apple Music (desktop and iPhone Safari, in a browser signed in to Apple Music) and for SoundCloud (desktop and iPhone Safari). Spotify ▶ is checked separately in RF-205."
   ],
-  "nextAction": "D27 (owner, 2026-11-12) pauses Apple Music work, so the Apple Music half of the owner check (acceptance 4) is on hold. Owner decides: accept SoundCloud only (desktop and iPhone Safari ▶ from the start) and amend acceptance 4, or leave this For review until Apple Music is reopened. Before D27: Owner: against production (main f55b449a since 2026-11-07) on Music › Songs, tap ▶ on a liked Apple Music song on desktop and on iPhone Safari, each in a browser already signed in to Apple Music (the simulator run stalled at the Apple Music sign-in), and on a liked SoundCloud song on desktop and iPhone Safari. Confirm audio plays from the start each time. Then set Done. The row UI already passed in the simulator (inline player with Stop, row not ticked, a second ▶ stops the first). Spotify ▶ is RF-205. CI cannot prove real provider audio.",
+  "nextAction": "D27 (owner, 2026-11-12) pauses Apple Music work, so the Apple Music half of the owner check (acceptance 4) is on hold. Owner decides: accept SoundCloud only (desktop and iPhone Safari ▶ from the start) and amend acceptance 4, or leave this For review until Apple Music is reopened. Before D27: Owner: against production on Music › Songs, tap ▶ on a liked Apple Music song on desktop and on iPhone Safari, each in a browser already signed in to Apple Music (the simulator run stalled at the Apple Music sign-in), and on a liked SoundCloud song on desktop and iPhone Safari. Confirm audio plays from the start each time. Then set Done. The row UI already passed in the simulator (inline player with Stop, row not ticked, a second ▶ stops the first). Spotify ▶ is RF-205. CI cannot prove real provider audio.",
   "blocker": null,
   "evidence": [
     {
@@ -125,5 +125,6 @@
   "resolution": null,
   "followUps": [
     "RF-205"
-  ]
+  ],
+  "ownerCheck": "Decide whether SoundCloud ▶ alone is enough while Apple Music is parked. If so, play a liked SoundCloud song on desktop and iPhone Safari."
 }

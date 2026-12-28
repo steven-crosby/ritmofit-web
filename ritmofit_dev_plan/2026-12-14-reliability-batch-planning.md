@@ -17,7 +17,7 @@ and native [633246c](https://github.com/steven-crosby/ritmofit-ios/commit/633246
 Both boards validated (296 web and 268 native records) and all 21 parity comparisons passed.
 Web had no Ready items. The initial native count missed RF-1047, already claimed by
 [native #266](https://github.com/steven-crosby/ritmofit-ios/pull/266). Neither repo had
-unclaimed Ready work. The earlier [web](handoffs/2026-12-14-web-close.md) and
+unclaimed Ready work. The earlier [web](https://github.com/steven-crosby/ritmofit-web/blob/ecc0d1a2151bca25853c0afbead6c8de76af5c7f/ritmofit_dev_plan/handoffs/2026-12-14-web-close.md) and
 [native](https://github.com/steven-crosby/ritmofit-ios/blob/633246c/ritmofit_dev_plan/handoffs/2026-12-14-native-close.md)
 handoffs describe the preceding batch and releases.
 

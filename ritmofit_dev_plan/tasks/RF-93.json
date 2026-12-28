@@ -22,5 +22,6 @@
     }
   ],
   "resolution": null,
-  "followUps": []
+  "followUps": [],
+  "ownerCheck": "Review the audit packet on the migration rebuild risk and approve or reject the local guard."
 }

@@ -33,5 +33,6 @@
     }
   ],
   "resolution": null,
-  "followUps": []
+  "followUps": [],
+  "ownerCheck": "Decide whether Live stops showing \"No BPM set\" on every cue."
 }

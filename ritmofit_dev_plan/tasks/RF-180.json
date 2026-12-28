@@ -34,5 +34,6 @@
     }
   ],
   "resolution": null,
-  "followUps": []
+  "followUps": [],
+  "ownerCheck": "Decide whether iOS sends an Origin header on sign-out or the server keeps its exception."
 }

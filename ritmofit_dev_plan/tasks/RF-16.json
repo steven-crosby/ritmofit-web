@@ -11,7 +11,7 @@
     "Reproduce the editorial-playlist 404 path and identify whether the standard error envelope distinguishes unavailability from a provider outage.",
     "Record the disposition and approved follow-up; do not implement a provider change under an investigation task."
   ],
-  "nextAction": "Reconfirm the 404/error mapping against current code. Spotify reopened by the owner on 2026-10-28; any provider change needs its own approved task. Resume risk: the Spotify developer app rejects the connected account (\"The user is not registered for this application\"), so Web API calls return 403.",
+  "nextAction": "Reconfirm the 404/error mapping against current code. Spotify reopened by the owner on 2026-10-28; any provider change needs its own approved task. Spotify's Web API works again for the owner's account (RF-92 is Done), so the 404 can be reproduced.",
   "blocker": null,
   "evidence": [
     {
@@ -32,5 +32,6 @@
   "imported": {
     "status": "For Review",
     "title": "Editorial Spotify playlist 404 still shares the outage envelope"
-  }
+  },
+  "ownerCheck": "Decide whether an editorial Spotify playlist that returns 404 should get its own message instead of the outage one."
 }

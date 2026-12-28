@@ -63,5 +63,6 @@
     }
   ],
   "resolution": null,
-  "followUps": []
+  "followUps": [],
+  "ownerCheck": "Decide what to drop: the playlist dialog's two exits, focus return after Preflight, and the leftover 10 px text. Look at the Apple logo on the production sign-in page."
 }

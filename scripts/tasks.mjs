@@ -42,7 +42,9 @@ const fields = [
   'resolution',
   'followUps',
   'imported',
+  'ownerCheck',
 ];
+const optionalFields = ['imported', 'ownerCheck'];
 const idPattern = /^RF-[1-9]\d*$/;
 const nonempty = (value) => typeof value === 'string' && value.trim().length > 0;
 const strings = (value) => Array.isArray(value) && value.every(nonempty);
@@ -65,7 +67,7 @@ export function validateTasks(tasks) {
     }
     const fail = (message) => errors.push(`${task.id ?? '(missing id)'}: ${message}`);
     for (const key of Object.keys(task)) if (!fields.includes(key)) fail(`unknown field ${key}`);
-    for (const key of fields.filter((key) => key !== 'imported')) {
+    for (const key of fields.filter((key) => !optionalFields.includes(key))) {
       if (!Object.hasOwn(task, key)) fail(`missing field ${key}`);
     }
     if (task.schemaVersion !== 1) fail('schemaVersion must be 1');
@@ -101,6 +103,15 @@ export function validateTasks(tasks) {
     if (task.resolution !== null && !nonempty(task.resolution)) fail('invalid resolution');
     if (terminal(task) && !nonempty(task.resolution)) fail('closed task needs resolution');
     if (!terminal(task) && task.resolution !== null) fail('open task must have null resolution');
+    if (task.ownerCheck !== undefined) {
+      if (
+        !nonempty(task.ownerCheck) ||
+        /[\r\n]/.test(task.ownerCheck) ||
+        task.ownerCheck.length > 240
+      )
+        fail('ownerCheck must be one line of at most 240 characters');
+      if (terminal(task)) fail('closed task must not have ownerCheck');
+    }
     if (!Array.isArray(task.evidence)) fail('evidence must be an array');
     else {
       if (task.status === 'done' && task.evidence.length === 0) fail('done needs evidence');
@@ -224,6 +235,23 @@ const cell = (value) =>
     .replaceAll(']', '&#93;')
     .replace(/[\r\n]+/g, ' ');
 
+// What only the owner can do, one line per open task, so the board shows it in one place.
+function ownerCheckLines(tasks) {
+  const rows = tasks.filter((task) => task.ownerCheck).sort(byPriority);
+  return [
+    '## Waiting on the owner',
+    '',
+    "From each open record's `ownerCheck`: a check or decision only the owner can make. The record has the full steps.",
+    '',
+    ...(rows.length ? rows : [null]).map((task) =>
+      task
+        ? `- [${task.id}](tasks/${task.id}.json) (${task.priority}): ${cell(task.ownerCheck)}`
+        : '- Nothing recorded.',
+    ),
+    '',
+  ];
+}
+
 export function renderBoard(tasks) {
   const lines = [
     '# RF task board',
@@ -242,6 +270,7 @@ export function renderBoard(tasks) {
     '',
     `${tasks.length} tasks. ${statusCounts(tasks)}.`,
     '',
+    ...ownerCheckLines(tasks),
   ];
   const names = {
     backlog: 'Backlog',
@@ -308,10 +337,12 @@ export const ownerOnlyChecks = [
 ];
 
 export const needsOwnerCheck = (task) =>
+  task.ownerCheck !== undefined ||
   task.acceptance.some((line) => ownerOnlyChecks.some((pattern) => pattern.test(line)));
 
 // The starting filter for rf-pipeline stage 1: Backlog and Ready tasks of kind `task` whose
-// prerequisites are Done and whose acceptance names no owner-only check, highest priority first.
+// prerequisites are Done and that wait on no owner check, by field or by acceptance wording,
+// highest priority first.
 // It is only a filter. The conductor still checks claims, whether a plan is needed, contract
 // changes and owner-gate on the predicted files (two-machine-rules.md › 7.3).
 export function eligibleTasks(tasks) {
@@ -487,7 +518,10 @@ export async function main(args, root = repoRoot) {
     if (!patch || typeof patch !== 'object' || Array.isArray(patch) || Object.hasOwn(patch, 'id')) {
       throw new Error('Patch must be an object without id; task IDs are immutable.');
     }
-    await saveTask(root, { ...JSON.parse(original), ...patch }, original);
+    const next = { ...JSON.parse(original), ...patch };
+    // A merge patch cannot drop a key, so null removes an optional field, as closing a task needs.
+    if (next.ownerCheck === null) delete next.ownerCheck;
+    await saveTask(root, next, original);
     console.log(`Updated ${id}. Run pnpm tasks:render.`);
   } else if (command === 'eligible') {
     if (rest.length) throw new Error('Usage: tasks eligible');
