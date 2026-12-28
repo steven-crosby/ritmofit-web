@@ -3,7 +3,7 @@
   "id": "RF-232",
   "title": "Web Live gets the Mac's keys: Space, ←, → and Esc",
   "kind": "task",
-  "status": "backlog",
+  "status": "in_progress",
   "priority": "P2",
   "parent": null,
   "dependsOn": [
@@ -18,7 +18,7 @@
     "The global handler listens in the bubble phase. An open dialog keeps Esc to itself only from a bubble-phase listener (Dialog.tsx stops the event's propagation), not from a capture-phase one.",
     "08's Keyboard shortcuts row (written by RF-233) says the web has the keys, and the iOS web-contract copy of 08 is refreshed in an iOS PR as soon as this merges, because 08 drift fails iOS parity."
   ],
-  "nextAction": "Agent-created (Neo, 2026-11-20) from the owner's 2026-11-19 decision on the RF-1201 Mac design audit (iOS RF-1213; the Mac side is iOS RF-1212). Backlog until the owner sets Ready. LiveMode.tsx is owner-gated (playback), so the PR gets needs-owner. Two points to settle when it is set Ready: whether Space plays or pauses while a button has focus, or keeps the button's own Space (the view toggle uses Space and Enter today); and whether Esc exits a running class at once, as the web's Exit control does today with no confirmation, or asks first. An open dialog already keeps Esc to itself (Dialog.tsx stops its propagation).",
+  "nextAction": "In progress on feat/rf-232-live-keys (Claude Code, Neo, 2026-12-28). Restart: add the window key handler in LiveMode.tsx beside togglePlay and jumpTo. Decided: a focused button keeps its own Space; Esc leaves at once, as Exit does.",
   "blocker": null,
   "evidence": [
     {
@@ -44,6 +44,18 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/778#issuecomment-7048205680",
       "summary": "#778's final review, non-blocking notes 1 to 4 and 6, folded into this record's acceptance on 2026-11-22 as the owner decided (\"Fold in when RF-233 starts\", https://github.com/steven-crosby/ritmofit-web/pull/778#issuecomment-7048992389). The review checked Dialog.tsx, LiveTimeline.tsx and LiveMode.tsx on main c279df9; the code was not re-read on 2026-11-22. The menu-key wording was checked on 2026-11-22 against ritmofit-ios ShellCommands.swift on main aee50f6, which has no ⇧⌘M.",
       "checkedOn": "2026-11-22"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-ios/issues/113#issuecomment-7028941648",
+      "summary": "Owner approval, Neo session, 2026-12-28: asked whether to move RF-330, RF-232, RF-1316 and RF-1315 to Ready and start building, the owner answered \"Yes, start building\". This approves building, not merging.",
+      "checkedOn": "2026-12-28"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-ios/issues/113#issuecomment-7028941648",
+      "summary": "The same answer settled this record's two open points as proposed: a focused button keeps its own Space key, and Esc leaves Live immediately, as Exit does today.",
+      "checkedOn": "2026-12-28"
     }
   ],
   "resolution": null,
