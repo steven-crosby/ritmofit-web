@@ -12,7 +12,7 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-323 tasks. backlog: 54 · ready: 0 · in_progress: 1 · blocked: 4 · review: 10 · done: 249 · cancelled: 5.
+323 tasks. backlog: 54 · ready: 0 · in_progress: 0 · blocked: 4 · review: 10 · done: 250 · cancelled: 5.
 
 ## Waiting on the owner
 
@@ -51,7 +51,7 @@ From each open record's `ownerCheck`: a check or decision only the owner can mak
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| [RF-330](tasks/RF-330.json) Playlist imports keep their own record and never add a song the class already has | P2 / task | — | In progress on fix/rf-330-playlist-import-records (Claude Code, Neo, 2026-12-28). Restart: follow step 1 of saved-playlist-recovery-plan.md, starting with failing tests for paths 1 to 3 and cases A and B. | checked 2026-12-27; checked 2026-12-28 |
+| — | — | — | — | — |
 
 ## Blocked / waiting
 
@@ -233,6 +233,7 @@ From each open record's `ownerCheck`: a check or decision only the owner can mak
 | [RF-323](tasks/RF-323.json) Record approved readiness for RF-320 and RF-322 | P2 / task | — | Recorded the approved queue roles and limits and validated the rendered board. Administrative work is excluded from the product count. | checked 2026-12-23 |
 | [RF-325](tasks/RF-325.json) Starting a class from Songs by Move creates one class and never pulls the instructor away | P2 / task | — | Songs by Move keeps the class a failed copy leaves. A retry of the same placement in the open dialog compares that class with the source song, cues and moves, then fills it or, when the copy already arrived whole, just opens it. One start runs at a time across the dialog. A start that ends after the dialog closes stays put, shows "Class created" or the page error, refreshes Classes and keeps the tag filter. | checked 2026-12-26; checked 2026-12-28 |
 | [RF-327](tasks/RF-327.json) Record approved readiness for RF-325 and RF-326 | P2 / task | — | Recorded the approved scope, order and recovery limits and validated the rendered board. Administrative work is excluded from the product count. | checked 2026-12-26 |
+| [RF-330](tasks/RF-330.json) Playlist imports keep their own record and never add a song the class already has | P2 / task | — | Each saved-playlist import is its own record of the songs it asked for, shared by the import message and Saved playlists. Songs show In class from what the class holds, adding pauses when that is unknown, and Retry rereads the class before it writes. URL import is unchanged. | checked 2026-12-27; checked 2026-12-28 |
 | [RF-331](tasks/RF-331.json) Plan one saved-playlist recovery model for RF-308, RF-326 and RF-330 | P2 / plan | follow-ups RF-330, RF-308, RF-326 | The owner approved the plan and its four decisions. RF-330, RF-308 and RF-326 carry the approved acceptance and build order. Implementation has not started. | checked 2026-12-27 |
 | [RF-100](tasks/RF-100.json) Label changes rerun only the PR gates, not the full CI job | P3 / task | needs RF-98; follow-ups RF-175, RF-176 | Label events run only owner-gate.yml, which writes the required `owner-gate` commit status; ci.yml writes no status and keys concurrency per PR, so a label edit no longer reruns or cancels CI and the required CI check fails only on real checks. The fail-closed issues #700 merged with under a one-time waiver were fixed in RF-176; remaining edge cases are in RF-175. | checked 2026-10-27; checked 2026-10-28; checked 2026-11-01; checked 2026-11-02 |
 | [RF-103](tasks/RF-103.json) Task claims stay visible from claim to merge | P3 / task | needs RF-98 | A work PR holds its primary RF claim until it closes or merges. Builders check the complete open-PR inventory before selection and after posting a claim-only draft. Only the lowest-numbered visible claimant can start implementation. Pre-approved batch queues retain their separate reservation. | checked 2026-10-27; checked 2026-12-01 |
