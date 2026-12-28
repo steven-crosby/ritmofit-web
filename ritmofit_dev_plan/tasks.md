@@ -12,7 +12,7 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-323 tasks. backlog: 54 · ready: 0 · in_progress: 0 · blocked: 4 · review: 10 · done: 250 · cancelled: 5.
+323 tasks. backlog: 53 · ready: 0 · in_progress: 0 · blocked: 4 · review: 10 · done: 251 · cancelled: 5.
 
 ## Waiting on the owner
 
