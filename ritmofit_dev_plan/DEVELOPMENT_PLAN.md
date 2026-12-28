@@ -25,8 +25,8 @@
 **Next on web:** the approved [saved playlist recovery plan](./saved-playlist-recovery-plan.md):
 [RF-330](./tasks/RF-330.json), then [RF-308](./tasks/RF-308.json), then
 [RF-326](./tasks/RF-326.json). Each waits for the owner to set Ready.
-**Production, last observed 2026-12-25:** [ritmofit.studio](https://ritmofit.studio) ran `71df35d` on
-Worker `e61d081d-e5fb-4930-8a4c-e6add2bcb47b` ([HISTORY](./HISTORY.md)).
+**Production, last observed 2026-12-28:** [ritmofit.studio](https://ritmofit.studio) ran `fa447d3` on
+Worker `9300648d-3232-4556-befb-6b77a5f9f71b` ([HISTORY](./HISTORY.md)).
 
 | To learn | Look at |
 | --- | --- |

@@ -13,6 +13,24 @@ detail). Current focus and `main` vs production live in the "Now" block of
 
 ## Deploy and session log (newest first)
 
+**2026-12-28 · One class from Songs by Move in production (Neo).**
+The owner approved the deploy in the session ("Yes all three", with both TestFlight uploads).
+[RF-325](tasks/RF-325.json) (#955) is the only shipped change: starting a class from Songs by Move
+creates one class and keeps the instructor in place. #951 to #953, #956 and #958 to #960 are docs,
+records and task tooling.
+
+- At 2026-12-28T17:45:24Z, `scripts/deploy.sh fa447d3` published
+  [fa447d3](https://github.com/steven-crosby/ritmofit-web/tree/deploy/2026-12-28T1745Z-fa447d3).
+  Worker `9300648d-3232-4556-befb-6b77a5f9f71b` took 100% of traffic.
+  Rollback target `e61d081d-e5fb-4930-8a4c-e6add2bcb47b`. Remote D1 had no pending migrations.
+- An earlier attempt was interrupted when the Neo restarted before anything was published. The
+  cause is unknown; the machine was heavily loaded. The deploy was run again from the start.
+- Public smoke and header checks passed: `/` and health returned 200, and classes, explore and teams
+  returned 401 without a session. The served bundle settled on `assets/index-DxvUm6zu.js`.
+- The Worker tail from 17:47:07Z to 17:52:17Z showed 20 requests, no exceptions and no 5xx. All
+  matched the session's own checks, so it says nothing about real traffic.
+- Not run: the signed-in production smoke and a browser check of the RF-325 change.
+
 **2026-12-28 · Plan and handoff cleanup, no deploy (cloud, [RF-332](tasks/RF-332.json)).**
 `DEVELOPMENT_PLAN.md` › Now was rewritten and its dated "Legacy focus context" block removed. The
 [previous text](https://github.com/steven-crosby/ritmofit-web/blob/ecc0d1a2151bca25853c0afbead6c8de76af5c7f/ritmofit_dev_plan/DEVELOPMENT_PLAN.md)
