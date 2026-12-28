@@ -135,8 +135,8 @@ already placed stay."
 6. If the Worker says the class changed, read again and try once more. Then stop and offer Retry.
 
 Dismiss and Choose different songs also start with step 1. If the uncertain write can't be confirmed, they
-stop and say so, because the song may already be in the class. If the Worker answers 403 or 404, it can never be
-confirmed, so Dismiss then works with that warning.
+stop and say so, because the song may already be in the class. If the Worker answers 403 or 404, it
+can't be confirmed now, so Dismiss then works with that warning.
 
 ## Testing
 
