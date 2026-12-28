@@ -190,6 +190,163 @@ async function renderLive(p: RunPayload = payload) {
   }
 }
 
+describe('LiveMode keys (RF-232)', () => {
+  const second = {
+    ...activeTrack,
+    classTrackId: '00000000-0000-4000-8000-0000000000b2',
+    position: 1,
+    startOffsetMs: 180000,
+    track: { ...activeTrack.track, title: 'Second Track' },
+  };
+  const two: RunPayload = {
+    ...payload,
+    class: { ...payload.class, totalDurationMs: 360000 },
+    tracks: [activeTrack, second],
+  };
+  /** Press a key where focus is. False means Live, or the focused control, handled it. */
+  const press = (key: string, init: KeyboardEventInit = {}) =>
+    fireEvent.keyDown(document.activeElement ?? document.body, { key, ...init });
+  const status = (text: RegExp) => screen.getAllByText(text).length > 0;
+  const seekStrip = () => screen.getByRole('slider');
+
+  async function live(onExit = vi.fn()) {
+    render(<LiveMode payload={two} onExit={onExit} />);
+    await screen.findByRole('list', { name: 'Track playback check' });
+    fireEvent.click(screen.getByRole('button', { name: 'Run without music' }));
+    (document.activeElement as HTMLElement).blur();
+    return onExit;
+  }
+
+  it('plays and pauses with Space, and changes track with the arrows', async () => {
+    await live();
+    expect(press(' ')).toBe(false);
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeTruthy();
+    press(' ');
+    expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy();
+
+    expect(status(/Track 1 of 2/)).toBe(true);
+    press('ArrowLeft');
+    expect(status(/Track 1 of 2/)).toBe(true);
+    press('ArrowRight');
+    expect(status(/Track 2 of 2/)).toBe(true);
+    press('ArrowRight');
+    expect(status(/Track 2 of 2/)).toBe(true);
+    press('ArrowLeft');
+    expect(status(/Track 1 of 2/)).toBe(true);
+  });
+
+  it('exits at once with Esc, before and during the class', async () => {
+    const early = vi.fn();
+    render(<LiveMode payload={two} onExit={early} />);
+    await screen.findByRole('list', { name: 'Track playback check' });
+    press(' ');
+    press('ArrowRight');
+    expect(early).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Run without music' })).toBeTruthy();
+    press('Escape');
+    expect(early).toHaveBeenCalledTimes(1);
+    cleanup();
+    press('Escape');
+    expect(early).toHaveBeenCalledTimes(1);
+
+    const onExit = await live();
+    press(' ');
+    press('Escape');
+    expect(onExit).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores held keys and browser shortcuts', async () => {
+    const onExit = await live();
+    // Repeats are taken, so a held Space can't scroll the cue away, but they do nothing.
+    expect(press(' ', { repeat: true })).toBe(false);
+    expect(press('ArrowRight', { repeat: true })).toBe(false);
+    for (const modifier of ['metaKey', 'ctrlKey', 'altKey', 'shiftKey'])
+      for (const key of [' ', 'ArrowRight', 'Escape'])
+        expect(press(key, { [modifier]: true })).toBe(true);
+    for (const key of ['n', 'r', '1', '2']) expect(press(key, { metaKey: true })).toBe(true);
+    expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy();
+    expect(status(/Track 1 of 2/)).toBe(true);
+    expect(onExit).not.toHaveBeenCalled();
+  });
+
+  it.each(['input', 'textarea', 'select', 'div'])(
+    'leaves every key alone while typing in a field: %s',
+    async (tag: string) => {
+      const onExit = await live();
+      const field = document.createElement(tag);
+      if (tag === 'div') {
+        field.setAttribute('contenteditable', 'true');
+        field.tabIndex = 0;
+      }
+      document.body.append(field);
+      field.focus();
+      expect(document.activeElement).toBe(field);
+      for (const key of [' ', 'ArrowLeft', 'ArrowRight', 'Escape']) expect(press(key)).toBe(true);
+      expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy();
+      expect(status(/Track 1 of 2/)).toBe(true);
+      expect(onExit).not.toHaveBeenCalled();
+      field.remove();
+    },
+  );
+
+  it('keeps the arrows on a focused seek strip, where Space still plays', async () => {
+    await live();
+    seekStrip().focus();
+    press('ArrowRight');
+    expect(seekStrip().getAttribute('aria-valuenow')).toBe('5000');
+    expect(status(/Track 1 of 2/)).toBe(true);
+    press('ArrowLeft');
+    expect(seekStrip().getAttribute('aria-valuenow')).toBe('0');
+    press(' ');
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeTruthy();
+  });
+
+  it.each([' ', 'Enter'])(
+    'keeps the arrows and %j on a focused view toggle',
+    async (select: string) => {
+      await live();
+      const cue = screen.getByRole('tab', { name: 'Cue-by-Cue' });
+      const list = screen.getByRole('tab', { name: 'Full List' });
+      cue.focus();
+      press('ArrowRight');
+      expect(document.activeElement).toBe(list);
+      expect(status(/Track 1 of 2/)).toBe(true);
+      press(select);
+      expect(list.getAttribute('aria-selected')).toBe('true');
+      expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy();
+    },
+  );
+
+  it('leaves Space to a focused button, while the arrows and Esc still work', async () => {
+    const onExit = await live();
+    screen.getByRole('button', { name: 'Reset' }).focus();
+    // Not handled here, so the browser presses the button itself.
+    expect(press(' ')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy();
+    press('ArrowRight');
+    expect(status(/Track 2 of 2/)).toBe(true);
+    press('Escape');
+    expect(onExit).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives Esc to an open dialog, and nothing behind it reacts', async () => {
+    const onExit = vi.fn();
+    render(
+      <LiveMode payload={two} onExit={onExit} connectionResult={{ error: 'access_denied' }} />,
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Music connections' });
+    // Even when focus has fallen out of the dialog.
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(onExit).not.toHaveBeenCalled();
+    within(dialog).getByRole('button', { name: 'Close connections dialog' }).focus();
+    press('Escape');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(onExit).not.toHaveBeenCalled();
+    press('Escape');
+    expect(onExit).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('LiveMode preflight', () => {
   it('shows a returned connection failure at preflight without starting playback', async () => {
     const dismissed = vi.fn();
