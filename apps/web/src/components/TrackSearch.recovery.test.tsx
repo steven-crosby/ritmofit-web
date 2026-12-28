@@ -276,6 +276,39 @@ for (const count of [5, 17]) {
   });
 }
 
+it('adds no second copy of a song that reaches the class while the picker is open', async () => {
+  vi.mocked(api.listPlaylistTracks).mockResolvedValue(
+    Array.from({ length: 17 }, (_, i) => ({
+      ...songs[0]!,
+      providerTrackId: `S${i}`,
+      title: `S${i}`,
+    })),
+  );
+  const Picker = () => (
+    <AccountTrackSearch
+      userId="user-a"
+      classId="c1"
+      classContents={contents()}
+      onAdded={() => {}}
+    />
+  );
+  const view = render(<Picker />);
+  fireEvent.click(button('Apple Music'));
+  fireEvent.click(button('Saved playlists'));
+  await screen.findByText('Alpha');
+  fireEvent.click(screen.getAllByRole('button', { name: 'Open' })[0]!);
+  await screen.findAllByText('S0');
+  fireEvent.click(button(/Import all 17/));
+  const picker = within(await screen.findByRole('dialog', { name: 'Choose songs' }));
+  // Search added it earlier, and the Builder's slow read only lands now.
+  place('S0');
+  view.rerender(<Picker />);
+  fireEvent.click(picker.getByRole('button', { name: 'Import 15 songs' }));
+  await waitFor(() => expect(rows).toHaveLength(15));
+  expect(placedTitles().filter((title) => title === 'S0')).toHaveLength(1);
+  expect(await screen.findByText(/1 was already in this class/)).toBeTruthy();
+});
+
 it('adds a deliberate second copy, and Retry still finishes it', async () => {
   place('One');
   await openAlpha();

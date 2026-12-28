@@ -349,6 +349,48 @@ describe('playlist import records', () => {
     expect(worker.writes).toEqual([]);
   });
 
+  it('finishes an uncertain write once the Builder shows all of its songs', async () => {
+    const id = start(['A', 'B']);
+    worker.fault = 'lost-response';
+    await runPlaylistImport(id);
+    expect(getPlaylistImport(id)!.pending).toBeTruthy();
+    settleImports(USER, CLASS, worker.copies());
+    expect(states(id)).toEqual(['placed', 'placed']);
+    expect(getPlaylistImport(id)).toMatchObject({ pending: undefined, error: null });
+    expect(unfinishedImports(USER, CLASS)).toEqual([]);
+  });
+
+  it('keeps an uncertain write while one of its songs is not showing', async () => {
+    const id = start(['A', 'B']);
+    worker.fault = 'lost-response';
+    await runPlaylistImport(id);
+    worker.remove(worker.rows[1]!.id);
+    settleImports(USER, CLASS, worker.copies());
+    expect(states(id)).toEqual(['placed', 'open']);
+    expect(getPlaylistImport(id)!.pending).toBeTruthy();
+    await runPlaylistImport(id);
+    // It was placed and then deleted, so Retry doesn't bring it back.
+    expect(inClass()).toEqual(['A']);
+    expect(unfinishedImports(USER, CLASS)).toEqual([]);
+  });
+
+  it('is not an error when the Builder shows the songs before a lost answer', async () => {
+    const id = start(['A']);
+    vi.mocked(api.importClassTracks).mockImplementationOnce(async (_class: string, body: Body) => {
+      worker.commit(structuredClone(body) as Body);
+      settleImports(USER, CLASS, worker.copies());
+      throw new TypeError('Failed to fetch');
+    });
+    expect((await runPlaylistImport(id)).error).toBeNull();
+    expect(states(id)).toEqual(['placed']);
+  });
+
+  it('adds the songs when Retry follows a run that only confirms', async () => {
+    const id = start(['A']);
+    await Promise.all([runPlaylistImport(id, { confirmOnly: true }), runPlaylistImport(id)]);
+    expect(inClass()).toEqual(['A']);
+  });
+
   it('joins a second run of the same import', async () => {
     const id = start(['A']);
     await Promise.all([runPlaylistImport(id), runPlaylistImport(id)]);
@@ -365,6 +407,19 @@ describe('playlist import records', () => {
       worker.failing.clear();
       await runPlaylistImport(id);
       expect(inClass()).toEqual([]);
+    });
+
+    it('holds off a Retry until it has finished', async () => {
+      const id = start(['A', 'B']);
+      worker.fault = 'lost-request';
+      await runPlaylistImport(id);
+      worker.place('Z');
+      const dismissing = dismissPlaylistImport(id);
+      const retrying = runPlaylistImport(id);
+      expect(await dismissing).toEqual({ dismissed: true, message: null });
+      expect((await retrying).error).toBeNull();
+      expect(inClass()).toEqual(['Z']);
+      expect(states(id)).toEqual(['dropped', 'dropped']);
     });
 
     it('confirms an uncertain write first, and stays when it can’t', async () => {

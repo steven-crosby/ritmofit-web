@@ -311,7 +311,12 @@ export function TrackSearch({
     membership: Map<string, string[]>;
     replaceSelection: boolean;
   } | null>(null);
-  const [savedSongPicker, setSavedSongPicker] = useState(false);
+  // The placements shown when the picker opened, by recording. A copy that arrives while it is
+  // open wasn't seen, so it settles the song instead of allowing a second copy. Null is closed.
+  const [savedSongPicker, setSavedSongPicker] = useState<ReadonlyMap<
+    string,
+    readonly string[]
+  > | null>(null);
   const [savedPlaylists, setSavedPlaylists] = useState<ProviderPlaylistSummary[] | null>(null);
   const [selectedPlaylist, setSelectedPlaylist] = useState<ProviderPlaylistSummary | null>(null);
   const [loadingSavedPlaylists, setLoadingSavedPlaylists] = useState(false);
@@ -755,8 +760,10 @@ export function TrackSearch({
     }
     return known;
   }, [classContents, justPlaced, planBlockId]);
-  const placementsOf = (candidate: TrackSearchResult) =>
-    knownPlacements?.get(providerTrackKey(candidate.provider, candidate.providerTrackId)) ?? [];
+  const placementsOf = (
+    candidate: TrackSearchResult,
+    placements: ReadonlyMap<string, readonly string[]> | null = knownPlacements,
+  ) => placements?.get(providerTrackKey(candidate.provider, candidate.providerTrackId)) ?? [];
   const rowKey = (candidate: TrackSearchResult, index: number) =>
     `${candidateKey(candidate)}:${index}`;
   const inClassRows = new Set<string>();
@@ -852,7 +859,11 @@ export function TrackSearch({
   };
 
   /** Ask for these rows of the open playlist, in playlist order. */
-  const importRows = (indexes: readonly number[], songBlocks: boolean) => {
+  const importRows = (
+    indexes: readonly number[],
+    songBlocks: boolean,
+    seen: ReadonlyMap<string, readonly string[]> | null = knownPlacements,
+  ) => {
     if (importBusy.current || !results || !knownPlacements || !selectedPlaylist) return;
     const { id } = createPlaylistImport({
       userId,
@@ -863,7 +874,7 @@ export function TrackSearch({
       // The copies shown now were seen when choosing, so they never settle these songs.
       songs: indexes.map((index) => ({
         candidate: results[index]!,
-        confirmedPlacementIds: placementsOf(results[index]!),
+        confirmedPlacementIds: placementsOf(results[index]!, seen),
       })),
     });
     setBulkImportId(songBlocks ? id : undefined);
@@ -873,7 +884,7 @@ export function TrackSearch({
   const importAll = () => {
     if (planBlockId || !results?.length || importingAllFromPlaylist || !knownPlacements) return;
     if (results.length > PLAYLIST_SONG_BLOCK_CAP || inClassRows.size > 0) {
-      setSavedSongPicker(true);
+      setSavedSongPicker(knownPlacements);
       return;
     }
     importRows(
@@ -1806,16 +1817,17 @@ export function TrackSearch({
             title: candidate.title,
             artist: candidate.artist,
             durationMs: candidate.durationMs,
-            alreadyInClass: placementsOf(candidate).length > 0,
+            alreadyInClass: placementsOf(candidate, savedSongPicker).length > 0,
           }))}
-          onCancel={() => setSavedSongPicker(false)}
+          onCancel={() => setSavedSongPicker(null)}
           onConfirm={(ids) => {
-            setSavedSongPicker(false);
+            setSavedSongPicker(null);
             importRows(
               results.flatMap((candidate, index) =>
                 ids.includes(rowKey(candidate, index)) ? [index] : [],
               ),
               true,
+              savedSongPicker,
             );
           }}
         />

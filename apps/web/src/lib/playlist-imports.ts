@@ -65,7 +65,7 @@ const MAX_CLASS_READS = 3;
 
 const records = new Map<string, PlaylistImport>();
 const loadedScopes = new Set<string>();
-const running = new Map<string, Promise<PlaylistImportOutcome>>();
+const running = new Map<string, { run: Promise<PlaylistImportOutcome>; addsSongs: boolean }>();
 const listeners = new Set<() => void>();
 const unfinishedCache = new Map<string, PlaylistImport[]>();
 
@@ -283,7 +283,10 @@ function settle(record: PlaylistImport, copies: ClassCopies): PlaylistImport {
     changed = true;
     return { ...song, state: 'covered', coveredBy: copy.id };
   });
-  return changed ? { ...record, songs } : record;
+  if (!changed) return record;
+  // A write saves all of its songs or none, so seeing every one of them confirms it.
+  const confirmed = uncertain.size > 0 && [...uncertain].every((id) => present.has(id));
+  return confirmed ? { ...record, songs, pending: undefined, error: null } : { ...record, songs };
 }
 
 /** Settle unfinished songs early, whenever the Builder loads the class's details. */
@@ -327,6 +330,8 @@ async function sendPending(id: string, repeat: boolean) {
     if (isGuarded(pending)) await importClassTracks(record.classId, pending, 'guarded');
     else await importClassTracks(record.classId, pending);
   } catch (error) {
+    // The Builder's own read showed these songs while the answer was on its way.
+    if (current(id).pending?.operationId !== pending.operationId) return;
     if (!(error instanceof ApiError) || error.status < 400 || error.status >= 500) throw error;
     if (error.status === 408) throw error;
     if (repeat && [401, 403, 404, 429].includes(error.status)) throw error;
@@ -508,16 +513,28 @@ async function perform(id: string, options: RunOptions): Promise<PlaylistImportO
   }
 }
 
+/** Hold an import until this work is done, so a Retry and a Dismiss never overlap. */
+function hold(
+  id: string,
+  work: Promise<PlaylistImportOutcome>,
+  addsSongs: boolean,
+): Promise<PlaylistImportOutcome> {
+  const run = work.finally(() => running.delete(id));
+  running.set(id, { run, addsSongs });
+  return run;
+}
+
 /** Finish one import's open songs and nothing else. A second call joins the first. */
 export function runPlaylistImport(
   id: string,
   options: RunOptions = {},
 ): Promise<PlaylistImportOutcome> {
   const active = running.get(id);
-  if (active) return active;
-  const run = perform(id, options).finally(() => running.delete(id));
-  running.set(id, run);
-  return run;
+  // A run that only confirms, or a dismissal, doesn't do what this call asks for.
+  if (active && !options.confirmOnly && !active.addsSongs)
+    return active.run.then(() => runPlaylistImport(id, options));
+  if (active) return active.run;
+  return hold(id, perform(id, options), !options.confirmOnly);
 }
 
 export const DISMISS_UNCONFIRMED =
@@ -531,7 +548,20 @@ export async function dismissPlaylistImport(
   id: string,
   isAccountCurrent?: () => boolean,
 ): Promise<{ dismissed: boolean; message: string | null }> {
-  await running.get(id);
+  for (let active = running.get(id); active; active = running.get(id)) await active.run;
+  const dropping = drop(id, isAccountCurrent);
+  void hold(
+    id,
+    dropping.then(({ message }) => ({ error: message, placementIds: null })),
+    false,
+  );
+  return dropping;
+}
+
+async function drop(
+  id: string,
+  isAccountCurrent?: () => boolean,
+): Promise<{ dismissed: boolean; message: string | null }> {
   let message: string | null = null;
   if (current(id).pending) {
     if (isAccountCurrent?.() === false)
