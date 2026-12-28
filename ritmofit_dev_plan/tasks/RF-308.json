@@ -12,7 +12,7 @@
   "acceptance": [
     "Select two of 18, place both, reorder and reopen. Recovery must make zero additional placement requests when nothing selected remains unresolved.",
     "Fail one selected occurrence. One tap on Retry submits only that unresolved occurrence with song blocks enabled, including after reload. Distinguish duplicate recordings by occurrence ID.",
-    "Offer Choose different songs with the unfinished songs preselected. Confirming closes them and starts a new import with its own 15-song limit, in playlist order. Songs already placed stay.",
+    "Offer Choose different songs with the unfinished songs preselected, including any that left the playlist. An uncertain write is confirmed first. Confirming closes them and starts a new import with its own 15-song limit, in playlist order. Songs already placed stay.",
     "Preserve existing class order, successful placements and deliberate removals. Reconcile uncertain receipts before retrying. Require review before writing if selection or placement state is ambiguous.",
     "Cover these cases with regression tests. Keep URL import, rejected class creation and API contracts unchanged."
   ],
