@@ -3,7 +3,7 @@
   "id": "RF-331",
   "title": "Plan one saved-playlist recovery model for RF-308, RF-326 and RF-330",
   "kind": "plan",
-  "status": "review",
+  "status": "done",
   "priority": "P2",
   "parent": null,
   "dependsOn": [],
@@ -13,13 +13,13 @@
     "Each owner decision has a recommendation and its cost.",
     "The owner approves, changes or rejects the plan and its four decisions."
   ],
-  "nextAction": "Owner reviews the plan and its four decisions. If approved, record the decisions and update the RF-330, RF-308 and RF-326 acceptance text and order. Only the owner sets Ready or closes drafts #929 and #957.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
       "kind": "document",
       "ref": "ritmofit_dev_plan/saved-playlist-recovery-plan.md",
-      "summary": "The plan under review. No product code, task status or draft changed with it.",
+      "summary": "The approved plan. No product code changed with it.",
       "checkedOn": "2026-12-27"
     },
     {
@@ -37,10 +37,14 @@
     {
       "kind": "pr",
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/959",
-      "summary": "Draft holding the plan for owner review. It grants no build, merge or Ready permission.",
+      "summary": "The owner approved the plan with all four recommendations, including closing drafts #929 and #957, on December 27 (“Yes approved”). It grants no build, merge or Ready permission.",
       "checkedOn": "2026-12-27"
     }
   ],
-  "resolution": null,
-  "followUps": []
+  "resolution": "The owner approved the plan and its four decisions. RF-330, RF-308 and RF-326 carry the approved acceptance and build order. Implementation has not started.",
+  "followUps": [
+    "RF-330",
+    "RF-308",
+    "RF-326"
+  ]
 }

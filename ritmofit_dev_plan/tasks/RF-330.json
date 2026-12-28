@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "RF-330",
-  "title": "Retrying or importing a playlist again never adds a song the class already has",
+  "title": "Playlist imports keep their own record and never add a song the class already has",
   "kind": "task",
   "status": "backlog",
   "priority": "P2",
@@ -10,12 +10,18 @@
   "acceptance": [
     "Reproduce first, with tests that fail on main: (1) one song of a playlist import fails, it is added from Search, then \"Retry 1 failed\" in the import message adds a second copy; (2) a playlist of up to 15 songs is imported, the class is opened in a new tab where its details fail to load, then \"Import all N\" in Saved playlists adds every song again.",
     "After (1), Retry adds no second copy of a song that was added another way, and the import message no longer counts that song as failed.",
-    "In (2), one tap on \"Import all N\" adds nothing while the class details are missing, still loading or failed. The instructor is told why and can try again or choose songs.",
+    "In (2), one tap on \"Import all N\" adds nothing while the class details are missing, still loading or failed. Adding from Saved playlists pauses with \"Couldn't check what's in this class\" and Try again. Browsing still works.",
     "Reproduce, with a test that fails on main: (3) choose some songs from a playlist of over 15, let the import finish, then reopen that playlist in Saved playlists. Placed songs must not say Add, whether or not the playlist changed since.",
     "A playlist that lists one recording twice still imports both copies, and a song the instructor picks on purpose can still be added twice.",
-    "With class details loaded and no duplicates, one-tap import and Retry work as they do now. Component tests cover playlists of 5 and 17 songs, and a browser check covers all three paths at 390 and 1440 px."
+    "With class details loaded and no duplicates, one-tap import and Retry work as they do now. Component tests cover playlists of 5 and 17 songs, and a browser check covers all three paths at 390 and 1440 px.",
+    "Case A: with one song still failed, add a new playlist song from Saved playlists, then use Retry in the import message. After reopening, every placed song says \"In class\" and none is saved twice.",
+    "Case B: a placed song leaves the playlist and returns. It says \"In class\", with the import finished or unfinished.",
+    "The import message and Saved playlists show the same unfinished songs after either one retries. Saved playlists offers Retry and Dismiss for them, and shows the playlist as it is now.",
+    "When a read finds songs the Builder isn't showing, the Builder refreshes without navigation.",
+    "Songs added one at a time go at the end in the order tapped. A multi-song import keeps playlist order. Existing class order never changes, and a deleted song is not restored by Retry.",
+    "A randomized test mixes imports, adds, retries, deletes, reorders, playlist changes, lost responses and late commits without an unasked copy, a restored song or a changed order. URL import is unchanged."
   ],
-  "nextAction": "Decide what \"Import all N\" shows while the class details are missing (for example a disabled button with a reason, or the picker) before setting Ready. Path 1 is the collection retry in runOrderedImport, which compares placement ids but not recordings. Path 2 is importAll in TrackSearch.tsx, which looks for duplicates only in loaded class details. Path 3 is createOrderedImport in ordered-import.ts, which gives a finished chosen import new ids. Draft #957 changes the same code, so settle that draft first.",
+  "nextAction": "First step of the approved plan (saved-playlist-recovery-plan.md). Waiting for the owner to set Ready. Then start from main with failing tests for paths 1 to 3 and cases A and B. Move the import message, Saved playlists and My likes imports to the new record in the same PR. Report the startup bundle size.",
   "blocker": null,
   "evidence": [
     {
@@ -28,6 +34,12 @@
       "kind": "observation",
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/957",
       "summary": "Path 3 was seen in main's app running locally while verifying RF-326. After a finished choice from a 17-song playlist, placed songs said Add on reopening, and one tap saved a second copy. The draft holds an earlier copy of this record without path 3; keep this one when reconciling.",
+      "checkedOn": "2026-12-27"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/959",
+      "summary": "Owner approved the recovery plan and its four decisions on December 27 (“Yes approved”). That approves the scope and order. It does not set Ready.",
       "checkedOn": "2026-12-27"
     }
   ],

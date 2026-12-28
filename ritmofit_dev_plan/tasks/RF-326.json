@@ -3,10 +3,12 @@
   "id": "RF-326",
   "title": "Instructors can choose songs from a short saved playlist before starting a class",
   "kind": "task",
-  "status": "ready",
+  "status": "backlog",
   "priority": "P2",
   "parent": "RF-138",
-  "dependsOn": [],
+  "dependsOn": [
+    "RF-308"
+  ],
   "acceptance": [
     "In Music playlist detail, a playlist of 2 to 15 songs offers \"Choose songs\" beside Start class. It opens the existing song picker with every song selected. Start class still imports the whole playlist.",
     "A playlist over 15 songs keeps today's path, where Start class opens the picker. It gets no second button that does the same thing.",
@@ -14,7 +16,7 @@
     "Creating from chosen songs keeps playlist order, sends only the chosen songs and tells duplicate recordings apart by position. A rejected create restores the choice, and Cancel returns to the playlist.",
     "Loading, empty, failed and creating states never offer an action that cannot work. Component tests plus a browser check at 390 and 1440 px cover keyboard order, focus return and the saved rows."
   ],
-  "nextAction": "Second web primary, after RF-325 merges or is frozen, because both edit Dashboard.tsx. Own PlaylistBrowserDialog in Dashboard.tsx, its tests and one e2e spec. Reuse PlaylistSongPicker.tsx without editing it: parked draft #929 changes that file. Song preview, checkboxes in the playlist rows and adding to an open class stay in RF-138. No API, contract or owner-gated changes.",
+  "nextAction": "Third step of the approved plan (saved-playlist-recovery-plan.md). Moved from the owner's Ready queue to Backlog because it now waits for RF-308. After RF-308 merges, ask the owner to set Ready again, then build from main, reusing the Music dialog work and its tests from the kept branch of closed draft #957. Only the chosen songs reach the import record. No API, contract or owner-gated changes.",
   "blocker": null,
   "evidence": [
     {
@@ -34,6 +36,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/953",
       "summary": "Owner approved scope and Ready on December 26 (“Plan approved.”, then “accept all nine, write the readiness PRs”). Second primary in this repo. The owner approved this narrowed slice of RF-138: a \"Choose songs\" button that opens the existing picker, and the 15-song limit stated. Hiding the button above 15 songs is the agent's detail. Pause after two standard corrections. One §7.9 recovery of up to two more is allowed only after a fresh assessment finds a viable different approach and time remains for every gate. No reserves.",
       "checkedOn": "2026-12-26"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/959",
+      "summary": "Owner approved the recovery plan and its four decisions on December 27 (“Yes approved”). That approves the scope and order. It does not set Ready.",
+      "checkedOn": "2026-12-27"
     }
   ],
   "resolution": null,

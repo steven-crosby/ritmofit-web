@@ -1,8 +1,9 @@
 # Saved playlist recovery: one model for RF-308, RF-326 and RF-330
 
-<!-- Claude Code, 2026-12-27, RF-331: draft for owner review. No product code in this change. -->
+<!-- Claude Code, 2026-12-27, RF-331: approved by the owner the same day. No product code in this change. -->
 
-**Status:** draft for owner review. Nothing here is approved, and no task is Ready because of it.
+**Status:** approved by the owner on December 27, 2026 (“Yes approved”), with all four recommendations below. No
+task is Ready because of it.
 **Baseline read:** `main` at `cd2d8ec8`, draft #929 at `539097bc`, draft #957 at `816366b8`.
 
 ## The problem
@@ -60,9 +61,11 @@ that copy was confirmed. No API, schema or native contract change is needed.
 | Some of the playlist is already in the class | "Retry N remaining" | "Choose songs", which opens the picker and adds nothing by itself |
 | Nothing from the playlist is in the class, 15 songs or fewer | One tap imports all | The same |
 
-## Decisions for the owner
+## Owner decisions
 
-| # | Decision | Recommendation | What it costs |
+The owner accepted every recommendation in this table.
+
+| # | Decision | Approved recommendation | What it costs |
 | --- | --- | --- | --- |
 | 1 | Where do songs added one at a time go? | At the end, in the order tapped, like Search | Today, tapping song 5 then song 2 puts 2 before 5. That ordering goes, and so does the "class order changed" question. A multi-song import still keeps playlist order |
 | 2 | Does "Choose different songs" get a fresh limit of 15? | Yes. It closes the unfinished songs and starts a new import. This matches decision 10 in [the import design](playlist-import-blocks-design.md): the cap is per import, with no remaining-slot math | Changes RF-308's third line, which counts songs already placed. One of #929's two open faults was in that counting |
@@ -82,7 +85,7 @@ One PR per step. Each starts after the previous one merges, because all three ch
 - Leave URL import on its current code. Remove the parts of `ordered-import.ts` only the old path used.
 - Show unfinished songs in Saved playlists with Retry and Dismiss.
 
-Acceptance, added to RF-330's current lines:
+Acceptance added to RF-330:
 
 - Case A: with one song still failed, a new playlist song is added from Saved playlists, then the
   message's Retry runs. After reopening, every placed song says "In class" and none is saved twice.
@@ -98,7 +101,7 @@ Acceptance, added to RF-330's current lines:
 - Prove RF-308's cases end to end: two of 18 placed, reordered and reopened sends nothing; one failure
   retries only that song, with song blocks, including after a reload.
 
-Replace RF-308's third line with: "Offer Choose different songs with the unfinished songs preselected.
+RF-308's third line is now: "Offer Choose different songs with the unfinished songs preselected.
 Confirming closes them and starts a new import with its own 15-song limit, in playlist order. Songs
 already placed stay."
 
