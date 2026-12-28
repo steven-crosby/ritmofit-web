@@ -257,8 +257,9 @@ describe('LiveMode keys (RF-232)', () => {
 
   it('ignores held keys and browser shortcuts', async () => {
     const onExit = await live();
-    press(' ', { repeat: true });
-    press('ArrowRight', { repeat: true });
+    // Repeats are taken, so a held Space can't scroll the cue away, but they do nothing.
+    expect(press(' ', { repeat: true })).toBe(false);
+    expect(press('ArrowRight', { repeat: true })).toBe(false);
     for (const modifier of ['metaKey', 'ctrlKey', 'altKey', 'shiftKey'])
       for (const key of [' ', 'ArrowRight', 'Escape'])
         expect(press(key, { [modifier]: true })).toBe(true);
