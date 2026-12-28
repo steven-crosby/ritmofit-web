@@ -57,7 +57,8 @@ Pick one before deep reads; every mode still ends with **one** recommended next 
      script cannot say which tasks a batch holds, so read the issue and its comments for any open
      batch and note its queue and activated reserves: a paused batch keeps its claims until
      its issue closes, and its unfinished work may exist only on the conductor's machine. Name the
-     window's end. If the script fails, say the claims are unknown; do not treat a task as free.
+     window's end. The script reads only this repository, so when ritmofit-ios is reachable, check its
+     open batch issues too: one batch can queue work in both. If the script fails, say the claims are unknown; do not treat a task as free.
    - List open PRs with `gh pr list --state open`, or in a cloud session, where GraphQL is refused,
      `gh api 'repos/{owner}/{repo}/pulls?state=open&per_page=100'`. Note drafts, failing/pending
      checks, conflicts, and branches that may already contain the work. If no GitHub access exists,
@@ -107,6 +108,8 @@ Pick one before deep reads; every mode still ends with **one** recommended next 
      plans and acceptance evidence instead of inventing them. Numbering is not priority, and a
      copied approval never grants authority. The only status that grants execution is a Ready set
      under `AGENTS.md` › "Working Agreement"; no status grants publication or merging.
+   - **Waiting on the owner:** read that section at the top of the board and report how many items
+     it holds, with the ones that bear on this session.
    Do not edit during orientation.
    Then read `INBOX.md` (surface open `- [ ]` lines with their likely
    home; route nothing now), then the current-focus block of

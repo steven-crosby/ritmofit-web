@@ -28,5 +28,6 @@
     }
   ],
   "resolution": null,
-  "followUps": []
+  "followUps": [],
+  "ownerCheck": "On the production sign-in page, click Continue with Apple and confirm Apple's page opens."
 }

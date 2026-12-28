@@ -32,5 +32,6 @@
   "imported": {
     "status": "For Review",
     "title": "Editorial Spotify playlist 404 still shares the outage envelope"
-  }
+  },
+  "ownerCheck": "Decide whether an editorial Spotify playlist that returns 404 should get its own message instead of the outage one."
 }

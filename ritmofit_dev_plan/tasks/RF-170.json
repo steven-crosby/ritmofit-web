@@ -27,5 +27,6 @@
     }
   ],
   "resolution": null,
-  "followUps": []
+  "followUps": [],
+  "ownerCheck": "Decide whether HIIT gets its own filter on the Classes page."
 }

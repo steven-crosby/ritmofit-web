@@ -14,7 +14,7 @@
     "Preconditions are recorded with the run: a Spotify Premium account, and Spotify reconnected with playback scope (a plain library reconnect shows \"Reconnect Spotify for playback\").",
     "Spotify ▶ on iPhone Safari is out of scope by the owner's split of RF-172 (2026-11-05): the check here is desktop only. Whether Spotify has a supported mobile-browser path is still open research in RF-126."
   ],
-  "nextAction": "After RF-92's Spotify expiry and playback triage, the owner runs the desktop ▶ check against production and records the result here. Created at the owner's request (split from RF-172); Backlog until the owner sets Ready. Follow-up of RF-172, with no parent, so it does not hold RF-138 open behind RF-92.",
+  "nextAction": "RF-92 is Done, so nothing blocks this. The owner runs the desktop ▶ check against production and records the result here. Created at the owner's request (split from RF-172); Backlog until the owner sets Ready. Follow-up of RF-172, with no parent, so it does not hold RF-138 open behind RF-92.",
   "blocker": null,
   "evidence": [
     {
@@ -31,5 +31,6 @@
     }
   ],
   "resolution": null,
-  "followUps": []
+  "followUps": [],
+  "ownerCheck": "On desktop in Music › Songs, press ▶ on a Spotify song and confirm you hear it."
 }

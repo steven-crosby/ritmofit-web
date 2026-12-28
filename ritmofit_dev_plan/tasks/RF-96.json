@@ -11,7 +11,7 @@
     "Review unresolved legacy backlog and dated handoff obligations against current tasks and live sources.",
     "Route each remaining obligation to an RF task or explicit defer/reject/duplicate disposition; seek separate approval for cleanup or newly scoped implementation."
   ],
-  "nextAction": "Triage legacy planning and handoffs without treating their old approval or merge instructions as current authority.",
+  "nextAction": "The handoff half is done (RF-332): every handoff dated before 2026-12-15 is routed and deleted. Left: disposition the unresolved items in the retired \"Legacy focus context\" block (evidence below), which are Live finish placement and style, liveness alerting, and F-02/D11, and the legacy backlog sections still in DEVELOPMENT_PLAN.md. Do not treat their old approval or merge instructions as current authority.",
   "blocker": null,
   "evidence": [
     {
@@ -19,8 +19,15 @@
       "ref": "ritmofit_dev_plan/DEVELOPMENT_PLAN.md",
       "summary": "Legacy planning context remains; migration covers the RF board plus explicit intake, not every historical plan item.",
       "checkedOn": null
+    },
+    {
+      "kind": "document",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/blob/ecc0d1a2151bca25853c0afbead6c8de76af5c7f/ritmofit_dev_plan/DEVELOPMENT_PLAN.md#legacy-focus-context",
+      "summary": "The dated \"Legacy focus context\" block and the previous Now section as they stood before RF-332 removed them.",
+      "checkedOn": "2026-12-28"
     }
   ],
   "resolution": null,
-  "followUps": []
+  "followUps": [],
+  "ownerCheck": "Decide the leftovers from the old plan: where End Class sits and how it looks in Live, and whether to add playback alerting."
 }

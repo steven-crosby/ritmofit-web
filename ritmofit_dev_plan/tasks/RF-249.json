@@ -260,6 +260,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/958",
       "summary": "Documentation-only closeout for batch #954. Copies its polish notes here. See the December 27 handoff.",
       "checkedOn": "2026-12-27"
+    },
+    {
+      "kind": "observation",
+      "ref": "packages/shared/src/entities/tracks.ts",
+      "summary": "Polish note from the iOS handoffs: providerTrackId is z.string().min(1), so the API accepts a Spotify id that is only spaces.",
+      "checkedOn": "2026-12-28"
     }
   ]
 }

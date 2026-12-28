@@ -94,6 +94,35 @@ test('completion requires bounded acceptance, resolution and evidence; blocked n
   );
 });
 
+test('ownerCheck is one short line on open tasks, and the board lists it by priority', () => {
+  const open = [
+    task('RF-1', { priority: 'P2', ownerCheck: 'Listen on the iPhone | then record it.' }),
+    task('RF-2', { ownerCheck: 'Choose the wording.' }),
+    task('RF-3'),
+  ];
+  assert.deepEqual(validateTasks(open), []);
+  const board = renderBoard(open);
+  const section = board.slice(
+    board.indexOf('## Waiting on the owner'),
+    board.indexOf('## In progress'),
+  );
+  assert.match(
+    section,
+    /RF-2\.json\) \(P1\): Choose the wording\.\n- .*RF-1\.json\) \(P2\): Listen .*&#124;/,
+  );
+  assert.doesNotMatch(section, /RF-3/);
+  assert.match(renderBoard([task()]), /## Waiting on the owner[^#]*- Nothing recorded\./);
+  for (const ownerCheck of ['', 'two\nlines', 'x'.repeat(241), null])
+    assert.match(
+      validateTasks([task('RF-1', { ownerCheck })]).join(),
+      /ownerCheck must be one line/,
+    );
+  assert.match(
+    validateTasks([completed('RF-1', { ownerCheck: 'Listen.' })]).join(),
+    /closed task must not have ownerCheck/,
+  );
+});
+
 test('unknown references and cycles fail; incomplete or cancelled prerequisites cannot become ready', () => {
   assert.match(
     validateTasks([task('RF-1', { dependsOn: ['RF-2'] })]).join('\n'),

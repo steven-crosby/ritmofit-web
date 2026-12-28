@@ -143,5 +143,8 @@ test('the overview shows batches, their latest owner comment and who holds each 
   assert.match(text, /RF-103 ready: held by PR #929 \(draft since 2026-12-15\)/);
   assert.match(text, /RF-105 in_progress: no PR, check batch #954/);
   assert.doesNotMatch(text, /resume now|RF-106/);
-  assert.match(overview(tasks, github()), /RF-103 ready: no PR or batch holds it/);
+  assert.match(
+    overview(tasks, github()),
+    /RF-103 ready: no PR or batch in this repository holds it/,
+  );
 });

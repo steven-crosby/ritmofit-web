@@ -56,5 +56,6 @@
     }
   ],
   "resolution": null,
-  "followUps": []
+  "followUps": [],
+  "ownerCheck": "Decide whether route and CI files also need the owner label."
 }

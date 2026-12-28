@@ -31,5 +31,6 @@
   "followUps": [
     "RF-115",
     "RF-116"
-  ]
+  ],
+  "ownerCheck": "Review the remaining audit findings and say which to schedule."
 }

@@ -26,8 +26,15 @@
       "ref": "docs/audits/claude-code-audit-2026-10-28-4c344e2/findings.md",
       "summary": "AUD-012: the D-1 call-site list misses authz.ts:288; GET /classes returns 500 above 100 visible classes. Moved here from Claude audit packet 6.",
       "checkedOn": null
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-ios/blob/02ecc95672f37e4e7ec5fcb6aa8197dd4d2f510b/ritmofit_dev_plan/handoffs/2026-11-15-neo.md",
+      "summary": "Hit from the native app in November: a 500-track class's run payload returned 500 with D1 \"too many SQL variables\".",
+      "checkedOn": null
     }
   ],
   "resolution": null,
-  "followUps": []
+  "followUps": [],
+  "ownerCheck": "Review the audit packet on database query limits and approve or reject the fix."
 }

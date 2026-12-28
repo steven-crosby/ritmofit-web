@@ -12,99 +12,29 @@
 
 ## Now
 
-<!-- Claude Code, 2026-11-01: Close trimmed Now; older Now notes and superseded text are in git history and HISTORY. Production unchanged since 67496ab; RF-157 rescoped (#695). -->
-<!-- Claude Code, 2026-11-02: Production observed from the Air at start-session; #654 closed; records for #697/#698. -->
-<!-- Claude Code, 2026-11-02: Air close: owner gate (RF-100/176) and auth (RF-177/178) merged; Air paused. -->
-<!-- Claude Code, 2026-11-02: RF-183 auth deploy af800c8 (Worker d05bb48f); RF-183 Blocked on owner checks (#713 review). -->
-<!-- Claude Code, 2026-11-03: Air close-light: RF-183 #714 review folded in. -->
-<!-- Claude Code, 2026-11-03: Device runs recorded (#717): RF-151, RF-147 Done; RF-185..RF-189 filed. -->
-<!-- Claude Code (Air), 2026-11-06: RF-188 deploy 75f09a1; Next step rewritten (see HISTORY). -->
-<!-- Claude Code (Air), 2026-11-07: Web deploy f55b449a; RF-187 moved to the instrumented run (#743 review). -->
-<!-- Claude Code (Neo), 2026-11-07: D26 focus line (RF-212). -->
-<!-- Claude Code (Air), 2026-11-12: D27 Spotify first, Apple Music parked; machine split recorded (RF-214). -->
-<!-- Claude Code (Air), 2026-11-12: Deploys 1b30e7e1 (#756) and eaddb1da (#758, RF-216); RF-217 is the next owner check. -->
-<!-- Claude Code (Air), 2026-11-13: Web priorities under the machine split (owner approved in session). -->
-<!-- Claude Code (Air), 2026-11-13: Deploy 579c5950 (#761, RF-158); RF-158 owner check passed. -->
-<!-- Claude Code (third machine), 2026-11-13: Close: #764, #767, #766, #768 merged and not deployed; RF-218 and RF-136 Done, RF-211 For review; RF-221..RF-225 filed. -->
-<!-- Claude Code (Neo), 2026-11-19: D28 parity bar line (RF-227). -->
-<!-- Claude Code (Neo), 2026-11-19: Machines line: the Air retired, the Neo holds the owner's wrangler login (RF-229). -->
-<!-- Claude Code (Neo), 2026-11-21: Four deploys from the Neo up to 35b5e73 (#764, #767, #766, #768); owner checks next. -->
-<!-- Claude Code (Neo), 2026-11-22: Production observed at start-session; RF-231's button (#783) is the first undeployed runtime change. -->
-<!-- Claude Code (Neo), 2026-11-23: Deploy of b9e8141 from the Neo (#783 RF-231, #786 RF-236); RF-238 owner check. -->
-<!-- Claude Code (Neo), 2026-11-23: Round 1123 close: RF-130 (#789) and RF-149 (#790) merged, not deployed; production observed at b9e8141. -->
-<!-- Claude Code (Neo), 2026-11-23: Round 1123b close: RF-241 (#792) and RF-157 (#793) merged, not deployed. -->
-<!-- Claude Code (Neo), 2026-11-23: Deploy of 1eed288 from the Neo (#789 RF-130, #790 RF-149, #792 RF-241, #793 RF-157). -->
-<!-- Claude Code (Neo), 2026-11-24: Round 1124 close: RF-244 (#796) deploy tags, release:status and the deploy-alone guard; the 1eed288 tag backfilled. -->
-<!-- Ritmo (Ritmo box), 2026-12-04: Machines line: the Ritmo box may hold the owner's wrangler login and run web deploys; web work is handed to Ritmo (RF-262). -->
-<!-- Ritmo (Ritmo box), 2026-12-05: #863 ios-snapshot merged as 72d20b46; production still cc454bc; release:status nothing to ship. -->
+<!-- Claude Code (cloud), 2026-12-28, RF-332: rewritten; the previous text is at ecc0d1a. -->
 
-**Focus (D26, 2026-11-07):** native iOS and macOS apps on TestFlight first, so the owner's wife uses
-them now: M0a iOS on TestFlight, M0b macOS, M1 Spotify in native Live, then native class building
-([decision](./decisions.md#d26--native-ios-and-macos-apps-on-testflight-come-first-resolved-2026-11-07);
-work is tracked as iOS RF records). Web work below continues as maintenance and production checks.
-**Current actionable state:** [RF board](./tasks.md), backed by canonical [task records](./tasks/README.md).
-The order of work is [Phases](#phases) below; each phase lists RF records, not a second backlog.
-**Main vs production (2026-12-25 Mountain Time)** — [production](https://ritmofit.studio)
-runs `71df35d` and matches the runtime on `main`. On December 24, the 2:30 PM MST deployment
-added RF-320 (New Class recovery) and RF-322 (class tagging) after the separate RF-324
-security release at 2:19 PM MST.
-Worker `e61d081d-e5fb-4930-8a4c-e6add2bcb47b` serves 100% of traffic with `assets/index-CZQs6PTZ.js`.
-On December 25, the signed-in Classes and Spotify playlist checks both returned 200 after
-the owner renewed the QA session.
-See [HISTORY](./HISTORY.md) for verification and rollback details.
-**In flight:** [RF-183](./tasks/RF-183.json) records a successful simulator sign-in after
-sign-out. The owner still needs two web `expiresAt` readings at least 24 hours apart from
-the app's own get-session response. The signed-in API checks require a separate session
-because signing out would invalidate the owner's smoke token ([RF-155](./tasks/RF-155.json)).
-**Spotify first (D27, 2026-11-12):** Spotify working and optimized is the music priority; Apple
-Music work is parked and Apple Music stays in the app
-([decision](./decisions.md#d27--spotify-first-apple-music-work-is-parked-resolved-2026-11-12)). The
-Apple Music device checks (RF-128, RF-185, RF-186, RF-187, RF-108) are parked in Backlog and no
-longer owed; the Apple Music subscription end no longer sets the order. Spotify development mode
-allows 5 allowlisted users (D26), so other instructors cannot use Spotify in Ritmo yet.
-**Parity bar (D28, 2026-11-19):** near 1:1 feature and design parity between the native apps and
-the web is the priority goal, at Spotify's bar. The Mac matches the web the way Spotify's desktop app
-matches its web player, and the iPhone keeps native grammar
+**Focus (D26):** the native iPhone and Mac apps come first, on TestFlight. The owner is currently
+the only TestFlight user. Web work continues as maintenance and as the backend for native
+([D26](./decisions.md#d26--native-ios-and-macos-apps-on-testflight-come-first-resolved-2026-11-07),
+[iOS board](https://github.com/steven-crosby/ritmofit-ios/blob/main/ritmofit_dev_plan/tasks.md)).
+**Music (D27):** Spotify first. Apple Music work is parked and stays in the app
+([decision](./decisions.md#d27--spotify-first-apple-music-work-is-parked-resolved-2026-11-12)).
+**Parity (D28):** the Mac matches the web; the iPhone keeps native grammar
 ([decision](./decisions.md#d28--native-parity-with-the-web-at-spotifys-bar-the-mac-matches-the-web-resolved-2026-11-19)).
-The iOS parity matrix measures it. D26's TestFlight order and the web priorities below are unchanged
-by it.
-**Machines (owner, 2026-12-04):** the Air is retired. The Neo and the Ritmo box (Grok Bot assistant
-"Ritmo" on its own cloud Linux machine) may each hold the owner's own `wrangler login`; the owner
-signs in on that machine, and every deploy still needs the owner's confirmation first. Development follows the owner's current assignment under
-[two-machine rules §2](./two-machine-rules.md#2-modes). [RF-311](./tasks/RF-311.json)
-supersedes the temporary split in [RF-262](./tasks/RF-262.json). The 2026-11-19 record that retired the Air and first put
-the login on the Neo is [RF-229](./tasks/RF-229.json)
-([record](https://github.com/steven-crosby/ritmofit-ios/issues/113#issuecomment-7032728249)). The
-web priorities set under the 2026-11-12 split (owner approved in the Air session, 2026-11-13) still stand: Spotify working end
-to end, then Live polish, one RF per PR. Order: [RF-158](./tasks/RF-158.json) (scrub or pause during a
-Spotify start), [RF-74](./tasks/RF-74.json) (closes RF-92), [RF-218](./tasks/RF-218.json),
-[RF-136](./tasks/RF-136.json) (preflight groups), [RF-130](./tasks/RF-130.json) and
-[RF-211](./tasks/RF-211.json) (Live polish), [RF-149](./tasks/RF-149.json) and
-[RF-157](./tasks/RF-157.json) (Spotify library depth), then [RF-138](./tasks/RF-138.json) after a design
-pass. [RF-167](./tasks/RF-167.json) waits on a non-allowlisted Spotify account to probe. Owner checks
-alongside: RF-217, RF-205, RF-148, RF-155. Account security (RF-116, RF-140) is not in this order.
-**Next step:** #764, #767, #766 and #768 are deployed (2026-11-21), so the owner checks they need are next:
-[RF-211](./tasks/RF-211.json) on iPhone Safari, [RF-224](./tasks/RF-224.json) (preflight groups with a
-provider disconnected), and RF-217, which also covers RF-218. In the order above RF-158, RF-74, RF-218 and
-RF-136 are Done, RF-211 is For review, and RF-130, RF-149 and RF-157 are Done (rounds 1123 and 1123b, deployed
-2026-11-23 in `1eed288`); next to build is [RF-138](./tasks/RF-138.json) after a design pass. The rounds' follow-ups are
-RF-239, RF-240, RF-242 and RF-243 (Backlog). Round 1124's: [RF-245](./tasks/RF-245.json) (the first real tagged
-deploy; its backfill is done), RF-246 and RF-247 (Backlog).
-Follow-ups from the 2026-11-13 reviews are RF-221 to RF-225 (Backlog). Owner checks on production:
-[RF-130](./tasks/RF-130.json): a glance at Cue-by-Cue's Next song line at a song's last cue.
-[RF-149](./tasks/RF-149.json): Load more past 200 real likes in the class editor.
-[RF-238](./tasks/RF-238.json): Continue with Apple on ritmofit.studio/sign-in reaches Apple's sign-in page.
-[RF-217](./tasks/RF-217.json): Spotify stays playable past the
-hour and asks to reconnect only for a dead grant (desktop Chrome, three steps). iPhone feel pass on a Spotify class: the Live
-timeline [RF-188](./tasks/RF-188.json) (tap to track start, drag then lift, a long still hold).
-[RF-205](./tasks/RF-205.json): Spotify ▶ on desktop. [RF-172](./tasks/RF-172.json): the owner
-decides whether SoundCloud ▶ alone closes it while Apple Music is parked. Spotify liked songs load in
-production for the owner account (playlists and playback not rechecked; [RF-92](./tasks/RF-92.json)).
-RF-134's live labels are still unchecked.
-**Open owner decisions:** whether Live stops showing "No BPM set" on every cue
-([RF-168](./tasks/RF-168.json)); the review queue (RF-91, RF-93, RF-94, RF-96, RF-16, RF-23, RF-32);
-whether [RF-80](./tasks/RF-80.json) is cancelled or rescoped after RF-124's root cause; the native
-sign-out Origin design ([RF-180](./tasks/RF-180.json)); Live finish placement (see Backlog).
+**Next on web:** the approved [saved playlist recovery plan](./saved-playlist-recovery-plan.md):
+[RF-330](./tasks/RF-330.json), then [RF-308](./tasks/RF-308.json), then
+[RF-326](./tasks/RF-326.json). Each waits for the owner to set Ready.
+**Production, last observed 2026-12-25:** [ritmofit.studio](https://ritmofit.studio) ran `71df35d` on
+Worker `e61d081d-e5fb-4930-8a4c-e6add2bcb47b` ([HISTORY](./HISTORY.md)).
+
+| To learn | Look at |
+| --- | --- |
+| What `main` has that production does not | `pnpm release:status` |
+| Open batches, and who holds each active task | `node scripts/task-claim.mjs` |
+| Checks and decisions only the owner can make | [board › Waiting on the owner](./tasks.md#waiting-on-the-owner) |
+| Status, next action and evidence of any task | [board](./tasks.md) and its records |
+| Machines and who may do what | [two-machine rules](./two-machine-rules.md) |
 
 ## Phases
 
@@ -127,25 +57,6 @@ direct ask before starting one.
 | 4. Beta-expansion gate | before inviting more instructors | [RF-116](./tasks/RF-116.json) → [RF-140](./tasks/RF-140.json) (self-service deletion, D22), the D22 provider-terms review | Required before expansion |
 | 5. Polish | fill-in | [RF-141](./tasks/RF-141.json), [RF-142](./tasks/RF-142.json) (absorbs RF-73), [RF-143](./tasks/RF-143.json), [RF-144](./tasks/RF-144.json), [RF-146](./tasks/RF-146.json) | Copy, accessibility, benchmark triage |
 | Background | between phases | [RF-100](./tasks/RF-100.json) (Ready), [RF-87](./tasks/RF-87.json), RF-101–RF-106, RF-109–RF-115, RF-117–RF-120, [RF-127](./tasks/RF-127.json) | Small hardening (mostly P3; RF-87 and RF-115 are P2) |
-
----
-
-## Legacy focus context
-
-Retained for [RF-96](./tasks/RF-96.json) reconciliation. The dated observations and outstanding
-items below are historical inputs, not a second execution queue or current authorization.
-
-_Last updated 2026-10-27 (Cursor). Deployed tree was `535e61a` at that observation. Worker `24cdedc9-8103-417c-a502-23b0846c0967`. [#637](https://github.com/steven-crosby/ritmofit-web/pull/637) (better-auth 1.7.14) and [#636](https://github.com/steven-crosby/ritmofit-web/pull/636) (iOS Safari FairPlay probe without `WebKitMediaKeys`) are live. [#636](https://github.com/steven-crosby/ritmofit-web/pull/636) subsequently failed the recorded iPhone check; see RF-29. Rollback is Worker `df90f169-a51d-4476-bb9a-d4fbf6ab3663`. Apple 5:18 debugging stays tabled; Spotify stayed tabled at that observation (reopened by the owner on 2026-10-28)._
-
-- **Focus:** music-led Phase 1 ([D24](./decisions.md#d24--music-drives-creation-and-instruction-until-the-instructor-chooses-otherwise-resolved-2026-09-30)) — reliable Apple Music Live playback, desktop Cycle/Pilates first, then iPhone. Spotify was tabled here; the owner reopened it on 2026-10-28.
-- **Production:** deploy on 2026-10-27 at 2:06 PM MT (2026-10-27T20:06:15Z): Worker `24cdedc9-8103-417c-a502-23b0846c0967`, tree `535e61a`. [#637](https://github.com/steven-crosby/ritmofit-web/pull/637) (better-auth 1.6.25 → 1.7.14, `2bd73e0`) and [#636](https://github.com/steven-crosby/ritmofit-web/pull/636) (FairPlay probe on iOS Safari without `WebKitMediaKeys`) are in that tree. [#636](https://github.com/steven-crosby/ritmofit-web/pull/636) subsequently failed the recorded iPhone check; see RF-29. Rollback Worker `df90f169-a51d-4476-bb9a-d4fbf6ab3663` (`bf31706`). SPA `assets/index-CClNobxY.js` (was `assets/index-DvFKqouw.js`); CSS `assets/index-DGcMUSRx.css` unchanged. No migration applied. [HISTORY](./HISTORY.md).
-- **Main vs production:** observed 2026-10-27 2:06 PM MT, immediately after deploy: Worker `24cdedc9-8103-417c-a502-23b0846c0967` at 100%, SPA `assets/index-CClNobxY.js` (3/3 cache-busted fetches matched the build), health 200 with `database: true`. Deployed tree was `535e61a` at that observation. [#636](https://github.com/steven-crosby/ritmofit-web/pull/636) is deployed; the later failed iPhone check remains RF-29. This docs record is not in the deployed tree. Remote D1 had no migrations to apply. Rollback target is Worker `df90f169-a51d-4476-bb9a-d4fbf6ab3663`. Since then `main` gained only tooling, docs and tests ([#640](https://github.com/steven-crosby/ritmofit-web/pull/640), [#641](https://github.com/steven-crosby/ritmofit-web/pull/641), [#625](https://github.com/steven-crosby/ritmofit-web/pull/625), [#596](https://github.com/steven-crosby/ritmofit-web/pull/596)); `git diff 535e61a` over `apps`/`packages` touches no runtime file, so no deploy is owed for them.
-- **Delivery:** #518 Live short-screen teaching/completion and #519 Builder refresh/Live-return/deletion ownership are live; #520–#526 add evidence/status/cleanup records. The 2026-10-20 deploy of main `9e43307` includes [#527](https://github.com/steven-crosby/ritmofit-web/pull/527) (Live tab keyboard navigation and Hono 4.13.7 → 4.13.11, [GHSA-5r4p-p66f-jhc7](https://github.com/advisories/GHSA-5r4p-p66f-jhc7)), [#528](https://github.com/steven-crosby/ritmofit-web/pull/528) (docs), [#529](https://github.com/steven-crosby/ritmofit-web/pull/529) (class-route access and run-payload contract integration tests), and [#530](https://github.com/steven-crosby/ritmofit-web/pull/530) (2s presentation grace on the Live Waiting for music panel). The 2026-10-21 deploy of main `80b5e0f` ships [#532](https://github.com/steven-crosby/ritmofit-web/pull/532) (preserve untouched clip-end precision, `421d0dc`), [#535](https://github.com/steven-crosby/ritmofit-web/pull/535) (builder failure fallback when an error has no message, `3a1cc3f`), and [#536](https://github.com/steven-crosby/ritmofit-web/pull/536) (Live preflight Exit stays inside the header, `80b5e0f`). Docs records [#531](https://github.com/steven-crosby/ritmofit-web/pull/531) and [#534](https://github.com/steven-crosby/ritmofit-web/pull/534) are in that same tree. The later 2026-10-21 deploy of main `3ffb7e0` ships [#533](https://github.com/steven-crosby/ritmofit-web/pull/533) (prioritize actionable Live preflight checks, `037199a`) and [#538](https://github.com/steven-crosby/ritmofit-web/pull/538) (class summary recovery for a blank load error, `3ffb7e0`). The 2026-10-21 6:10 PM MT deploy of main `4770ab9` ships [#540](https://github.com/steven-crosby/ritmofit-web/pull/540) (fill blank TrackPreview failure alerts). The 2026-10-22 12:39 PM MT deploy of main `2a85509` ships [#543](https://github.com/steven-crosby/ritmofit-web/pull/543) (SegmentBand blank failure lines, `decf9f7`), [#544](https://github.com/steven-crosby/ritmofit-web/pull/544) (TrackSearch blank Add-music failure copy, `910ecc1`), [#549](https://github.com/steven-crosby/ritmofit-web/pull/549) (Live playback blank failure, `968379d`), and [#548](https://github.com/steven-crosby/ritmofit-web/pull/548) (Apple connect blank failure, `2a85509`). Docs records [#541](https://github.com/steven-crosby/ritmofit-web/pull/541), [#542](https://github.com/steven-crosby/ritmofit-web/pull/542), [#545](https://github.com/steven-crosby/ritmofit-web/pull/545), and [#547](https://github.com/steven-crosby/ritmofit-web/pull/547) are in that same tree. The 2026-10-22 3:39 PM MT deploy of main `b644217` ships [#551](https://github.com/steven-crosby/ritmofit-web/pull/551) (authored sections under Class Pulse). Docs record `5edeb78` (the earlier same-day Worker `f559fcca` record) is in that tree and does not change runtime. The 2026-10-22 6:34 PM MT deploy of main `a56e0ee` ships [#553](https://github.com/steven-crosby/ritmofit-web/pull/553) (teaching-order cue list on a builder song) and applies remote migration `0021_rainy_falcon.sql`. Docs record `8541f9e` (the earlier same-day Worker `d5dc04f9` record) is in that tree and does not change runtime. The 2026-10-23 9:05 AM MT deploy of main `a4a021d` ships [#555](https://github.com/steven-crosby/ritmofit-web/pull/555) (stored cue fields on the run payload, `82b5b9d`) and [#556](https://github.com/steven-crosby/ritmofit-web/pull/556) (teach the cue hold on Cue-by-Cue). Docs record `a42c0f1` is in that tree and does not change runtime. No migration was applied. Draft [#546](https://github.com/steven-crosby/ritmofit-web/pull/546) was not deployed. The 2026-10-23 9:57 PM MT deploy of main `4cc4121` ships [#560](https://github.com/steven-crosby/ritmofit-web/pull/560) (patch zod 4.4.3 → 4.6.7 for [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5), `003d4b6`; includes regenerated `openapi.json`). Docs [#559](https://github.com/steven-crosby/ritmofit-web/pull/559) (`4cc4121`) and `0f3d18a` ([#558](https://github.com/steven-crosby/ritmofit-web/pull/558), the 2026-10-23 teaching screen deploy record) are in that tree and do not change runtime. No migration was applied. Drafts [#546](https://github.com/steven-crosby/ritmofit-web/pull/546) and [#557](https://github.com/steven-crosby/ritmofit-web/pull/557) were not deployed. [Round handoff](https://github.com/steven-crosby/ritmofit-web/blob/711c54339834b9c7ef3ddff312c9fd3cc744ce4e/ritmofit_dev_plan/handoffs/2026-10-21-r20261021-round-close.md).
-- **Technical verification:** the 2026-10-13 preflight completed a fresh 12-surface × 5-width local matrix, native Chrome 200%, dialog inert/focus wrapping/return, Full List/completion/Exit. Eleven production HTTP probes and security headers passed on that build; authenticated QA Builder and narrow prompter-only Live/Exit passed. [Evidence and limits](../docs/audits/deployment-preflight-518-519-2026-10-13/README.md).
-- **Human acceptance:** the earlier owner-approved desktop Cycle/Pilates spot-check remains historical ([record](../docs/audits/apple-natural-acceptance-2026-10-09/README.md)). On the 2026-10-13 build, Steven confirmed Apple authorization, audible start and clean natural handover to Bad Romance; a transient Waiting for music panel appeared and cleared. Apple post-Exit silence and all four SoundCloud hearing checks are now confirmed. A separate later Apple recovery at 5:18 was unwitnessed; stability/cause remain open. UI/SDK state, synthetic completion and deployment do not close these checks. Real iPhone Safari remains unverified.
-- **Next step:** the owner device retry in [RF-29](./tasks/RF-29.json); confirm the loaded bundle before trying Break Stuff once. No product-code PR or deployment is authorized by this task. Apple 5:18 debugging remains tabled. Spotify was tabled at this observation; the owner reopened it on 2026-10-28.
-- **Cleanup:** #520–#523 completed publication branches removed locally/remotely after merge/tree checks. Three superseded root handoffs retired through #523. SoundCloud QA was deleted with its recorded 404; Apple fixture `75b7af90-141f-4f56-b02b-0bdd2c1c9dfe`, investigation handoff and all evidence stay. The completed cleanup handoff is closed and kept to preserve audit links. On 2026-10-19 the local worktrees and local branches for #518 and #519 were removed; neither tree had product files missing from `main`. Their untracked planning briefs were kept outside the repo. The same day, after an explicit owner yes, origin branches `codex/r20261011c-live-short-viewport` (`a06e0e6`) and `codex/r20261011c-builder-refresh-integrity` (`3d7bfd6`) were deleted. The local verification tag, the Apple fixture, and original classes stay. [Close receipt](../docs/audits/session-close-2026-10-13/receipt.json).
-- **Owner decisions:** further fixture cleanup separately; Live finish placement, style, and confirmation still open (wording decided 2026-10-24: the live header control reads End Class, same handler, no confirmation); playlist import builds blocks only (decided 2026-10-24, [design](./playlist-import-blocks-design.md); slice A merged as [#572](https://github.com/steven-crosby/ritmofit-web/pull/572) (`88128ef`); slice B, the picker and paste-a-link preview, is draft [#573](https://github.com/steven-crosby/ritmofit-web/pull/573); the 15-song cap is per import, owner 2026-10-25); liveness alerting; F-02/D11. Missing-page and error screens keep `rf-hero-glow` (owner, 2026-10-24). OD-02 resolved: current cue remains the Live hero.
 
 ---
 

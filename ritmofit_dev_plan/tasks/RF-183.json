@@ -78,5 +78,6 @@
     }
   ],
   "resolution": null,
-  "followUps": []
+  "followUps": [],
+  "ownerCheck": "Read session.expiresAt twice in the same signed-in tab, at least 24 hours apart. Also choose a separate account for the sign-out check."
 }

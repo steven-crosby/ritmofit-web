@@ -80,6 +80,9 @@ from verified sources and state what orientation evidence is missing.
   work or explicit defer/reject/duplicate dispositions in RF records, not parallel backlog lists.
   If acceptance requires a deploy or another event after merge, keep that acceptance in a follow-up
   task; only such post-merge facts go on a follow-up PR, never the merge itself.
+- [ ] When what is left on an open task is a check or decision only the owner can make, state it in the
+  record's `ownerCheck` in one plain line; the board lists it under "Waiting on the owner". Remove
+  the field once the result is recorded.
 - [ ] Write a handoff from `agent-prompts/templates/handoff.md` only when a successor needs context
   the RF record cannot hold (unfinished branch state, dated observations, a device check in flight);
   lanes and orchestrators always leave one. The next action, owner decisions and evidence go in the

@@ -43,7 +43,7 @@ must have no dangling references. Other authors' handoffs remain byte-identical.
 ## Preserve
 
 Apple QA `75b7af90-141f-4f56-b02b-0bdd2c1c9dfe` (ten tracks),
-[investigation handoff](../../../ritmofit_dev_plan/handoffs/2026-10-13-apple-recovery-investigation.md),
+[investigation handoff](https://github.com/steven-crosby/ritmofit-web/blob/ecc0d1a2151bca25853c0afbead6c8de76af5c7f/ritmofit_dev_plan/handoffs/2026-10-13-apple-recovery-investigation.md),
 all existing audit evidence, both protected managed lane worktrees/branches/briefs, verification tag,
 original classes/playlists and local smoke state. The original 5:18 initiating cause stays
 unresolved. No general Apple stability, full-class, iPhone or screen-reader acceptance is claimed.

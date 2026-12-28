@@ -15,7 +15,7 @@
     "Spotify stays visible in Music and preflight. When Spotify refuses an account because it is not on the app's developer allowlist, the message says so in plain words and points to SoundCloud and to asking the owner to add the account to the allowlist (D27 parks Apple Music), instead of a generic error.",
     "Other Spotify failures (expired session, quota, outage) keep their own messages."
   ],
-  "nextAction": "From RF-131 decision 6 (b). Likely files: apps/api/src/routes/provider*.ts or apps/api/src/lib/music/ (error classification) and apps/web/src/lib/providers.ts: owner-gated (provider). Starts after RF-92 and RF-216; probing the live Spotify response for a non-allowlisted account is this task's first criterion. Surface: web; iOS if the error code is new. Agent-created: Backlog until the owner sets Ready.",
+  "nextAction": "From RF-131 decision 6 (b). Likely files: apps/api/src/routes/provider*.ts or apps/api/src/lib/music/ (error classification) and apps/web/src/lib/providers.ts: owner-gated (provider). RF-92 and RF-216 are Done, so it waits only for a Spotify account that is not on the allowlist; probing the live Spotify response for a non-allowlisted account is this task's first criterion. Surface: web; iOS if the error code is new. Agent-created: Backlog until the owner sets Ready.",
   "blocker": null,
   "evidence": [
     {

@@ -176,6 +176,12 @@
       "ref": "ritmofit_dev_plan/decisions.md#d27--spotify-first-apple-music-work-is-parked-resolved-2026-11-12",
       "summary": "Owner decision D27 parks this Apple Music task (was review, P2). No verification claim changes.",
       "checkedOn": "2026-11-12"
+    },
+    {
+      "kind": "document",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/blob/ecc0d1a2151bca25853c0afbead6c8de76af5c7f/ritmofit_dev_plan/handoffs/2026-10-30-apple-hardening.md",
+      "summary": "Retired handoff with the 7-step iPhone Safari check for queue waits, to reuse if Apple Music work is reopened.",
+      "checkedOn": null
     }
   ],
   "resolution": null,

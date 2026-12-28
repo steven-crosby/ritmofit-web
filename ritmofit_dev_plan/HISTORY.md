@@ -13,6 +13,12 @@ detail). Current focus and `main` vs production live in the "Now" block of
 
 ## Deploy and session log (newest first)
 
+**2026-12-28 · Plan and handoff cleanup, no deploy (cloud, [RF-332](tasks/RF-332.json)).**
+`DEVELOPMENT_PLAN.md` › Now was rewritten and its dated "Legacy focus context" block removed. The
+[previous text](https://github.com/steven-crosby/ritmofit-web/blob/ecc0d1a2151bca25853c0afbead6c8de76af5c7f/ritmofit_dev_plan/DEVELOPMENT_PLAN.md)
+and the 25 retired [handoffs](https://github.com/steven-crosby/ritmofit-web/tree/ecc0d1a2151bca25853c0afbead6c8de76af5c7f/ritmofit_dev_plan/handoffs)
+stay readable at `ecc0d1a`. Production was not observed from this session.
+
 **2026-12-25 · Signed-in production checks passed after QA session renewal (Neo).**
 Both requests returned 401 during the December 24 deployments. After the owner renewed the
 QA session, a repeat run of `authed-production-smoke.ts` at 20:18 UTC against

@@ -48,7 +48,7 @@ implementation does not imply authorization to publish those changes.
 
 ## Record format
 
-All fields below are required except `imported`. Unknown fields fail validation.
+All fields below are required except `ownerCheck` and `imported`. Unknown fields fail validation.
 
 | Field | Meaning |
 | --- | --- |
@@ -66,6 +66,7 @@ All fields below are required except `imported`. Unknown fields fail validation.
 | `evidence` | Entries with `kind`, `ref`, `summary`, `checkedOn`. See below. |
 | `resolution` | Required for Done/Cancelled; `null` otherwise. Explains the actual result. |
 | `followUps` | IDs retaining remaining work outside this task's bounded acceptance. |
+| `ownerCheck` | Optional, open tasks only: one line of at most 240 characters naming the check or decision only the owner can make. The board lists these under "Waiting on the owner". Remove it once the result is recorded. |
 | `imported` | Original snapshot status and title; provenance, never current authority. |
 
 Evidence kinds are `source`, `pr`, `test`, `observation`, `document`. A `ref` is an HTTPS link or an

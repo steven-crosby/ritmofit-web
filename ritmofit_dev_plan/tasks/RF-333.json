@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "RF-333",
+  "title": "Owner decides which QA classes in production are deleted",
+  "kind": "task",
+  "status": "backlog",
+  "priority": "P3",
+  "parent": null,
+  "dependsOn": [],
+  "acceptance": [
+    "The owner says keep or delete for each: \"[QA] Spotify import smoke 2026-10-24\" (30 test tracks); the Apple QA class 75b7af90-141f-4f56-b02b-0bdd2c1c9dfe, kept for the unexplained 5:18 stop; and, in the owner's test account, the six \"[QA] RF-1175 …\" classes, the \"[QA] Hover Pulse\" custom move and the Spotify songs those classes imported.",
+    "Anything approved for deletion is removed under prod-fixture-hygiene.md, and the result is recorded here."
+  ],
+  "nextAction": "Agent-created (cloud, 2026-12-28) to hold cleanup that only old handoffs in both repos listed. None of it was re-checked in production. Deleting production data needs the owner's explicit yes. Backlog until the owner decides.",
+  "blocker": null,
+  "evidence": [
+    {
+      "kind": "document",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/blob/ecc0d1a2151bca25853c0afbead6c8de76af5c7f/ritmofit_dev_plan/handoffs/2026-10-25-close-5.md",
+      "summary": "Names the Spotify import smoke class as still present.",
+      "checkedOn": null
+    },
+    {
+      "kind": "document",
+      "ref": "https://github.com/steven-crosby/ritmofit-ios/blob/02ecc95672f37e4e7ec5fcb6aa8197dd4d2f510b/ritmofit_dev_plan/handoffs/2026-11-16-rf-1175-design-audit.md",
+      "summary": "Names the RF-1175 audit data in the owner's test account and leaves deletion to the owner.",
+      "checkedOn": null
+    }
+  ],
+  "resolution": null,
+  "followUps": [],
+  "ownerCheck": "Decide which \"[QA]\" classes left in production can be deleted."
+}

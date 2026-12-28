@@ -31,5 +31,6 @@
     }
   ],
   "resolution": null,
-  "followUps": []
+  "followUps": [],
+  "ownerCheck": "Decide whether approvals need to name the reviewed commit more strictly."
 }

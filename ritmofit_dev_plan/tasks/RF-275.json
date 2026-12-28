@@ -65,5 +65,6 @@
     }
   ],
   "resolution": null,
-  "followUps": []
+  "followUps": [],
+  "ownerCheck": "Play a real SoundCloud song to its end in Live and confirm the next track starts once with no error."
 }

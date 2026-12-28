@@ -2,6 +2,7 @@
 // A batch claims its tasks in prose (queue, conditional reserves, activation comments), so this
 // script never guesses which ones: while a batch is open, someone has to read its issue. PRs and
 // issues share one number sequence, assigned on creation, so the lowest number is the earliest.
+// It reads only this checkout's repository. The other repository may hold the task too.
 //
 //   node scripts/task-claim.mjs              overview: open batches, Ready / In progress tasks
 //   node scripts/task-claim.mjs RF-N         does an open PR hold RF-N?
@@ -116,7 +117,7 @@ export function checkClaim([id, own, ...flags], api = gh) {
   );
   if (unread.length) {
     throw new Error(
-      `Unconfirmed claim: read open batch issue ${list(unread)} and its comments. If the queue or an activated reserve gives ${id} to someone else, close #${own}. Otherwise rerun with ${unread.map(({ number }) => `--read-batch=${number}`).join(' ')}.`,
+      `Unconfirmed claim: read open batch issue ${list(unread)} and its comments. If its queue, or a reserve activated before #${own} opened, gives ${id} to someone else, close #${own}. Otherwise rerun with ${unread.map(({ number }) => `--read-batch=${number}`).join(' ')}.`,
     );
   }
   return `${id}: open claim #${own}`;
@@ -138,7 +139,7 @@ export function overview(tasks, api = gh) {
     lines.push(
       `  #${number} ${oneLine(title)}`,
       latest
-        ? `    latest, ${latest.created_at}: ${oneLine(latest.body)}`
+        ? `    latest, ${latest.created_at}: ${oneLine(latest.body ?? '')}`
         : '    no owner comments yet',
     );
   }
@@ -151,7 +152,7 @@ export function overview(tasks, api = gh) {
     const pull = pullFor(task.id);
     const claim = pull
       ? `held by PR #${pull.number} (${pull.draft ? 'draft' : 'open'} since ${pull.opened})`
-      : `no PR${batches.length ? `, check batch ${list(batches)}` : ' or batch holds it'}`;
+      : `no PR${batches.length ? `, check batch ${list(batches)}` : ' or batch in this repository holds it'}`;
     lines.push(`  ${task.id} ${task.status}: ${claim} · ${oneLine(task.title, 90)}`);
   }
   return lines.join('\n');
