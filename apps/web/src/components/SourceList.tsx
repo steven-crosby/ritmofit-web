@@ -12,6 +12,8 @@ type ImportAction = {
   addedKeys: ReadonlySet<string>;
   busyKey: string | null;
   bulkBusy: boolean;
+  /** Adding is on hold, for example while nobody knows what the class holds. */
+  paused?: boolean;
   /**
    * What an already-added row says. `addedKeys` is class-scoped, so when the
    * destination is a single plan block "Added" would answer a question the
@@ -180,7 +182,7 @@ export function SourceList({
                 <button
                   type="button"
                   onClick={() => action.onAdd(track, index)}
-                  disabled={busy || bulkBusy || added}
+                  disabled={busy || bulkBusy || added || action.paused}
                   aria-busy={busy || bulkBusy}
                   aria-label={
                     added

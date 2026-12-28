@@ -50,7 +50,7 @@ async function confirmReceipt({ page }: { page: Page }, info: TestInfo) {
 
   // Lose the response only after the real local Worker has saved the placement.
   const commits: (string | null)[] = [];
-  await page.route('**/api/v1/classes/*/tracks/import', async (route) => {
+  await page.route('**/api/v1/classes/*/tracks/import-guarded', async (route) => {
     commits.push(route.request().postData());
     const response = await route.fetch();
     await expect(response).toBeOK();

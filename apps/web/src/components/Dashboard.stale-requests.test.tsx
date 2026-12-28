@@ -678,7 +678,7 @@ describe('RF-111 closing a create dialog during Creating', () => {
     const held = deferred<void>();
     const state = { armed: false, calls: 0 };
     vi.mocked(api.listClassTracks).mockImplementation(async (classId: string) => {
-      if (!state.armed || (new Error().stack ?? '').includes('ordered-import')) {
+      if (!state.armed || (new Error().stack ?? '').includes('playlist-imports')) {
         return served(classId);
       }
       const what = script(++state.calls);
@@ -947,6 +947,7 @@ describe('RF-111 closing a create dialog during Creating', () => {
         {
           classTrackId: 'ct-1',
           position: 0,
+          providerRefs: [],
           track: { id: 't-1', title: 'Warm Song', artist: 'DJ Test', durationMs: 180000 },
         },
       ],

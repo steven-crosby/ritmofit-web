@@ -1819,7 +1819,7 @@ describe('Dashboard class library states', () => {
       await screen.findByText('1 of 2 tracks in Spotify likes. 1 removed.');
     });
 
-    it('requires explicit append after a failed second read and counts edits during append', async () => {
+    it('adds the remaining song at the end after a reorder, without asking', async () => {
       await createFromLikes(5, 1);
       const retry = await screen.findByRole('button', { name: 'Retry 1 failed' });
       const [classId] = vi.mocked(api.importClassTracks).mock.calls[0]!;
@@ -1827,61 +1827,60 @@ describe('Dashboard class library states', () => {
         .slice(1)
         .reverse()
         .map((row, position) => ({ ...row, position }));
-      vi.mocked(api.listClassTracks)
-        .mockResolvedValue(reordered)
-        .mockResolvedValueOnce(reordered)
-        .mockRejectedValueOnce(new Error('offline'));
+      vi.mocked(api.listClassTracks).mockResolvedValue(reordered);
       fireEvent.click(retry);
-      fireEvent.click(await screen.findByRole('button', { name: 'Confirm previous import' }));
-      const append = await screen.findByRole('button', { name: 'Add remaining songs at end' });
-      expect(api.importClassTracks).toHaveBeenCalledTimes(1);
-      const latest = reordered.slice(0, 2);
-      vi.mocked(api.listClassTracks).mockResolvedValue(latest).mockResolvedValueOnce(reordered);
-      fireEvent.click(append);
-      await screen.findByText('3 of 5 tracks in Spotify likes. 2 removed.');
+      await screen.findByText('4 of 5 tracks in Spotify likes. 1 removed.');
+      expect(screen.queryByText(/order changed/)).toBeNull();
       const body = vi.mocked(api.importClassTracks).mock.calls[1]![1];
       expect(body.placements).toHaveLength(1);
-      expect(body.orderedIds).toEqual([...latest.map((row) => row.id), body.placements[0]!.id]);
+      expect(body.orderedIds).toEqual([...reordered.map((row) => row.id), body.placements[0]!.id]);
     });
 
-    it('reconciles a deletion after the last Music read when the Worker rejects the stale snapshot', async () => {
+    const staleSnapshot = () =>
+      new api.ApiError(
+        'The class changed during import. Retry to use its current order.',
+        'CONFLICT',
+        409,
+      );
+
+    it('reads again and retries once when the class changed after its last read', async () => {
       await createFromLikes(2, 1);
       const retry = await screen.findByRole('button', { name: 'Retry 1 failed' });
       vi.mocked(api.importClassTracks).mockImplementationOnce(async () => {
         vi.mocked(api.listClassTracks).mockResolvedValue([]);
-        throw new api.ApiError(
-          'The class changed during import. Retry to use its current order.',
-          'CONFLICT',
-          409,
-        );
+        throw staleSnapshot();
       });
+      fireEvent.click(retry);
+      await screen.findByText('1 of 2 tracks in Spotify likes. 1 removed.');
+      expect(api.importClassTracks).toHaveBeenCalledTimes(3);
+      expect(
+        vi
+          .mocked(api.importClassTracks)
+          .mock.calls[2]![1].placements.map((p: { id: string }) => p.id),
+      ).toEqual(
+        vi
+          .mocked(api.importClassTracks)
+          .mock.calls[1]![1].placements.map((p: { id: string }) => p.id),
+      );
+    });
+
+    it('stops with true counts and a Retry when the class keeps changing', async () => {
+      await createFromLikes(2, 1);
+      const retry = await screen.findByRole('button', { name: 'Retry 1 failed' });
+      vi.mocked(api.importClassTracks)
+        .mockImplementationOnce(async () => {
+          throw staleSnapshot();
+        })
+        .mockImplementationOnce(async () => {
+          vi.mocked(api.listClassTracks).mockResolvedValue([]);
+          throw staleSnapshot();
+        });
       fireEvent.click(retry);
       await screen.findByText(
         '0 of 2 tracks in Spotify likes. 1 removed. 1 still needs attention.',
       );
-      expect(api.importClassTracks).toHaveBeenCalledTimes(2);
-      fireEvent.click(screen.getByRole('button', { name: 'Retry 1 failed' }));
-      await screen.findByText('1 of 2 tracks in Spotify likes. 1 removed.');
-      expect(vi.mocked(api.importClassTracks).mock.calls[2]![1].placements).toEqual(
-        vi.mocked(api.importClassTracks).mock.calls[1]![1].placements,
-      );
-    });
-
-    it('offers arrangement recovery separately after a reorder', async () => {
-      await createFromLikes(3, 1);
-      const retry = await screen.findByRole('button', { name: 'Retry 1 failed' });
-      const rows = await api.listClassTracks(vi.mocked(api.importClassTracks).mock.calls[0]![0]);
-      expect(rows).toHaveLength(2);
-      vi.mocked(api.listClassTracks).mockResolvedValue(
-        rows.reverse().map((row, position) => ({ ...row, position })),
-      );
-      fireEvent.click(retry);
-      await screen.findByRole('button', { name: 'Add remaining songs at end' });
-      expect(screen.getByText(/Your class order changed/)).toBeTruthy();
-      expect(
-        screen.queryByRole('button', { name: /Retry.*failed|Confirm previous import/ }),
-      ).toBeNull();
-      expect(api.importClassTracks).toHaveBeenCalledTimes(1);
+      expect(api.importClassTracks).toHaveBeenCalledTimes(3);
+      expect(screen.getByRole('button', { name: 'Retry 1 failed' })).toBeTruthy();
     });
   });
 

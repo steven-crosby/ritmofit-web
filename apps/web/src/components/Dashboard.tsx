@@ -74,12 +74,17 @@ import {
   type AppRoute,
 } from '../lib/app-route.js';
 import {
-  createOrderedImport,
-  preserveImportArrangement,
-  providerTrackKeysFromRun,
-  runOrderedImport,
-  type OrderedImportSession,
-} from '../lib/ordered-import.js';
+  classCopies,
+  createPlaylistImport,
+  dismissPlaylistImport,
+  isUnfinished,
+  openSongs,
+  runPlaylistImport,
+  settleImports,
+  usePlaylistImport,
+  type ClassContents,
+  type PlaylistImport,
+} from '../lib/playlist-imports.js';
 import { useProviderConnect } from '../lib/use-provider-connect.js';
 import { ProviderConnectAction } from './ProviderConnectAction.js';
 import { PlaylistSongPicker } from './PlaylistSongPicker.js';
@@ -331,42 +336,34 @@ const CREATED_NOTICE_MS = 6_000;
 interface CollectionImportResult {
   classId: string;
   classTitle: string;
-  imported: number;
-  removed: number;
-  membershipUnknown?: boolean;
-  total: number;
-  failed: TrackSearchResult[];
-  session: OrderedImportSession;
-  /** Replay song blocks on retry. Search and manual adds leave this unset. */
-  songBlocks?: boolean;
+  /** The import's record. Saved playlists reads and finishes the same one. */
+  importId: string;
 }
 
-function collectionImportMessage({
-  session,
-  classTitle,
-  imported,
-  removed,
-  membershipUnknown,
-  total,
-  failed,
-}: CollectionImportResult) {
-  if (session.pending || membershipUnknown) {
+/** The class couldn't be read, or a write may have landed, so no count is certain. */
+const importUnconfirmed = (record: PlaylistImport) =>
+  record.pending != null || record.classUnread === true;
+
+function collectionImportMessage(classTitle: string, record: PlaylistImport) {
+  if (importUnconfirmed(record)) {
     return `The import into ${classTitle} is unconfirmed. Confirm the previous import before adding more songs.`;
   }
-  if (session.needsRecovery && failed.length > 0) {
-    return 'Your class order changed. Keep your arrangement and add the remaining songs at the end.';
-  }
-
+  const total = record.songs.length;
+  const open = openSongs(record).length;
+  const removed = record.songs.filter((song) => song.deleted).length;
+  // A song the class got another way is in the class all the same.
+  const imported = record.songs.filter(
+    (song) => song.state === 'covered' || (song.state === 'placed' && !song.deleted),
+  ).length;
   const tracks = total === 1 ? '1 track' : `${total} tracks`;
-  const verb = failed.length === 1 ? 'needs' : 'need';
+  const remaining = open ? ` ${open} still ${open === 1 ? 'needs' : 'need'} attention.` : '';
   if (removed) {
-    const remaining = failed.length ? ` ${failed.length} still ${verb} attention.` : '';
     return `${imported} of ${tracks} in ${classTitle}. ${removed} removed.${remaining}`;
   }
-  if (failed.length === 0) {
+  if (imported === total) {
     return `${total === 1 ? '' : 'All '}${tracks} imported into ${classTitle}.`;
   }
-  return `${imported} of ${tracks} imported into ${classTitle}. ${failed.length} still ${verb} attention.`;
+  return `${imported} of ${tracks} imported into ${classTitle}.${remaining}`;
 }
 
 /** Full-screen Suspense fallback while a lazy chunk (e.g. Live mode) loads. */
@@ -609,6 +606,9 @@ export function Dashboard({
   );
   const [liveRestoreError, setLiveRestoreError] = useState<string | null>(null);
   const [importResult, setImportResult] = useState<CollectionImportResult | null>(null);
+  const importRecord = usePlaylistImport(importResult?.importId);
+  const importNeedsAttention =
+    importRecord != null && (isUnfinished(importRecord) || importUnconfirmed(importRecord));
   const [retryingImport, setRetryingImport] = useState(false);
   // RF-111: a class finished creating after its dialog was closed. Say so briefly
   // instead of pulling the instructor into it; a fresh object restarts the timer.
@@ -1506,26 +1506,14 @@ export function Dashboard({
   );
 
   const importCollectionTracks = useCallback(
-    async (
-      classId: string,
-      session: OrderedImportSession,
-      confirmOnly = false,
-      songBlocks = false,
-    ) => {
-      const result = await runOrderedImport(classId, session, undefined, undefined, {
-        source: 'collection',
+    async (importId: string, confirmOnly = false) => {
+      const { error: message } = await runPlaylistImport(importId, {
         confirmOnly,
-        songBlocks,
+        isAccountCurrent,
       });
-      if (account.active) setError(result.error);
-      return {
-        membershipUnknown: result.membershipUnknown,
-        imported: session.entries.filter((e) => e.added).length,
-        removed: session.entries.filter((e) => e.removed).length,
-        failed: session.entries.filter((e) => !e.added && !e.removed).map((e) => e.candidate),
-      };
+      if (account.active) setError(message);
     },
-    [account],
+    [account, isAccountCurrent],
   );
 
   const createClassForMusicImport = useCallback(
@@ -1554,29 +1542,24 @@ export function Dashboard({
       }
       const cls = await createClassForMusicImport(playlistName, template);
       if (!account.active) return;
-      const session = createOrderedImport(
-        tracks,
-        `ritmo-import:${cls.id}:class:${provider}:${playlistId}`,
-      );
-      session.sourcePlaylist = {
-        provider,
-        playlistId,
-        name: playlistName,
-        providerUri: null,
-        ownerName: null,
-        trackCount: tracks.length,
-        coverImageUrl: null,
-      };
-      const counts = await importCollectionTracks(cls.id, session, false, true);
-      if (!account.active) return;
-      setImportResult({
+      const { id: importId } = createPlaylistImport({
+        userId,
         classId: cls.id,
-        classTitle: cls.title,
-        total: tracks.length,
-        ...counts,
-        session,
         songBlocks: true,
+        sourcePlaylist: {
+          provider,
+          playlistId,
+          name: playlistName,
+          providerUri: null,
+          ownerName: null,
+          trackCount: tracks.length,
+          coverImageUrl: null,
+        },
+        songs: tracks.map((candidate) => ({ candidate })),
       });
+      await importCollectionTracks(importId);
+      if (!account.active) return;
+      setImportResult({ classId: cls.id, classTitle: cls.title, importId });
       // RF-111: closed during Creating, so the instructor has moved on.
       if (!dialogOpen()) {
         setCreatedNotice({ title: cls.title });
@@ -1594,6 +1577,7 @@ export function Dashboard({
       importCollectionTracks,
       openClass,
       reconcilePlaylistImport,
+      userId,
     ],
   );
 
@@ -1613,17 +1597,15 @@ export function Dashboard({
     ) => {
       const cls = await createClassForMusicImport(title, template);
       if (!account.active) return;
-      const session = createOrderedImport(tracks);
-      const counts = await importCollectionTracks(cls.id, session, false, songBlocks);
-      if (!account.active) return;
-      setImportResult({
+      const { id: importId } = createPlaylistImport({
+        userId,
         classId: cls.id,
-        classTitle: cls.title,
-        total: tracks.length,
-        ...counts,
-        session,
         songBlocks,
+        songs: tracks.map((candidate) => ({ candidate })),
       });
+      await importCollectionTracks(importId);
+      if (!account.active) return;
+      setImportResult({ classId: cls.id, classTitle: cls.title, importId });
       // RF-111: closed during Creating, so the instructor has moved on.
       if (dialogOpen && !dialogOpen()) {
         setCreatedNotice({ title: cls.title });
@@ -1639,39 +1621,51 @@ export function Dashboard({
       importCollectionTracks,
       openClass,
       reconcilePlaylistImport,
+      userId,
     ],
   );
 
-  const retryFailedImport = useCallback(async () => {
-    if (!importResult || importResult.failed.length === 0 || retryingImport) return;
-    setRetryingImport(true);
-    const owner = detailWorkspace.current;
-    try {
-      const counts = await importCollectionTracks(
-        importResult.classId,
-        importResult.session,
-        !!importResult.session.pending || importResult.membershipUnknown,
-        importResult.songBlocks === true,
-      );
-      setImportResult((current) =>
-        current?.session === importResult.session
-          ? {
-              ...current,
-              ...counts,
-              // Keep confirmation available until a fresh read can classify the receipt.
-              failed: counts.membershipUnknown ? current.failed : counts.failed,
-            }
-          : current,
-      );
-      // A successful retry can settle after Live return advanced the read generation.
-      // Shared loadDetail validates its logical session before requesting fresh detail.
-      if (owner?.classId === importResult.classId) {
-        await loadDetail(importResult.classId, { silent: true, owner });
+  /** Finish or drop the message's import, then show the class as it now is. */
+  const settleImportResult = useCallback(
+    async (action: 'retry' | 'dismiss') => {
+      if (!importResult || !importRecord || retryingImport) return;
+      const { classId, importId } = importResult;
+      const close = () =>
+        setImportResult((current) => (current?.importId === importId ? null : current));
+      if (action === 'dismiss' && !isUnfinished(importRecord)) {
+        close();
+        return;
       }
-    } finally {
-      setRetryingImport(false);
-    }
-  }, [importCollectionTracks, importResult, loadDetail, retryingImport]);
+      setRetryingImport(true);
+      const owner = detailWorkspace.current;
+      try {
+        if (action === 'dismiss') {
+          const uncertain = importRecord.pending != null;
+          const { dismissed, message } = await dismissPlaylistImport(importId, isAccountCurrent);
+          if (account.active) setError(message);
+          if (dismissed) close();
+          // Only confirming an uncertain write can have changed the class.
+          if (!uncertain) return;
+        } else {
+          await importCollectionTracks(importId, importUnconfirmed(importRecord));
+        }
+        // A successful retry can settle after Live return advanced the read generation.
+        // Shared loadDetail validates its logical session before requesting fresh detail.
+        if (owner?.classId === classId) await loadDetail(classId, { silent: true, owner });
+      } finally {
+        setRetryingImport(false);
+      }
+    },
+    [
+      account,
+      importCollectionTracks,
+      importRecord,
+      importResult,
+      isAccountCurrent,
+      loadDetail,
+      retryingImport,
+    ],
+  );
 
   // The signed-out line pushes Live down by one row. Only then does the wrapper
   // become a containing block for Live's fixed shell; otherwise it is `contents`.
@@ -1917,46 +1911,37 @@ export function Dashboard({
             </button>
           </section>
         )}
-        {importResult && (
+        {importResult && importRecord && (
           <div
-            role={importResult.failed.length > 0 ? 'alert' : 'status'}
+            role={importNeedsAttention ? 'alert' : 'status'}
             className={`mb-4 flex min-w-0 flex-wrap items-center gap-3 rounded-card border p-3 font-ui text-sm ${
-              importResult.failed.length > 0
+              importNeedsAttention
                 ? 'border-state-caution/30 bg-state-caution/5 text-text-primary'
                 : 'border-state-positive/25 bg-state-positive/5 text-text-secondary'
             }`}
           >
             <p className="min-w-0 flex-[1_1_20rem] [overflow-wrap:anywhere]">
-              {collectionImportMessage(importResult)}
+              {collectionImportMessage(importResult.classTitle, importRecord)}
             </p>
-            {importResult.failed.length > 0 && (
+            {importNeedsAttention && (
               <button
                 type="button"
                 disabled={retryingImport}
-                onClick={() => {
-                  if (
-                    importResult.session.needsRecovery &&
-                    !importResult.session.pending &&
-                    !importResult.membershipUnknown
-                  )
-                    preserveImportArrangement(importResult.session);
-                  void retryFailedImport();
-                }}
+                onClick={() => void settleImportResult('retry')}
                 className="rf-focus-ring min-h-11 rounded-control bg-interactive px-4 font-ui text-sm font-semibold text-text-on-accent disabled:opacity-50 sm:min-h-9 sm:rounded-pill"
               >
                 {retryingImport
                   ? 'Retrying…'
-                  : importResult.session.pending || importResult.membershipUnknown
+                  : importUnconfirmed(importRecord)
                     ? 'Confirm previous import'
-                    : importResult.session.needsRecovery
-                      ? 'Add remaining songs at end'
-                      : `Retry ${importResult.failed.length} failed`}
+                    : `Retry ${openSongs(importRecord).length} failed`}
               </button>
             )}
             <button
               type="button"
-              onClick={() => setImportResult(null)}
-              className="rf-focus-ring min-h-11 rounded-control px-3 font-ui text-sm text-text-secondary hover:text-text-primary sm:min-h-9 sm:rounded-pill"
+              disabled={retryingImport}
+              onClick={() => void settleImportResult('dismiss')}
+              className="rf-focus-ring min-h-11 rounded-control px-3 font-ui text-sm text-text-secondary hover:text-text-primary disabled:opacity-50 sm:min-h-9 sm:rounded-pill"
             >
               Dismiss
             </button>
@@ -2054,6 +2039,9 @@ export function Dashboard({
                     connectionRevision={connectionRevision}
                     onBackToClasses={closeBuilder}
                     onRetryDetails={() => void loadDetail(selected.id)}
+                    onCheckClass={() =>
+                      loadDetail(selected.id, { silent: true, owner: workspaceOwner })
+                    }
                   />
                 ) : detail.classId === selected.id && detail.status === 'error' ? (
                   <section className="flex min-w-0 flex-col gap-4">
@@ -5355,6 +5343,7 @@ function ClassWorkspace({
   connectionRevision,
   onBackToClasses,
   onRetryDetails,
+  onCheckClass,
 }: {
   userId: string;
   isAccountCurrent: () => boolean;
@@ -5380,6 +5369,8 @@ function ClassWorkspace({
   onBackToClasses: () => void;
   /** Reload the whole class after its details failed to load. */
   onRetryDetails: () => void;
+  /** Read the class again in place, keeping the open music picker. */
+  onCheckClass: () => Promise<unknown>;
 }) {
   // The selected track (by class_track id) drives the inspector.
   const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
@@ -5421,7 +5412,17 @@ function ClassWorkspace({
     canEdit && tracks.length === 0 && cls.scaffoldRecipeId == null && !hasPlanBlocks;
   const playlistInHeader = canEdit && !playlistInEmptyState;
   const playlistExpanded = sourceOpen && !assigningPlanBlock;
-  const existingProviderTrackKeys = providerTrackKeysFromRun(payload?.tracks);
+  const classContents = useMemo<ClassContents>(
+    () => ({
+      trackIds: new Set(tracks.map((track) => track.id)),
+      copies: payload ? classCopies(tracks, payload.tracks) : null,
+    }),
+    [tracks, payload],
+  );
+  // A song an import couldn't add may have reached the class another way since.
+  useEffect(() => {
+    if (classContents.copies) settleImports(userId, cls.id, classContents.copies);
+  }, [classContents, cls.id, userId]);
 
   useEffect(() => {
     setHasPlanBlocks(cls.scaffoldRecipeId != null);
@@ -5710,7 +5711,8 @@ function ClassWorkspace({
                 onOpenConnections={onOpenConnections}
                 onAdded={handleMusicAdded}
                 onError={onError}
-                existingProviderTrackKeys={existingProviderTrackKeys}
+                classContents={classContents}
+                onCheckClass={onCheckClass}
               />
             ) : null
           }
@@ -5910,7 +5912,8 @@ function ClassWorkspace({
               onError={onError}
               requestedMode={classMusicMode}
               requestedModeKey={classMusicModeKey}
-              existingProviderTrackKeys={existingProviderTrackKeys}
+              classContents={classContents}
+              onCheckClass={onCheckClass}
             />
           ) : null}
         </div>
@@ -7686,7 +7689,8 @@ function BuilderMusicPicker({
   onError,
   requestedMode = null,
   requestedModeKey = 0,
-  existingProviderTrackKeys,
+  classContents,
+  onCheckClass,
 }: {
   userId: string;
   isAccountCurrent: () => boolean;
@@ -7704,7 +7708,8 @@ function BuilderMusicPicker({
   onError: (msg: string | null) => void;
   requestedMode?: 'search' | 'playlist' | null;
   requestedModeKey?: number;
-  existingProviderTrackKeys: ReadonlySet<string>;
+  classContents: ClassContents;
+  onCheckClass: () => Promise<unknown>;
 }) {
   const focusSearch = assigningPlanBlock != null;
   const focusPicker = useCallback(
@@ -7751,7 +7756,8 @@ function BuilderMusicPicker({
           onAdded={onAdded}
           requestedMode={assigningPlanBlock ? null : requestedMode}
           requestedModeKey={requestedModeKey}
-          existingProviderTrackKeys={existingProviderTrackKeys}
+          classContents={classContents}
+          onCheckClass={onCheckClass}
         />
       </Suspense>
       {/* Manual entry stays available but de-emphasized (search/import is the
