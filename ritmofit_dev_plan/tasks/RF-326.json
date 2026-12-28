@@ -82,6 +82,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/issues/954",
       "summary": "Parked. On 816366b8 the full gate and all five acceptance lines passed, but review and a running local app confirmed two ways to save a second copy after the playlist changes while a chosen song is still failed. A: Add a new playlist song, use Retry in the import message, reopen the playlist, and the new song says Add again. B: a placed song leaves the playlist and returns, and its row says Add. In the same state main lists no rows, so it saves no duplicate. Once an import has settled, main can already save a duplicate after a playlist change.",
       "checkedOn": "2026-12-27"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/957",
+      "summary": "Draft for individual owner review only. Not pre-approved under batch #954.",
+      "checkedOn": "2026-12-27"
     }
   ],
   "resolution": null,
