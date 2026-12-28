@@ -33,6 +33,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/929",
       "summary": "Its two open findings, the stale Builder and slot accounting, are covered in the plan. They were read from the draft, not reproduced again.",
       "checkedOn": "2026-12-27"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/959",
+      "summary": "Draft holding the plan for owner review. It grants no build, merge or Ready permission.",
+      "checkedOn": "2026-12-27"
     }
   ],
   "resolution": null,
