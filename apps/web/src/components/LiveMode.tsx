@@ -52,6 +52,7 @@ import { useWakeLock, type WakeLockStatus } from '../lib/use-wake-lock.js';
 import { useOnline } from '../lib/use-online.js';
 import { useVirtualClock, type ClockStore } from '../lib/use-virtual-clock.js';
 import { playbackTimingEnabled, timingLine } from '../lib/playback/start-timing.js';
+import { useLiveKeys } from '../lib/live-keys.js';
 import { ConnectionsDialog } from './ConnectionsDialog.js';
 import { ClassPulse } from './ClassPulse.js';
 import { IntensityReadout } from './IntensityReadout.js';
@@ -1166,6 +1167,26 @@ export function LiveMode({
           ? 'Ready'
           : 'Paused';
 
+  const previousTrack = () => {
+    if (liveIndex <= 0) return;
+    jumpTo(payload.tracks[liveIndex - 1]?.startOffsetMs ?? 0);
+  };
+  const nextTrack = () => {
+    if (liveIndex < 0 || liveIndex >= payload.tracks.length - 1) return;
+    jumpTo(payload.tracks[liveIndex + 1]?.startOffsetMs ?? 0);
+  };
+  // The preflight has no transport, so only Exit's key works there.
+  useLiveKeys(
+    phase === 'preflight'
+      ? { exit: onExit }
+      : {
+          toggle: () => togglePlay(() => 'key'),
+          previous: previousTrack,
+          next: nextTrack,
+          exit: onExit,
+        },
+  );
+
   // Live runs on bg-live (ink-950, darker than bg-base) for maximum AAA contrast
   // in a dim studio — and stays dark in both themes (02/04-layout).
   if (phase === 'preflight') {
@@ -1447,14 +1468,8 @@ export function LiveMode({
             clockSeek(0);
           }}
           liveIndex={liveIndex}
-          onPreviousTrack={() => {
-            if (liveIndex <= 0) return;
-            jumpTo(payload.tracks[liveIndex - 1]?.startOffsetMs ?? 0);
-          }}
-          onNextTrack={() => {
-            if (liveIndex < 0 || liveIndex >= payload.tracks.length - 1) return;
-            jumpTo(payload.tracks[liveIndex + 1]?.startOffsetMs ?? 0);
-          }}
+          onPreviousTrack={previousTrack}
+          onNextTrack={nextTrack}
           payload={payload}
           clock={clockStore}
           onSeekPreview={seekPreview}

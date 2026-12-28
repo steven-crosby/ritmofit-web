@@ -3,7 +3,7 @@
   "id": "RF-232",
   "title": "Web Live gets the Mac's keys: Space, ←, → and Esc",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P2",
   "parent": null,
   "dependsOn": [
@@ -18,7 +18,7 @@
     "The global handler listens in the bubble phase. An open dialog keeps Esc to itself only from a bubble-phase listener (Dialog.tsx stops the event's propagation), not from a capture-phase one.",
     "08's Keyboard shortcuts row (written by RF-233) says the web has the keys, and the iOS web-contract copy of 08 is refreshed in an iOS PR as soon as this merges, because 08 drift fails iOS parity."
   ],
-  "nextAction": "In progress on feat/rf-232-live-keys (Claude Code, Neo, 2026-12-28). Restart: add the window key handler in LiveMode.tsx beside togglePlay and jumpTo. Decided: a focused button keeps its own Space; Esc leaves at once, as Exit does.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -56,8 +56,14 @@
       "ref": "https://github.com/steven-crosby/ritmofit-ios/issues/113#issuecomment-7028941648",
       "summary": "The same answer settled this record's two open points as proposed: a focused button keeps its own Space key, and Esc leaves Live immediately, as Exit does today.",
       "checkedOn": "2026-12-28"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/963",
+      "summary": "Implementation PR, built with the RF pipeline outside a batch. Its Pipeline section names the head checked and the review results.",
+      "checkedOn": "2026-12-28"
     }
   ],
-  "resolution": null,
+  "resolution": "Web Live has the Mac's keys: Space plays or pauses, ← and → change track and Esc leaves at once. A bubble-phase window listener leaves keys alone while typing, behind an open dialog, on the seek strip and the view toggle, and leaves Space to a focused button. The browser's own shortcuts are untouched. The iOS web-contract copy of 08 needs its refresh PR as soon as this merges.",
   "followUps": []
 }
