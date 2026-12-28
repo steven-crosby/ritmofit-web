@@ -13,7 +13,7 @@
     "In (2), one tap on \"Import all N\" adds nothing while the class details are missing, still loading or failed. The instructor is told why and can try again or choose songs.",
     "Reproduce, with a test that fails on main: (3) choose some songs from a playlist of over 15, let the import finish, then reopen that playlist in Saved playlists. Placed songs must not say Add, whether or not the playlist changed since.",
     "A playlist that lists one recording twice still imports both copies, and a song the instructor picks on purpose can still be added twice.",
-    "With class details loaded and no duplicates, one-tap import and Retry work as they do now. Component tests cover playlists of 5 and 17 songs, and a browser check covers both paths at 390 and 1440 px."
+    "With class details loaded and no duplicates, one-tap import and Retry work as they do now. Component tests cover playlists of 5 and 17 songs, and a browser check covers all three paths at 390 and 1440 px."
   ],
   "nextAction": "Decide what \"Import all N\" shows while the class details are missing (for example a disabled button with a reason, or the picker) before setting Ready. Path 1 is the collection retry in runOrderedImport, which compares placement ids but not recordings. Path 2 is importAll in TrackSearch.tsx, which looks for duplicates only in loaded class details. Path 3 is createOrderedImport in ordered-import.ts, which gives a finished chosen import new ids. Draft #957 changes the same code, so settle that draft first.",
   "blocker": null,
