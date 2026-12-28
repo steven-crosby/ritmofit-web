@@ -12,7 +12,7 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-323 tasks. backlog: 55 · ready: 0 · in_progress: 1 · blocked: 4 · review: 10 · done: 248 · cancelled: 5.
+323 tasks. backlog: 55 · ready: 0 · in_progress: 0 · blocked: 4 · review: 10 · done: 249 · cancelled: 5.
 
 ## Waiting on the owner
 
@@ -47,7 +47,7 @@ From each open record's `ownerCheck`: a check or decision only the owner can mak
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| [RF-332](tasks/RF-332.json) The plan's Now section is current, finished handoffs are retired, and the board lists what waits on the owner | P1 / documentation | — | Finish the edits, then the final review and the owner's merge permission. | checked 2026-12-27 |
+| — | — | — | — | — |
 
 ## Blocked / waiting
 
@@ -172,6 +172,7 @@ From each open record's `ownerCheck`: a check or decision only the owner can mak
 | [RF-305](tasks/RF-305.json) Verify saved cues and moves from Builder through Live | P1 / task | — | Added a local D1 Playwright regression covering a two-track class. Builder reload restores the cue and move with their saved offsets. Live without music preserves both IDs in its payload and displays the earlier move before the cue at class-relative times. | checked 2026-12-14; recorded |
 | [RF-324](tasks/RF-324.json) Patch Better Auth and Hono to restore the production dependency audit | P1 / task | — | Raised dependency floors and updated the lockfile without changing audit exceptions, application code or API definitions. Deployed separately on 2026-12-24 with owner approval. | checked 2026-12-23; checked 2026-12-24 |
 | [RF-329](tasks/RF-329.json) Start-session shows open batches and who holds each Ready task, including from cloud sessions | P1 / task | — | Start-session now runs a claim overview that shows open batches with their latest owner comment and the PR holding each Ready or In progress task. While a batch is open, a later PR's claim is confirmed only after its issue has been read. The script works without GraphQL. | checked 2026-12-27 |
+| [RF-332](tasks/RF-332.json) The plan's Now section is current, finished handoffs are retired, and the board lists what waits on the owner | P1 / documentation | — | The Now section is current and short, 25 finished handoffs are retired with their open items routed, the board lists what waits on the owner, and the claim check's wording notes are fixed. | checked 2026-12-27; checked 2026-12-28 |
 | [RF-74](tasks/RF-74.json) Spotify playlist dialog offers Try again where retry cannot help | P2 / task | parent RF-92; follow-ups RF-219 | The Music tab playlist dialog and the builder saved-playlist index offer Try again only for failures a retry can fix; forbidden and quota show their reason, and reauth offers Manage connections (#764). Catalog search has the same quota gap and moved to RF-219. | recorded; checked 2026-10-28; checked 2026-10-29; checked 2026-11-13; checked 2026-11-21 |
 | [RF-88](tasks/RF-88.json) Review deploy guard regression coverage PR #596 | P2 / task | follow-ups RF-110 | Reviewed against current main on 2026-10-27: the self-check assertions are meaningful (ran under macOS bash 3.2; no temp files or worktrees left). Typecheck failed on current dependencies because the test redeclared ImportMeta.url; that block was removed in c906cf4. Squash-merged as d76fbd3. Tests and self-check only; deploy behavior unchanged. Amended 2026-10-28: the Claude audit (AUD-004) showed one self-check block cannot fail, so "meaningful" is wrong for that block; the fix is tracked in RF-110. | recorded; checked 2026-10-27 |
 | [RF-89](tasks/RF-89.json) Review core workflow regression coverage PR #625 | P2 / task | — | Reviewed against current main on 2026-10-27: web 171, Spotify 49 and D1 integration 4 tests passed on the merged tree. Squash-merged as 0065eaf. Tests only; its handoff, whose sole action was this merge, is retired. | recorded; checked 2026-10-27 |

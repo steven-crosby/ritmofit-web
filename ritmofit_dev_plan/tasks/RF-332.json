@@ -3,7 +3,7 @@
   "id": "RF-332",
   "title": "The plan's Now section is current, finished handoffs are retired, and the board lists what waits on the owner",
   "kind": "documentation",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P1",
   "parent": null,
   "dependsOn": [],
@@ -13,7 +13,7 @@
     "The generated board lists each open record's ownerCheck under \"Waiting on the owner\", and tests cover the field.",
     "The claim check's message, overview wording and null comment handling match the notes from #956's final reviews."
   ],
-  "nextAction": "Finish the edits, then the final review and the owner's merge permission.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -21,8 +21,14 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/956",
       "summary": "The owner approved this cleanup on 2026-12-27 (\"Decisions 1 and 2, yes, approved\") as the second of two PRs per repository, after RF-329.",
       "checkedOn": "2026-12-27"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/960",
+      "summary": "Plan, handoff, board and claim-check changes. Task-tool and script tests passed locally.",
+      "checkedOn": "2026-12-28"
     }
   ],
-  "resolution": null,
+  "resolution": "The Now section is current and short, 25 finished handoffs are retired with their open items routed, the board lists what waits on the owner, and the claim check's wording notes are fixed.",
   "followUps": []
 }
