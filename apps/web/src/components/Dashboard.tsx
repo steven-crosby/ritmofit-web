@@ -575,9 +575,11 @@ export function Dashboard({
   // library action) stay until something replaces them. The owner travels with the
   // message (RF-292, RF-249 line 87), so a later notice with the same words but no
   // owner is never mistaken for it.
-  const [notice, setNotice] = useState<{ message: string; ownerClassId: string | null } | null>(
-    null,
-  );
+  const [notice, setNotice] = useState<{
+    message: string;
+    ownerClassId: string | null;
+    importId?: string;
+  } | null>(null);
   const error = notice?.message ?? null;
   const setError = useCallback(
     (message: string | null) => setNotice(message ? { message, ownerClassId: null } : null),
@@ -609,6 +611,11 @@ export function Dashboard({
   const importRecord = usePlaylistImport(importResult?.importId);
   const importNeedsAttention =
     importRecord != null && (isUnfinished(importRecord) || importUnconfirmed(importRecord));
+  // The Builder can show that a lost write landed. Its error then goes too, but a refusal stays.
+  useEffect(() => {
+    if (!importRecord || importRecord.error) return;
+    setNotice((current) => (current?.importId === importRecord.id ? null : current));
+  }, [importRecord]);
   const [retryingImport, setRetryingImport] = useState(false);
   // RF-111: a class finished creating after its dialog was closed. Say so briefly
   // instead of pulling the instructor into it; a fresh object restarts the timer.
@@ -1511,7 +1518,7 @@ export function Dashboard({
         confirmOnly,
         isAccountCurrent,
       });
-      if (account.active) setError(message);
+      if (account.active) setNotice(message ? { message, ownerClassId: null, importId } : null);
     },
     [account, isAccountCurrent],
   );

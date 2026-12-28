@@ -8,13 +8,26 @@ test(
   confirmReceipt,
 );
 
+test('Music confirms a lost receipt by itself once the Builder shows the songs (RF-330)', async ({
+  page,
+}) => {
+  const commits = await loseReceipt(page);
+  await expect(
+    page.getByText('1 track imported into Morning ride.', { exact: true }),
+  ).toBeVisible();
+  await expect(page.locator('p.text-state-danger')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Confirm previous import' })).toHaveCount(0);
+  await expect(page.locator('[data-track-select-id]')).toHaveCount(1);
+  expect(commits).toHaveLength(1);
+});
+
 test.describe('320 px', () => {
   test.use({ viewport: { width: 320, height: 740 } });
   test('Music confirms a lost receipt by keyboard at 320 px (RF-318)', confirmReceipt);
 });
 
-async function confirmReceipt({ page }: { page: Page }, info: TestInfo) {
-  const { width } = page.viewportSize()!;
+/** Start a class of one song, and lose the answer to the write that saved it. */
+async function loseReceipt(page: Page) {
   const signup = await page.request.post('/api/auth/sign-up/email', {
     data: {
       name: 'Music confirmation',
@@ -74,6 +87,17 @@ async function confirmReceipt({ page }: { page: Page }, info: TestInfo) {
   await page.keyboard.press('Tab');
   await expect(button('Create class from 1 song')).toBeFocused();
   await page.keyboard.press('Enter');
+  return commits;
+}
+
+async function confirmReceipt({ page }: { page: Page }, info: TestInfo) {
+  const { width } = page.viewportSize()!;
+  // The Builder can't show the songs until they are confirmed, so the message has to ask.
+  let confirmed = false;
+  await page.route('**/api/v1/classes/*/run-payload', (route) =>
+    confirmed ? route.fallback() : route.abort('failed'),
+  );
+  const commits = await loseReceipt(page);
 
   const alert = page
     .getByRole('alert')
@@ -96,6 +120,7 @@ async function confirmReceipt({ page }: { page: Page }, info: TestInfo) {
     path: `.state/shots/${info.project.name}-confirmation-${width}.png`,
     scale: 'css',
   });
+  confirmed = true;
   await page.keyboard.press('Enter');
   await expect(
     page.getByText('1 track imported into Morning ride.', { exact: true }),

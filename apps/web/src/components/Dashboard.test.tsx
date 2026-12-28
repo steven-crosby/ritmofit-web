@@ -2001,6 +2001,38 @@ describe('Dashboard class library states', () => {
     expect(api.createClass).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the reason on screen when the class refuses an import (RF-330)', async () => {
+    const created = makeClass('Refused draft') as Awaited<ReturnType<typeof api.createClass>>;
+    vi.mocked(api.listClasses).mockResolvedValue(page([]));
+    vi.mocked(api.listConnections).mockResolvedValue([spotifyConnection()]);
+    vi.mocked(api.listLikes).mockResolvedValue([
+      {
+        provider: 'spotify',
+        providerTrackId: 'one',
+        providerUri: null,
+        title: 'One',
+        artist: 'QA',
+        albumArtUrl: null,
+        durationMs: 180000,
+      },
+    ]);
+    vi.mocked(api.createClass).mockResolvedValue(created);
+    vi.mocked(api.importTrack).mockResolvedValue({ id: 'imported-one' } as Awaited<
+      ReturnType<typeof api.importTrack>
+    >);
+    vi.mocked(api.listClassTracks).mockResolvedValue([]);
+    vi.mocked(api.importClassTracks).mockRejectedValue(
+      new api.ApiError('The timeline has no room for this song.', 'CONFLICT', 409),
+    );
+    renderDashboard();
+    fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
+    const sheet = await pickLikedSongs();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Create class' }));
+    await screen.findByRole('heading', { name: 'Refused draft' });
+    expect(await screen.findByText('The timeline has no room for this song.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Retry/ })).toBeNull();
+  });
+
   it('removes stale Music browse controls after a provider disconnects', async () => {
     let connected = true;
     vi.mocked(api.listClasses).mockResolvedValue(page([]));
