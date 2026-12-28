@@ -26,5 +26,5 @@
   ],
   "resolution": null,
   "followUps": [],
-  "ownerCheck": "From Live Preflight, start a SoundCloud class and confirm you hear it, including after a recovery."
+  "ownerCheck": "From Live preflight, start a SoundCloud class: confirm you hear it, pause and resume, and try Retry and Continue without music after an interruption."
 }

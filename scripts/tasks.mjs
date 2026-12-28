@@ -337,10 +337,12 @@ export const ownerOnlyChecks = [
 ];
 
 export const needsOwnerCheck = (task) =>
+  task.ownerCheck !== undefined ||
   task.acceptance.some((line) => ownerOnlyChecks.some((pattern) => pattern.test(line)));
 
 // The starting filter for rf-pipeline stage 1: Backlog and Ready tasks of kind `task` whose
-// prerequisites are Done and whose acceptance names no owner-only check, highest priority first.
+// prerequisites are Done and that wait on no owner check, by field or by acceptance wording,
+// highest priority first.
 // It is only a filter. The conductor still checks claims, whether a plan is needed, contract
 // changes and owner-gate on the predicted files (two-machine-rules.md › 7.3).
 export function eligibleTasks(tasks) {
@@ -516,7 +518,10 @@ export async function main(args, root = repoRoot) {
     if (!patch || typeof patch !== 'object' || Array.isArray(patch) || Object.hasOwn(patch, 'id')) {
       throw new Error('Patch must be an object without id; task IDs are immutable.');
     }
-    await saveTask(root, { ...JSON.parse(original), ...patch }, original);
+    const next = { ...JSON.parse(original), ...patch };
+    // A merge patch cannot drop a key, so null removes an optional field, as closing a task needs.
+    if (next.ownerCheck === null) delete next.ownerCheck;
+    await saveTask(root, next, original);
     console.log(`Updated ${id}. Run pnpm tasks:render.`);
   } else if (command === 'eligible') {
     if (rest.length) throw new Error('Usage: tasks eligible');

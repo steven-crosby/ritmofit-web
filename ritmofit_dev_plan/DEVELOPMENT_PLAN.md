@@ -14,8 +14,8 @@
 
 <!-- Claude Code (cloud), 2026-12-28, RF-332: rewritten; the previous text is at ecc0d1a. -->
 
-**Focus (D26):** the native iPhone and Mac apps come first, on TestFlight. The owner is currently
-the only TestFlight user. Web work continues as maintenance and as the backend for native
+**Focus (D26):** the native iPhone and Mac apps come first, on TestFlight. The owner said on
+2026-12-27 that nobody else uses those builds right now. Web work continues as maintenance and as the backend for native
 ([D26](./decisions.md#d26--native-ios-and-macos-apps-on-testflight-come-first-resolved-2026-11-07),
 [iOS board](https://github.com/steven-crosby/ritmofit-ios/blob/main/ritmofit_dev_plan/tasks.md)).
 **Music (D27):** Spotify first. Apple Music work is parked and stays in the app

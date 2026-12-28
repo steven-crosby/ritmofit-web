@@ -284,6 +284,20 @@ test('updates reject malformed patches, ID changes, invalid completion and stale
   await assert.rejects(saveTask(root, task()), /duplicate id/);
 });
 
+test('update removes ownerCheck when the patch sets it to null, so a task can close', async (t) => {
+  const root = await fixture(t, [task('RF-1', { ownerCheck: 'Listen on the iPhone.' })]);
+  const patchPath = path.join(root, 'patch.json');
+  const { status, nextAction, resolution, evidence } = completed('RF-1');
+  await writeFile(
+    patchPath,
+    JSON.stringify({ status, nextAction, resolution, evidence, ownerCheck: null }),
+  );
+  await main(['update', 'RF-1', patchPath], root);
+  const [closed] = await loadTasks(root);
+  assert.equal(closed.status, 'done');
+  assert.equal(Object.hasOwn(closed, 'ownerCheck'), false);
+});
+
 test('competing creators and updaters cannot overwrite each other silently', async (t) => {
   const root = await fixture(t);
   const created = newTask([task()], 'A single new task');
@@ -335,6 +349,7 @@ test('eligible lists unblocked Backlog and Ready tasks with no owner-only check,
     task('RF-11', { status: 'ready', priority: 'P0', acceptance: ['Plays against production.'] }),
     task('RF-12', { priority: 'P0', dependsOn: ['RF-13'] }),
     task('RF-13', { status: 'cancelled', nextAction: null, resolution: 'Superseded.' }),
+    task('RF-14', { priority: 'P0', ownerCheck: 'Choose the wording.' }),
   ];
   assert.deepEqual(
     eligibleTasks(tasks).map((item) => item.id),

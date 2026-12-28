@@ -36,5 +36,5 @@
   ],
   "resolution": null,
   "followUps": [],
-  "ownerCheck": "In desktop Chrome with Spotify Premium, keep Live open past an hour, then remove Ritmo in Spotify and confirm it asks to reconnect."
+  "ownerCheck": "Desktop Chrome, Spotify Premium: open a class after 65 idle minutes, run one past the hour, then remove Ritmo in Spotify. Only the last should ask to reconnect."
 }

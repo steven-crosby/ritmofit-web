@@ -14,7 +14,7 @@
     "Search on Spotify Songs finds a saved track past the first page by loading more pages, and says when it stopped at the 1,000-song bound.",
     "\"Create class from liked songs\" on Spotify says when it used a subset of the saved tracks."
   ],
-  "nextAction": "RF-92 is Done and Spotify is reachable again for the owner's account, so nothing blocks this. RF-132 shipped Spotify saved-tracks paging tested with mocks only (offset cursor, X-RitmoFit-Next-Cursor header on GET /providers/spotify/likes). Verify the acceptance in a real browser on production; fix in packages/music/src/spotify.ts if the live shape differs. Owner-gated (provider code) if a fix is needed. Agent-created: Backlog until the owner sets Ready.",
+  "nextAction": "RF-92 is Done and Spotify is reachable again for the owner's account, so nothing blocks this. RF-132 shipped Spotify saved-tracks paging tested with mocks only (offset cursor, X-RitmoFit-Next-Cursor header on GET /providers/spotify/likes). Verify the acceptance in a real browser on production; fix in packages/music/src/spotify.ts if the live shape differs. Owner-gated (provider code) if a fix is needed. Agent-created: Backlog until the owner sets Ready. In the same session, repeat the past-200 check in the class editor's My likes, which RF-149 shipped without a check on a real library.",
   "blocker": null,
   "evidence": [
     {
@@ -26,5 +26,5 @@
   ],
   "resolution": null,
   "followUps": [],
-  "ownerCheck": "In production Music › Songs, load Spotify liked songs past the first page and confirm nothing is missing or repeated."
+  "ownerCheck": "In production, load Spotify liked songs past the first 200 in Music › Songs and in the class editor, and confirm nothing is missing or repeated."
 }

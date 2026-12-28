@@ -66,7 +66,7 @@ All fields below are required except `ownerCheck` and `imported`. Unknown fields
 | `evidence` | Entries with `kind`, `ref`, `summary`, `checkedOn`. See below. |
 | `resolution` | Required for Done/Cancelled; `null` otherwise. Explains the actual result. |
 | `followUps` | IDs retaining remaining work outside this task's bounded acceptance. |
-| `ownerCheck` | Optional, open tasks only: one line of at most 240 characters naming the check or decision only the owner can make. The board lists these under "Waiting on the owner". Remove it once the result is recorded. |
+| `ownerCheck` | Optional, open tasks only: one line of at most 240 characters naming the check or decision only the owner can make. The board lists these under "Waiting on the owner". Remove it once the result is recorded (`null` in an `update` patch removes it). `eligible` skips a task that has it. |
 | `imported` | Original snapshot status and title; provenance, never current authority. |
 
 Evidence kinds are `source`, `pr`, `test`, `observation`, `document`. A `ref` is an HTTPS link or an

@@ -26,5 +26,6 @@
   "imported": {
     "status": "For Review",
     "title": "Preflight verifies playback on this device before Start [Plan](/cursor/stores/bc-22530555-6204-4e0e-bf89-4a3cbeeddcf2/docs/preflight-playback-plan.md)"
-  }
+  },
+  "ownerCheck": "Decide whether to cancel this old playback-check plan or rescope it. Its original document exists only outside the repo."
 }
