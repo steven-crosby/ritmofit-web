@@ -3,7 +3,7 @@
   "id": "RF-326",
   "title": "Instructors can choose songs from a short saved playlist before starting a class",
   "kind": "task",
-  "status": "done",
+  "status": "review",
   "priority": "P2",
   "parent": "RF-138",
   "dependsOn": [],
@@ -14,7 +14,7 @@
     "Creating from chosen songs keeps playlist order, sends only the chosen songs and tells duplicate recordings apart by position. A rejected create restores the choice, and Cancel returns to the playlist.",
     "Loading, empty, failed and creating states never offer an action that cannot work. Component tests plus a browser check at 390 and 1440 px cover keyboard order, focus return and the saved rows."
   ],
-  "nextAction": null,
+  "nextAction": "Individual owner review only; parked from batch #954 on 816366b8 after two standard corrections and one recovery correction. Decide how a class started from chosen songs should remember songs it already placed when the playlist changes before the import is complete. A song placed that way can say Add again, and a second tap saves a second copy. Do not merge until that is fixed, reviewed and verified. The Music part (Choose songs and the stated limit) passed all five acceptance lines.",
   "blocker": null,
   "evidence": [
     {
@@ -76,9 +76,15 @@
       "ref": "e2e/choose-songs-short-playlist.spec.ts",
       "summary": "Recovery correction 1. At 39bc8206 all three tests passed in Chromium at widths 390 and 1440 on the isolated Worker and local D1, with stubbed playlist listings. With the run payload refused, one tap on Choose songs sent no write and ticked nothing. Ticking the refused song reported \"Added 0 of 1 track\", and one row Add added only that song. The same test failed at both widths on the app as at ac395087. No real provider or device check.",
       "checkedOn": "2026-12-27"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/issues/954",
+      "summary": "Parked. On 816366b8 the full gate and all five acceptance lines passed, but review and a running local app confirmed two ways to save a second copy after the playlist changes while a chosen song is still failed. A: Add a new playlist song, use Retry in the import message, reopen the playlist, and the new song says Add again. B: a placed song leaves the playlist and returns, and its row says Add. In the same state main lists no rows, so it saves no duplicate. Once an import has settled, main can already save a duplicate after a playlist change.",
+      "checkedOn": "2026-12-27"
     }
   ],
-  "resolution": "Music playlist detail offers Choose songs beside Start class for 2 to 15 songs. It opens the existing picker with every song selected, and only the chosen songs are sent, in playlist order. The 15-song limit is stated above the buttons. Above 15 songs Start class still opens the picker. Cancel returns to the playlist with focus on the button that opened the picker. If a chosen song fails to import, Retry in the import message adds only the remaining chosen songs. The class's Saved playlists lists every song, and its main button only opens the picker with nothing ticked, so a song is added there only when the instructor picks it. Songs already in the class are marked once the class details have loaded; without them the instructor can still pick a song that is already there. The Worker puts a retried song after the songs already in blocks, not back in playlist order. PlaylistSongPicker.tsx, the API and the contract are unchanged. Two duplicate-song paths that main already had are left to RF-330.",
+  "resolution": null,
   "followUps": [
     "RF-330"
   ]
