@@ -254,6 +254,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/920",
       "summary": "Documentation-only batch closeout. See the handoff for observations.",
       "checkedOn": null
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/958",
+      "summary": "Documentation-only closeout for batch #954. Copies its polish notes here. See the December 27 handoff.",
+      "checkedOn": "2026-12-27"
     }
   ]
 }
