@@ -3,18 +3,20 @@
   "id": "RF-308",
   "title": "Retry only unresolved saved playlist selections and allow edits",
   "kind": "task",
-  "status": "ready",
+  "status": "backlog",
   "priority": "P1",
   "parent": null,
-  "dependsOn": [],
+  "dependsOn": [
+    "RF-330"
+  ],
   "acceptance": [
     "Select two of 18, place both, reorder and reopen. Recovery must make zero additional placement requests when nothing selected remains unresolved.",
     "Fail one selected occurrence. One tap on Retry submits only that unresolved occurrence with song blocks enabled, including after reload. Distinguish duplicate recordings by occurrence ID.",
-    "Offer optional Edit selection with unresolved choices preselected and successful placements accounted for. Permit replacing a wrong recording while preserving the 15-song cap and source order for additions.",
+    "Offer Choose different songs with the unfinished songs preselected, including any that left the playlist. An uncertain write is confirmed first. Confirming closes them and starts a new import with its own 15-song limit, in playlist order. Songs already placed stay.",
     "Preserve existing class order, successful placements and deliberate removals. Reconcile uncertain receipts before retrying. Require review before writing if selection or placement state is ambiguous.",
-    "Cover these cases with regression tests. Keep URL import, rejected class creation and API contracts unchanged."
+    "Cover these cases with regression tests, and add changed choices to RF-330's randomized test. Keep URL import, rejected class creation and API contracts unchanged."
   ],
-  "nextAction": "Wait for the confirmed reliability batch window and queue claim. Start with the local Worker and browser regression. Capture occurrence IDs, block mode and resulting class rows before changing saved playlist recovery.",
+  "nextAction": "Second step of the approved plan (saved-playlist-recovery-plan.md). Moved from the owner's Ready queue to Backlog because it now waits for RF-330. After RF-330 merges, ask the owner to set Ready again, then build from main. Draft #929 is closed; its branch is kept for reference.",
   "blocker": null,
   "evidence": [
     {
@@ -40,6 +42,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/924#issuecomment-7739122647",
       "summary": "Owner approved Ready and the recorded scope. No exceptions. Batch launch and merge authority require separate confirmation.",
       "checkedOn": "2026-12-15"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/959",
+      "summary": "Owner approved the recovery plan and its four decisions on December 27 (“Yes approved”). That approves the scope and order. It does not set Ready.",
+      "checkedOn": "2026-12-27"
     }
   ],
   "resolution": null,
