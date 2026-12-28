@@ -16,7 +16,7 @@
     "Creating from chosen songs keeps playlist order, sends only the chosen songs and tells duplicate recordings apart by position. A rejected create restores the choice, and Cancel returns to the playlist.",
     "Loading, empty, failed and creating states never offer an action that cannot work. Component tests plus a browser check at 390 and 1440 px cover keyboard order, focus return and the saved rows."
   ],
-  "nextAction": "Third step of the approved plan (saved-playlist-recovery-plan.md). Moved from the owner's Ready queue to Backlog because it now waits for RF-308. After RF-308 merges, ask the owner to set Ready again, then build from main, reusing the Music dialog work and its tests from the kept branch of closed draft #957. Only the chosen songs reach the import record. No API, contract or owner-gated changes.",
+  "nextAction": "Third step of the approved plan (saved-playlist-recovery-plan.md). Moved from the owner's Ready queue to Backlog because it now waits for RF-308. After RF-308 merges, ask the owner to set Ready again, then build from main, reusing the parts of closed draft #957's kept branch that the plan's step 3 lists. Only the chosen songs reach the import record. No API, contract or owner-gated changes.",
   "blocker": null,
   "evidence": [
     {

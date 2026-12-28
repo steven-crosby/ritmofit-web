@@ -112,7 +112,11 @@ already placed stay."
 
 ### Step 3 · RF-326: the Choose songs button
 
-- Reuse the Music dialog work from #957. Its five acceptance lines stay as written.
+- Reuse from #957's branch: the dialog, button and focus code, `Dashboard.choose-songs.test.tsx` and the
+  first test in `e2e/choose-songs-short-playlist.spec.ts`. RF-326's five acceptance lines stay as written.
+- Keep `main`'s `onConfirm`, which passes only the chosen songs. Drop #957's `positions` and `session.chosen`.
+- Don't reuse `Dashboard.chosen-import.test.tsx` or the other two browser tests. They cover the old recovery,
+  and one adds songs while class details fail, which decision 3 rules out.
 - Only the chosen songs reach the import record, so nothing in recovery needs to know a choice was made.
 
 ## How one write works
@@ -131,15 +135,17 @@ already placed stay."
 6. If the Worker says the class changed, read again and try once more. Then stop and offer Retry.
 
 Dismiss and Choose different songs also start with step 1. If the uncertain write can't be confirmed, they
-stop and say so, because the song may already be in the class.
+stop and say so, because the song may already be in the class. If the Worker answers 403 or 404, it can never be
+confirmed, so Dismiss then works with that warning.
 
 ## Testing
 
 - Start each step with failing tests for its named cases, on `main`'s code. Case A can't duplicate there,
   because `main` hides new playlist songs while one is unfinished; its test fails on that instead.
-- Step 1 adds a randomized test: imports, adds, retries, dismissals, changed choices, deletes, reorders,
+- Step 1 adds a randomized test: imports, adds, retries, dismissals, deletes, reorders,
   playlist changes, lost responses and late commits in any order. The rules are no unasked copy, no
-  restored song and no order the Worker wouldn't produce today.
+  return of a song the import saw placed and then deleted, and no order the Worker wouldn't produce today.
+  Step 2 adds changed choices to the same test.
 - Use the real Worker and local D1 in the browser checks at 390 and 1440 px, for 5 and 17 songs, with
   class details loaded, slow and refused.
 - Tests that lock in the old recovery behavior are replaced and listed in the PR. For example,
