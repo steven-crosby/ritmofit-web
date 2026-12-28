@@ -3,7 +3,7 @@
   "id": "RF-330",
   "title": "Playlist imports keep their own record and never add a song the class already has",
   "kind": "task",
-  "status": "backlog",
+  "status": "in_progress",
   "priority": "P2",
   "parent": null,
   "dependsOn": [],
@@ -21,7 +21,7 @@
     "Songs added one at a time go at the end in the order tapped, or at the end of the chosen block. A multi-song import keeps playlist order. The app never asks for a new order for songs already in the class. Retry does not restore a song the import saw placed and then deleted. A real Worker test covers a class with both assigned and unassigned songs.",
     "A randomized test mixes imports, adds, retries, dismissals, deletes, reorders, playlist changes, lost responses and late commits without an unasked copy, the return of a song the import saw placed and then deleted, or an order the Worker wouldn't produce today. URL import is unchanged."
   ],
-  "nextAction": "First step of the approved plan (saved-playlist-recovery-plan.md). Waiting for the owner to set Ready. Then start from main with failing tests for paths 1 to 3 and cases A and B (A fails on main because the new song is hidden, not because it duplicates). Move the import message, Saved playlists and My likes imports to the new record in the same PR. Report the startup bundle size.",
+  "nextAction": "In progress on fix/rf-330-playlist-import-records (Claude Code, Neo, 2026-12-28). Restart: follow step 1 of saved-playlist-recovery-plan.md, starting with failing tests for paths 1 to 3 and cases A and B.",
   "blocker": null,
   "evidence": [
     {
@@ -41,6 +41,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/959",
       "summary": "Owner approved the recovery plan and its four decisions on December 27 (“Yes approved”). That approves the scope and order. It does not set Ready.",
       "checkedOn": "2026-12-27"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/issues/954",
+      "summary": "Owner approval, Neo session, 2026-12-28: asked whether to move RF-330, RF-232, RF-1316 and RF-1315 to Ready and start building, the owner answered \"Yes, start building\". This approves building, not merging.",
+      "checkedOn": "2026-12-28"
     }
   ],
   "resolution": null,

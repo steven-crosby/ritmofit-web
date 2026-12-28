@@ -12,7 +12,7 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-323 tasks. backlog: 55 · ready: 0 · in_progress: 0 · blocked: 4 · review: 10 · done: 249 · cancelled: 5.
+323 tasks. backlog: 54 · ready: 0 · in_progress: 1 · blocked: 4 · review: 10 · done: 249 · cancelled: 5.
 
 ## Waiting on the owner
 
@@ -51,7 +51,7 @@ From each open record's `ownerCheck`: a check or decision only the owner can mak
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-330](tasks/RF-330.json) Playlist imports keep their own record and never add a song the class already has | P2 / task | — | In progress on fix/rf-330-playlist-import-records (Claude Code, Neo, 2026-12-28). Restart: follow step 1 of saved-playlist-recovery-plan.md, starting with failing tests for paths 1 to 3 and cases A and B. | checked 2026-12-27; checked 2026-12-28 |
 
 ## Blocked / waiting
 
@@ -109,7 +109,6 @@ From each open record's `ownerCheck`: a check or decision only the owner can mak
 | [RF-238](tasks/RF-238.json) On production, Continue with Apple on the sign-in page opens Apple's sign-in | P2 / verification | — | Agent-created (Neo, 2026-11-23) after the b9e8141 deploy. Backlog until the owner sets Ready. The owner's check: CI and the local look used placeholder Apple settings, so nothing has clicked the new button against real Apple. The click handler is unchanged from the button it replaced (#783). | checked 2026-11-23 |
 | [RF-326](tasks/RF-326.json) Instructors can choose songs from a short saved playlist before starting a class | P2 / task | parent RF-138; needs RF-308 | Third step of the approved plan (saved-playlist-recovery-plan.md). Moved from the owner's Ready queue to Backlog because it now waits for RF-308. After RF-308 merges, ask the owner to set Ready again, then build from main, reusing the parts of closed draft #957's kept branch that the plan's step 3 lists. Only the chosen songs reach the import record. No API, contract or owner-gated changes. | checked 2026-12-26; checked 2026-12-27 |
 | [RF-328](tasks/RF-328.json) Page errors are visible and announced wherever the instructor has scrolled | P2 / task | — | Decide how a page error should look when scrolled (for example a fixed notice like "Class created") before setting Ready. The slot is the pageError paragraph in Dashboard.tsx and serves every page error. | checked 2026-12-26 |
-| [RF-330](tasks/RF-330.json) Playlist imports keep their own record and never add a song the class already has | P2 / task | — | First step of the approved plan (saved-playlist-recovery-plan.md). Waiting for the owner to set Ready. Then start from main with failing tests for paths 1 to 3 and cases A and B (A fails on main because the new song is hidden, not because it duplicates). Move the import message, Saved playlists and My likes imports to the new record in the same PR. Report the startup bundle size. | checked 2026-12-27 |
 | [RF-101](tasks/RF-101.json) Owner-gate route authz call sites and CI-config files | P3 / task | needs RF-98 | Owner decides whether to gate route and CI-config files, given every merge already needs per-PR permission. | checked 2026-10-27; recorded |
 | [RF-102](tasks/RF-102.json) Owner approval binds only to a commit the owner actually saw | P3 / task | needs RF-98 | Owner decides whether to harden further (for example, bind to the reviewed SHA named in the approval) given per-PR merge permission is the backstop. | checked 2026-10-27 |
 | [RF-105](tasks/RF-105.json) CI gate steps stay robust and fast under failures and reopen | P3 / task | needs RF-98 | Pick the cheapest fixes first (reopen handling, clear message when gate inputs are missing), then caching. | checked 2026-10-27 |
