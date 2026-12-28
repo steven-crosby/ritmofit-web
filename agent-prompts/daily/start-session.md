@@ -4,6 +4,7 @@
 <!-- Claude Code, 2026-10-27: Ready as the owner's queue, draft-PR claims, RF-cited merges count as recorded. -->
 <!-- Claude Code, 2026-11-24: RF-244: steps 5 and 9 read `pnpm release:status` (the newest deploy tag is production's record). -->
 <!-- Claude Code, 2026-11-24: RF-248: Builder mode for the RF pipeline. -->
+<!-- Claude Code (cloud), 2026-12-27, RF-329: step 3 lists open batches and who holds each active task. -->
 <!-- Ritmo (Ritmo box), 2026-12-04, RF-262: step 9 runs wrangler deployments status on the Neo or the Ritmo box. -->
 
 > **INTERACTIVE.** Use this whenever Steven starts a work session in `ritmofit-web` — any tool
@@ -50,9 +51,17 @@ Pick one before deep reads; every mode still ends with **one** recommended next 
      sync; note local branches/upstreams when relevant
    - if the tree is dirty, surface unrelated dirty files before proposing work (never discard,
      overwrite, stash, or silently include them)
-3. **Open PRs** — with `gh pr list --state open` or the session's GitHub integration. Note drafts,
-   failing/pending checks, conflicts, and branches that may already contain the work. If no GitHub
-   access exists, say so; do not guess.
+3. **Open batches and PRs.**
+   - Run `node scripts/task-claim.mjs`. It lists each open pre-approved batch issue with its
+     latest owner comment, then every Ready or In progress task with the PR that holds it. The
+     script cannot say which tasks a batch holds, so read the issue and its comments for any open
+     batch and note its queue and activated reserves: a paused batch keeps its claims until
+     its issue closes, and its unfinished work may exist only on the conductor's machine. Name the
+     window's end. If the script fails, say the claims are unknown; do not treat a task as free.
+   - List open PRs with `gh pr list --state open`, or in a cloud session, where GraphQL is refused,
+     `gh api 'repos/{owner}/{repo}/pulls?state=open&per_page=100'`. Note drafts, failing/pending
+     checks, conflicts, and branches that may already contain the work. If no GitHub access exists,
+     say so; do not guess.
 4. **Handoffs** — read every file in `ritmofit_dev_plan/handoffs/` on `origin/main`, plus every
    handoff file changed in an open PR's head (in-flight lanes). For each `status: open` handoff,
    note its next action, owner decisions, and touched shared zones, and whether it bears on this
@@ -88,8 +97,9 @@ Pick one before deep reads; every mode still ends with **one** recommended next 
      not a reason to install packages during orientation or fall back to an external board.
    - **Selection:** link the RF task for the objective and inspect its scope, acceptance,
      prerequisites, blocker, next action and evidence. With no objective, the **Ready** column is the
-     owner's queue: take its highest-priority task that no open PR already claims (a Ready task is
-     already the owner's confirmation; report which one you took). Reconcile live PRs and dated handoffs.
+     owner's queue: take its highest-priority task that no PR or batch from step 3 holds (a Ready task is
+     already the owner's confirmation; report which one you took). A Ready task held by a parked
+     draft is not available: report it as stuck, with its PR, so the owner can decide. Reconcile live PRs and dated handoffs.
      Existing In progress work needs a deliberate resume/ownership reconciliation, not a second
      concurrent claim; use the [PR claim check](../../ritmofit_dev_plan/tasks/README.md#checking-a-pr-claim) across all open PRs. If no
      task exists, propose creating one after approval; it starts in Backlog. Who may set Ready is
@@ -176,7 +186,9 @@ Lead with the one decision that matters for this session. Collapse routine "clea
 impact" items into one short aside unless something is dirty, risky, or decision-relevant.
 
 - **Git:** branch, clean or dirty, upstream sync, recent relevant commit.
-- **PRs:** open count and any item that affects this session.
+- **Batches:** each open batch issue with its state (running or paused), window end and unfinished
+  tasks, or "none open". Never omit an open one.
+- **PRs:** open count and any item that affects this session. Name each Ready task held by a draft.
 - **Handoffs:** open handoffs and the restart context that bears on this session, stale ones, or
   "none open". Next actions come from RF records.
 - **Unrecorded merges:** merged-but-unrecorded code on `main` (with PR numbers), or "none".
