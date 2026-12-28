@@ -54,6 +54,8 @@ class FakeWorker {
   failing = new Set<string>();
   fault: Fault = null;
   writes: Body[] = [];
+  /** Songs saved after a Dismiss, or beside a copy their import never accounted for. */
+  unasked: string[] = [];
   clock = 1;
 
   recording(row: ClassTrack) {
@@ -109,6 +111,20 @@ class FakeWorker {
       )
         throw stale;
     }
+    for (const { id } of body.placements) {
+      const record = allImports().find((entry) => entry.songs.some((own) => own.id === id))!;
+      const asked = record.songs.find((entry) => entry.id === id)!;
+      const accounted = new Set([
+        ...record.songs.flatMap((entry) => [entry.id, entry.coveredBy]),
+        ...asked.confirmedPlacementIds,
+      ]);
+      const recording = asked.candidate.providerTrackId;
+      if (
+        asked.state === 'dropped' ||
+        this.rows.some((row) => this.recording(row) === recording && !accounted.has(row.id))
+      )
+        this.unasked.push(recording);
+    }
     const byId = new Map(this.rows.map((row) => [row.id, row]));
     for (const { id, trackId } of body.placements)
       byId.set(id, {
@@ -147,10 +163,12 @@ class FakeWorker {
 }
 
 let worker: FakeWorker;
+const started: string[] = [];
+const allImports = () => started.flatMap((id) => getPlaylistImport(id) ?? []);
 const inClass = () => worker.rows.map((row) => worker.recording(row));
 const start = (ids: string[], options: { songBlocks?: boolean; planBlockId?: string } = {}) => {
   const copies = placementsByRecording(worker.copies(), options.planBlockId ?? null);
-  return createPlaylistImport({
+  const { id } = createPlaylistImport({
     userId: USER,
     classId: CLASS,
     ...options,
@@ -158,7 +176,9 @@ const start = (ids: string[], options: { songBlocks?: boolean; planBlockId?: str
       candidate: song(id),
       confirmedPlacementIds: copies.get(`spotify:${id}`),
     })),
-  }).id;
+  });
+  started.push(id);
+  return id;
 };
 const states = (id: string) => getPlaylistImport(id)!.songs.map((entry) => entry.state);
 
@@ -462,6 +482,7 @@ describe('playlist import records', () => {
       reloadPlaylistImports();
       sessionStorage.clear();
       worker = new FakeWorker();
+      started.length = 0;
       const log: string[] = [];
       const imports: string[] = [];
       const seenPlaced = new Set<string>();
@@ -505,6 +526,7 @@ describe('playlist import records', () => {
         }
 
         const context = `round ${round}: ${log.join(' ')}`;
+        expect(worker.unasked, context).toEqual([]);
         const ids = worker.rows.map((row) => row.id);
         // Nothing the instructor arranged moves, so new songs only ever follow it.
         if (!moved)
