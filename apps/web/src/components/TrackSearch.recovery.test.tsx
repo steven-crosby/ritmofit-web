@@ -1,23 +1,74 @@
 // @vitest-environment jsdom
+import { useState } from 'react';
 import { beforeEach, afterEach, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup, act, within } from '@testing-library/react';
 import type {
   ClassTrack,
   TrackSearchResult,
   ProviderPlaylistSummary,
   Provider,
   ImportClassTracks,
+  RunPayload,
 } from '@ritmofit/shared';
 import { TrackSearch as AccountTrackSearch } from './TrackSearch.js';
 import * as api from '../lib/api.js';
+import {
+  DISMISS_UNCONFIRMED,
+  classCopies,
+  reloadPlaylistImports,
+  runPlaylistImport,
+  unfinishedImports,
+} from '../lib/playlist-imports.js';
+
+/** The class as the Builder last loaded it. */
+const contents = () => ({
+  trackIds: new Set(rows.map((row) => row.id)),
+  copies: classCopies(rows, payload().tracks),
+});
+const payload = () =>
+  ({
+    tracks: rows.map((row) => ({
+      classTrackId: row.id,
+      track: { id: row.trackId },
+      providerRefs: [
+        { provider: 'apple_music', providerTrackId: row.trackId.slice('lib-'.length) },
+      ],
+    })),
+  }) as unknown as RunPayload;
+
+/** A Builder that reads its class again whenever the picker says it changed. */
 function TrackSearch({
-  userId = 'user-a',
+  onAdded,
+  known = true,
   ...props
-}: Omit<Parameters<typeof AccountTrackSearch>[0], 'userId'> & { userId?: string }) {
-  return <AccountTrackSearch userId={userId} {...props} />;
+}: Omit<Parameters<typeof AccountTrackSearch>[0], 'userId' | 'classContents'> & {
+  known?: boolean;
+}) {
+  const [shown, setShown] = useState(contents);
+  const refresh = () => setShown(contents());
+  return (
+    <AccountTrackSearch
+      userId="user-a"
+      onPlaylistImportRefresh={refresh}
+      {...props}
+      classContents={known ? shown : { ...shown, copies: null }}
+      onAdded={(id) => {
+        refresh();
+        onAdded(id);
+      }}
+    />
+  );
 }
 
-vi.mock('../lib/api.js');
+vi.mock('../lib/api.js', async (original) => {
+  const actual = await original<typeof import('../lib/api.js')>();
+  return Object.fromEntries(
+    Object.entries(actual).map(([name, value]) => [
+      name,
+      typeof value === 'function' && name !== 'ApiError' ? vi.fn() : value,
+    ]),
+  );
+});
 const songs: TrackSearchResult[] = ['One', 'Two', 'Three'].map((title) => ({
   provider: 'apple_music',
   providerTrackId: title,
@@ -40,11 +91,13 @@ let rows: ClassTrack[];
 beforeEach(() => {
   vi.resetAllMocks();
   sessionStorage.clear();
+  reloadPlaylistImports();
   rows = [];
   vi.mocked(api.listConnections).mockResolvedValue([]);
   vi.mocked(api.listPlaylists).mockResolvedValue(playlists);
   vi.mocked(api.listPlaylistTracks).mockResolvedValue(songs);
   vi.mocked(api.listClassTracks).mockImplementation(async () => [...rows]);
+  vi.mocked(api.getRunPayload).mockImplementation(async () => payload());
   vi.mocked(api.importTrack).mockImplementation(
     async (_provider: Provider, id: string) =>
       ({ id: `lib-${id}` }) as Awaited<ReturnType<typeof api.importTrack>>,
@@ -65,6 +118,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   sessionStorage.clear();
+  reloadPlaylistImports();
   vi.restoreAllMocks();
 });
 async function index() {
@@ -84,42 +138,286 @@ async function reopenAlpha() {
   await screen.findAllByText('One');
 }
 
-it('reconciles deleted placements and permits an explicit re-add', async () => {
-  await openAlpha();
-  fireEvent.click(screen.getByRole('button', { name: /Import all 3 tracks/ }));
-  await screen.findByText('Added all 3 tracks.');
-  rows = [];
-  await reopenAlpha();
-  expect(rows).toHaveLength(0);
-  await screen.findByText(/previously added songs were removed/);
-  fireEvent.click(screen.getByRole('button', { name: /Import all 3 tracks from Alpha/ }));
-  await screen.findByText('Added all 3 tracks.');
-  expect(rows).toHaveLength(3);
-  expect(new Set(rows.map((row) => row.id)).size).toBe(3);
-});
-
-it('recovers a reordered partial import without moving or duplicating authored songs', async () => {
+const inClass = (title: string) => screen.findByRole('button', { name: `${title} — In class` });
+const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('button', { name });
+const region = () => screen.queryByRole('region', { name: /Unfinished import/ });
+const placedTitles = () => rows.map((row) => row.trackId.slice('lib-'.length));
+const failing = new Set<string>();
+const failFor = (...titles: string[]) => {
+  failing.clear();
+  titles.forEach((title) => failing.add(title));
   vi.mocked(api.importTrack).mockImplementation(async (_provider: Provider, id: string) => {
-    if (id === 'Two') throw new Error('provider failed');
+    if (failing.has(id)) throw new Error('provider failed');
     return { id: `lib-${id}` } as Awaited<ReturnType<typeof api.importTrack>>;
   });
+};
+const place = (title: string) =>
+  rows.push({
+    id: `elsewhere-${rows.length}`,
+    trackId: `lib-${title}`,
+    planBlockId: null,
+    position: rows.length,
+    updatedAt: 1,
+  } as ClassTrack);
+
+it('offers songs again after they were deleted from the class, and adds none by itself', async () => {
   await openAlpha();
-  fireEvent.click(screen.getByRole('button', { name: /Import all 3 tracks/ }));
-  await screen.findByText(/Added 2 of 3 tracks/);
+  fireEvent.click(button(/Import all 3 tracks/));
+  await inClass('Three');
+  rows = [];
+  cleanup();
+  await openAlpha();
+  expect(rows).toHaveLength(0);
+  expect(region()).toBeNull();
+  fireEvent.click(button(/Import all 3 tracks from Alpha/));
+  await inClass('Three');
+  expect(rows).toHaveLength(3);
+});
+
+it('retries at the end after a reorder, without moving or duplicating authored songs', async () => {
+  failFor('Two');
+  await openAlpha();
+  fireEvent.click(button(/Import all 3 tracks/));
+  await screen.findByText('1 song from Alpha wasn’t added.');
   rows = [...rows].reverse().map((row, position) => ({ ...row, position, notes: 'Keep coaching' }));
   const authoredIds = rows.map((row) => row.id);
-  vi.mocked(api.importTrack).mockResolvedValue({ id: 'lib-Two' } as Awaited<
-    ReturnType<typeof api.importTrack>
-  >);
-  fireEvent.click(screen.getByRole('button', { name: /Retry 1 remaining track/ }));
-  await screen.findByText(/Previously imported songs were moved or removed/);
-  await reopenAlpha();
-  fireEvent.click(screen.getByRole('button', { name: 'Add remaining songs at end' }));
-  await screen.findByText('Added all 3 tracks.');
+  failFor();
+  fireEvent.click(button('Retry 1 song from Alpha'));
+  await inClass('Two');
   expect(rows.slice(0, 2).map((row) => row.id)).toEqual(authoredIds);
   expect(rows.slice(0, 2).map((row) => row.notes)).toEqual(['Keep coaching', 'Keep coaching']);
   expect(rows[2]?.trackId).toBe('lib-Two');
-  expect(new Set(rows.map((row) => row.id)).size).toBe(3);
+  expect(rows).toHaveLength(3);
+});
+
+it('adds single songs at the end in the order tapped', async () => {
+  await openAlpha();
+  fireEvent.click(button('Add Three by QA'));
+  await inClass('Three');
+  fireEvent.click(button('Add One by QA'));
+  await inClass('One');
+  expect(placedTitles()).toEqual(['Three', 'One']);
+});
+
+it('path 1: Retry adds no second copy of a song added from Search', async () => {
+  failFor('Two');
+  await openAlpha();
+  fireEvent.click(button(/Import all 3 tracks/));
+  await screen.findByText('1 song from Alpha wasn’t added.');
+  failFor();
+  place('Two');
+  fireEvent.click(button('Retry 1 song from Alpha'));
+  // The read found a song the Builder wasn't showing, so the Builder refreshes too.
+  await inClass('Two');
+  expect(region()).toBeNull();
+  expect(placedTitles()).toEqual(['One', 'Three', 'Two']);
+});
+
+for (const count of [5, 17]) {
+  const long = Array.from({ length: count }, (_, i) => ({
+    ...songs[0]!,
+    providerTrackId: `S${i}`,
+    title: `S${i}`,
+  }));
+
+  it(`path 2: a ${count}-song playlist adds nothing while the class can’t be checked`, async () => {
+    vi.mocked(api.listPlaylistTracks).mockResolvedValue(long);
+    long.slice(0, 5).forEach((track) => place(track.title));
+    const check = vi.fn(async () => {});
+    const view = render(
+      <TrackSearch classId="c1" known={false} onCheckClass={check} onAdded={() => {}} />,
+    );
+    fireEvent.click(button('Apple Music'));
+    fireEvent.click(button('Saved playlists'));
+    await screen.findByText('Alpha');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Open' })[0]!);
+    await screen.findAllByText('S0');
+    expect(screen.getByText(/Couldn’t check what’s in this class/)).toBeTruthy();
+    expect(button(/Import all/).disabled).toBe(true);
+    expect(button('Add S0 by QA').disabled).toBe(true);
+    fireEvent.click(button(/Import all/));
+    expect(api.importTrack).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(button('Try again'));
+    expect(check).toHaveBeenCalledTimes(1);
+    view.rerender(<TrackSearch classId="c1" onCheckClass={check} onAdded={() => {}} />);
+    await inClass('S0');
+    expect(button('Choose songs from Alpha').disabled).toBe(false);
+    expect(rows).toHaveLength(5);
+  });
+
+  it(`path 3: chosen songs of a ${count}-song playlist say In class after reopening`, async () => {
+    vi.mocked(api.listPlaylistTracks).mockResolvedValue(long);
+    await index();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Open' })[0]!);
+    await screen.findAllByText('S0');
+    fireEvent.click(button(/Import all/));
+    if (count > 15) {
+      const picker = within(await screen.findByRole('dialog', { name: 'Choose songs' }));
+      picker
+        .getAllByRole('checkbox')
+        .slice(2, 15)
+        .forEach((box) => fireEvent.click(box));
+      fireEvent.click(picker.getByRole('button', { name: 'Import 2 songs' }));
+    }
+    await inClass('S1');
+    const placed = count > 15 ? 2 : 5;
+    expect(rows).toHaveLength(placed);
+    // The playlist changes, and the record of the finished import is gone.
+    vi.mocked(api.listPlaylistTracks).mockResolvedValue([...long].reverse().slice(1));
+    reloadPlaylistImports();
+    fireEvent.click(button('Back to playlists'));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Open' })[0]!);
+    await inClass('S0');
+    expect(screen.queryByRole('button', { name: 'Add S0 by QA' })).toBeNull();
+    fireEvent.click(button('Choose songs from Alpha'));
+    expect(await screen.findByRole('dialog', { name: 'Choose songs' })).toBeTruthy();
+    expect(rows).toHaveLength(placed);
+  });
+}
+
+it('adds no second copy of a song that reaches the class while the picker is open', async () => {
+  vi.mocked(api.listPlaylistTracks).mockResolvedValue(
+    Array.from({ length: 17 }, (_, i) => ({
+      ...songs[0]!,
+      providerTrackId: `S${i}`,
+      title: `S${i}`,
+    })),
+  );
+  const Picker = () => (
+    <AccountTrackSearch
+      userId="user-a"
+      classId="c1"
+      classContents={contents()}
+      onAdded={() => {}}
+    />
+  );
+  const view = render(<Picker />);
+  fireEvent.click(button('Apple Music'));
+  fireEvent.click(button('Saved playlists'));
+  await screen.findByText('Alpha');
+  fireEvent.click(screen.getAllByRole('button', { name: 'Open' })[0]!);
+  await screen.findAllByText('S0');
+  fireEvent.click(button(/Import all 17/));
+  const picker = within(await screen.findByRole('dialog', { name: 'Choose songs' }));
+  // Search added it earlier, and the Builder's slow read only lands now.
+  place('S0');
+  view.rerender(<Picker />);
+  fireEvent.click(picker.getByRole('button', { name: 'Import 15 songs' }));
+  await waitFor(() => expect(rows).toHaveLength(15));
+  expect(placedTitles().filter((title) => title === 'S0')).toHaveLength(1);
+  expect(await screen.findByText(/1 was already in this class/)).toBeTruthy();
+});
+
+it('adds a deliberate second copy, and Retry still finishes it', async () => {
+  place('One');
+  await openAlpha();
+  await inClass('One');
+  failFor('One');
+  fireEvent.click(button('Choose songs from Alpha'));
+  const picker = within(await screen.findByRole('dialog', { name: 'Choose songs' }));
+  fireEvent.click(picker.getByRole('checkbox', { name: '1. One, already in class' }));
+  fireEvent.click(picker.getByRole('button', { name: 'Import 3 songs' }));
+  await screen.findByText('1 song from Alpha wasn’t added.');
+  failFor();
+  fireEvent.click(button('Retry 1 song from Alpha'));
+  await waitFor(() => expect(region()).toBeNull());
+  expect(placedTitles()).toEqual(['One', 'Two', 'Three', 'One']);
+});
+
+it('case A: a new song added while one is unfinished is never saved twice', async () => {
+  failFor('Two');
+  await openAlpha();
+  fireEvent.click(button(/Import all 3 tracks/));
+  await screen.findByText('1 song from Alpha wasn’t added.');
+  vi.mocked(api.listPlaylistTracks).mockResolvedValue([
+    ...songs,
+    { ...songs[0]!, providerTrackId: 'Four', title: 'Four' },
+  ]);
+  await reopenAlpha();
+  expect(region()).toBeTruthy();
+  fireEvent.click(button('Add Four by QA'));
+  await inClass('Four');
+  failFor();
+  // The import message retries the same record.
+  await act(async () => {
+    await runPlaylistImport(unfinishedImports('user-a', 'c1')[0]!.id);
+  });
+  expect(region()).toBeNull();
+  cleanup();
+  await openAlpha();
+  for (const title of ['One', 'Two', 'Three', 'Four']) await inClass(title);
+  expect(placedTitles()).toEqual(['One', 'Three', 'Four', 'Two']);
+});
+
+it.each([true, false])(
+  'case B: a placed song that left the playlist and returned says In class (finished: %s)',
+  async (finished: boolean) => {
+    failFor(...(finished ? [] : ['Two']));
+    await openAlpha();
+    fireEvent.click(button(/Import all 3 tracks/));
+    await inClass('One');
+    vi.mocked(api.listPlaylistTracks).mockResolvedValue(songs.slice(1));
+    fireEvent.click(button('Back to playlists'));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Open' })[0]!);
+    await inClass('Three');
+    expect(screen.queryByRole('button', { name: /^One/ })).toBeNull();
+    vi.mocked(api.listPlaylistTracks).mockResolvedValue(songs);
+    await reopenAlpha();
+    await inClass('One');
+    expect(region() !== null).toBe(!finished);
+    expect(rows).toHaveLength(finished ? 3 : 2);
+  },
+);
+
+it('Dismiss drops the unfinished songs, and warns when it can’t confirm a write', async () => {
+  failFor('Two');
+  await openAlpha();
+  fireEvent.click(button(/Import all 3 tracks/));
+  await screen.findByText('1 song from Alpha wasn’t added.');
+  fireEvent.click(button('Dismiss 1 song from Alpha'));
+  await waitFor(() => expect(region()).toBeNull());
+  expect(placedTitles()).toEqual(['One', 'Three']);
+
+  failFor();
+  vi.mocked(api.importClassTracks)
+    .mockRejectedValueOnce(new TypeError('response lost'))
+    .mockRejectedValueOnce(new api.ApiError('Class not found.', 'NOT_FOUND', 404));
+  fireEvent.click(button('Add Two by QA'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Dismiss 1 song from Alpha' }));
+  await screen.findByText(DISMISS_UNCONFIRMED);
+  expect(region()).toBeNull();
+});
+
+it('shows a refused write once, without an endless Retry', async () => {
+  vi.mocked(api.importClassTracks).mockRejectedValueOnce(
+    new api.ApiError('There is no room for this song.', 'CONFLICT', 409),
+  );
+  await openAlpha();
+  fireEvent.click(button('Add Two by QA'));
+  expect((await screen.findByRole('alert')).textContent).toBe('There is no room for this song.');
+  expect(region()).toBeNull();
+  expect(button('Add Two by QA').disabled).toBe(false);
+});
+
+it('never shows another account’s unfinished songs', async () => {
+  failFor('Two');
+  await openAlpha();
+  fireEvent.click(button(/Import all 3 tracks/));
+  await screen.findByText('1 song from Alpha wasn’t added.');
+  cleanup();
+  render(
+    <AccountTrackSearch
+      userId="user-b"
+      classId="c1"
+      classContents={contents()}
+      onAdded={() => {}}
+    />,
+  );
+  fireEvent.click(button('Apple Music'));
+  fireEvent.click(button('Saved playlists'));
+  await screen.findByText('Alpha');
+  expect(region()).toBeNull();
 });
 
 it('ignores an earlier playlist response after the instructor opens another playlist', async () => {
@@ -145,46 +443,24 @@ it('ignores an earlier playlist response after the instructor opens another play
   expect(rows.map((r) => r.trackId)).toEqual(['lib-Beta Song']);
 });
 
-it('confirms a saved operation after reload without fetching an unavailable provider playlist', async () => {
+it('confirms a saved write after a reload when the provider is unavailable', async () => {
   vi.mocked(api.importClassTracks).mockRejectedValueOnce(new TypeError('response lost'));
   await openAlpha();
-  fireEvent.click(screen.getByRole('button', { name: /Import all 3 tracks/ }));
-  await screen.findByText(/We couldn’t confirm/);
+  fireEvent.click(button(/Import all 3 tracks/));
+  await screen.findByText(/We couldn’t confirm whether 3 songs from Alpha/);
   const original = structuredClone(vi.mocked(api.importClassTracks).mock.calls[0]![1]);
   cleanup();
-  vi.mocked(api.listPlaylistTracks).mockRejectedValue(new Error('playlist unavailable'));
-  await index();
-  fireEvent.click(screen.getAllByRole('button', { name: 'Open' })[0]!);
-  fireEvent.click(await screen.findByRole('button', { name: 'Confirm previous import' }));
-  await waitFor(() => expect(api.importClassTracks).toHaveBeenCalledTimes(2));
+  reloadPlaylistImports();
+  vi.mocked(api.listPlaylists).mockRejectedValue(new Error('provider unavailable'));
+  render(<TrackSearch classId="c1" onAdded={() => {}} />);
+  fireEvent.click(button('Apple Music'));
+  fireEvent.click(button('Saved playlists'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Retry 3 songs from Alpha' }));
+  await waitFor(() => expect(region()).toBeNull());
   expect(vi.mocked(api.importClassTracks).mock.calls[1]![1]).toEqual(original);
   expect(api.listPlaylistTracks).toHaveBeenCalledTimes(1);
   expect(api.importTrack).toHaveBeenCalledTimes(3);
   expect(rows).toHaveLength(3);
-  await waitFor(() =>
-    expect(screen.queryByRole('button', { name: 'Confirm previous import' })).toBeNull(),
-  );
-});
-
-it('exposes pending confirmation when the provider playlist index is unavailable', async () => {
-  vi.mocked(api.importClassTracks).mockRejectedValueOnce(new TypeError('response lost'));
-  await openAlpha();
-  fireEvent.click(screen.getByRole('button', { name: /Import all 3 tracks/ }));
-  await screen.findByText(/We couldn’t confirm/);
-  const original = structuredClone(vi.mocked(api.importClassTracks).mock.calls[0]![1]);
-  cleanup();
-  vi.mocked(api.listPlaylists).mockRejectedValue(new Error('provider unavailable'));
-  vi.mocked(api.listPlaylistTracks).mockRejectedValue(new Error('playlist deleted'));
-  render(<TrackSearch classId="c1" onAdded={() => {}} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Apple Music' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Saved playlists' }));
-  fireEvent.click(
-    await screen.findByRole('button', { name: 'Review unconfirmed import from Alpha' }),
-  );
-  fireEvent.click(await screen.findByRole('button', { name: 'Confirm previous import' }));
-  await waitFor(() => expect(api.importClassTracks).toHaveBeenCalledTimes(2));
-  expect(vi.mocked(api.importClassTracks).mock.calls[1]![1]).toEqual(original);
-  expect(api.listPlaylistTracks).toHaveBeenCalledTimes(1);
 });
 
 it('does not show a previous playlist import error under a newer playlist', async () => {
@@ -205,7 +481,8 @@ it('does not show a previous playlist import error under a newer playlist', asyn
     rejectCommit(new Error('Alpha response failed'));
     await pending.catch(() => {});
   });
-  expect(screen.queryByText('Alpha response failed')).toBeNull();
+  // It belongs to Alpha's import, which says so, and not to the playlist now open.
+  expect(region()?.textContent).toContain('Alpha response failed');
   expect(
     (screen.getByRole('button', { name: /Import all 3 tracks from Beta/ }) as HTMLButtonElement)
       .disabled,

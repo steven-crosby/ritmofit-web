@@ -18,7 +18,7 @@ for (const [failed, kept, remove] of [
   test(scenario, async ({ page }, info) => {
     const writes: string[][] = [];
     page.on('request', (request) => {
-      if (request.method() === 'POST' && request.url().endsWith('/tracks/import')) {
+      if (request.method() === 'POST' && request.url().endsWith('/tracks/import-guarded')) {
         const body = request.postDataJSON() as { placements: { id: string }[] };
         writes.push(body.placements.map(({ id }) => id));
       }

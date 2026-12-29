@@ -705,6 +705,43 @@ describe('ordered class import (mounted Worker + migrated D1)', () => {
     expect(rows.map((r) => r.planBlockId)).toEqual([blocks[0].id, blocks[0].id, blocks[1].id]);
   });
 
+  it('appends song blocks to a class holding assigned and unassigned songs (RF-330)', async () => {
+    const id = await newClass({ mode: 'scaffold', recipeId: 'cycle_30_v1' });
+    const blocks = (await (await api(`/api/v1/classes/${id}/plan-blocks`)).json()) as {
+      id: string;
+    }[];
+    for (const planBlockId of [blocks[0].id, undefined]) {
+      const added = await api(`/api/v1/classes/${id}/tracks`, {
+        method: 'POST',
+        body: JSON.stringify({ trackId: b, planBlockId }),
+      });
+      expect(added.status).toBe(201);
+    }
+    const before = await list(id);
+    expect(before.map((row) => row.planBlockId)).toEqual([blocks[0].id, null]);
+
+    // Songs already there keep their listed order, and new ones go at the end.
+    const ids = [crypto.randomUUID(), crypto.randomUUID()];
+    const response = await commit(id, { ...body(before, ids, [a, a]), songBlocks: true });
+    expect(response.status).toBe(201);
+    const after = await list(id);
+    expect(after.map((row) => row.id).sort()).toEqual([...before.map((r) => r.id), ...ids].sort());
+    const kept = (rows: ClassTrack[]) => rows.map((r) => r.id).filter((r) => !ids.includes(r));
+    expect(kept(after)).toEqual(before.map((row) => row.id));
+    expect(after.map((row) => row.id).filter((r) => ids.includes(r))).toEqual(ids);
+
+    // A snapshot taken before that write is refused with the message the web app retries on.
+    const stale = await commit(id, {
+      ...body(before, [crypto.randomUUID()], [a]),
+      songBlocks: true,
+    });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({
+      error: { message: 'The class changed during import. Retry to use its current order.' },
+    });
+    expect(await list(id)).toEqual(after);
+  });
+
   it('appends on a free timeline without changing authored offsets and rejects an overlapping retry', async () => {
     const id = await newClass();
     const [first, last, middle] = Array.from({ length: 3 }, () => crypto.randomUUID());

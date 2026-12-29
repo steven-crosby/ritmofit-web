@@ -97,7 +97,8 @@ for (const width of [320, 390, 1440])
     await click('Apple Music');
     await click('Saved playlists');
     await click('Open');
-    await click(/Import all 30/);
+    // Two rows are already in the class, so the button opens the picker by name.
+    await click('Choose songs from Long list');
     const dialog = page.getByRole('dialog', { name: 'Choose songs' });
     const boxes = dialog.getByRole('checkbox');
     await expect(boxes).toHaveCount(30);

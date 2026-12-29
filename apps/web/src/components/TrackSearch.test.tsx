@@ -4,10 +4,12 @@ import { render, screen, fireEvent, waitFor, cleanup, act, within } from '@testi
 import {
   providerCapabilities,
   providerValues,
+  type ClassTrack,
   type GuardedImportClassTracks,
   type ImportClassTracks,
   type MusicConnectionView,
   type Provider,
+  type RunPayload,
   type TrackSearchResult,
 } from '@ritmofit/shared';
 import {
@@ -17,14 +19,33 @@ import {
   startsCatalogRead,
 } from './TrackSearch.js';
 import * as api from '../lib/api.js';
-import { providerTrackKeysFromRun } from '../lib/ordered-import.js';
+import { reloadPlaylistImports, type ClassContents } from '../lib/playlist-imports.js';
 import { labelInNameReport } from '../lib/label-in-name.js';
+
+const NO_SONGS: ClassContents = { trackIds: new Set(), copies: { rows: [], keys: new Map() } };
+
+/** What a Builder shows of a class holding these recordings, one placement each. */
+function classWith(...keys: string[]): ClassContents {
+  const rows = keys.map((key, index) => ({
+    id: `placed-${index}`,
+    trackId: `library-${key}`,
+    planBlockId: null,
+  }));
+  return {
+    trackIds: new Set(rows.map((row) => row.id)),
+    copies: { rows, keys: new Map(rows.map((row, index) => [row.id, new Set([keys[index]!])])) },
+  };
+}
 
 function TrackSearch({
   userId = 'user-a',
+  classContents = NO_SONGS,
   ...props
-}: Omit<Parameters<typeof AccountTrackSearch>[0], 'userId'> & { userId?: string }) {
-  return <AccountTrackSearch userId={userId} {...props} />;
+}: Omit<Parameters<typeof AccountTrackSearch>[0], 'userId' | 'classContents'> & {
+  userId?: string;
+  classContents?: ClassContents;
+}) {
+  return <AccountTrackSearch userId={userId} classContents={classContents} {...props} />;
 }
 
 vi.mock('../lib/api.js', async (original) => {
@@ -101,6 +122,7 @@ const staleResult: TrackSearchResult = {
 afterEach(() => {
   cleanup();
   sessionStorage.clear();
+  reloadPlaylistImports();
   vi.clearAllMocks();
   vi.restoreAllMocks();
 });
@@ -555,11 +577,7 @@ describe('TrackSearch saved-playlists drill-in', () => {
 
   it('opens the picker for a short saved playlist only when a song is already in class', async () => {
     render(
-      <TrackSearch
-        classId="c1"
-        onAdded={() => {}}
-        existingProviderTrackKeys={new Set(['spotify:track-1'])}
-      />,
+      <TrackSearch classId="c1" onAdded={() => {}} classContents={classWith('spotify:track-1')} />,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Spotify' }));
     fireEvent.click(screen.getByRole('button', { name: 'Saved playlists' }));
@@ -567,7 +585,7 @@ describe('TrackSearch saved-playlists drill-in', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open' }));
     expect((await screen.findAllByText('Song One')).length).toBeGreaterThan(0);
     expect(api.importClassTracks).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: /Import all 2 tracks from Warmup Ride/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose songs from Warmup Ride' }));
     const dialog = await screen.findByRole('dialog', { name: 'Choose songs' });
     expect(api.importClassTracks).not.toHaveBeenCalled();
     expect(dialog.textContent).toContain('Already in class');
@@ -663,11 +681,12 @@ describe('TrackSearch saved-playlists drill-in', () => {
     expect(api.importClassTracks).toHaveBeenCalledTimes(1);
     expect(onAdded).toHaveBeenCalledTimes(1);
     expect(await screen.findByText('Added all 2 tracks.')).toBeTruthy();
-    const complete = screen.getByRole('button', {
-      name: 'All 2 tracks from Warmup Ride added',
-    }) as HTMLButtonElement;
-    expect(complete.disabled).toBe(true);
-    expect(complete.textContent).toBe('All 2 added');
+    for (const title of ['Song One', 'Song Two'])
+      expect(screen.getByRole('button', { name: `${title} — In class` })).toBeTruthy();
+    // A second copy stays possible, but only through the picker.
+    expect(screen.getByRole('button', { name: 'Choose songs from Warmup Ride' }).textContent).toBe(
+      'Choose songs',
+    );
   });
 
   it('reports a partial import and retries only the remaining track', async () => {
@@ -711,11 +730,15 @@ describe('TrackSearch saved-playlists drill-in', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Import all 2 tracks from Warmup Ride/i }));
 
-    const partial = await screen.findByText(
-      'Added 1 of 2 tracks. 1 couldn’t be added — retry the remaining track.',
+    const partial = await screen.findByRole('region', {
+      name: 'Unfinished import from Warmup Ride',
+    });
+    expect(within(partial).getByRole('status').textContent).toBe(
+      '1 song from Warmup Ride wasn’t added.',
     );
-    expect(partial.closest('[role="status"]')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Song One — Added' })).toBeTruthy();
+    expect(within(partial).getByRole('alert').textContent).toBe('provider import failed');
+    expect(within(partial).getByText('Song Two · Artist Two')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Song One — In class' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add Song Two by Artist Two' })).toBeTruthy();
     expect(onAdded).toHaveBeenCalledTimes(1);
 
@@ -731,21 +754,15 @@ describe('TrackSearch saved-playlists drill-in', () => {
       createdAt: 1,
       updatedAt: 1,
     });
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Retry 1 remaining track from Warmup Ride' }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'Retry 1 song from Warmup Ride' }));
 
-    expect(await screen.findByText('Added all 2 tracks.')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Song Two — In class' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: /Unfinished import/ })).toBeNull();
     expect(api.importTrack).toHaveBeenCalledTimes(3);
     expect(api.importTrack).toHaveBeenLastCalledWith('spotify', 'track-2');
     expect(onAdded).toHaveBeenCalledTimes(2);
-    expect(
-      (
-        screen.getByRole('button', {
-          name: 'All 2 tracks from Warmup Ride added',
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
+    // The tapped Retry is gone, so focus stays in the picker.
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Choose songs'));
   });
 
   it('describes an ambiguous commit as unconfirmed and replays it without importing again', async () => {
@@ -753,11 +770,10 @@ describe('TrackSearch saved-playlists drill-in', () => {
     vi.mocked(api.importClassTracks).mockRejectedValueOnce(new TypeError('response lost'));
     await openPlaylistDrillIn();
     fireEvent.click(screen.getByRole('button', { name: /Import all 2 tracks/ }));
-    await screen.findByText(/We couldn’t confirm whether the remaining tracks were added/);
-    expect(screen.queryByText(/couldn’t be added/)).toBeNull();
-    const original = vi.mocked(api.importClassTracks).mock.calls[0]![1];
-    fireEvent.click(screen.getByRole('button', { name: /Import all 2 tracks/ }));
-    await screen.findByText('Added all 2 tracks.');
+    await screen.findByText('We couldn’t confirm whether 2 songs from Warmup Ride were added.');
+    const original = structuredClone(vi.mocked(api.importClassTracks).mock.calls[0]![1]);
+    fireEvent.click(screen.getByRole('button', { name: 'Retry 2 songs from Warmup Ride' }));
+    await screen.findByRole('button', { name: 'Song Two — In class' });
     expect(api.importTrack).toHaveBeenCalledTimes(2);
     expect(vi.mocked(api.importClassTracks).mock.calls[1]![1]).toEqual(original);
   });
@@ -769,15 +785,34 @@ describe('TrackSearch saved-playlists drill-in', () => {
       PLAYLIST_TRACKS[0]!,
     ]);
     vi.mocked(api.importTrack).mockResolvedValue(IMPORTED_TRACK);
+    vi.mocked(api.importTrack).mockImplementation(async (_provider: Provider, id: string) => ({
+      ...IMPORTED_TRACK,
+      id: `lib-${id}`,
+    }));
+    vi.mocked(api.getRunPayload).mockImplementation(async () => {
+      const placed = await api.listClassTracks('c1');
+      return {
+        tracks: placed.map((row: ClassTrack) => ({
+          classTrackId: row.id,
+          track: { id: row.trackId },
+          providerRefs: [
+            { provider: 'spotify', providerTrackId: row.trackId.slice('lib-'.length) },
+          ],
+        })),
+      } as unknown as RunPayload;
+    });
     await openPlaylistDrillIn();
     const adds = screen.getAllByRole('button', { name: 'Add Song One by Artist One' });
     expect(adds.length).toBe(2);
     fireEvent.click(adds[0]!);
-    await screen.findByRole('button', { name: 'Song One — Added' });
-    expect(screen.getAllByRole('button', { name: 'Add Song One by Artist One' }).length).toBe(1);
-    expect(screen.queryByText(/couldn’t be added/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /Retry 2 remaining tracks/ }));
-    await screen.findByText('Added all 3 tracks.');
+    await screen.findByRole('button', { name: 'Song One — In class' });
+    // One copy in the class accounts for one of the two rows.
+    fireEvent.click(screen.getByRole('button', { name: 'Add Song One by Artist One' }));
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: 'Song One — In class' })).toHaveLength(2),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Add Song Two by Artist Two' }));
+    await screen.findByRole('button', { name: 'Song Two — In class' });
     const placements = vi
       .mocked(api.importClassTracks)
       .mock.calls.flatMap((call: Parameters<typeof api.importClassTracks>) => call[1].placements);
@@ -964,17 +999,6 @@ describe('TrackSearch saved-playlists drill-in', () => {
     expect(await screen.findByText('Added all 2 tracks.')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByText('Something went wrong.')).toBeNull();
-  });
-
-  it('keeps the ordered-import recovery sentence', async () => {
-    const sentence =
-      'Previously imported songs were moved or removed. Add remaining songs at end to keep your current arrangement.';
-    vi.mocked(api.importTrack).mockResolvedValue(IMPORTED_TRACK);
-    vi.mocked(api.importClassTracks).mockRejectedValueOnce(new Error(sentence));
-    await openPlaylistDrillIn();
-    fireEvent.click(screen.getByRole('button', { name: /Import all 2 tracks from Warmup Ride/i }));
-
-    expect((await screen.findByRole('alert')).textContent).toMatch(sentence);
   });
 });
 
@@ -1953,14 +1977,8 @@ describe('TrackSearch playlist song picker', () => {
     }));
     vi.mocked(api.importPlaylist).mockResolvedValueOnce(preview(1)).mockResolvedValue(preview(2));
 
-    const open = (existingProviderTrackKeys?: Set<string>) =>
-      render(
-        <TrackSearch
-          classId="c1"
-          onAdded={onAdded}
-          existingProviderTrackKeys={existingProviderTrackKeys}
-        />,
-      );
+    const open = (classContents?: ClassContents) =>
+      render(<TrackSearch classId="c1" onAdded={onAdded} classContents={classContents} />);
     async function finishWhileDismissed(
       view: ReturnType<typeof open>,
       commitCount: number,
@@ -2013,7 +2031,7 @@ describe('TrackSearch playlist song picker', () => {
     // Delete the latest placement while retaining the older one. The Builder
     // and the dismissed receipt both still claim the deleted song is present.
     rows = rows.filter((row) => row.trackId !== 'p-1');
-    open(new Set(['apple_music:p-0', 'apple_music:p-1']));
+    open(classWith('apple_music:p-0', 'apple_music:p-1'));
     pasteUrl();
     const afterDelete = await screen.findByRole('dialog', { name: 'Choose songs' });
     expect(
@@ -2348,23 +2366,13 @@ describe('TrackSearch playlist song picker', () => {
     expect(screen.getByRole('button', { name: 'Search', pressed: true })).toBeTruthy();
   });
 
-  it('reads duplicate keys from tracks already on the run payload', () => {
-    expect(
-      providerTrackKeysFromRun([
-        { providerRefs: [{ provider: 'spotify', providerTrackId: 'abc' }] },
-        {},
-      ]),
-    ).toEqual(new Set(['spotify:abc']));
-    expect(providerTrackKeysFromRun(null).size).toBe(0);
-  });
-
   it('imports a short playlist directly when none of its songs are already in class', async () => {
     vi.mocked(api.importPlaylist).mockResolvedValue(preview(8));
     render(
       <TrackSearch
         classId="c1"
         onAdded={() => {}}
-        existingProviderTrackKeys={new Set(['apple_music:someone-else'])}
+        classContents={classWith('apple_music:someone-else')}
       />,
     );
     pasteUrl();
