@@ -13,7 +13,7 @@
     "Preview plays only through the official provider SDK or widget; nothing is cached.",
     "Keyboard and screen-reader access match the existing builder preview."
   ],
-  "nextAction": "Owner, 2026-10-31: preview is a secondary control and never the row tap; rows select. Songs ▶ preview is the child RF-172, which waits on RF-151; this playlist-detail work does not. Design pass first for playlist detail: what selection adds to (new class or an open class). Files: apps/web/src/components/Dashboard.tsx (playlist dialog), TrackPreview.tsx, PlaylistSongPicker.tsx. Check scripts/owner-gate.mjs for the files the PR actually touches; playback code under apps/web/src/lib/playback/ is gated. Either way the PR needs a real-browser preview check, which CI cannot prove. Surface: web.",
+  "nextAction": "Stretch ticket of the approved batch, after RF-326. First show the owner a design sketch of playlist detail; the open question is whether selected songs go to a new class, an open class or either (recommended: either). Build only after the owner approves the sketch and sets Ready. Preview is a separate control and rows select (owner, 2026-10-31). Files: Dashboard.tsx (playlist dialog), TrackPreview.tsx, PlaylistSongPicker.tsx; run scripts/owner-gate.mjs on the files touched. The PR needs a real-browser listen and the owner’s individual merge approval.",
   "blocker": null,
   "evidence": [
     {
@@ -39,6 +39,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/684",
       "summary": "Records PR: Songs ▶ split into child RF-172. The owner approved \"rows select, never play\" for playlist detail rows too, as one item of the #684 review-fix list, in the Air conductor chat on 2026-10-31 (\"Yes\"); the chat is not stored in the repo, and the #684 thread holds only the agent's summary.",
       "checkedOn": "2026-10-31"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/964",
+      "summary": "Owner approved the batch plan on December 30 (local) by choosing “Approve the no-phone plan”. Stretch only: needs the design sketch approved, a real-browser listen and its own merge approval.",
+      "checkedOn": "2026-12-31"
     }
   ],
   "resolution": null,

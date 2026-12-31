@@ -16,7 +16,7 @@
     "Creating from chosen songs keeps playlist order, sends only the chosen songs and tells duplicate recordings apart by position. A rejected create restores the choice, and Cancel returns to the playlist.",
     "Loading, empty, failed and creating states never offer an action that cannot work. Component tests plus a browser check at 390 and 1440 px cover keyboard order, focus return and the saved rows."
   ],
-  "nextAction": "Third step of the approved plan (saved-playlist-recovery-plan.md). Moved from the owner's Ready queue to Backlog because it now waits for RF-308. After RF-308 merges, ask the owner to set Ready again, then build from main, reusing the parts of closed draft #957's kept branch that the plan's step 3 lists. Only the chosen songs reach the import record. No API, contract or owner-gated changes.",
+  "nextAction": "Step 3 of saved-playlist-recovery-plan.md. Waits for RF-308 to merge, then needs the owner’s Ready; the batch pre-approval may grant it in advance. Then build from main, reusing the parts of closed draft #957’s kept branch that the plan’s step 3 lists. Only the chosen songs reach the import record. No API, contract or owner-gated changes.",
   "blocker": null,
   "evidence": [
     {
@@ -42,6 +42,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/959",
       "summary": "Owner approved the recovery plan and its four decisions on December 27 (“Yes approved”). That approves the scope and order. It does not set Ready.",
       "checkedOn": "2026-12-27"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/964",
+      "summary": "Owner approved the batch plan on December 30 (local) by choosing “Approve the no-phone plan”. Second web ticket, after RF-308. Stays in Backlog while RF-308 is open.",
+      "checkedOn": "2026-12-31"
     }
   ],
   "resolution": null,

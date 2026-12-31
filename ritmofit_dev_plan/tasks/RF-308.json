@@ -3,7 +3,7 @@
   "id": "RF-308",
   "title": "Retry only unresolved saved playlist selections and allow edits",
   "kind": "task",
-  "status": "backlog",
+  "status": "ready",
   "priority": "P1",
   "parent": null,
   "dependsOn": [
@@ -16,7 +16,7 @@
     "Preserve existing class order, successful placements and deliberate removals. Reconcile uncertain receipts before retrying. Require review before writing if selection or placement state is ambiguous.",
     "Cover these cases with regression tests, and add changed choices to RF-330's randomized test. Keep URL import, rejected class creation and API contracts unchanged."
   ],
-  "nextAction": "Second step of the approved plan (saved-playlist-recovery-plan.md). Moved from the owner's Ready queue to Backlog because it now waits for RF-330. After RF-330 merges, ask the owner to set Ready again, then build from main. Draft #929 is closed; its branch is kept for reference.",
+  "nextAction": "Step 2 of saved-playlist-recovery-plan.md; RF-330 is merged. Build from main on a new branch. Merges only under a batch pre-approval issue or the owner’s approval of the PR.",
   "blocker": null,
   "evidence": [
     {
@@ -48,6 +48,12 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/959",
       "summary": "Owner approved the recovery plan and its four decisions on December 27 (“Yes approved”). That approves the scope and order. It does not set Ready.",
       "checkedOn": "2026-12-27"
+    },
+    {
+      "kind": "pr",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/pull/964",
+      "summary": "Owner approved the batch plan on December 30 (local) by choosing “Approve the no-phone plan”. First web ticket. Ready takes effect when the owner approves merging this PR.",
+      "checkedOn": "2026-12-31"
     }
   ],
   "resolution": null,
