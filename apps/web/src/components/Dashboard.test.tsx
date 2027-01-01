@@ -2095,6 +2095,30 @@ describe('Dashboard class library states', () => {
       expect(await saved()).toEqual(['One', 'Three', 'Two']);
     });
 
+    it('checks the repeat that was chosen in a long playlist, not its twin', async () => {
+      await startWithOneFailed();
+      // Sixteen songs, with Two first and last. Only the last one is chosen.
+      const repeated = Array.from({ length: 16 }, (_, index) =>
+        index === 0 || index === 15
+          ? tracks[1]!
+          : { ...tracks[0]!, providerTrackId: `S${index}`, title: `S${index}` },
+      );
+      vi.mocked(api.listPlaylistTracks).mockResolvedValue(repeated);
+      await openSavedPlaylist('Apple Music', 'Ride');
+      fireEvent.click(await screen.findByRole('button', { name: 'Start class from Ride' }));
+      const create = within(await screen.findByRole('dialog', { name: 'Choose songs' }));
+      for (const box of create.getAllByRole('checkbox').slice(0, 14)) fireEvent.click(box);
+      fireEvent.click(create.getByRole('checkbox', { name: '16. Two' }));
+      fireEvent.click(create.getByRole('button', { name: 'Create class from 2 songs' }));
+      await screen.findByText('1 of 2 tracks imported into Ride. 1 still needs attention.');
+      const dialog = await chooseSongs();
+      const checked = dialog
+        .getAllByRole<HTMLInputElement>('checkbox')
+        .filter((box) => box.checked)
+        .map((box) => box.getAttribute('aria-label'));
+      expect(checked).toEqual(['16. Two']);
+    });
+
     it('says why the playlist can’t be listed, and stays usable', async () => {
       await startWithOneFailed();
       vi.mocked(api.listPlaylistTracks).mockRejectedValueOnce(new Error('Provider down.'));
