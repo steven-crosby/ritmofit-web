@@ -3,7 +3,7 @@
   "id": "RF-308",
   "title": "Retry only unresolved saved playlist selections and allow edits",
   "kind": "task",
-  "status": "ready",
+  "status": "in_progress",
   "priority": "P1",
   "parent": null,
   "dependsOn": [
@@ -16,7 +16,7 @@
     "Preserve existing class order, successful placements and deliberate removals. Reconcile uncertain receipts before retrying. Require review before writing if selection or placement state is ambiguous.",
     "Cover these cases with regression tests, and add changed choices to RF-330's randomized test. Keep URL import, rejected class creation and API contracts unchanged."
   ],
-  "nextAction": "Step 2 of saved-playlist-recovery-plan.md; RF-330 is merged. Build from main on a new branch. Merges only under a batch pre-approval issue or the owner’s approval of the PR.",
+  "nextAction": "Claude Code Builder on fix/rf-308-retry-unresolved, claimed by pre-approved batch #965. Restart from that branch: step 2 of saved-playlist-recovery-plan.md.",
   "blocker": null,
   "evidence": [
     {

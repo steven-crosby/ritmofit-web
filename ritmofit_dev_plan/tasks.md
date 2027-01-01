@@ -12,7 +12,7 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-323 tasks. backlog: 52 · ready: 1 · in_progress: 0 · blocked: 4 · review: 10 · done: 251 · cancelled: 5.
+323 tasks. backlog: 52 · ready: 0 · in_progress: 1 · blocked: 4 · review: 10 · done: 251 · cancelled: 5.
 
 ## Waiting on the owner
 
@@ -51,7 +51,7 @@ From each open record's `ownerCheck`: a check or decision only the owner can mak
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| [RF-308](tasks/RF-308.json) Retry only unresolved saved playlist selections and allow edits | P1 / task | needs RF-330 | Claude Code Builder on fix/rf-308-retry-unresolved, claimed by pre-approved batch #965. Restart from that branch: step 2 of saved-playlist-recovery-plan.md. | checked 2026-12-15; recorded; checked 2026-12-27; checked 2026-12-31 |
 
 ## Blocked / waiting
 
@@ -81,7 +81,7 @@ From each open record's `ownerCheck`: a check or decision only the owner can mak
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| [RF-308](tasks/RF-308.json) Retry only unresolved saved playlist selections and allow edits | P1 / task | needs RF-330 | Step 2 of saved-playlist-recovery-plan.md; RF-330 is merged. Build from main on a new branch. Merges only under a batch pre-approval issue or the owner’s approval of the PR. | checked 2026-12-15; recorded; checked 2026-12-27; checked 2026-12-31 |
+| — | — | — | — | — |
 
 ## Backlog
 
