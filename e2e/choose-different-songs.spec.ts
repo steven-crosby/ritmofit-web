@@ -167,7 +167,9 @@ for (const [count, from] of [
     await capture(page, info, `picker-${count}`);
     await picker.getByRole('button', { name: 'Import 2 songs' }).dblclick();
 
-    await expect(page.getByText(`2 tracks imported into ${name}.`)).toBeVisible();
+    const done = page.getByText(`2 tracks imported into ${name}.`);
+    await expect(done).toBeVisible();
+    if (count === 18) await expect(done).toBeFocused();
     await expect.poll(() => titles(page)).toEqual([...placed, 'Levels', 'Instinct']);
     expect(writes).toHaveLength(2);
     expect(writes[1]).toMatchObject({ songBlocks: true });
@@ -207,4 +209,54 @@ test('a Retry whose answer is lost is confirmed before choosing again (RF-308)',
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[0]!.placements).toHaveLength(1);
   expect(await titles(page)).toEqual(['Titanium', 'Levels']);
+});
+
+test('two of 18 stay finished once placed, reordered and reopened (RF-308)', async ({ page }) => {
+  await signUp(page);
+  await setPlaylist(
+    page,
+    Array.from({ length: 18 }, (_, i) => catalog[i % catalog.length]!),
+  );
+  const writes = importWrites(page);
+  await startClass(page, 2, 18);
+  expect(await titles(page)).toEqual(['Titanium', 'Levels']);
+
+  const blocks = `/api/v1${new URL(page.url()).pathname}/plan-blocks`;
+  const ids = ((await (await page.request.get(blocks)).json()) as { id: string }[]).map(
+    ({ id }) => id,
+  );
+  await expect(
+    await page.request.post(`${blocks}/reorder`, { data: { planBlockIds: ids.reverse() } }),
+  ).toBeOK();
+  await page.reload();
+  await expect(page.locator('[data-track-select-id]').first()).toBeVisible();
+  await openPlaylists(page);
+  await button(page, 'Open').click();
+  await expect(button(page, 'Titanium — In class').first()).toBeVisible();
+  await expect(button(page, 'Levels — In class').first()).toBeVisible();
+  await expect(page.getByRole('region', { name: /Unfinished import/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Retry|^Choose different/ })).toHaveCount(0);
+  expect(await titles(page)).toEqual(['Levels', 'Titanium']);
+  expect(writes).toHaveLength(1);
+});
+
+test('Retry after a reload sends only the failed song, as a song block (RF-308)', async ({
+  page,
+}) => {
+  await signUp(page);
+  await setPlaylist(page, catalog);
+  const restore = await failLevels(page);
+  await startClass(page, 5, 5);
+  await expect(button(page, 'Retry 1 failed')).toBeVisible();
+  const placed = await titles(page);
+  restore();
+  await page.reload();
+  const writes = importWrites(page);
+  await openPlaylists(page);
+  await button(page, `Retry 1 song from ${name}`).click();
+  await expect.poll(() => titles(page)).toEqual([...placed, 'Levels']);
+  await expect(page.getByRole('region', { name: /Unfinished import/ })).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({ songBlocks: true });
+  expect(writes[0]!.placements).toHaveLength(1);
 });

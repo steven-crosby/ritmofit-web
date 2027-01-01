@@ -64,16 +64,22 @@
     {
       "kind": "test",
       "ref": "apps/web/src/lib/playlist-imports.test.ts",
-      "summary": "Covers Retry and Choose different songs: repeats, reloads, a duplicated tab, lost responses, reorders and changes while the list is open. The randomized test now includes changed choices; runs of 20,000 sequences passed on several seeds (PLAYLIST_IMPORT_ROUNDS, PLAYLIST_IMPORT_SEED).",
+      "summary": "Covers Retry and Choose different songs: repeats, reloads, a duplicated tab, lost responses, reorders, a Retry that overlaps a new choice, and changes while the list is open. The randomized test now includes changed choices; runs of 20,000 sequences passed on seeds 1, 2 and 308 (PLAYLIST_IMPORT_ROUNDS, PLAYLIST_IMPORT_SEED).",
+      "checkedOn": "2027-01-01"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/components/TrackSearch.recovery.test.tsx",
+      "summary": "Covers both actions in Saved playlists for playlists of 5 and 18, two of 18 reopened with no further request, a plan block that stays open until its import is finished, and the import message acting on the same import.",
       "checkedOn": "2027-01-01"
     },
     {
       "kind": "test",
       "ref": "e2e/choose-different-songs.spec.ts",
-      "summary": "Real local Worker at 390 and 1440 px with playlists of 5 and 18: choosing different songs from both surfaces, and a Retry whose response was lost.",
+      "summary": "Real local Worker at 390 and 1440 px. Choosing different songs from Saved playlists (5 songs) and the import message (18). Two of 18 placed, reordered and reopened with no further request. Retry of one failed song of 5 after a reload. A Retry whose response was lost, with a two-song playlist.",
       "checkedOn": "2027-01-01"
     }
   ],
-  "resolution": "Retry sends only the songs still unresolved, as song blocks, including after a reload. Choose different songs, in Saved playlists and the import message, lists the playlist as it is now with the unfinished songs checked and any that left it first. It confirms an uncertain write first, then closes the unfinished songs and starts a new import with its own 15-song limit. Songs already placed stay. URL import and API contracts are unchanged.",
+  "resolution": "Retry sends only the songs still unresolved, as song blocks, including after a reload. Choose different songs, in Saved playlists and the import message, lists the playlist as it is now with the unfinished songs checked and any that left it first. It confirms an uncertain write first, then closes the unfinished songs and starts a new import with its own 15-song limit. Several songs chosen for the class arrive as song blocks. In a plan block they all go to that block, which stays open until the import is finished. Songs already placed stay. URL import and API contracts are unchanged.",
   "followUps": []
 }

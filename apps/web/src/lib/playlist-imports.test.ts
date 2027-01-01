@@ -19,6 +19,7 @@ import {
   loadDifferentSongs,
   openSongs,
   placementsByRecording,
+  playlistRepeats,
   reloadPlaylistImports,
   replacePlaylistImport,
   runPlaylistImport,
@@ -188,7 +189,7 @@ const reload = () => {
 const inClass = () => worker.rows.map((row) => worker.recording(row));
 const start = (
   ids: string[],
-  options: { songBlocks?: boolean; planBlockId?: string; positions?: number[] } = {},
+  options: { songBlocks?: boolean; planBlockId?: string; repeats?: (number | undefined)[] } = {},
 ) => {
   const copies = placementsByRecording(worker.copies(), options.planBlockId ?? null);
   const { id } = createPlaylistImport({
@@ -204,9 +205,9 @@ const start = (
       trackCount: ids.length,
       coverImageUrl: null,
     },
-    songs: ids.map((id, position) => ({
+    songs: ids.map((id, index) => ({
       candidate: song(id),
-      position: options.positions ? options.positions[position] : position,
+      repeat: (options.repeats ?? playlistRepeats(ids.map(song)))[index],
       confirmedPlacementIds: copies.get(`spotify:${id}`),
     })),
   });
@@ -523,7 +524,7 @@ describe('playlist import records', () => {
     const eighteen = Array.from({ length: 18 }, (_, i) => `S${i}`);
 
     it('sends nothing for two of 18 that were placed, then reordered, after a reload', async () => {
-      const id = start(['S4', 'S9'], { songBlocks: true, positions: [4, 9] });
+      const id = start(['S4', 'S9'], { songBlocks: true });
       await runPlaylistImport(id);
       worker.reorder([...worker.rows].reverse());
       expect(reload()).toEqual([]);
@@ -670,17 +671,170 @@ describe('playlist import records', () => {
     it('checks the exact repeat that was chosen', async () => {
       playlist = ['A', 'B', 'A'];
       worker.failing.add('A');
-      const id = start(['A'], { positions: [2] });
+      const id = start(['A'], { repeats: [2] });
       await runPlaylistImport(id);
       expect(await list(id)).toEqual(['0 A', '1 B', '2 A ✓']);
       // A copy from Search settles it. Had it been a repeat, only one would be settled.
-      const both = start(['A', 'A'], { positions: [0, 2] });
+      const both = start(['A', 'A']);
       await runPlaylistImport(both);
       worker.place('A');
       expect(await list(both)).toEqual(['0 A in class', '1 B', '2 A ✓']);
       worker.failing.clear();
       await chooseInstead(both, [2]);
       expect(inClass()).toEqual(['A', 'A']);
+    });
+
+    it('checks the unplaced repeat after other songs joined the playlist', async () => {
+      playlist = ['A', 'A'];
+      worker.place('A');
+      worker.failing.add('A');
+      const second = start(['A'], { repeats: [2] });
+      await runPlaylistImport(second);
+      playlist = ['N', 'A', 'A'];
+      expect(await list(second)).toEqual(['0 N', '1 A in class', '2 A ✓']);
+    });
+
+    it('finds the songs of a record that doesn’t say which repeat each one was', async () => {
+      playlist = ['A', 'B', 'A'];
+      worker.failing.add('A');
+      const id = start(['A', 'B', 'A'], { repeats: [] });
+      await runPlaylistImport(id);
+      const [record] = reload();
+      expect(record!.songs.every((entry) => !('repeat' in entry))).toBe(true);
+      expect(await list(id)).toEqual(['0 A ✓', '1 B in class', '2 A ✓']);
+      // With one copy in the class already, the repeat it doesn't account for is checked.
+      worker.place('C');
+      playlist = ['C', 'C'];
+      worker.failing = new Set(['C']);
+      const one = start(['C'], { repeats: [] });
+      await runPlaylistImport(one);
+      reload();
+      expect(await list(one)).toEqual(['0 C in class', '1 C ✓']);
+    });
+
+    it.each([
+      ['several songs', [0, 1], true],
+      ['one song', [1], undefined],
+    ] as const)(
+      'in place of a single Add, %s for the class: song blocks %s',
+      async (_what: string, chosen: readonly number[], blocks: boolean | undefined) => {
+        playlist = ['A', 'B'];
+        worker.failing.add('A');
+        const id = start(['A'], { songBlocks: false });
+        await runPlaylistImport(id);
+        worker.failing.clear();
+        await chooseInstead(id, [...chosen]);
+        expect(worker.writes.at(-1)!.songBlocks).toBe(blocks);
+      },
+    );
+
+    it('adds several songs to one plan block without song blocks', async () => {
+      playlist = ['A', 'B'];
+      worker.failing.add('A');
+      const id = start(['A'], { planBlockId: 'block-1' });
+      await runPlaylistImport(id);
+      worker.failing.clear();
+      await chooseInstead(id, [0, 1]);
+      expect(worker.writes.at(-1)!.songBlocks).toBeUndefined();
+      expect(worker.rows.map((row) => row.planBlockId)).toEqual(['block-1', 'block-1']);
+    });
+
+    it('retries a single Add without song blocks', async () => {
+      worker.failing.add('A');
+      const id = start(['A'], { songBlocks: false });
+      await runPlaylistImport(id);
+      worker.failing.clear();
+      await runPlaylistImport(id);
+      expect(worker.writes.at(-1)!.songBlocks).toBeUndefined();
+      expect(inClass()).toEqual(['A']);
+    });
+
+    /** Hold the next call to this function until `release`. */
+    const gate = () => {
+      let release!: () => void;
+      const opened = new Promise<void>((resolve) => (release = resolve));
+      return { opened, release };
+    };
+
+    it('never adds an unchecked song from a Retry that is still looking it up', async () => {
+      playlist = ['A', 'B', 'C'];
+      worker.failing.add('B');
+      const id = start(['A', 'B'], { songBlocks: true });
+      await runPlaylistImport(id);
+      const { songs } = await loadDifferentSongs(id);
+      const { opened, release } = gate();
+      vi.mocked(api.importTrack).mockImplementationOnce(async () => {
+        await opened;
+        return { id: 'library-B' } as Awaited<ReturnType<typeof api.importTrack>>;
+      });
+      const retrying = runPlaylistImport(id);
+      await vi.waitFor(() => expect(api.importTrack).toHaveBeenCalledTimes(3));
+      const replacing = replacePlaylistImport(id, songs!.slice(2));
+      release();
+      const { id: next } = await replacing;
+      expect(await retrying).toMatchObject({ error: null });
+      started.push(next!);
+      await runPlaylistImport(next!);
+      expect(states(id)).toEqual(['placed', 'dropped']);
+      expect(getPlaylistImport(id)!.error).toBeNull();
+      expect(inClass()).toEqual(['A', 'C']);
+    });
+
+    it.each(['the class', 'the song'])(
+      'reports no failure for a replaced import whose Retry can’t read %s',
+      async (what: string) => {
+        playlist = ['A', 'B', 'C'];
+        worker.failing.add('B');
+        const id = start(['A', 'B'], { songBlocks: true });
+        await runPlaylistImport(id);
+        const { songs } = await loadDifferentSongs(id);
+        const { opened, release } = gate();
+        const fail = async () => {
+          await opened;
+          throw new Error('Too late.');
+        };
+        const held =
+          what === 'the class' ? vi.mocked(api.listClassTracks) : vi.mocked(api.importTrack);
+        const calls = held.mock.calls.length;
+        held.mockImplementationOnce(fail);
+        const retrying = runPlaylistImport(id);
+        await vi.waitFor(() => expect(held.mock.calls.length).toBe(calls + 1));
+        const { id: next } = await replacePlaylistImport(id, songs!.slice(2));
+        started.push(next!);
+        release();
+        expect(await retrying).toMatchObject({ error: null });
+        expect(getPlaylistImport(id)).toMatchObject({ error: null, replacedBy: next });
+        await runPlaylistImport(next!);
+        expect(inClass()).toEqual(['A', 'C']);
+      },
+    );
+
+    it('never sends an unchecked song again once a Retry’s write was turned down', async () => {
+      playlist = ['A', 'B', 'C'];
+      worker.failing.add('B');
+      const id = start(['A', 'B'], { songBlocks: true });
+      await runPlaylistImport(id);
+      const { songs } = await loadDifferentSongs(id);
+      worker.failing.clear();
+      const { opened, release } = gate();
+      vi.mocked(api.importClassTracks).mockImplementationOnce(async () => {
+        await opened;
+        throw new api.ApiError(
+          'The class changed during import. Retry to use its current order.',
+          'CONFLICT',
+          409,
+        );
+      });
+      const retrying = runPlaylistImport(id);
+      await vi.waitFor(() => expect(getPlaylistImport(id)!.pending).toBeTruthy());
+      const replacing = replacePlaylistImport(id, songs!.slice(2));
+      release();
+      const { id: next } = await replacing;
+      await retrying;
+      started.push(next!);
+      await runPlaylistImport(next!);
+      expect(states(id)).toEqual(['placed', 'dropped']);
+      expect(inClass()).toEqual(['A', 'C']);
     });
 
     it('marks a deliberate second copy as in the class, and adds it', async () => {
@@ -837,7 +991,7 @@ describe('playlist import records', () => {
       worker.place('A', 'block-1');
       playlist = ['A', 'B'];
       worker.failing.add('B');
-      const id = start(['B'], { planBlockId: 'block-2', positions: [1] });
+      const id = start(['B'], { planBlockId: 'block-2' });
       await runPlaylistImport(id);
       worker.failing.clear();
       expect(await list(id)).toEqual(['0 A', '1 B ✓']);

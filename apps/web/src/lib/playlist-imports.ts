@@ -27,8 +27,11 @@ export interface PlaylistImportSong {
   /** The fixed placement ID. Every attempt uses it, so a late commit can't add a second copy. */
   id: string;
   candidate: TrackSearchResult;
-  /** Where it was in the playlist, from 0. It tells repeats of one recording apart. */
-  position?: number;
+  /**
+   * Which of the recording's rows in the playlist this is, from 1. It tells repeats apart
+   * even after other songs move. Older records don't have it.
+   */
+  repeat?: number;
   /** The library track, once resolved. */
   trackId?: string;
   /**
@@ -80,6 +83,8 @@ const ACCOUNT_CHANGED = 'The active account changed. Sign in to resume this impo
 const records = new Map<string, PlaylistImport>();
 const loadedScopes = new Set<string>();
 const running = new Map<string, { run: Promise<PlaylistImportOutcome>; addsSongs: boolean }>();
+/** Imports about to be replaced. A run that is still going starts no new write for them. */
+const replacing = new Set<string>();
 const listeners = new Set<() => void>();
 const unfinishedCache = new Map<string, PlaylistImport[]>();
 
@@ -152,15 +157,28 @@ const current = (id: string): PlaylistImport => {
 };
 const patch = (id: string, change: Partial<PlaylistImport>) => save({ ...current(id), ...change });
 
+const keyOf = ({ provider, providerTrackId }: TrackSearchResult) =>
+  providerTrackKey(provider, providerTrackId);
+
+/** For each row of a whole playlist, which of its recording's rows it is, from 1. */
+export function playlistRepeats(rows: readonly TrackSearchResult[]): number[] {
+  const counts = new Map<string, number>();
+  return rows.map((row) => {
+    const count = (counts.get(keyOf(row)) ?? 0) + 1;
+    counts.set(keyOf(row), count);
+    return count;
+  });
+}
+
 export function createPlaylistImport(input: {
   userId: string;
   classId: string;
   planBlockId?: string | null;
   songBlocks?: boolean;
   sourcePlaylist?: ProviderPlaylistSummary;
-  songs: {
+  songs: readonly {
     candidate: TrackSearchResult;
-    position?: number;
+    repeat?: number;
     confirmedPlacementIds?: readonly string[];
   }[];
 }): PlaylistImport {
@@ -172,10 +190,10 @@ export function createPlaylistImport(input: {
     planBlockId: input.planBlockId ?? null,
     songBlocks: input.songBlocks === true,
     sourcePlaylist: input.sourcePlaylist,
-    songs: input.songs.map(({ candidate, position, confirmedPlacementIds }) => ({
+    songs: input.songs.map(({ candidate, repeat, confirmedPlacementIds }) => ({
       id: crypto.randomUUID(),
       candidate,
-      position,
+      repeat,
       state: 'open',
       confirmedPlacementIds: [...(confirmedPlacementIds ?? [])],
     })),
@@ -446,6 +464,8 @@ async function perform(id: string, options: RunOptions): Promise<PlaylistImportO
     return found.rows;
   };
   const stop = (error: unknown): PlaylistImportOutcome => {
+    // The instructor chose other songs meanwhile, so this import has nothing left to report.
+    if (current(id).replacedBy) return { error: null, placementIds };
     const message = errMessage(error);
     patch(id, { error: message });
     return { error: message, placementIds };
@@ -499,7 +519,7 @@ async function perform(id: string, options: RunOptions): Promise<PlaylistImportO
         openSongs(current(id)).filter(
           (song): song is PlaylistImportSong & { trackId: string } => song.trackId != null,
         );
-      if (ready().length === 0) break;
+      if (ready().length === 0 || replacing.has(id)) break;
       const rows = await read();
       // Settling may have finished some of them against this exact snapshot.
       const songs = ready().slice(0, 100);
@@ -518,7 +538,7 @@ async function perform(id: string, options: RunOptions): Promise<PlaylistImportO
       // A song that couldn't be found may have been added another way meanwhile.
       await read();
       const limited = failures.find((error) => error instanceof ApiError && error.status === 429);
-      patch(id, { error: errMessage(limited ?? failures[0]) });
+      if (!current(id).replacedBy) patch(id, { error: errMessage(limited ?? failures[0]) });
     }
     return { error: null, placementIds };
   } catch (error) {
@@ -628,6 +648,7 @@ export interface DifferentSong {
   candidate: TrackSearchResult;
   /** Where it is in the playlist now, from 0, or null once it left. */
   position: number | null;
+  repeat?: number;
   /** Still unfinished, so it starts checked. */
   unfinished: boolean;
   alreadyInClass: boolean;
@@ -669,28 +690,21 @@ export async function loadDifferentSongs(
   if (open.length === 0) return { songs: null, message: null, placementIds };
 
   const inClass = placementsByRecording(copies, planBlockId);
-  const keyOf = ({ provider, providerTrackId }: TrackSearchResult) =>
-    providerTrackKey(provider, providerTrackId);
   const copiesOf = (candidate: TrackSearchResult) => inClass.get(keyOf(candidate)) ?? [];
-  // Find each unfinished song's row: where it was, then a repeat the class doesn't account
-  // for, then any row with the recording.
-  const repeats = new Map<string, number>();
-  const nth = rows.map((row) => {
-    const count = (repeats.get(keyOf(row)) ?? 0) + 1;
-    repeats.set(keyOf(row), count);
-    return count;
-  });
+  // Find each unfinished song's row: the same repeat, then one the class doesn't account for,
+  // then any row with the recording.
+  const nth = playlistRepeats(rows);
   const taken = new Set<number>();
-  const without = (songs: PlaylistImportSong[], fits: (row: number, at?: number) => boolean) =>
-    songs.filter(({ candidate, position }) => {
+  const without = (songs: PlaylistImportSong[], fits: (row: number, repeat?: number) => boolean) =>
+    songs.filter(({ candidate, repeat }) => {
       const row = rows.findIndex(
         (other, index) =>
-          !taken.has(index) && keyOf(other) === keyOf(candidate) && fits(index, position),
+          !taken.has(index) && keyOf(other) === keyOf(candidate) && fits(index, repeat),
       );
       if (row >= 0) taken.add(row);
       return row < 0;
     });
-  let left = without(open, (row, at) => row === at);
+  let left = without(open, (row, repeat) => nth[row] === repeat);
   left = without(left, (row) => nth[row]! > copiesOf(rows[row]!).length);
   left = without(left, () => true);
 
@@ -699,12 +713,14 @@ export async function loadDifferentSongs(
       id: song.id,
       candidate: song.candidate,
       position: null,
+      repeat: song.repeat,
       unfinished: true,
     })),
     ...rows.map((candidate, position) => ({
       id: String(position),
       candidate,
       position,
+      repeat: nth[position],
       unfinished: taken.has(position),
     })),
   ].map((song) => ({
@@ -734,18 +750,20 @@ export async function replacePlaylistImport(
   chosen: readonly DifferentSong[],
   isAccountCurrent?: () => boolean,
 ): Promise<{ id: string | null; message: string | null }> {
-  for (;;) {
-    const active = running.get(id);
-    if (active) {
-      await active.run;
-      continue;
+  // Only a write already sent has to be waited for. A Retry still looking songs up finds
+  // none open once they are closed below, so it can't add one the instructor unchecked.
+  while (current(id).pending) {
+    replacing.add(id);
+    try {
+      const { error } = await runPlaylistImport(id, { confirmOnly: true, isAccountCurrent });
+      // A refusal settles it too, and the new import can go ahead.
+      if (error && current(id).pending) return { id: null, message: error };
+    } finally {
+      replacing.delete(id);
     }
-    const { pending, replacedBy } = current(id);
-    if (replacedBy) return { id: replacedBy, message: null };
-    if (!pending) break;
-    const { error } = await runPlaylistImport(id, { confirmOnly: true, isAccountCurrent });
-    if (error) return { id: null, message: error };
   }
+  const { replacedBy } = current(id);
+  if (replacedBy) return { id: replacedBy, message: null };
   if (isAccountCurrent?.() === false) return { id: null, message: ACCOUNT_CHANGED };
   // Nothing below waits, so no other action can come between closing and replacing.
   const { userId, classId, planBlockId, songBlocks, sourcePlaylist } = current(id);
@@ -753,13 +771,10 @@ export async function replacePlaylistImport(
     userId,
     classId,
     planBlockId,
-    songBlocks,
+    // Several songs chosen for the class each get a block, even in place of one tapped alone.
+    songBlocks: planBlockId == null && (songBlocks || chosen.length > 1),
     sourcePlaylist,
-    songs: chosen.map(({ candidate, position, confirmedPlacementIds }) => ({
-      candidate,
-      position: position ?? undefined,
-      confirmedPlacementIds,
-    })),
+    songs: chosen,
   });
   close(id, next.id);
   return { id: next.id, message: null };
@@ -770,6 +785,7 @@ export function reloadPlaylistImports() {
   records.clear();
   loadedScopes.clear();
   running.clear();
+  replacing.clear();
   unfinishedCache.clear();
   for (const listener of listeners) listener();
 }

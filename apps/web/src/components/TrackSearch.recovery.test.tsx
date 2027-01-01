@@ -15,7 +15,9 @@ import * as api from '../lib/api.js';
 import {
   DISMISS_UNCONFIRMED,
   classCopies,
+  loadDifferentSongs,
   reloadPlaylistImports,
+  replacePlaylistImport,
   runPlaylistImport,
   unfinishedImports,
 } from '../lib/playlist-imports.js';
@@ -106,7 +108,12 @@ beforeEach(() => {
     async (_classId: string, body: ImportClassTracks) => {
       for (const placement of body.placements)
         if (!rows.some((r) => r.id === placement.id))
-          rows.push({ ...placement, position: 0, updatedAt: 1 } as ClassTrack);
+          rows.push({
+            ...placement,
+            planBlockId: body.planBlockId ?? null,
+            position: 0,
+            updatedAt: 1,
+          } as ClassTrack);
       rows = body.orderedIds.map((id, position) => ({
         ...rows.find((r) => r.id === id)!,
         position,
@@ -778,4 +785,138 @@ it('RF-308: never opens the list over another class', async () => {
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(region()).toBeNull();
   expect(writes()).toHaveLength(1);
+});
+
+/** A plan block's picker that moves to the next empty block whenever it hears `onAdded`. */
+async function openBlock(added: () => void) {
+  const Plan = () => {
+    const [block, setBlock] = useState(1);
+    return (
+      <>
+        <h2>Block {block}</h2>
+        <TrackSearch
+          classId="c1"
+          planBlockId={`block-${block}`}
+          onAdded={() => {
+            added();
+            setBlock((current) => current + 1);
+          }}
+        />
+      </>
+    );
+  };
+  render(<Plan />);
+  fireEvent.click(button('Apple Music'));
+  fireEvent.click(button('Saved playlists'));
+  await screen.findByText('Alpha');
+  fireEvent.click(screen.getAllByRole('button', { name: 'Open' })[0]!);
+  await screen.findAllByText('One');
+}
+
+it('RF-308: a partly failed replacement stays in its plan block until it is finished', async () => {
+  const added = vi.fn();
+  failFor('One', 'Two');
+  await openBlock(added);
+  fireEvent.click(button('Add One by QA'));
+  await screen.findByText('1 song from Alpha wasn’t added.');
+  fireEvent.click(button('Choose different songs from Alpha'));
+  const dialog = await picker();
+  fireEvent.click(dialog.getByRole('checkbox', { name: '1. One' }));
+  fireEvent.click(dialog.getByRole('checkbox', { name: '2. Two' }));
+  fireEvent.click(dialog.getByRole('checkbox', { name: '3. Three' }));
+  fireEvent.click(dialog.getByRole('button', { name: 'Import 2 songs' }));
+  await inClass('Three');
+  expect(screen.getByText('1 song from Alpha wasn’t added.')).toBeTruthy();
+  expect(screen.getByText('provider failed')).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Block 1' })).toBeTruthy();
+  expect(added).not.toHaveBeenCalled();
+
+  failFor();
+  fireEvent.click(button('Retry 1 song from Alpha'));
+  await screen.findByRole('heading', { name: 'Block 2' });
+  expect(added).toHaveBeenCalledTimes(1);
+  expect(rows.map((row) => row.trackId)).toEqual(['lib-Three', 'lib-Two']);
+  expect(writes().map((body: ImportClassTracks) => body.planBlockId)).toEqual([
+    'block-1',
+    'block-1',
+  ]);
+});
+
+it('RF-308: confirming one song of a plan block keeps the list it opened', async () => {
+  const added = vi.fn();
+  failFor('One');
+  await openBlock(added);
+  fireEvent.click(button('Add One by QA'));
+  await screen.findByText('1 song from Alpha wasn’t added.');
+  fireEvent.click(button('Choose different songs from Alpha'));
+  const first = await picker();
+  fireEvent.click(first.getByRole('checkbox', { name: '2. Two' }));
+  const save = vi.mocked(api.importClassTracks).getMockImplementation()!;
+  vi.mocked(api.importClassTracks).mockImplementationOnce(
+    async (classId: string, body: ImportClassTracks) => {
+      await save(classId, body);
+      throw new TypeError('response lost');
+    },
+  );
+  fireEvent.click(first.getByRole('button', { name: 'Import 2 songs' }));
+  await screen.findByText('response lost');
+  fireEvent.click(button('Choose different songs from Alpha'));
+  const second = await picker();
+  await inClass('Two');
+  expect(checkedIn(second)).toEqual(['1. One']);
+  expect(screen.getByRole('dialog', { name: 'Choose songs' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Block 1' })).toBeTruthy();
+  expect(added).not.toHaveBeenCalled();
+});
+
+it('RF-308: the list closes when the import message replaces the same import', async () => {
+  failFor('Two');
+  await openAlpha();
+  fireEvent.click(button(/Import all 3 tracks/));
+  await screen.findByText('1 song from Alpha wasn’t added.');
+  const [record] = unfinishedImports('user-a', 'c1');
+  fireEvent.click(button('Choose different songs from Alpha'));
+  await picker();
+  // The message has its own list and its own busy state.
+  const { songs: offered } = await loadDifferentSongs(record!.id);
+  await act(async () => {
+    const { id } = await replacePlaylistImport(record!.id, [offered![1]!]);
+    await runPlaylistImport(id!);
+  });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  // What is left belongs to the new import.
+  expect(unfinishedImports('user-a', 'c1').map(({ id }) => id)).not.toContain(record!.id);
+  failFor();
+  fireEvent.click(button('Retry 1 song from Alpha'));
+  await waitFor(() => expect(region()).toBeNull());
+  expect(placedTitles()).toEqual(['One', 'Three', 'Two']);
+});
+
+it('RF-308: a Retry from the import message adds no song unchecked in the list', async () => {
+  failFor('Two');
+  await openAlpha();
+  fireEvent.click(button(/Import all 3 tracks/));
+  await screen.findByText('1 song from Alpha wasn’t added.');
+  const [record] = unfinishedImports('user-a', 'c1');
+  fireEvent.click(button('Choose different songs from Alpha'));
+  const dialog = await picker();
+  let found!: () => void;
+  vi.mocked(api.importTrack).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        found = () => resolve({ id: 'lib-Two' } as Awaited<ReturnType<typeof api.importTrack>>);
+      }),
+  );
+  let retrying!: Promise<unknown>;
+  act(() => void (retrying = runPlaylistImport(record!.id)));
+  await waitFor(() => expect(found).toBeTruthy());
+  fireEvent.click(dialog.getByRole('checkbox', { name: '2. Two' }));
+  fireEvent.click(dialog.getByRole('checkbox', { name: '3. Three, already in class' }));
+  fireEvent.click(dialog.getByRole('button', { name: 'Import 1 song' }));
+  await act(async () => {
+    found();
+    await retrying;
+  });
+  await waitFor(() => expect(placedTitles()).toEqual(['One', 'Three', 'Three']));
+  expect(region()).toBeNull();
 });

@@ -28,6 +28,7 @@ import {
   loadDifferentSongs,
   openSongs,
   placementsByRecording,
+  playlistRepeats,
   replacePlaylistImport,
   runPlaylistImport,
   usePlaylistImport,
@@ -795,6 +796,8 @@ export function TrackSearch({
       placementIds: string[] | null;
       /** The import that replaced this one. */
       nextId?: string;
+      /** A list to choose from is open now. */
+      listOpen?: boolean;
     }>,
     single = false,
   ) => {
@@ -808,7 +811,7 @@ export function TrackSearch({
     setImportingAllFromPlaylist(true);
     setImportNotice(null);
     try {
-      const { message, placementIds, nextId } = await action();
+      const { message, placementIds, nextId, listOpen } = await action();
       const record = getPlaylistImport(nextId ?? id);
       if (!record) return;
       // Replacing an import can first confirm that some of its own songs were placed.
@@ -838,7 +841,10 @@ export function TrackSearch({
         // An unfinished import says why in its own panel.
         if (message && !isUnfinished(record)) setImportNotice(message);
       }
-      if (attached && placed.length > 0) onAdded(single ? placed[0]!.id : undefined);
+      // In a plan block, the Builder answers `onAdded` by moving to the next empty block, which
+      // closes what this one shows. Stay while there is something left to do or to say here.
+      const stay = planBlockId != null && (listOpen || message != null || isUnfinished(record));
+      if (attached && placed.length > 0 && !stay) onAdded(single ? placed[0]!.id : undefined);
       // The class holds songs the Builder isn't showing yet, or this picker has moved on.
       else if (placed.length > 0 || unseen) onPlaylistImportRefresh?.();
     } finally {
@@ -879,12 +885,11 @@ export function TrackSearch({
     setBulkImportId(undefined);
     void runImportAction(id, async () => {
       const { songs, message, placementIds } = await loadDifferentSongs(id, isAccountCurrent);
-      if (mounted.current && activePlaylistContext.current === playlistContext) {
-        if (songs) setDifferentSongs({ importId: id, songs });
-        // Confirming finished it, so there is nothing left to replace.
-        else if (!message) setBulkImportId(id);
-      }
-      return { message, placementIds };
+      const attached = mounted.current && activePlaylistContext.current === playlistContext;
+      if (attached && songs) setDifferentSongs({ importId: id, songs });
+      // Confirming finished it, so there is nothing left to replace.
+      else if (attached && !message) setBulkImportId(id);
+      return { message, placementIds, listOpen: songs != null };
     });
   };
 
@@ -907,6 +912,7 @@ export function TrackSearch({
     seen: ReadonlyMap<string, readonly string[]> | null = knownPlacements,
   ) => {
     if (importBusy.current || !results || !knownPlacements || !selectedPlaylist) return;
+    const repeats = playlistRepeats(results);
     const { id } = createPlaylistImport({
       userId,
       classId,
@@ -916,7 +922,7 @@ export function TrackSearch({
       // The copies shown now were seen when choosing, so they never settle these songs.
       songs: indexes.map((index) => ({
         candidate: results[index]!,
-        position: index,
+        repeat: repeats[index],
         confirmedPlacementIds: placementsOf(results[index]!, seen),
       })),
     });

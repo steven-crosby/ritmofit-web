@@ -2097,6 +2097,31 @@ describe('Dashboard class library states', () => {
       expect(await saved()).toEqual(['One', 'Three', 'Two']);
     });
 
+    it('keeps focus in the message when its button goes away', async () => {
+      await startWithOneFailed();
+      const open = screen.getByRole('button', { name: 'Choose different songs' });
+      open.focus();
+      const dialog = await chooseSongs();
+      fireEvent.click(dialog.getByRole('button', { name: 'Import 1 song' }));
+      const failed = await screen.findByText(/^0 of 1 track imported into Ride/);
+      await waitFor(() => expect(document.activeElement).toBe(failed));
+      failing.clear();
+      const again = await chooseSongs();
+      fireEvent.click(again.getByRole('button', { name: 'Import 1 song' }));
+      const done = await screen.findByText('1 track imported into Ride.');
+      await waitFor(() => expect(document.activeElement).toBe(done));
+    });
+
+    it('moves focus to the message once its Retry finishes', async () => {
+      await startWithOneFailed();
+      failing.clear();
+      const retry = screen.getByRole('button', { name: 'Retry 1 failed' });
+      retry.focus();
+      fireEvent.click(retry);
+      const done = await screen.findByText('All 3 tracks imported into Ride.');
+      await waitFor(() => expect(document.activeElement).toBe(done));
+    });
+
     it('checks the repeat that was chosen in a long playlist, not its twin', async () => {
       await startWithOneFailed();
       // Sixteen songs, with Two first and last. Only the last one is chosen.

@@ -80,6 +80,7 @@ import {
   isUnfinished,
   loadDifferentSongs,
   openSongs,
+  playlistRepeats,
   replacePlaylistImport,
   runPlaylistImport,
   settleImports,
@@ -631,6 +632,18 @@ export function Dashboard({
   const [importAction, setImportAction] = useState<
     'retry' | 'dismiss' | 'choose' | 'replace' | null
   >(null);
+  const refocusImport = useRef(false);
+  const importMessageRef = useRef<HTMLParagraphElement>(null);
+  // An action can remove or disable the button that was tapped. Focus then goes to the message.
+  useEffect(() => {
+    if (importAction) {
+      refocusImport.current = true;
+      return;
+    }
+    if (refocusImport.current && document.activeElement === document.body)
+      importMessageRef.current?.focus({ preventScroll: true });
+    refocusImport.current = false;
+  }, [importAction]);
   const [differentSongs, setDifferentSongs] = useState<{
     importId: string;
     songs: DifferentSong[];
@@ -1559,7 +1572,7 @@ export function Dashboard({
       template: ClassTemplate,
       tracks: TrackSearchResult[],
       dialogOpen: () => boolean,
-      positions?: readonly number[],
+      repeats: readonly number[],
     ) => {
       if (tracks.length === 0) {
         throw new Error(
@@ -1583,7 +1596,7 @@ export function Dashboard({
         },
         songs: tracks.map((candidate, index) => ({
           candidate,
-          position: positions ? positions[index] : index,
+          repeat: repeats[index],
         })),
       });
       await importCollectionTracks(importId);
@@ -1962,7 +1975,11 @@ export function Dashboard({
                 : 'border-state-positive/25 bg-state-positive/5 text-text-secondary'
             }`}
           >
-            <p className="min-w-0 flex-[1_1_20rem] [overflow-wrap:anywhere]">
+            <p
+              ref={importMessageRef}
+              tabIndex={-1}
+              className="rf-focus-ring min-w-0 flex-[1_1_20rem] [overflow-wrap:anywhere]"
+            >
               {collectionImportMessage(importResult.classTitle, importRecord)}
             </p>
             {importNeedsAttention && (
@@ -5048,8 +5065,8 @@ function PlaylistBrowserDialog({
     tracks: TrackSearchResult[],
     /** False once this dialog has closed (RF-111). */
     dialogOpen: () => boolean,
-    /** Where the chosen tracks are in the playlist, from 0, when only some were chosen. */
-    positions?: readonly number[],
+    /** Which of its recording's rows in the playlist each track is, from 1. */
+    repeats: readonly number[],
   ) => Promise<void>;
   /** Reconnect path for a playlist that needs the account reconnected (RF-74). */
   onOpenConnections?: () => void;
@@ -5125,6 +5142,7 @@ function PlaylistBrowserDialog({
     setRowError(null);
     try {
       const session = dialogSession.current;
+      const repeats = playlistRepeats(tracks ?? []);
       await onCreateClass(
         provider,
         playlist.playlistId,
@@ -5132,7 +5150,7 @@ function PlaylistBrowserDialog({
         template,
         chosen,
         () => dialogSession.current === session,
-        ids?.map(Number),
+        ids ? ids.map((id) => repeats[Number(id)]!) : repeats,
       );
     } catch (e) {
       setRowError(errMessage(e));
