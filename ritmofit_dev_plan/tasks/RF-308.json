@@ -3,7 +3,7 @@
   "id": "RF-308",
   "title": "Retry only unresolved saved playlist selections and allow edits",
   "kind": "task",
-  "status": "in_progress",
+  "status": "done",
   "priority": "P1",
   "parent": null,
   "dependsOn": [
@@ -16,7 +16,7 @@
     "Preserve existing class order, successful placements and deliberate removals. Reconcile uncertain receipts before retrying. Require review before writing if selection or placement state is ambiguous.",
     "Cover these cases with regression tests, and add changed choices to RF-330's randomized test. Keep URL import, rejected class creation and API contracts unchanged."
   ],
-  "nextAction": "Claude Code Builder on fix/rf-308-retry-unresolved, claimed by pre-approved batch #965. Restart from that branch: step 2 of saved-playlist-recovery-plan.md.",
+  "nextAction": null,
   "blocker": null,
   "evidence": [
     {
@@ -54,8 +54,26 @@
       "ref": "https://github.com/steven-crosby/ritmofit-web/pull/964",
       "summary": "Owner approved the batch plan on December 30 (local) by choosing “Approve the no-phone plan”. First web ticket. Ready takes effect when the owner approves merging this PR.",
       "checkedOn": "2026-12-31"
+    },
+    {
+      "kind": "observation",
+      "ref": "https://github.com/steven-crosby/ritmofit-web/issues/965",
+      "summary": "Owner pre-approved this task as the first item of the batch that closes 2027-01-04T22:00Z. The issue is the claim; the PR opens only after verification, reviews and a stress test.",
+      "checkedOn": "2027-01-01"
+    },
+    {
+      "kind": "test",
+      "ref": "apps/web/src/lib/playlist-imports.test.ts",
+      "summary": "Covers Retry and Choose different songs: repeats, reloads, a duplicated tab, lost responses, reorders and changes while the list is open. The randomized test now includes changed choices; runs of 20,000 sequences passed on several seeds (PLAYLIST_IMPORT_ROUNDS, PLAYLIST_IMPORT_SEED).",
+      "checkedOn": "2027-01-01"
+    },
+    {
+      "kind": "test",
+      "ref": "e2e/choose-different-songs.spec.ts",
+      "summary": "Real local Worker at 390 and 1440 px with playlists of 5 and 18: choosing different songs from both surfaces, and a Retry whose response was lost.",
+      "checkedOn": "2027-01-01"
     }
   ],
-  "resolution": null,
+  "resolution": "Retry sends only the songs still unresolved, as song blocks, including after a reload. Choose different songs, in Saved playlists and the import message, lists the playlist as it is now with the unfinished songs checked and any that left it first. It confirms an uncertain write first, then closes the unfinished songs and starts a new import with its own 15-song limit. Songs already placed stay. URL import and API contracts are unchanged.",
   "followUps": []
 }

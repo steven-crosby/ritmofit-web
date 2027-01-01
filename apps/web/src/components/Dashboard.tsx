@@ -1981,16 +1981,20 @@ export function Dashboard({
                       : `Retry ${openSongs(importRecord).length} failed`}
               </button>
             )}
-            {importRecord.sourcePlaylist && openSongs(importRecord).length > 0 && (
-              <button
-                type="button"
-                aria-disabled={importAction !== null}
-                onClick={() => void settleImportResult('choose')}
-                className="rf-focus-ring min-h-11 rounded-control border border-interactive/30 px-3 font-ui text-sm text-text-secondary hover:text-text-primary aria-disabled:opacity-50 sm:min-h-9 sm:rounded-pill"
-              >
-                {importAction === 'choose' ? 'Loading songs…' : 'Choose different songs'}
-              </button>
-            )}
+            {/* An uncertain import is confirmed first, with the button above. Choosing reads the
+                class too, and this stays put meanwhile so it keeps focus. */}
+            {importRecord.sourcePlaylist &&
+              openSongs(importRecord).length > 0 &&
+              (importAction === 'choose' || !importUnconfirmed(importRecord)) && (
+                <button
+                  type="button"
+                  aria-disabled={importAction !== null}
+                  onClick={() => void settleImportResult('choose')}
+                  className="rf-focus-ring min-h-11 rounded-control border border-interactive/30 px-3 font-ui text-sm text-text-secondary hover:text-text-primary aria-disabled:opacity-50 sm:min-h-9 sm:rounded-pill"
+                >
+                  {importAction === 'choose' ? 'Loading songs…' : 'Choose different songs'}
+                </button>
+              )}
             <button
               type="button"
               disabled={importAction !== null}

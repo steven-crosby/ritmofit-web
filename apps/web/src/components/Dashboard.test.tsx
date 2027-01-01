@@ -1991,6 +1991,8 @@ describe('Dashboard class library states', () => {
       await screen.findByRole('button', { name: 'Start class from Unconfirmed draft' }),
     );
     const confirmation = await screen.findByRole('button', { name: 'Confirm previous import' });
+    // The message confirms first, and offers different songs only after that (RF-308).
+    expect(screen.queryByRole('button', { name: 'Choose different songs' })).toBeNull();
     expect(screen.getByText(/The import into Unconfirmed draft is unconfirmed/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Retry.*failed/ })).toBeNull();
     const original = structuredClone(vi.mocked(api.importClassTracks).mock.calls[0]![1]);

@@ -12,7 +12,7 @@ owner's queue: any agent may execute a Ready task. Publishing follows AGENTS.md 
 Evidence marked **recorded** is a carried-forward claim, not fresh verification.
 A checked PR proves its GitHub state, not product acceptance or production behavior.
 
-323 tasks. backlog: 52 · ready: 0 · in_progress: 1 · blocked: 4 · review: 10 · done: 251 · cancelled: 5.
+323 tasks. backlog: 52 · ready: 0 · in_progress: 0 · blocked: 4 · review: 10 · done: 252 · cancelled: 5.
 
 ## Waiting on the owner
 
@@ -51,7 +51,7 @@ From each open record's `ownerCheck`: a check or decision only the owner can mak
 
 | Task | Priority / kind | Relationships | Next action / resolution | Evidence |
 | --- | --- | --- | --- | --- |
-| [RF-308](tasks/RF-308.json) Retry only unresolved saved playlist selections and allow edits | P1 / task | needs RF-330 | Claude Code Builder on fix/rf-308-retry-unresolved, claimed by pre-approved batch #965. Restart from that branch: step 2 of saved-playlist-recovery-plan.md. | checked 2026-12-15; recorded; checked 2026-12-27; checked 2026-12-31 |
+| — | — | — | — | — |
 
 ## Blocked / waiting
 
@@ -171,6 +171,7 @@ From each open record's `ownerCheck`: a check or decision only the owner can mak
 | [RF-262](tasks/RF-262.json) Record that the Ritmo box may hold the owner's wrangler login and deploy web | P1 / documentation | — | The two-machine rules, deploy runbook, AGENTS.md, CLAUDE.md, start-session step 9, rf-pipeline.md and DEVELOPMENT_PLAN.md › Now say the owner added the Ritmo box on 2026-12-04, handed web development to Ritmo and iOS/macOS to Codex, and allowed the Neo and the Ritmo box each to hold the owner's own wrangler login and run production wrangler steps. Agents still never sign in to Cloudflare, generic cloud sessions stay barred, and every deploy still needs the owner's confirmation (AGENTS.md › Never granted, the runbook). iOS refreshes its vendored two-machine-rules.md copy next. | checked 2026-12-04 |
 | [RF-304](tasks/RF-304.json) Keep playlist picks after class creation is rejected | P1 / task | — | Restore the submitted playlist occurrence IDs when reopening the picker after a rejected create. Cancel and playlist navigation clear the selection. Synchronously block duplicate playlist creates while the first submission is in flight. | checked 2026-12-14; recorded |
 | [RF-305](tasks/RF-305.json) Verify saved cues and moves from Builder through Live | P1 / task | — | Added a local D1 Playwright regression covering a two-track class. Builder reload restores the cue and move with their saved offsets. Live without music preserves both IDs in its payload and displays the earlier move before the cue at class-relative times. | checked 2026-12-14; recorded |
+| [RF-308](tasks/RF-308.json) Retry only unresolved saved playlist selections and allow edits | P1 / task | needs RF-330 | Retry sends only the songs still unresolved, as song blocks, including after a reload. Choose different songs, in Saved playlists and the import message, lists the playlist as it is now with the unfinished songs checked and any that left it first. It confirms an uncertain write first, then closes the unfinished songs and starts a new import with its own 15-song limit. Songs already placed stay. URL import and API contracts are unchanged. | checked 2026-12-15; recorded; checked 2026-12-27; checked 2026-12-31; checked 2027-01-01 |
 | [RF-324](tasks/RF-324.json) Patch Better Auth and Hono to restore the production dependency audit | P1 / task | — | Raised dependency floors and updated the lockfile without changing audit exceptions, application code or API definitions. Deployed separately on 2026-12-24 with owner approval. | checked 2026-12-23; checked 2026-12-24 |
 | [RF-329](tasks/RF-329.json) Start-session shows open batches and who holds each Ready task, including from cloud sessions | P1 / task | — | Start-session now runs a claim overview that shows open batches with their latest owner comment and the PR holding each Ready or In progress task. While a batch is open, a later PR's claim is confirmed only after its issue has been read. The script works without GraphQL. | checked 2026-12-27 |
 | [RF-332](tasks/RF-332.json) The plan's Now section is current, finished handoffs are retired, and the board lists what waits on the owner | P1 / documentation | — | The Now section is current and short, 25 finished handoffs are retired with their open items routed, the board lists what waits on the owner, and the claim check's wording notes are fixed. | checked 2026-12-27; checked 2026-12-28 |
