@@ -2001,6 +2001,116 @@ describe('Dashboard class library states', () => {
     expect(api.createClass).toHaveBeenCalledTimes(1);
   });
 
+  describe('choosing different songs from the import message (RF-308)', () => {
+    const tracks = ['One', 'Two', 'Three'].map((title) => ({
+      provider: 'apple_music' as const,
+      providerTrackId: title,
+      providerUri: null,
+      title,
+      artist: 'QA',
+      albumArtUrl: null,
+      durationMs: 180000,
+    }));
+    const failing = new Set<string>();
+    const saved = async () =>
+      (await api.listClassTracks(vi.mocked(api.importClassTracks).mock.calls[0]![0])).map((row) =>
+        row.trackId.slice('imported-'.length),
+      );
+
+    async function startWithOneFailed() {
+      const created = makeClass('Ride') as Awaited<ReturnType<typeof api.createClass>>;
+      vi.mocked(api.listClasses).mockResolvedValue(page([]));
+      vi.mocked(api.listConnections).mockResolvedValue([
+        { ...spotifyConnection(), provider: 'apple_music' },
+      ]);
+      vi.mocked(api.listPlaylists).mockResolvedValue([
+        {
+          provider: 'apple_music',
+          playlistId: 'ride',
+          providerUri: null,
+          name: 'Ride',
+          ownerName: 'QA',
+          trackCount: 3,
+          coverImageUrl: null,
+        },
+      ]);
+      vi.mocked(api.listPlaylistTracks).mockResolvedValue(tracks);
+      vi.mocked(api.createClass).mockResolvedValue(created);
+      failing.clear();
+      failing.add('Two');
+      vi.mocked(api.importTrack).mockImplementation(async (_provider: Provider, id: string) => {
+        if (failing.has(id)) throw new Error('temporary failure');
+        return { id: `imported-${id}` } as Awaited<ReturnType<typeof api.importTrack>>;
+      });
+      vi.mocked(api.listClassTracks).mockResolvedValue([]);
+      vi.mocked(api.getRunPayload).mockImplementation(async (id: string) => {
+        const rows = await api.listClassTracks(id);
+        return {
+          class: created,
+          tracks: rows.map((row) => ({
+            classTrackId: row.id,
+            track: { id: row.trackId },
+            providerRefs: [
+              { provider: 'apple_music', providerTrackId: row.trackId.slice('imported-'.length) },
+            ],
+          })),
+        } as unknown as Awaited<ReturnType<typeof api.getRunPayload>>;
+      });
+      renderDashboard();
+      fireEvent.click(await screen.findByRole('button', { name: 'Music' }));
+      await openSavedPlaylist('Apple Music', 'Ride');
+      fireEvent.click(await screen.findByRole('button', { name: 'Start class from Ride' }));
+      await screen.findByText('2 of 3 tracks imported into Ride. 1 still needs attention.');
+      // Stay out of the Builder, whose own controls these tests don't need.
+      fireEvent.click(screen.getByRole('button', { name: 'Music' }));
+    }
+    const chooseSongs = async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Choose different songs' }));
+      return within(await screen.findByRole('dialog', { name: 'Choose songs' }));
+    };
+
+    it('replaces the failed song, and the message follows the new import', async () => {
+      await startWithOneFailed();
+      const dialog = await chooseSongs();
+      expect(dialog.getByRole<HTMLInputElement>('checkbox', { name: '2. Two' }).checked).toBe(true);
+      fireEvent.click(dialog.getByRole('checkbox', { name: '2. Two' }));
+      fireEvent.click(dialog.getByRole('checkbox', { name: '3. Three, already in class' }));
+      const confirm = dialog.getByRole('button', { name: 'Import 1 song' });
+      fireEvent.click(confirm);
+      fireEvent.click(confirm);
+      await screen.findByText('1 track imported into Ride.');
+      expect(await saved()).toEqual(['One', 'Three', 'Three']);
+      expect(screen.queryByRole('button', { name: /Retry|Choose different/ })).toBeNull();
+      expect(api.createClass).toHaveBeenCalledTimes(1);
+    });
+
+    it('offers Retry for a new choice that fails, and finishes only that', async () => {
+      await startWithOneFailed();
+      const dialog = await chooseSongs();
+      fireEvent.click(dialog.getByRole('button', { name: 'Import 1 song' }));
+      await screen.findByText('0 of 1 track imported into Ride. 1 still needs attention.');
+      failing.clear();
+      fireEvent.click(await screen.findByRole('button', { name: 'Retry 1 failed' }));
+      await screen.findByText('1 track imported into Ride.');
+      expect(await saved()).toEqual(['One', 'Three', 'Two']);
+    });
+
+    it('says why the playlist can’t be listed, and stays usable', async () => {
+      await startWithOneFailed();
+      vi.mocked(api.listPlaylistTracks).mockRejectedValueOnce(new Error('Provider down.'));
+      fireEvent.click(screen.getByRole('button', { name: 'Choose different songs' }));
+      await screen.findByText('Couldn’t load Ride. Provider down.');
+      expect(screen.queryByRole('dialog')).toBeNull();
+      const dialog = await chooseSongs();
+      expect(screen.queryByText('Couldn’t load Ride. Provider down.')).toBeNull();
+      fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+      expect(
+        screen.getByRole<HTMLButtonElement>('button', { name: 'Retry 1 failed' }).disabled,
+      ).toBe(false);
+      expect(await saved()).toEqual(['One', 'Three']);
+    });
+  });
+
   it('keeps the reason on screen when the class refuses an import (RF-330)', async () => {
     const created = makeClass('Refused draft') as Awaited<ReturnType<typeof api.createClass>>;
     vi.mocked(api.listClasses).mockResolvedValue(page([]));

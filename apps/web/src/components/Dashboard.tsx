@@ -78,16 +78,19 @@ import {
   createPlaylistImport,
   dismissPlaylistImport,
   isUnfinished,
+  loadDifferentSongs,
   openSongs,
+  replacePlaylistImport,
   runPlaylistImport,
   settleImports,
   usePlaylistImport,
   type ClassContents,
+  type DifferentSong,
   type PlaylistImport,
 } from '../lib/playlist-imports.js';
 import { useProviderConnect } from '../lib/use-provider-connect.js';
 import { ProviderConnectAction } from './ProviderConnectAction.js';
-import { PlaylistSongPicker } from './PlaylistSongPicker.js';
+import { DifferentSongsPicker, PlaylistSongPicker } from './PlaylistSongPicker.js';
 import { consumeConnectionReturn, rememberConnectionReturn } from '../lib/connection-return.js';
 import { setLiveActive, signOutByUser } from '../lib/session-guard.js';
 import {
@@ -616,7 +619,22 @@ export function Dashboard({
     if (!importRecord || importRecord.error) return;
     setNotice((current) => (current?.importId === importRecord.id ? null : current));
   }, [importRecord]);
-  const [retryingImport, setRetryingImport] = useState(false);
+  // Choosing different songs, here or in Saved playlists, replaces the import this message shows.
+  useEffect(() => {
+    const next = importRecord?.replacedBy;
+    if (!next) return;
+    setImportResult((current) =>
+      current?.importId === importRecord.id ? { ...current, importId: next } : current,
+    );
+  }, [importRecord]);
+  /** What the message's import is doing now. */
+  const [importAction, setImportAction] = useState<
+    'retry' | 'dismiss' | 'choose' | 'replace' | null
+  >(null);
+  const [differentSongs, setDifferentSongs] = useState<{
+    importId: string;
+    songs: DifferentSong[];
+  } | null>(null);
   // RF-111: a class finished creating after its dialog was closed. Say so briefly
   // instead of pulling the instructor into it; a fresh object restarts the timer.
   const [createdNotice, setCreatedNotice] = useState<{ title: string } | null>(null);
@@ -1541,6 +1559,7 @@ export function Dashboard({
       template: ClassTemplate,
       tracks: TrackSearchResult[],
       dialogOpen: () => boolean,
+      positions?: readonly number[],
     ) => {
       if (tracks.length === 0) {
         throw new Error(
@@ -1562,7 +1581,10 @@ export function Dashboard({
           trackCount: tracks.length,
           coverImageUrl: null,
         },
-        songs: tracks.map((candidate) => ({ candidate })),
+        songs: tracks.map((candidate, index) => ({
+          candidate,
+          position: positions ? positions[index] : index,
+        })),
       });
       await importCollectionTracks(importId);
       if (!account.active) return;
@@ -1632,10 +1654,10 @@ export function Dashboard({
     ],
   );
 
-  /** Finish or drop the message's import, then show the class as it now is. */
+  /** Finish, drop or replace the message's import, then show the class as it now is. */
   const settleImportResult = useCallback(
-    async (action: 'retry' | 'dismiss') => {
-      if (!importResult || !importRecord || retryingImport) return;
+    async (action: 'retry' | 'dismiss' | 'choose' | DifferentSong[]) => {
+      if (!importResult || !importRecord || importAction) return;
       const { classId, importId } = importResult;
       const close = () =>
         setImportResult((current) => (current?.importId === importId ? null : current));
@@ -1643,7 +1665,7 @@ export function Dashboard({
         close();
         return;
       }
-      setRetryingImport(true);
+      setImportAction(typeof action === 'string' ? action : 'replace');
       const owner = detailWorkspace.current;
       try {
         if (action === 'dismiss') {
@@ -1653,6 +1675,19 @@ export function Dashboard({
           if (dismissed) close();
           // Only confirming an uncertain write can have changed the class.
           if (!uncertain) return;
+        } else if (action === 'choose') {
+          const { songs, message } = await loadDifferentSongs(importId, isAccountCurrent);
+          if (!account.active) return;
+          setNotice(message ? { message, ownerClassId: null, importId } : null);
+          // A picker never opens over Live. The message still offers it afterwards.
+          if (songs && !liveSession.current) setDifferentSongs({ importId, songs });
+          // Confirming can have changed the class. The picker doesn't wait for this read.
+          if (owner?.classId === classId) void loadDetail(classId, { silent: true, owner });
+          return;
+        } else if (action !== 'retry') {
+          const { id, message } = await replacePlaylistImport(importId, action, isAccountCurrent);
+          if (id) await importCollectionTracks(id);
+          else if (account.active) setNotice({ message: message!, ownerClassId: null, importId });
         } else {
           await importCollectionTracks(importId, importUnconfirmed(importRecord));
         }
@@ -1660,17 +1695,17 @@ export function Dashboard({
         // Shared loadDetail validates its logical session before requesting fresh detail.
         if (owner?.classId === classId) await loadDetail(classId, { silent: true, owner });
       } finally {
-        setRetryingImport(false);
+        setImportAction(null);
       }
     },
     [
       account,
+      importAction,
       importCollectionTracks,
       importRecord,
       importResult,
       isAccountCurrent,
       loadDetail,
-      retryingImport,
     ],
   );
 
@@ -1933,26 +1968,48 @@ export function Dashboard({
             {importNeedsAttention && (
               <button
                 type="button"
-                disabled={retryingImport}
+                disabled={importAction !== null}
                 onClick={() => void settleImportResult('retry')}
                 className="rf-focus-ring min-h-11 rounded-control bg-interactive px-4 font-ui text-sm font-semibold text-text-on-accent disabled:opacity-50 sm:min-h-9 sm:rounded-pill"
               >
-                {retryingImport
+                {importAction === 'retry'
                   ? 'Retrying…'
-                  : importUnconfirmed(importRecord)
-                    ? 'Confirm previous import'
-                    : `Retry ${openSongs(importRecord).length} failed`}
+                  : importAction === 'replace'
+                    ? 'Importing…'
+                    : importUnconfirmed(importRecord)
+                      ? 'Confirm previous import'
+                      : `Retry ${openSongs(importRecord).length} failed`}
+              </button>
+            )}
+            {importRecord.sourcePlaylist && openSongs(importRecord).length > 0 && (
+              <button
+                type="button"
+                aria-disabled={importAction !== null}
+                onClick={() => void settleImportResult('choose')}
+                className="rf-focus-ring min-h-11 rounded-control border border-interactive/30 px-3 font-ui text-sm text-text-secondary hover:text-text-primary aria-disabled:opacity-50 sm:min-h-9 sm:rounded-pill"
+              >
+                {importAction === 'choose' ? 'Loading songs…' : 'Choose different songs'}
               </button>
             )}
             <button
               type="button"
-              disabled={retryingImport}
+              disabled={importAction !== null}
               onClick={() => void settleImportResult('dismiss')}
               className="rf-focus-ring min-h-11 rounded-control px-3 font-ui text-sm text-text-secondary hover:text-text-primary disabled:opacity-50 sm:min-h-9 sm:rounded-pill"
             >
               Dismiss
             </button>
           </div>
+        )}
+        {differentSongs && differentSongs.importId === importResult?.importId && (
+          <DifferentSongsPicker
+            songs={differentSongs.songs}
+            onCancel={() => setDifferentSongs(null)}
+            onConfirm={(chosen) => {
+              setDifferentSongs(null);
+              void settleImportResult(chosen);
+            }}
+          />
         )}
 
         {/* A crash in one destination keeps the nav. Keyed so switching page or
@@ -4987,6 +5044,8 @@ function PlaylistBrowserDialog({
     tracks: TrackSearchResult[],
     /** False once this dialog has closed (RF-111). */
     dialogOpen: () => boolean,
+    /** Where the chosen tracks are in the playlist, from 0, when only some were chosen. */
+    positions?: readonly number[],
   ) => Promise<void>;
   /** Reconnect path for a playlist that needs the account reconnected (RF-74). */
   onOpenConnections?: () => void;
@@ -5069,6 +5128,7 @@ function PlaylistBrowserDialog({
         template,
         chosen,
         () => dialogSession.current === session,
+        ids?.map(Number),
       );
     } catch (e) {
       setRowError(errMessage(e));

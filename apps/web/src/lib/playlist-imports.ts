@@ -7,7 +7,14 @@ import type {
   RunPayloadTrackEntry,
   TrackSearchResult,
 } from '@ritmofit/shared';
-import { ApiError, getRunPayload, importClassTracks, importTrack, listClassTracks } from './api.js';
+import {
+  ApiError,
+  getRunPayload,
+  importClassTracks,
+  importTrack,
+  listClassTracks,
+  listPlaylistTracks,
+} from './api.js';
 import { errMessage } from './errors.js';
 import { providerTrackKey, staleImportSnapshot } from './import-identity.js';
 
@@ -20,6 +27,8 @@ export interface PlaylistImportSong {
   /** The fixed placement ID. Every attempt uses it, so a late commit can't add a second copy. */
   id: string;
   candidate: TrackSearchResult;
+  /** Where it was in the playlist, from 0. It tells repeats of one recording apart. */
+  position?: number;
   /** The library track, once resolved. */
   trackId?: string;
   /**
@@ -52,16 +61,21 @@ export interface PlaylistImport {
   classUnread?: boolean;
   /** Why the last attempt stopped or left songs open. */
   error?: string | null;
+  /** The import that took over when the instructor chose different songs. */
+  replacedBy?: string;
 }
 
 export interface PlaylistImportOutcome {
   error: string | null;
   /** The placements the last class read found, or null when nothing was read. */
   placementIds: string[] | null;
+  /** That read with every song's recordings, when `details` asked for them. */
+  copies?: ClassCopies;
 }
 
 const STORAGE_PREFIX = 'ritmo-playlist-import:';
 const MAX_CLASS_READS = 3;
+const ACCOUNT_CHANGED = 'The active account changed. Sign in to resume this import.';
 
 const records = new Map<string, PlaylistImport>();
 const loadedScopes = new Set<string>();
@@ -144,7 +158,11 @@ export function createPlaylistImport(input: {
   planBlockId?: string | null;
   songBlocks?: boolean;
   sourcePlaylist?: ProviderPlaylistSummary;
-  songs: { candidate: TrackSearchResult; confirmedPlacementIds?: readonly string[] }[];
+  songs: {
+    candidate: TrackSearchResult;
+    position?: number;
+    confirmedPlacementIds?: readonly string[];
+  }[];
 }): PlaylistImport {
   load(input.userId, input.classId);
   const record: PlaylistImport = {
@@ -154,9 +172,10 @@ export function createPlaylistImport(input: {
     planBlockId: input.planBlockId ?? null,
     songBlocks: input.songBlocks === true,
     sourcePlaylist: input.sourcePlaylist,
-    songs: input.songs.map(({ candidate, confirmedPlacementIds }) => ({
+    songs: input.songs.map(({ candidate, position, confirmedPlacementIds }) => ({
       id: crypto.randomUUID(),
       candidate,
+      position,
       state: 'open',
       confirmedPlacementIds: [...(confirmedPlacementIds ?? [])],
     })),
@@ -403,25 +422,28 @@ function buildWrite(
 interface RunOptions {
   /** Settle an uncertain write and recount, without adding anything new. */
   confirmOnly?: boolean;
+  /** Read every song's recordings, this import's own included. */
+  details?: boolean;
   isAccountCurrent?: () => boolean;
 }
 
 async function perform(id: string, options: RunOptions): Promise<PlaylistImportOutcome> {
   let placementIds: string[] | null = null;
+  let copies: ClassCopies | undefined;
   const ensureAccount = () => {
-    if (options.isAccountCurrent?.() === false)
-      throw new Error('The active account changed. Sign in to resume this import.');
+    if (options.isAccountCurrent?.() === false) throw new Error(ACCOUNT_CHANGED);
   };
   const read = async () => {
     ensureAccount();
     patch(id, { classUnread: true });
-    const { rows, copies } = await readClass(
+    const found = await readClass(
       current(id).classId,
-      new Set(current(id).songs.map((song) => song.id)),
+      new Set(options.details ? [] : current(id).songs.map((song) => song.id)),
     );
-    placementIds = rows.map((row) => row.id);
+    copies = found.copies;
+    placementIds = found.rows.map((row) => row.id);
     save({ ...settle(current(id), copies), classUnread: false });
-    return rows;
+    return found.rows;
   };
   const stop = (error: unknown): PlaylistImportOutcome => {
     const message = errMessage(error);
@@ -441,7 +463,7 @@ async function perform(id: string, options: RunOptions): Promise<PlaylistImportO
       }
     }
     await read();
-    if (options.confirmOnly) return { error: null, placementIds };
+    if (options.confirmOnly) return { error: null, placementIds, copies };
 
     const failures: unknown[] = [];
     const resolving = new Map<string, Promise<string>>();
@@ -567,7 +589,7 @@ async function drop(
     if (isAccountCurrent?.() === false)
       return {
         dismissed: false,
-        message: 'The active account changed. Sign in to resume this import.',
+        message: ACCOUNT_CHANGED,
       };
     try {
       await sendPending(id, true);
@@ -582,16 +604,165 @@ async function drop(
       }
     }
   }
+  close(id);
+  return { dismissed: true, message };
+}
+
+/** Drop whatever is still open. Songs already placed stay. */
+function close(id: string, replacedBy?: string) {
   const latest = current(id);
   save({
     ...latest,
     pending: undefined,
     error: null,
+    replacedBy,
     songs: latest.songs.map((song) =>
       song.state === 'open' ? { ...song, state: 'dropped' } : song,
     ),
   });
-  return { dismissed: true, message };
+}
+
+/** A song to choose from when an unfinished import is replaced. */
+export interface DifferentSong {
+  id: string;
+  candidate: TrackSearchResult;
+  /** Where it is in the playlist now, from 0, or null once it left. */
+  position: number | null;
+  /** Still unfinished, so it starts checked. */
+  unfinished: boolean;
+  alreadyInClass: boolean;
+  /** The copies in the class when the list was made. They never settle this song. */
+  confirmedPlacementIds: readonly string[];
+}
+
+/**
+ * Songs to choose instead of an import's unfinished ones: the playlist as it is now, after
+ * any unfinished song that left it. An uncertain write is confirmed first. No songs means
+ * it couldn't be confirmed or read, which the message says, or nothing is unfinished now.
+ */
+export async function loadDifferentSongs(
+  id: string,
+  isAccountCurrent?: () => boolean,
+): Promise<{
+  songs: DifferentSong[] | null;
+  message: string | null;
+  placementIds: string[] | null;
+}> {
+  for (let active = running.get(id); active; active = running.get(id)) await active.run;
+  const { error, placementIds, copies } = await hold(
+    id,
+    perform(id, { confirmOnly: true, details: true, isAccountCurrent }),
+    false,
+  );
+  const { sourcePlaylist, planBlockId } = current(id);
+  if (!copies || !sourcePlaylist || openSongs(current(id)).length === 0)
+    return { songs: null, message: error, placementIds };
+  let rows: TrackSearchResult[];
+  try {
+    rows = await listPlaylistTracks(sourcePlaylist.provider, sourcePlaylist.playlistId);
+  } catch (failure) {
+    const message = `Couldn’t load ${sourcePlaylist.name}. ${errMessage(failure)}`;
+    if (isUnfinished(current(id))) patch(id, { error: message });
+    return { songs: null, message, placementIds };
+  }
+  const open = openSongs(current(id));
+  if (open.length === 0) return { songs: null, message: null, placementIds };
+
+  const inClass = placementsByRecording(copies, planBlockId);
+  const keyOf = ({ provider, providerTrackId }: TrackSearchResult) =>
+    providerTrackKey(provider, providerTrackId);
+  const copiesOf = (candidate: TrackSearchResult) => inClass.get(keyOf(candidate)) ?? [];
+  // Find each unfinished song's row: where it was, then a repeat the class doesn't account
+  // for, then any row with the recording.
+  const repeats = new Map<string, number>();
+  const nth = rows.map((row) => {
+    const count = (repeats.get(keyOf(row)) ?? 0) + 1;
+    repeats.set(keyOf(row), count);
+    return count;
+  });
+  const taken = new Set<number>();
+  const without = (songs: PlaylistImportSong[], fits: (row: number, at?: number) => boolean) =>
+    songs.filter(({ candidate, position }) => {
+      const row = rows.findIndex(
+        (other, index) =>
+          !taken.has(index) && keyOf(other) === keyOf(candidate) && fits(index, position),
+      );
+      if (row >= 0) taken.add(row);
+      return row < 0;
+    });
+  let left = without(open, (row, at) => row === at);
+  left = without(left, (row) => nth[row]! > copiesOf(rows[row]!).length);
+  left = without(left, () => true);
+
+  const songs: DifferentSong[] = [
+    ...left.map((song) => ({
+      id: song.id,
+      candidate: song.candidate,
+      position: null,
+      unfinished: true,
+    })),
+    ...rows.map((candidate, position) => ({
+      id: String(position),
+      candidate,
+      position,
+      unfinished: taken.has(position),
+    })),
+  ].map((song) => ({
+    ...song,
+    alreadyInClass: false,
+    confirmedPlacementIds: copiesOf(song.candidate),
+  }));
+  // One copy marks one row, and a row that isn't unfinished first.
+  const unmarked = new Map([...inClass].map(([key, ids]) => [key, ids.length]));
+  for (const unfinished of [false, true])
+    for (const song of songs) {
+      const count = unmarked.get(keyOf(song.candidate)) ?? 0;
+      if (song.unfinished !== unfinished || count === 0) continue;
+      song.alreadyInClass = true;
+      unmarked.set(keyOf(song.candidate), count - 1);
+    }
+  return { songs, message: null, placementIds };
+}
+
+/**
+ * Close an import's unfinished songs and ask for these instead, as a new import that still
+ * has to run. Anything uncertain is confirmed first, and when it can't be, nothing changes.
+ * A second call for the same import returns the import that already replaced it.
+ */
+export async function replacePlaylistImport(
+  id: string,
+  chosen: readonly DifferentSong[],
+  isAccountCurrent?: () => boolean,
+): Promise<{ id: string | null; message: string | null }> {
+  for (;;) {
+    const active = running.get(id);
+    if (active) {
+      await active.run;
+      continue;
+    }
+    const { pending, replacedBy } = current(id);
+    if (replacedBy) return { id: replacedBy, message: null };
+    if (!pending) break;
+    const { error } = await runPlaylistImport(id, { confirmOnly: true, isAccountCurrent });
+    if (error) return { id: null, message: error };
+  }
+  if (isAccountCurrent?.() === false) return { id: null, message: ACCOUNT_CHANGED };
+  // Nothing below waits, so no other action can come between closing and replacing.
+  const { userId, classId, planBlockId, songBlocks, sourcePlaylist } = current(id);
+  const next = createPlaylistImport({
+    userId,
+    classId,
+    planBlockId,
+    songBlocks,
+    sourcePlaylist,
+    songs: chosen.map(({ candidate, position, confirmedPlacementIds }) => ({
+      candidate,
+      position: position ?? undefined,
+      confirmedPlacementIds,
+    })),
+  });
+  close(id, next.id);
+  return { id: next.id, message: null };
 }
 
 /** Forget everything held in memory, as a page reload does. Tests only. */

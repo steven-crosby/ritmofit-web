@@ -547,3 +547,235 @@ it.each(['unmount', 'class change'])(
     expect(newAdded).not.toHaveBeenCalled();
   },
 );
+
+/** Lists of 5 and 18 songs, named S0, S1 and so on. */
+const numbered = (count: number) =>
+  Array.from({ length: count }, (_, i) => ({
+    ...songs[0]!,
+    providerTrackId: `S${i}`,
+    title: `S${i}`,
+  }));
+const picker = async () => within(await screen.findByRole('dialog', { name: 'Choose songs' }));
+const checkedIn = (dialog: Awaited<ReturnType<typeof picker>>) =>
+  dialog
+    .getAllByRole<HTMLInputElement>('checkbox')
+    .filter((box) => box.checked)
+    .map((box) => box.getAttribute('aria-label'));
+const writes = () =>
+  vi
+    .mocked(api.importClassTracks)
+    .mock.calls.map((call: unknown[]) => call[1] as ImportClassTracks);
+
+it('RF-308: two of 18 placed, reordered and reopened send nothing more', async () => {
+  vi.mocked(api.listPlaylistTracks).mockResolvedValue(numbered(18));
+  await index();
+  fireEvent.click(screen.getAllByRole('button', { name: 'Open' })[0]!);
+  await screen.findAllByText('S0');
+  fireEvent.click(button(/Import all 18/));
+  const dialog = await picker();
+  dialog
+    .getAllByRole('checkbox')
+    .slice(2, 15)
+    .forEach((box) => fireEvent.click(box));
+  fireEvent.click(dialog.getByRole('button', { name: 'Import 2 songs' }));
+  await inClass('S1');
+  rows = [...rows].reverse().map((row, position) => ({ ...row, position }));
+  cleanup();
+  reloadPlaylistImports();
+  await index();
+  fireEvent.click(screen.getAllByRole('button', { name: 'Open' })[0]!);
+  await inClass('S0');
+  await inClass('S1');
+  expect(region()).toBeNull();
+  expect(screen.queryByRole('button', { name: /Retry|Choose different/ })).toBeNull();
+  expect(writes()).toHaveLength(1);
+  expect(placedTitles()).toEqual(['S1', 'S0']);
+});
+
+it.each([5, 18])(
+  'RF-308: a double-tapped Retry sends only the failed song of %i, after a reload mid-retry',
+  async (count: number) => {
+    vi.mocked(api.listPlaylistTracks).mockResolvedValue(numbered(count));
+    failFor('S2');
+    await index();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Open' })[0]!);
+    await screen.findAllByText('S0');
+    fireEvent.click(button(/Import all/));
+    if (count > 15)
+      fireEvent.click((await picker()).getByRole('button', { name: 'Import 15 songs' }));
+    await screen.findByText('1 song from Alpha wasn’t added.');
+    failFor();
+    const placed = placedTitles();
+    // The page goes away while the song is being saved, and the Worker still saves it.
+    const save = vi.mocked(api.importClassTracks).getMockImplementation()!;
+    vi.mocked(api.importClassTracks).mockImplementationOnce(
+      async (classId: string, body: ImportClassTracks) => {
+        await save(classId, body);
+        return new Promise(() => {});
+      },
+    );
+    const retry = button('Retry 1 song from Alpha');
+    fireEvent.click(retry);
+    fireEvent.click(retry);
+    await waitFor(() => expect(writes()).toHaveLength(2));
+    cleanup();
+    reloadPlaylistImports();
+    await index();
+    fireEvent.click(button('Retry 1 song from Alpha'));
+    await waitFor(() => expect(region()).toBeNull());
+    expect(placedTitles()).toEqual([...placed, 'S2']);
+    expect(writes()[1]).toMatchObject({ songBlocks: true });
+    expect(writes()[1]!.placements).toHaveLength(1);
+    expect(writes()[2]).toEqual(writes()[1]);
+  },
+);
+
+it('RF-308: Retry still adds a failed song that left the playlist', async () => {
+  failFor('Two');
+  await openAlpha();
+  fireEvent.click(button(/Import all 3 tracks/));
+  await screen.findByText('1 song from Alpha wasn’t added.');
+  failFor();
+  vi.mocked(api.listPlaylistTracks).mockResolvedValue([songs[0]!, songs[2]!]);
+  await reopenAlpha();
+  fireEvent.click(button('Retry 1 song from Alpha'));
+  await waitFor(() => expect(region()).toBeNull());
+  expect(placedTitles()).toEqual(['One', 'Three', 'Two']);
+});
+
+it.each([5, 18])(
+  'RF-308: chooses different songs from a playlist of %i with the unfinished ones checked',
+  async (count: number) => {
+    vi.mocked(api.listPlaylistTracks).mockResolvedValue(numbered(count));
+    failFor('S1', 'S3');
+    await index();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Open' })[0]!);
+    await screen.findAllByText('S0');
+    fireEvent.click(button(/Import all/));
+    if (count > 15)
+      fireEvent.click((await picker()).getByRole('button', { name: 'Import 15 songs' }));
+    await screen.findByText('2 songs from Alpha weren’t added.');
+    const placed = placedTitles();
+    // S1 leaves the playlist, and the class is reordered.
+    vi.mocked(api.listPlaylistTracks).mockResolvedValue([
+      { ...songs[0]!, providerTrackId: 'New', title: 'New' },
+      ...numbered(count).filter((track) => track.title !== 'S1'),
+    ]);
+    rows = [...rows].reverse().map((row, position) => ({ ...row, position }));
+    failFor();
+    const choose = button('Choose different songs from Alpha');
+    choose.focus();
+    fireEvent.click(choose);
+    fireEvent.click(choose);
+    const dialog = await picker();
+    expect(checkedIn(dialog)).toEqual(['S1, no longer in this playlist', '4. S3']);
+    expect(dialog.getByRole('checkbox', { name: '2. S0, already in class' })).toBeTruthy();
+    expect(dialog.getByText('No longer in this playlist')).toBeTruthy();
+    fireEvent.click(dialog.getByRole('checkbox', { name: '4. S3' }));
+    fireEvent.click(dialog.getByRole('checkbox', { name: '1. New' }));
+    const confirm = dialog.getByRole('button', { name: 'Import 2 songs' });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    await screen.findByText('Added all 2 tracks.');
+    expect(region()).toBeNull();
+    expect(placedTitles()).toEqual([...placed.reverse(), 'S1', 'New']);
+    expect(writes()).toHaveLength(2);
+    expect(writes()[1]).toMatchObject({ songBlocks: true });
+  },
+);
+
+it('RF-308: canceling keeps the unfinished songs and returns focus', async () => {
+  failFor('Two');
+  await openAlpha();
+  fireEvent.click(button(/Import all 3 tracks/));
+  await screen.findByText('1 song from Alpha wasn’t added.');
+  const choose = button('Choose different songs from Alpha');
+  choose.focus();
+  fireEvent.click(choose);
+  fireEvent.click((await picker()).getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(document.activeElement).toBe(choose);
+  expect(screen.getByText('1 song from Alpha wasn’t added.')).toBeTruthy();
+  expect(button('Retry 1 song from Alpha').disabled).toBe(false);
+  expect(writes()).toHaveLength(1);
+});
+
+it('RF-308: confirms an uncertain write before offering different songs', async () => {
+  const save = vi.mocked(api.importClassTracks).getMockImplementation()!;
+  vi.mocked(api.importClassTracks)
+    .mockImplementationOnce(async (classId: string, body: ImportClassTracks) => {
+      await save(classId, body);
+      throw new TypeError('response lost');
+    })
+    .mockRejectedValueOnce(new TypeError('still offline'));
+  failFor('Two');
+  await openAlpha();
+  fireEvent.click(button(/Import all 3 tracks/));
+  await screen.findByText(/We couldn’t confirm whether 3 songs/);
+  fireEvent.click(button('Choose different songs from Alpha'));
+  await screen.findByText('still offline');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.click(button('Choose different songs from Alpha'));
+  const dialog = await picker();
+  expect(checkedIn(dialog)).toEqual(['2. Two']);
+  expect(writes()[2]).toEqual(writes()[0]);
+  fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+  await inClass('One');
+  expect(placedTitles()).toEqual(['One', 'Three']);
+});
+
+it('RF-308: says so when confirming leaves nothing to choose', async () => {
+  vi.mocked(api.importClassTracks).mockRejectedValueOnce(new TypeError('request lost'));
+  await openAlpha();
+  fireEvent.click(button(/Import all 3 tracks/));
+  await screen.findByText(/We couldn’t confirm whether 3 songs/);
+  fireEvent.click(button('Choose different songs from Alpha'));
+  await screen.findByText('Added all 3 tracks.');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(region()).toBeNull();
+  expect(rows).toHaveLength(3);
+});
+
+it('RF-308: slow, then refused class details leave every control usable', async () => {
+  failFor('Two');
+  await openAlpha();
+  fireEvent.click(button(/Import all 3 tracks/));
+  await screen.findByText('1 song from Alpha wasn’t added.');
+  let refuse!: (error: Error) => void;
+  vi.mocked(api.getRunPayload).mockImplementationOnce(
+    () => new Promise((_resolve, reject) => (refuse = reject)),
+  );
+  fireEvent.click(button('Choose different songs from Alpha'));
+  await waitFor(() => expect(refuse).toBeTruthy());
+  expect(button('Retry 1 song from Alpha').disabled).toBe(true);
+  await act(async () => refuse(new api.ApiError('Class details refused.', 'ERR', 503)));
+  await screen.findByText('Class details refused.');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  failFor();
+  fireEvent.click(button('Retry 1 song from Alpha'));
+  await waitFor(() => expect(region()).toBeNull());
+  expect(placedTitles()).toEqual(['One', 'Three', 'Two']);
+});
+
+it('RF-308: never opens the list over another class', async () => {
+  failFor('Two');
+  const view = render(<TrackSearch classId="c1" onAdded={() => {}} />);
+  fireEvent.click(button('Apple Music'));
+  fireEvent.click(button('Saved playlists'));
+  await screen.findByText('Alpha');
+  fireEvent.click(screen.getAllByRole('button', { name: 'Open' })[0]!);
+  await screen.findAllByText('One');
+  fireEvent.click(button(/Import all 3 tracks/));
+  await screen.findByText('1 song from Alpha wasn’t added.');
+  let finish!: (value: TrackSearchResult[]) => void;
+  vi.mocked(api.listPlaylistTracks).mockImplementationOnce(
+    () => new Promise((resolve) => (finish = resolve)),
+  );
+  fireEvent.click(button('Choose different songs from Alpha'));
+  await waitFor(() => expect(finish).toBeTruthy());
+  view.rerender(<TrackSearch classId="c2" onAdded={() => {}} />);
+  await act(async () => finish(songs));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(region()).toBeNull();
+  expect(writes()).toHaveLength(1);
+});

@@ -25,11 +25,15 @@ import {
   dismissPlaylistImport,
   getPlaylistImport,
   isUnfinished,
+  loadDifferentSongs,
+  openSongs,
   placementsByRecording,
+  replacePlaylistImport,
   runPlaylistImport,
   usePlaylistImport,
   useUnfinishedImports,
   type ClassContents,
+  type DifferentSong,
 } from '../lib/playlist-imports.js';
 import {
   PLAYLIST_SONG_BLOCK_CAP,
@@ -76,7 +80,7 @@ import {
 } from '../lib/providers.js';
 import { ConnectionStateMark, musicConnectionMark } from './ConnectionStateMark.js';
 import { SourceList, sourceCandidateKey } from './SourceList.js';
-import { PlaylistSongPicker } from './PlaylistSongPicker.js';
+import { DifferentSongsPicker, PlaylistSongPicker } from './PlaylistSongPicker.js';
 import { PlaylistCautionAlert } from './PlaylistCautionAlert.js';
 import { UnfinishedImports } from './UnfinishedImports.js';
 
@@ -326,6 +330,11 @@ export function TrackSearch({
   const [bulkImportId, setBulkImportId] = useState<string>();
   const bulkImport = usePlaylistImport(bulkImportId);
   const [importNotice, setImportNotice] = useState<string | null>(null);
+  // The list to choose from instead of one unfinished import's songs (RF-308).
+  const [differentSongs, setDifferentSongs] = useState<{
+    importId: string;
+    songs: DifferentSong[];
+  } | null>(null);
   const [checkingClass, setCheckingClass] = useState(false);
   // Placements an import here has just accounted for. They stand in until the Builder's
   // next class read arrives, so a placed row never offers Add in between.
@@ -397,6 +406,7 @@ export function TrackSearch({
     setAddedKeys(new Set());
     setSearching(false);
     setBulkImportId(undefined);
+    setDifferentSongs(null);
     setImportNotice(null);
     setError(null);
     // A first page still in flight belonged to the rows just cleared, so it must not
@@ -780,7 +790,12 @@ export function TrackSearch({
   /** Run one saved-playlist action at a time, then show what it found. */
   const runImportAction = async (
     id: string,
-    action: () => Promise<{ message: string | null; placementIds: string[] | null }>,
+    action: () => Promise<{
+      message: string | null;
+      placementIds: string[] | null;
+      /** The import that replaced this one. */
+      nextId?: string;
+    }>,
     single = false,
   ) => {
     if (importBusy.current) return;
@@ -793,17 +808,17 @@ export function TrackSearch({
     setImportingAllFromPlaylist(true);
     setImportNotice(null);
     try {
-      const { message, placementIds } = await action();
-      const record = getPlaylistImport(id);
+      const { message, placementIds, nextId } = await action();
+      const record = getPlaylistImport(nextId ?? id);
       if (!record) return;
+      // Replacing an import can first confirm that some of its own songs were placed.
+      const songs = [...(nextId ? (getPlaylistImport(id)?.songs ?? []) : []), ...record.songs];
       const attached = mounted.current && activePlaylistContext.current === playlistContext;
-      const placed = record.songs.filter(
-        (song) => song.state === 'placed' && !placedBefore.has(song.id),
-      );
+      const placed = songs.filter((song) => song.state === 'placed' && !placedBefore.has(song.id));
       const contents = latestContents.current;
       const unseen = placementIds?.some((placement) => !contents.trackIds.has(placement)) ?? false;
       if (attached) {
-        const accounted = record.songs.flatMap((song) => {
+        const accounted = songs.flatMap((song) => {
           const placement =
             song.state === 'placed' && !song.deleted
               ? song.id
@@ -858,6 +873,33 @@ export function TrackSearch({
     });
   };
 
+  /** List the playlist for an unfinished import, with its unfinished songs checked. */
+  const chooseDifferentSongs = (id: string) => {
+    if (importBusy.current) return;
+    setBulkImportId(undefined);
+    void runImportAction(id, async () => {
+      const { songs, message, placementIds } = await loadDifferentSongs(id, isAccountCurrent);
+      if (mounted.current && activePlaylistContext.current === playlistContext) {
+        if (songs) setDifferentSongs({ importId: id, songs });
+        // Confirming finished it, so there is nothing left to replace.
+        else if (!message) setBulkImportId(id);
+      }
+      return { message, placementIds };
+    });
+  };
+
+  const importDifferentSongs = (id: string, chosen: DifferentSong[]) => {
+    setDifferentSongs(null);
+    void runImportAction(id, async () => {
+      const { id: nextId, message } = await replacePlaylistImport(id, chosen, isAccountCurrent);
+      if (!nextId) return { message, placementIds: null };
+      if (mounted.current && activePlaylistContext.current === playlistContext)
+        setBulkImportId(nextId);
+      const outcome = await runPlaylistImport(nextId, { isAccountCurrent });
+      return { message: outcome.error, placementIds: outcome.placementIds, nextId };
+    });
+  };
+
   /** Ask for these rows of the open playlist, in playlist order. */
   const importRows = (
     indexes: readonly number[],
@@ -874,6 +916,7 @@ export function TrackSearch({
       // The copies shown now were seen when choosing, so they never settle these songs.
       songs: indexes.map((index) => ({
         candidate: results[index]!,
+        position: index,
         confirmedPlacementIds: placementsOf(results[index]!, seen),
       })),
     });
@@ -1408,15 +1451,30 @@ export function TrackSearch({
         </span>
       </aside>
 
-      {mode === 'saved_playlists' && (
-        <UnfinishedImports
-          imports={unfinishedImports}
-          busyId={busyImportId}
-          disabled={importingAllFromPlaylist}
-          onRetry={retryImport}
-          onDismiss={dismissImport}
-        />
-      )}
+      {mode === 'saved_playlists' &&
+        unfinishedImports.map((record) => (
+          <div key={record.id} className="flex min-w-0 flex-col items-start gap-2">
+            <UnfinishedImports
+              imports={[record]}
+              busyId={busyImportId}
+              disabled={importingAllFromPlaylist}
+              onRetry={retryImport}
+              onDismiss={dismissImport}
+            />
+            {record.sourcePlaylist && openSongs(record).length > 0 && (
+              // Not `disabled`: it keeps focus while it works, so closing the picker returns here.
+              <button
+                type="button"
+                aria-disabled={importingAllFromPlaylist}
+                aria-label={`Choose different songs from ${record.sourcePlaylist.name}`}
+                onClick={() => chooseDifferentSongs(record.id)}
+                className="min-h-11 rounded-control border border-interactive/30 px-3 font-ui text-xs text-text-secondary hover:text-text-primary rf-focus-ring aria-disabled:opacity-50 sm:rounded-pill"
+              >
+                Choose different songs
+              </button>
+            )}
+          </div>
+        ))}
 
       {mode === 'saved_playlists' && selectedPlaylist && (
         <div className="flex items-center justify-between gap-2">
@@ -1494,7 +1552,7 @@ export function TrackSearch({
         </p>
       )}
 
-      {mode === 'saved_playlists' && selectedPlaylist && bulkImportOutcome && (
+      {mode === 'saved_playlists' && bulkImportOutcome && (
         <p
           role="status"
           aria-live="polite"
@@ -1830,6 +1888,14 @@ export function TrackSearch({
               savedSongPicker,
             );
           }}
+        />
+      )}
+      {/* The import message can list the same songs. Whichever is confirmed first closes both. */}
+      {differentSongs && !getPlaylistImport(differentSongs.importId)?.replacedBy && (
+        <DifferentSongsPicker
+          songs={differentSongs.songs}
+          onCancel={() => setDifferentSongs(null)}
+          onConfirm={(chosen) => importDifferentSongs(differentSongs.importId, chosen)}
         />
       )}
       {urlPreview?.generation === playlistGeneration.current && (

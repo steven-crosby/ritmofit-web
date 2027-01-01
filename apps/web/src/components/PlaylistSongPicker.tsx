@@ -5,15 +5,19 @@
  * Songs already on the class stay unchecked until she opts in. The 16th
  * check is refused, and only that refusal shows the cap sentence. Fifteen
  * selected is allowed. Confirm returns the chosen occurrence ids in source order.
+ *
+ * `DifferentSongsPicker` is the same list for an unfinished import (RF-308). Its unfinished
+ * songs start checked, and the ones that left the playlist come first.
  */
 import { useId, useState } from 'react';
 import { PLAYLIST_SONG_BLOCK_CAP } from '@ritmofit/shared';
+import type { DifferentSong } from '../lib/playlist-imports.js';
 import { Dialog } from './Dialog.js';
 
 export interface PlaylistSongPickerItem {
   id: string;
-  /** 1-based position in the source playlist. */
-  position: number;
+  /** 1-based position in the source playlist, or null once the song left it. */
+  position: number | null;
   title: string;
   artist: string;
   durationMs: number | null;
@@ -47,12 +51,15 @@ export function PlaylistSongPicker({
   items,
   mode,
   initialSelectedIds,
+  note,
   onConfirm,
   onCancel,
 }: {
   items: PlaylistSongPickerItem[];
   mode: 'create' | 'import';
   initialSelectedIds?: readonly string[];
+  /** What confirming does beyond adding the checked songs. */
+  note?: string;
   onConfirm: (ids: string[]) => void;
   onCancel: () => void;
 }) {
@@ -100,6 +107,7 @@ export function PlaylistSongPicker({
           <p role="status" className="mt-1 font-ui text-xs text-text-secondary">
             {count} of {PLAYLIST_SONG_BLOCK_CAP} selected. Songs stay in playlist order.
           </p>
+          {note && <p className="mt-1 font-ui text-xs text-text-secondary">{note}</p>}
         </div>
         <button
           type="button"
@@ -130,15 +138,13 @@ export function PlaylistSongPicker({
               type="checkbox"
               checked={selected.includes(item.id)}
               onChange={() => toggle(item.id)}
-              aria-label={
-                item.alreadyInClass
-                  ? `${item.position}. ${item.title}, already in class`
-                  : `${item.position}. ${item.title}`
-              }
+              aria-label={`${item.position == null ? '' : `${item.position}. `}${item.title}${
+                item.position == null ? ', no longer in this playlist' : ''
+              }${item.alreadyInClass ? ', already in class' : ''}`}
               className="rf-focus-ring mt-1 shrink-0 scroll-my-3"
             />
             <span className="mt-0.5 shrink-0 font-data text-xs text-text-tertiary">
-              {item.position}
+              {item.position ?? '–'}
             </span>
             <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
               <span className="block font-ui text-sm text-text-primary">{item.title}</span>
@@ -147,6 +153,11 @@ export function PlaylistSongPicker({
                 <span className="font-data text-xs text-text-secondary">
                   {formatSongDuration(item.durationMs)}
                 </span>
+                {item.position == null && (
+                  <span className="font-ui text-xs text-text-secondary">
+                    No longer in this playlist
+                  </span>
+                )}
                 {item.alreadyInClass && (
                   <span className="rounded-pill border border-border-subtle px-2 font-ui text-[11px] leading-5 text-text-tertiary">
                     Already in class
@@ -166,5 +177,33 @@ export function PlaylistSongPicker({
         {confirmLabel}
       </button>
     </Dialog>
+  );
+}
+
+export function DifferentSongsPicker({
+  songs,
+  onConfirm,
+  onCancel,
+}: {
+  songs: readonly DifferentSong[];
+  onConfirm: (chosen: DifferentSong[]) => void;
+  onCancel: () => void;
+}) {
+  return (
+    <PlaylistSongPicker
+      mode="import"
+      note="Unfinished songs you uncheck won’t be added. Songs already in the class stay."
+      items={songs.map(({ id, position, candidate, alreadyInClass }) => ({
+        id,
+        position: position == null ? null : position + 1,
+        title: candidate.title,
+        artist: candidate.artist,
+        durationMs: candidate.durationMs,
+        alreadyInClass,
+      }))}
+      initialSelectedIds={songs.filter((song) => song.unfinished).map((song) => song.id)}
+      onConfirm={(ids) => onConfirm(songs.filter((song) => ids.includes(song.id)))}
+      onCancel={onCancel}
+    />
   );
 }

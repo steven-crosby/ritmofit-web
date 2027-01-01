@@ -15,12 +15,16 @@ import {
   createPlaylistImport,
   dismissPlaylistImport,
   getPlaylistImport,
+  isUnfinished,
+  loadDifferentSongs,
   openSongs,
   placementsByRecording,
   reloadPlaylistImports,
+  replacePlaylistImport,
   runPlaylistImport,
   settleImports,
   unfinishedImports,
+  type PlaylistImport,
 } from './playlist-imports.js';
 
 vi.mock('./api.js', async (original) => ({
@@ -29,6 +33,7 @@ vi.mock('./api.js', async (original) => ({
   importTrack: vi.fn(),
   importClassTracks: vi.fn(),
   listClassTracks: vi.fn(),
+  listPlaylistTracks: vi.fn(),
 }));
 
 type Body = ImportClassTracks | GuardedImportClassTracks;
@@ -163,22 +168,61 @@ class FakeWorker {
 }
 
 let worker: FakeWorker;
+/** What the provider's playlist holds now. */
+let playlist: string[] = [];
 const started: string[] = [];
-const allImports = () => started.flatMap((id) => getPlaylistImport(id) ?? []);
+/** Imports as they last were, because a page reload forgets the finished ones. */
+const remembered = new Map<string, PlaylistImport>();
+const remember = () => {
+  for (const id of started) {
+    const record = getPlaylistImport(id);
+    if (record) remembered.set(id, record);
+  }
+};
+const allImports = () => started.flatMap((id) => getPlaylistImport(id) ?? remembered.get(id) ?? []);
+const reload = () => {
+  remember();
+  reloadPlaylistImports();
+  return unfinishedImports(USER, CLASS);
+};
 const inClass = () => worker.rows.map((row) => worker.recording(row));
-const start = (ids: string[], options: { songBlocks?: boolean; planBlockId?: string } = {}) => {
+const start = (
+  ids: string[],
+  options: { songBlocks?: boolean; planBlockId?: string; positions?: number[] } = {},
+) => {
   const copies = placementsByRecording(worker.copies(), options.planBlockId ?? null);
   const { id } = createPlaylistImport({
     userId: USER,
     classId: CLASS,
     ...options,
-    songs: ids.map((id) => ({
+    sourcePlaylist: {
+      provider: 'spotify',
+      playlistId: 'ride',
+      providerUri: null,
+      name: 'Ride',
+      ownerName: null,
+      trackCount: ids.length,
+      coverImageUrl: null,
+    },
+    songs: ids.map((id, position) => ({
       candidate: song(id),
+      position: options.positions ? options.positions[position] : position,
       confirmedPlacementIds: copies.get(`spotify:${id}`),
     })),
   });
   started.push(id);
   return id;
+};
+/** Open the list, check the named rows and nothing else, and run the import it starts. */
+const chooseInstead = async (id: string, rows: number[]) => {
+  const { songs } = await loadDifferentSongs(id);
+  const replaced = await replacePlaylistImport(
+    id,
+    songs!.filter((entry) => entry.position != null && rows.includes(entry.position)),
+  );
+  started.push(replaced.id!);
+  await runPlaylistImport(replaced.id!);
+  return replaced.id!;
 };
 const states = (id: string) => getPlaylistImport(id)!.songs.map((entry) => entry.state);
 
@@ -187,6 +231,10 @@ beforeEach(() => {
   sessionStorage.clear();
   reloadPlaylistImports();
   worker = new FakeWorker();
+  playlist = [];
+  started.length = 0;
+  remembered.clear();
+  vi.mocked(api.listPlaylistTracks).mockImplementation(async () => playlist.map(song));
   vi.mocked(api.listClassTracks).mockImplementation(async () => [...worker.rows]);
   vi.mocked(api.getRunPayload).mockImplementation(async () => worker.payload());
   vi.mocked(api.importTrack).mockImplementation(async (_provider: Provider, id: string) => {
@@ -471,81 +519,516 @@ describe('playlist import records', () => {
     );
   });
 
-  it('holds its rules through random sequences', async () => {
-    // A small seeded generator keeps a failure repeatable.
-    let seed = 330;
-    const random = (n: number) => {
-      seed = (Math.imul(seed, 1_103_515_245) + 12_345) >>> 0;
-      return (seed >>> 8) % n;
-    };
-    for (let round = 0; round < 500; round++) {
-      reloadPlaylistImports();
-      sessionStorage.clear();
-      worker = new FakeWorker();
-      started.length = 0;
-      const log: string[] = [];
-      const imports: string[] = [];
-      const seenPlaced = new Set<string>();
-      const removed = new Set<string>();
-      const songs = ['A', 'B', 'C', 'D'];
-      for (let step = 0; step < 14; step++) {
-        const before = worker.rows.map((row) => row.id);
-        const action = random(9);
-        let moved = false;
-        worker.failing = new Set(songs.filter(() => random(4) === 0));
-        worker.fault = ([null, null, null, 'lost-response', 'lost-request'] as Fault[])[random(5)]!;
-        log.push(`${action}:${worker.fault ?? ''}:${[...worker.failing].join('')}`);
-        if (action <= 1) {
-          // The playlist changes every time, and only its unplaced songs offer Add.
-          const known = placementsByRecording(worker.copies());
-          const list = Array.from({ length: 1 + random(4) }, () => songs[random(4)]!);
-          const offered = action === 0 ? list : list.filter((id) => !known.has(`spotify:${id}`));
-          if (offered.length > 0) {
-            const id = start(offered, { songBlocks: random(2) === 0 });
-            imports.push(id);
-            await runPlaylistImport(id);
-          }
-        } else if (action <= 3 && imports.length > 0) {
-          await runPlaylistImport(imports[random(imports.length)]!, {
-            confirmOnly: random(4) === 0,
-          });
-        } else if (action === 4 && imports.length > 0) {
-          await dismissPlaylistImport(imports[random(imports.length)]!);
-        } else if (action === 5 && worker.rows.length > 0) {
-          const gone = worker.rows[random(worker.rows.length)]!.id;
-          worker.remove(gone);
-          removed.add(gone);
-        } else if (action === 6) {
-          worker.place(songs[random(4)]!);
-        } else if (action === 7) {
-          worker.reorder([...worker.rows].reverse());
-          moved = true;
-        } else {
-          worker.deliverLate();
-          settleImports(USER, CLASS, worker.copies());
-        }
+  describe('Retry (RF-308)', () => {
+    const eighteen = Array.from({ length: 18 }, (_, i) => `S${i}`);
 
-        const context = `round ${round}: ${log.join(' ')}`;
-        expect(worker.unasked, context).toEqual([]);
-        const ids = worker.rows.map((row) => row.id);
-        // Nothing the instructor arranged moves, so new songs only ever follow it.
-        if (!moved)
-          expect(ids.slice(0, before.filter((id) => ids.includes(id)).length), context).toEqual(
-            before.filter((id) => ids.includes(id)),
-          );
-        for (const id of removed) if (seenPlaced.has(id)) expect(ids, context).not.toContain(id);
-        for (const id of imports) {
-          const record = getPlaylistImport(id)!;
-          for (const entry of record.songs) {
-            if (entry.state === 'placed') seenPlaced.add(entry.id);
-            // A covered or dropped song never has a copy of its own.
-            if (entry.state === 'covered') expect(ids, context).not.toContain(entry.id);
+    it('sends nothing for two of 18 that were placed, then reordered, after a reload', async () => {
+      const id = start(['S4', 'S9'], { songBlocks: true, positions: [4, 9] });
+      await runPlaylistImport(id);
+      worker.reorder([...worker.rows].reverse());
+      expect(reload()).toEqual([]);
+      settleImports(USER, CLASS, worker.copies());
+      expect(worker.writes).toHaveLength(1);
+      expect(inClass()).toEqual(['S9', 'S4']);
+    });
+
+    it.each([5, 18])(
+      'sends only the unresolved one of %i, as a song block, after a reload',
+      async (count: number) => {
+        const ids = eighteen.slice(0, count).slice(0, 15);
+        worker.failing.add('S3');
+        const id = start(ids, { songBlocks: true });
+        await runPlaylistImport(id);
+        const failed = getPlaylistImport(id)!.songs[3]!.id;
+        worker.failing.clear();
+        expect(reload()).toHaveLength(1);
+        await Promise.all([runPlaylistImport(id), runPlaylistImport(id)]);
+        expect(worker.writes).toHaveLength(2);
+        expect(worker.writes[1]).toMatchObject({ songBlocks: true, placements: [{ id: failed }] });
+        expect(worker.writes[1]!.placements).toHaveLength(1);
+        expect(inClass()).toEqual([...ids.filter((song) => song !== 'S3'), 'S3']);
+      },
+    );
+
+    it('tells two copies of one recording apart', async () => {
+      const id = start(['A', 'B', 'A'], { songBlocks: true });
+      // Search adds one A while the import runs, so that copy settles one occurrence.
+      vi.mocked(api.importClassTracks).mockImplementationOnce(async () => {
+        worker.place('A');
+        throw new api.ApiError('Slow down.', 'RATE_LIMITED', 429);
+      });
+      await runPlaylistImport(id);
+      await runPlaylistImport(id, { confirmOnly: true });
+      expect(states(id)).toEqual(['covered', 'open', 'open']);
+      await runPlaylistImport(id);
+      expect(worker.writes.at(-1)!.placements.map((placement) => placement.id)).toEqual(
+        getPlaylistImport(id)!
+          .songs.slice(1)
+          .map((entry) => entry.id),
+      );
+      expect(inClass()).toEqual(['A', 'B', 'A']);
+    });
+
+    it('adds nothing for a song added from Search and then deleted, once the class showed it', async () => {
+      worker.failing.add('B');
+      const id = start(['A', 'B']);
+      await runPlaylistImport(id);
+      worker.failing.clear();
+      const added = worker.place('B');
+      settleImports(USER, CLASS, worker.copies());
+      worker.remove(added);
+      await runPlaylistImport(id);
+      expect(inClass()).toEqual(['A']);
+    });
+
+    it('keeps a reorder made while it runs', async () => {
+      worker.failing.add('C');
+      const id = start(['A', 'B', 'C'], { songBlocks: true });
+      await runPlaylistImport(id);
+      worker.failing.clear();
+      vi.mocked(api.importTrack).mockImplementationOnce(async (_provider: Provider, id: string) => {
+        worker.reorder([...worker.rows].reverse());
+        return { id: `library-${id}` } as Awaited<ReturnType<typeof api.importTrack>>;
+      });
+      await runPlaylistImport(id);
+      expect(inClass()).toEqual(['B', 'A', 'C']);
+    });
+
+    it('never adds the song twice from a duplicated tab', async () => {
+      worker.failing.add('B');
+      const id = start(['A', 'B'], { songBlocks: true });
+      await runPlaylistImport(id);
+      worker.failing.clear();
+      const otherTab = Object.entries({ ...sessionStorage });
+      const openOtherTab = () => {
+        remember();
+        sessionStorage.clear();
+        for (const [key, value] of otherTab) sessionStorage.setItem(key, value as string);
+        expect(reload()).toHaveLength(1);
+      };
+      await runPlaylistImport(id);
+      openOtherTab();
+      await runPlaylistImport(id);
+      expect(inClass()).toEqual(['A', 'B']);
+      // The other tab can also choose again, from a list made before this tab's Retry.
+      openOtherTab();
+      playlist = ['A', 'B'];
+      const { songs } = await loadDifferentSongs(id);
+      expect(songs).toBeNull();
+      expect(worker.writes).toHaveLength(2);
+    });
+  });
+
+  describe('Choose different songs (RF-308)', () => {
+    const list = async (id: string) => {
+      const { songs, message } = await loadDifferentSongs(id);
+      expect(message).toBeNull();
+      return songs!.map(
+        (entry) =>
+          `${entry.position ?? 'left'} ${entry.candidate.title}${entry.unfinished ? ' ✓' : ''}${
+            entry.alreadyInClass ? ' in class' : ''
+          }`,
+      );
+    };
+
+    it('checks the unfinished songs and lists the ones that left the playlist first', async () => {
+      worker.failing = new Set(['B', 'D']);
+      const id = start(['A', 'B', 'C', 'D'], { songBlocks: true });
+      await runPlaylistImport(id);
+      playlist = ['E', 'D', 'C', 'A'];
+      expect(await list(id)).toEqual(['left B ✓', '0 E', '1 D ✓', '2 C in class', '3 A in class']);
+    });
+
+    it('closes the unfinished songs and starts a new import in playlist order', async () => {
+      worker.failing = new Set(['B', 'D']);
+      playlist = ['A', 'B', 'C', 'D', 'E'];
+      const id = start(playlist.slice(0, 4), { songBlocks: true });
+      await runPlaylistImport(id);
+      worker.failing.clear();
+      const next = await chooseInstead(id, [4, 1]);
+      expect(states(id)).toEqual(['placed', 'dropped', 'placed', 'dropped']);
+      expect(states(next)).toEqual(['placed', 'placed']);
+      expect(inClass()).toEqual(['A', 'C', 'B', 'E']);
+      expect(unfinishedImports(USER, CLASS)).toEqual([]);
+      await runPlaylistImport(id);
+      expect(inClass()).toEqual(['A', 'C', 'B', 'E']);
+    });
+
+    it('allows 15 more, whatever the first import placed', async () => {
+      playlist = Array.from({ length: 18 }, (_, i) => `S${i}`);
+      worker.failing.add('S0');
+      const id = start(playlist.slice(0, 3), { songBlocks: true });
+      await runPlaylistImport(id);
+      worker.failing.clear();
+      await chooseInstead(
+        id,
+        Array.from({ length: 15 }, (_, i) => i + 3),
+      );
+      expect(inClass()).toEqual(playlist.slice(1));
+    });
+
+    it('checks the exact repeat that was chosen', async () => {
+      playlist = ['A', 'B', 'A'];
+      worker.failing.add('A');
+      const id = start(['A'], { positions: [2] });
+      await runPlaylistImport(id);
+      expect(await list(id)).toEqual(['0 A', '1 B', '2 A ✓']);
+      // A copy from Search settles it. Had it been a repeat, only one would be settled.
+      const both = start(['A', 'A'], { positions: [0, 2] });
+      await runPlaylistImport(both);
+      worker.place('A');
+      expect(await list(both)).toEqual(['0 A in class', '1 B', '2 A ✓']);
+      worker.failing.clear();
+      await chooseInstead(both, [2]);
+      expect(inClass()).toEqual(['A', 'A']);
+    });
+
+    it('marks a deliberate second copy as in the class, and adds it', async () => {
+      worker.place('A');
+      playlist = ['A'];
+      worker.failing.add('A');
+      const id = start(['A']);
+      await runPlaylistImport(id);
+      expect(await list(id)).toEqual(['0 A ✓ in class']);
+      worker.failing.clear();
+      await chooseInstead(id, [0]);
+      expect(inClass()).toEqual(['A', 'A']);
+    });
+
+    it('adds no second copy of a song that arrived while the list was open', async () => {
+      playlist = ['A', 'B'];
+      worker.failing.add('B');
+      const id = start(playlist);
+      await runPlaylistImport(id);
+      const { songs } = await loadDifferentSongs(id);
+      worker.failing.clear();
+      worker.place('B');
+      settleImports(USER, CLASS, worker.copies());
+      const { id: next } = await replacePlaylistImport(id, songs!.slice(1));
+      started.push(next!);
+      await runPlaylistImport(next!);
+      expect(states(next!)).toEqual(['covered']);
+      expect(inClass()).toEqual(['A', 'B']);
+    });
+
+    it('adds no second copy when a Retry finishes while the list is open', async () => {
+      playlist = ['A', 'B'];
+      worker.failing.add('B');
+      const id = start(playlist);
+      await runPlaylistImport(id);
+      const { songs } = await loadDifferentSongs(id);
+      worker.failing.clear();
+      const retrying = runPlaylistImport(id);
+      const { id: next } = await replacePlaylistImport(id, songs!.slice(1));
+      await retrying;
+      started.push(next!);
+      await runPlaylistImport(next!);
+      expect(inClass()).toEqual(['A', 'B']);
+    });
+
+    it('starts one import when it is confirmed twice', async () => {
+      playlist = ['A', 'B'];
+      worker.failing.add('B');
+      const id = start(playlist);
+      await runPlaylistImport(id);
+      const { songs } = await loadDifferentSongs(id);
+      worker.failing.clear();
+      const [first, second] = await Promise.all([
+        replacePlaylistImport(id, songs!.slice(1)),
+        replacePlaylistImport(id, songs!.slice(1)),
+      ]);
+      expect(second).toEqual(first);
+      started.push(first.id!);
+      await Promise.all([runPlaylistImport(first.id!), runPlaylistImport(second.id!)]);
+      expect(inClass()).toEqual(['A', 'B']);
+    });
+
+    it.each(['lost-response', 'lost-request'] as const)(
+      'confirms a %s first, and has nothing left to replace once it landed',
+      async (fault: 'lost-response' | 'lost-request') => {
+        playlist = ['A', 'B'];
+        const id = start(playlist, { songBlocks: true });
+        worker.fault = fault;
+        await runPlaylistImport(id);
+        expect(await loadDifferentSongs(id)).toMatchObject({ songs: null, message: null });
+        expect(worker.writes[1]).toEqual(worker.writes[0]);
+        worker.deliverLate();
+        expect(states(id)).toEqual(['placed', 'placed']);
+        expect(inClass()).toEqual(['A', 'B']);
+        expect(api.listPlaylistTracks).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([401, 403, 404, 429, 500])(
+      'stops and keeps an uncertain write that a %i leaves unconfirmed',
+      async (status: number) => {
+        playlist = ['A', 'B'];
+        const id = start(playlist);
+        worker.fault = 'lost-response';
+        await runPlaylistImport(id);
+        vi.mocked(api.importClassTracks).mockRejectedValueOnce(
+          new api.ApiError('No.', 'NO', status),
+        );
+        expect(await loadDifferentSongs(id)).toMatchObject({ songs: null, message: 'No.' });
+        expect(getPlaylistImport(id)).toMatchObject({ error: 'No.' });
+        expect(getPlaylistImport(id)!.pending).toBeTruthy();
+      },
+    );
+
+    it('confirms a write that became uncertain while the list was open', async () => {
+      playlist = ['A', 'B', 'C'];
+      worker.failing.add('B');
+      const id = start(['A', 'B']);
+      await runPlaylistImport(id);
+      const { songs } = await loadDifferentSongs(id);
+      worker.failing.clear();
+      worker.fault = 'lost-response';
+      await runPlaylistImport(id);
+      vi.mocked(api.importClassTracks).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      expect(await replacePlaylistImport(id, songs!.slice(1))).toMatchObject({ id: null });
+      expect(openSongs(getPlaylistImport(id)!)).toHaveLength(1);
+      const { id: next } = await replacePlaylistImport(id, songs!.slice(1));
+      started.push(next!);
+      await runPlaylistImport(next!);
+      expect(inClass()).toEqual(['A', 'B', 'C']);
+    });
+
+    it('changes nothing when the class or the playlist can’t be read', async () => {
+      playlist = ['A', 'B'];
+      worker.failing.add('B');
+      const id = start(playlist);
+      await runPlaylistImport(id);
+      vi.mocked(api.getRunPayload).mockRejectedValueOnce(new api.ApiError('Refused.', 'ERR', 503));
+      expect(await loadDifferentSongs(id)).toMatchObject({ songs: null, message: 'Refused.' });
+      vi.mocked(api.listPlaylistTracks).mockRejectedValueOnce(new Error('Provider down.'));
+      expect(await loadDifferentSongs(id)).toMatchObject({
+        songs: null,
+        message: 'Couldn’t load Ride. Provider down.',
+      });
+      expect(states(id)).toEqual(['placed', 'open']);
+      expect((await loadDifferentSongs(id)).songs).toHaveLength(2);
+    });
+
+    it('starts nothing for another account', async () => {
+      playlist = ['A'];
+      worker.failing.add('A');
+      const id = start(playlist);
+      await runPlaylistImport(id);
+      const { songs } = await loadDifferentSongs(id);
+      const result = await replacePlaylistImport(id, songs!, () => false);
+      expect(result).toMatchObject({ id: null, message: expect.stringMatching(/account changed/) });
+      expect(states(id)).toEqual(['open']);
+    });
+
+    it('keeps the new import through a reload, and never the old one', async () => {
+      playlist = ['A', 'B', 'C'];
+      worker.failing = new Set(['B', 'C']);
+      const id = start(['A', 'B'], { songBlocks: true });
+      await runPlaylistImport(id);
+      const next = await chooseInstead(id, [2]);
+      expect(reload().map((record) => record.id)).toEqual([next]);
+      worker.failing.clear();
+      await runPlaylistImport(next);
+      expect(inClass()).toEqual(['A', 'C']);
+      expect(worker.writes.at(-1)).toMatchObject({ songBlocks: true });
+    });
+
+    it('stays in the plan block the first import was for', async () => {
+      worker.place('A', 'block-1');
+      playlist = ['A', 'B'];
+      worker.failing.add('B');
+      const id = start(['B'], { planBlockId: 'block-2', positions: [1] });
+      await runPlaylistImport(id);
+      worker.failing.clear();
+      expect(await list(id)).toEqual(['0 A', '1 B ✓']);
+      await chooseInstead(id, [0]);
+      expect(worker.rows.map((row) => row.planBlockId)).toEqual(['block-1', 'block-2']);
+    });
+  });
+
+  // PLAYLIST_IMPORT_ROUNDS=10000 runs more sequences, and PLAYLIST_IMPORT_SEED other ones.
+  const rounds = Number(import.meta.env.PLAYLIST_IMPORT_ROUNDS) || 500;
+  it(
+    'holds its rules through random sequences',
+    async () => {
+      // A small seeded generator keeps a failure repeatable.
+      let seed = Number(import.meta.env.PLAYLIST_IMPORT_SEED) || 330;
+      const random = (n: number) => {
+        seed = (Math.imul(seed, 1_103_515_245) + 12_345) >>> 0;
+        return (seed >>> 8) % n;
+      };
+      for (let round = 0; round < rounds; round++) {
+        // Let a long run report progress, or vitest gives up on this worker.
+        if (round % 200 === 0) await new Promise((resolve) => setTimeout(resolve));
+        reloadPlaylistImports();
+        sessionStorage.clear();
+        worker = new FakeWorker();
+        started.length = 0;
+        remembered.clear();
+        const log: string[] = [];
+        const imports: string[] = [];
+        /** Imports the instructor dismissed or replaced. No other import may drop a song. */
+        const closed = new Set<string>();
+        const seenPlaced = new Set<string>();
+        const removed = new Set<string>();
+        const songs = ['A', 'B', 'C', 'D'];
+        for (let step = 0; step < 14; step++) {
+          const before = worker.rows.map((row) => row.id);
+          const action = random(12);
+          let moved = false;
+          worker.failing = new Set(songs.filter(() => random(4) === 0));
+          worker.fault = ([null, null, null, 'lost-response', 'lost-request'] as Fault[])[
+            random(5)
+          ]!;
+          log.push(`${action}:${worker.fault ?? ''}:${[...worker.failing].join('')}`);
+          if (action <= 1) {
+            // The playlist changes every time, and only its unplaced songs offer Add.
+            const known = placementsByRecording(worker.copies());
+            const list = Array.from({ length: 1 + random(4) }, () => songs[random(4)]!);
+            playlist = list;
+            const offered = action === 0 ? list : list.filter((id) => !known.has(`spotify:${id}`));
+            if (offered.length > 0) {
+              const id = start(offered, { songBlocks: random(2) === 0 });
+              imports.push(id);
+              await runPlaylistImport(id);
+            }
+          } else if (action <= 3 && imports.length > 0) {
+            await runPlaylistImport(imports[random(imports.length)]!, {
+              confirmOnly: random(4) === 0,
+            });
+          } else if (action === 4 && imports.length > 0) {
+            const id = imports[random(imports.length)]!;
+            if ((await dismissPlaylistImport(id)).dismissed) closed.add(id);
+          } else if (action === 5 && worker.rows.length > 0) {
+            const gone = worker.rows[random(worker.rows.length)]!.id;
+            worker.remove(gone);
+            removed.add(gone);
+          } else if (action === 6) {
+            worker.place(songs[random(4)]!);
+          } else if (action === 7) {
+            worker.reorder([...worker.rows].reverse());
+            moved = true;
+          } else if (action === 8) {
+            worker.deliverLate();
+            settleImports(USER, CLASS, worker.copies());
+          } else if (action === 9) {
+            // A reload keeps the unfinished imports and forgets the rest.
+            const kept = new Set(reload().map((record) => record.id));
+            for (const id of imports) expect(kept.has(id)).toBe(isUnfinished(remembered.get(id)!));
+            imports.splice(0, imports.length, ...imports.filter((id) => kept.has(id)));
+          } else if (imports.length > 0) {
+            // Choose different songs, from a playlist that may have changed.
+            const id = imports[random(imports.length)]!;
+            if (random(2) === 0)
+              playlist = Array.from({ length: 1 + random(5) }, () => songs[random(4)]!);
+            const { songs: offered } = await loadDifferentSongs(id);
+            if (offered) {
+              expect(
+                offered
+                  .filter((entry) => entry.unfinished)
+                  .map((e) => e.candidate.title)
+                  .sort(),
+              )
+                // prettier-ignore
+                .toEqual(
+                  openSongs(getPlaylistImport(id)!)
+                    .map((e) => e.candidate.title)
+                    .sort(),
+                );
+              // Each row knows every copy in the class, so a checked one is always a new copy.
+              for (const entry of offered)
+                expect(entry.confirmedPlacementIds).toEqual(
+                  worker.rows
+                    .filter((row) => worker.recording(row) === entry.candidate.title)
+                    .map((row) => row.id),
+                );
+              // The class and the import can change while the list is open.
+              const during = random(6);
+              log.push(`during ${during}`);
+              let retrying: Promise<unknown> = Promise.resolve();
+              if (during === 0) worker.place(songs[random(4)]!);
+              if (during === 1 && worker.rows.length > 0) {
+                const gone = worker.rows[random(worker.rows.length)]!.id;
+                worker.remove(gone);
+                removed.add(gone);
+              }
+              if (during === 2) {
+                worker.reorder([...worker.rows].reverse());
+                moved = true;
+              }
+              if (during === 3) retrying = runPlaylistImport(id);
+              if (random(2) === 0) settleImports(USER, CLASS, worker.copies());
+              worker.fault = ([null, null, 'lost-response', 'lost-request'] as Fault[])[random(4)]!;
+              const chosen = offered.filter((entry) =>
+                random(3) === 0 ? !entry.unfinished : entry.unfinished,
+              );
+              if (chosen.length > 0) {
+                const [replaced, again] = await Promise.all([
+                  replacePlaylistImport(id, chosen),
+                  replacePlaylistImport(id, chosen),
+                ]);
+                if (replaced.id) {
+                  expect(again.id).toBe(replaced.id);
+                  closed.add(id);
+                  started.push(replaced.id);
+                  imports.push(replaced.id);
+                  expect(openSongs(getPlaylistImport(id)!)).toEqual([]);
+                  expect(getPlaylistImport(replaced.id)!.songs.map((e) => e.candidate)).toEqual(
+                    chosen.map((entry) => entry.candidate),
+                  );
+                  await runPlaylistImport(replaced.id);
+                } else expect(replaced.message).toBeTruthy();
+              }
+              await retrying;
+            }
           }
-          // One copy settles one song.
-          const covers = record.songs.flatMap((entry) => entry.coveredBy ?? []);
-          expect(new Set(covers).size, context).toBe(covers.length);
+          remember();
+
+          const context = `round ${round}: ${log.join(' ')}`;
+          expect(worker.unasked, context).toEqual([]);
+          const ids = worker.rows.map((row) => row.id);
+          // Nothing the instructor arranged moves, so new songs only ever follow it.
+          if (!moved)
+            expect(ids.slice(0, before.filter((id) => ids.includes(id)).length), context).toEqual(
+              before.filter((id) => ids.includes(id)),
+            );
+          for (const id of removed) if (seenPlaced.has(id)) expect(ids, context).not.toContain(id);
+          for (const id of imports) {
+            const record = getPlaylistImport(id)!;
+            for (const entry of record.songs) {
+              if (entry.state === 'placed') seenPlaced.add(entry.id);
+              // A covered or dropped song never has a copy of its own.
+              if (entry.state === 'covered' || entry.state === 'dropped')
+                expect(ids, context).not.toContain(entry.id);
+            }
+            // One copy settles one song.
+            const covers = record.songs.flatMap((entry) => entry.coveredBy ?? []);
+            expect(new Set(covers).size, context).toBe(covers.length);
+            if (!closed.has(id))
+              expect(
+                record.songs.some((entry) => entry.state === 'dropped'),
+                context,
+              ).toBe(false);
+          }
+        }
+        // With everything working again, one Retry finishes each import and loses nothing.
+        worker.fault = null;
+        worker.failing.clear();
+        for (const id of imports) {
+          await runPlaylistImport(id);
+          const record = getPlaylistImport(id)!;
+          const context = `round ${round}, finishing: ${log.join(' ')}`;
+          expect(isUnfinished(record), context).toBe(false);
+          expect(worker.unasked, context).toEqual([]);
+          for (const entry of record.songs)
+            if (entry.state === 'placed' && !removed.has(entry.id))
+              expect(
+                worker.rows.some((row) => row.id === entry.id),
+                context,
+              ).toBe(true);
         }
       }
-    }
-  }, 60_000);
+    },
+    Math.max(60_000, rounds * 60),
+  );
 });
