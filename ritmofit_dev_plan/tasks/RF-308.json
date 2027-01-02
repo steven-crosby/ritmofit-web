@@ -70,7 +70,7 @@
     {
       "kind": "test",
       "ref": "apps/web/src/components/TrackSearch.recovery.test.tsx",
-      "summary": "Covers both actions in Saved playlists for playlists of 5 and 18, two of 18 reopened with no further request, a plan block that stays open until its import is finished, and the import message acting on the same import.",
+      "summary": "Covers both actions in Saved playlists for playlists of 5 and 18, two of 18 reopened with no further request, and a plan block that stays open until its import is finished. Also covers the same import being replaced or retried outside this picker while its list is open, by calling the import functions directly rather than through the import message.",
       "checkedOn": "2027-01-01"
     },
     {
@@ -80,6 +80,6 @@
       "checkedOn": "2027-01-01"
     }
   ],
-  "resolution": "Retry sends only the songs still unresolved, as song blocks, including after a reload. Choose different songs, in Saved playlists and the import message, lists the playlist as it is now with the unfinished songs checked and any that left it first. It confirms an uncertain write first, then closes the unfinished songs and starts a new import with its own 15-song limit. Several songs chosen for the class arrive as song blocks. In a plan block they all go to that block, which stays open until the import is finished. Songs already placed stay. URL import and API contracts are unchanged.",
+  "resolution": "Retry sends only the songs still unresolved, the same way the import first sent them, including after a reload: as song blocks for a playlist import, without them for a single Add, and into the chosen block for a plan block. Choose different songs, in Saved playlists and the import message, lists the playlist as it is now with the unfinished songs checked and any that left it first. It confirms an uncertain write first, then closes the unfinished songs and starts a new import with its own 15-song limit. Several songs chosen for the class arrive as song blocks. In a plan block they all go to that block, which stays open until the import is finished. Songs already placed stay. URL import and API contracts are unchanged.",
   "followUps": []
 }
